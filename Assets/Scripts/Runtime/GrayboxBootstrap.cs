@@ -357,9 +357,6 @@ namespace HideNSeek
             game.Stamina = first.Stamina;
 
             GrayboxHUD hud = gameObject.AddComponent<GrayboxHUD>();
-            hud.Health = first.Health;
-            hud.Pressure = first.Pressure;
-            hud.Stamina = first.Stamina;
             hud.Game = game;
         }
 
@@ -399,6 +396,7 @@ namespace HideNSeek
             camera.clearFlags = CameraClearFlags.SolidColor;
             camera.backgroundColor = new Color(0.015f, 0.018f, 0.03f);
             camera.depth = index;
+            camera.rect = SplitScreen.ViewportFor(index, count);
             if (index == 0)
             {
                 cameraObject.AddComponent<AudioListener>();
