@@ -32,13 +32,27 @@ namespace HideNSeek.Core
         private bool alertPending;
         private int targetPlayerId = -1;
 
+        private readonly OniIntel intel;
+        private readonly bool ownsIntel;
+        private readonly int oniId;
+        private RoomId? dwellRoom;
+        private float roomDwell;
+        private float nextHeardReportAt;
+        private AmbushSpot? ambushSpot;
+        private float ambushHoldUntil;
+        private bool ambushHolding;
+
         public OniState State { get; private set; }
 
-        public OniBrain(IMapLayout layout, IRandom random, OniTuning tuning)
+        /// <param name="intel">Belief and ambush data shared by every oni; null makes a private one this brain advances itself.</param>
+        public OniBrain(IMapLayout layout, IRandom random, OniTuning tuning, OniIntel intel = null, int oniId = 0)
         {
             this.layout = layout;
             this.random = random;
             this.tuning = tuning;
+            this.oniId = oniId;
+            ownsIntel = intel == null;
+            this.intel = intel ?? new OniIntel(layout, new BeliefTuning(), random);
         }
 
         public void Reset(RoomId startRoom)
@@ -62,6 +76,18 @@ namespace HideNSeek.Core
             targetPlayerId = -1;
             sensedLastTick.Clear();
             sensedThisTick.Clear();
+
+            dwellRoom = null;
+            roomDwell = 0f;
+            nextHeardReportAt = 0f;
+            ambushSpot = null;
+            ambushHoldUntil = 0f;
+            ambushHolding = false;
+            intel.ReleaseClaim(oniId);
+            if (ownsIntel)
+            {
+                intel.Reset();
+            }
         }
 
         /// <summary>True once after the oni switches to Chase (and the alert cooldown allows a cue).</summary>
@@ -84,6 +110,20 @@ namespace HideNSeek.Core
         {
             clock += deltaTime;
             currentRoom = oniRoom;
+            if (ownsIntel)
+            {
+                intel.Advance(deltaTime);
+            }
+
+            if (dwellRoom != oniRoom)
+            {
+                dwellRoom = oniRoom;
+                roomDwell = 0f;
+            }
+            else
+            {
+                roomDwell += deltaTime;
+            }
 
             // Arriving at a goal invalidates it, so the oni never stands around waiting for a cache to expire.
             if (goal.HasValue && goal.Value == currentRoom)
@@ -108,7 +148,15 @@ namespace HideNSeek.Core
             sensedLastTick.Clear();
             sensedLastTick.AddRange(sensedThisTick);
 
-            return BuildIntent(players, targetIndex);
+            OniIntent intent = BuildIntent(players, targetIndex);
+
+            // Nobody sensed: the oni's own presence in this room is evidence the player is not here.
+            if (targetIndex < 0)
+            {
+                intel.ReportSearching(currentRoom, roomDwell, intent.Scan || intent.Hold, deltaTime);
+            }
+
+            return intent;
         }
 
         private bool IsSameRoom(PlayerObservation p) => p.Room == currentRoom;
@@ -191,6 +239,12 @@ namespace HideNSeek.Core
                                        (lastKnownRoom.HasValue && clock - lastKnownAt <= tuning.RecentAlertSeconds);
                 bool keepChasing = recentlyAlerted && (IsHeard(target) || IsNearbyMovement(target));
                 NoteSensed(target.Room);
+                if (State == OniState.Ambush)
+                {
+                    LeaveAmbush();
+                }
+
+                ReportEvidence(target);
 
                 if (target.Visible || IsLoud(target) || keepChasing || IsClose(target))
                 {
@@ -208,11 +262,22 @@ namespace HideNSeek.Core
 
             if (TryHearDoor(doorNoises, out RoomId doorRoom))
             {
+                if (State == OniState.Ambush)
+                {
+                    LeaveAmbush();
+                }
+
                 SetState(OniState.Investigate);
                 searchCenter = doorRoom;
                 searchUntil = clock + tuning.SearchSeconds;
                 goal = doorRoom;
                 scanUntil = 0f;
+                return;
+            }
+
+            if (State == OniState.Ambush)
+            {
+                ContinueAmbush();
                 return;
             }
 
@@ -248,7 +313,73 @@ namespace HideNSeek.Core
 
             searchCenter = null;
             searchUntil = 0f;
+
+            if (tuning.UseBeliefMap && intel.TryBeginAmbush(oniId, currentRoom, out AmbushSpot spot))
+            {
+                BeginAmbush(spot);
+                return;
+            }
+
             SetState(OniState.Patrol);
+        }
+
+        private void ReportEvidence(PlayerObservation target)
+        {
+            if (target.Visible || IsClose(target))
+            {
+                intel.ReportSeen(target.Room);
+            }
+            else if (clock >= nextHeardReportAt)
+            {
+                // Throttled: a pull every frame would turn "heard" into "seen".
+                intel.ReportHeard(target.Room);
+                nextHeardReportAt = clock + 0.5f;
+            }
+        }
+
+        private void BeginAmbush(AmbushSpot spot)
+        {
+            ambushSpot = spot;
+            ambushHolding = false;
+            goal = spot.Room;
+            SetState(OniState.Ambush);
+        }
+
+        private void ContinueAmbush()
+        {
+            if (!ambushSpot.HasValue)
+            {
+                SetState(OniState.Patrol);
+                return;
+            }
+
+            if (currentRoom != ambushSpot.Value.Room)
+            {
+                return;
+            }
+
+            if (!ambushHolding)
+            {
+                ambushHolding = true;
+                ambushHoldUntil = clock + intel.Tuning.AmbushHoldSeconds;
+            }
+
+            if (clock >= ambushHoldUntil)
+            {
+                intel.EndAmbush(oniId);
+                ambushSpot = null;
+                ambushHolding = false;
+                goal = null;
+                SetState(OniState.Patrol);
+            }
+        }
+
+        /// <summary>Gives up an ambush because something came up; the claim is released without counting as a finished turn.</summary>
+        private void LeaveAmbush()
+        {
+            intel.ReleaseClaim(oniId);
+            ambushSpot = null;
+            ambushHolding = false;
         }
 
         private OniIntent BuildIntent(IReadOnlyList<PlayerObservation> players, int targetIndex)
@@ -263,6 +394,23 @@ namespace HideNSeek.Core
                     intent.PursueDirect = true;
                     return intent;
                 }
+            }
+
+            if (State == OniState.Ambush && ambushSpot.HasValue)
+            {
+                intent.AmbushRoom = ambushSpot.Value.Room;
+                intent.AmbushWatch = ambushSpot.Value.Watch;
+                if (currentRoom == ambushSpot.Value.Room)
+                {
+                    intent.Hold = true;
+                    intent.NextRoom = currentRoom;
+                }
+                else
+                {
+                    intent.NextRoom = NextStepToward(ambushSpot.Value.Room);
+                }
+
+                return intent;
             }
 
             // Scanning is for when nobody is sensed; an audible player is dealt with by the chase rules instead.
@@ -332,6 +480,7 @@ namespace HideNSeek.Core
             bool found = false;
             float bestLoudness = -1f;
             long bestId = handledNoiseId;
+            DoorNoise bestNoise = default;
             for (int i = 0; i < doorNoises.Count; i++)
             {
                 DoorNoise noise = doorNoises[i];
@@ -350,6 +499,7 @@ namespace HideNSeek.Core
 
                 bestLoudness = noise.Loudness;
                 bestId = noise.Id;
+                bestNoise = noise;
                 found = true;
                 if (currentRoom == noise.RoomA)
                 {
@@ -370,6 +520,7 @@ namespace HideNSeek.Core
             if (found)
             {
                 handledNoiseId = bestId;
+                intel.ReportDoorNoise(bestNoise.RoomA, bestNoise.RoomB);
             }
 
             return found;
@@ -425,6 +576,11 @@ namespace HideNSeek.Core
             }
 
             State = next;
+            if (next == OniState.Chase)
+            {
+                intel.ReleaseClaim(oniId);
+            }
+
             if (next == OniState.Chase && clock >= nextAlertAt)
             {
                 nextAlertAt = clock + tuning.AlertCooldownSeconds;
@@ -482,6 +638,15 @@ namespace HideNSeek.Core
                 return null;
             }
 
+            if (tuning.UseBeliefMap)
+            {
+                RoomId? likely = intel.PickRoom(oniId, currentRoom, random);
+                if (likely.HasValue)
+                {
+                    return likely;
+                }
+            }
+
             scratch.Clear();
             RoomPathing.CollectWithin(layout, searchCenter.Value, 0, tuning.SearchRadiusRooms, scratch);
             scratch.Remove(currentRoom);
@@ -490,6 +655,15 @@ namespace HideNSeek.Core
 
         private RoomId? ChoosePatrolRoom()
         {
+            if (tuning.UseBeliefMap)
+            {
+                RoomId? likely = intel.PickRoom(oniId, currentRoom, random);
+                if (likely.HasValue)
+                {
+                    return likely;
+                }
+            }
+
             scratch.Clear();
             RoomPathing.CollectWithin(layout, currentRoom, tuning.PatrolMinRooms, tuning.PatrolMaxRooms, scratch);
             return scratch.Count == 0 ? RandomNeighbor() : scratch[random.NextInt(scratch.Count)];

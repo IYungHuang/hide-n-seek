@@ -4,7 +4,8 @@ namespace HideNSeek.Core
     {
         Patrol,
         Investigate,
-        Chase
+        Chase,
+        Ambush
     }
 
     /// <summary>Raw facts about one player, measured by the engine layer. The brain derives hearing and sensing from these.</summary>
@@ -45,6 +46,13 @@ namespace HideNSeek.Core
         /// <summary>Deliberate pause to look around (the only time the oni may stand still).</summary>
         public bool Scan;
 
+        /// <summary>Standing at the ambush spot, waiting. Like <see cref="Scan"/>, a deliberate pause.</summary>
+        public bool Hold;
+
+        /// <summary>While ambushing: the room to stand in, and the neighboring room whose door to watch.</summary>
+        public RoomId AmbushRoom;
+
+        public RoomId AmbushWatch;
     }
 
     /// <summary>Tunable AI numbers. Distances are in world units, times in seconds.</summary>
@@ -76,6 +84,9 @@ namespace HideNSeek.Core
         public float VisionHalfAngleDegrees = 60f;
         public float VisionRange = 32f;
         public float ScanSeconds = 1.5f;
+
+        /// <summary>False falls back to random patrol and search; used as the baseline when measuring the belief map.</summary>
+        public bool UseBeliefMap = true;
 
         public int PatrolMinRooms = 2;
         public int PatrolMaxRooms = 6;

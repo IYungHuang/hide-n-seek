@@ -31,6 +31,7 @@ namespace HideNSeek.Core
         private int? ambusher;
         private int? lastAmbusher;
 
+        public BeliefTuning Tuning => tuning;
         public BeliefMap Belief { get; }
         public RouteHabits Habits { get; } = new RouteHabits();
         public float SecondsSinceEvidence { get; private set; }

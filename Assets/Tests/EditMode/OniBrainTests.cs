@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using HideNSeek.Core;
 using NUnit.Framework;
 
@@ -71,7 +72,7 @@ namespace HideNSeek.Tests
             for (int i = 0; i < 400; i++)
             {
                 OniIntent intent = brain.Tick(Dt, at, One(far));
-                Assert.IsTrue(intent.PursueDirect || intent.Scan || intent.NextRoom != at, "idle at tick " + i + " in " + at);
+                Assert.IsTrue(intent.PursueDirect || intent.Scan || intent.Hold || intent.NextRoom != at, "idle at tick " + i + " in " + at);
                 if (!intent.PursueDirect && i % 5 == 0)
                 {
                     at = intent.NextRoom;
@@ -95,7 +96,7 @@ namespace HideNSeek.Tests
                 OniIntent intent = brain.Tick(Dt, at, nobody);
                 sawInvestigate |= intent.State == OniState.Investigate;
                 sawPatrol |= intent.State == OniState.Patrol;
-                Assert.IsTrue(intent.Scan || at != intent.NextRoom, "idle at tick " + i);
+                Assert.IsTrue(intent.Scan || intent.Hold || at != intent.NextRoom, "idle at tick " + i);
                 if (i % 5 == 0)
                 {
                     at = intent.NextRoom;
@@ -132,7 +133,7 @@ namespace HideNSeek.Tests
 
                     OniIntent intent = brain.Tick(Dt, oni, One(p));
                     Assert.IsTrue(
-                        intent.PursueDirect || intent.Scan || intent.NextRoom != oni,
+                        intent.PursueDirect || intent.Scan || intent.Hold || intent.NextRoom != oni,
                         "seed " + seed + " idle at tick " + tick);
                     if (!intent.PursueDirect && tick % 6 == 0)
                     {
@@ -355,6 +356,201 @@ namespace HideNSeek.Tests
 
             noise[0] = new DoorNoise { RoomA = new RoomId(0, 0), RoomB = new RoomId(1, 0), Loudness = 1f, Distance = 10f, Id = 8 };
             Assert.AreEqual(new RoomId(0, 0), brain.Tick(Dt, new RoomId(1, 0), new List<PlayerObservation>(), noise).NextRoom, "a new push is a new noise");
+        }
+
+        // ---- belief map and ambush ----
+
+        private static readonly List<PlayerObservation> Nobody = new List<PlayerObservation>();
+
+        /// <summary>Ticks a lone brain with no evidence for a while, walking one room per 1.5 s along its intent.</summary>
+        private List<OniIntent> RunBlind(OniBrain brain, RoomId start, float seconds, out List<RoomId> rooms)
+        {
+            List<OniIntent> intents = new List<OniIntent>();
+            rooms = new List<RoomId>();
+            RoomId at = start;
+            int ticks = (int)(seconds / Dt);
+            for (int i = 0; i < ticks; i++)
+            {
+                OniIntent intent = brain.Tick(Dt, at, Nobody);
+                intents.Add(intent);
+                rooms.Add(at);
+                if (!intent.PursueDirect && !intent.Scan && !intent.Hold && i % 15 == 0)
+                {
+                    at = intent.NextRoom;
+                }
+            }
+
+            return intents;
+        }
+
+        [Test]
+        public void AfterTwentyFourSecondsWithoutEvidenceTheOniWalksToAnAmbushHoldsAndLeaves()
+        {
+            OniBrain brain = NewBrain(3, new RoomId(0, 0));
+            // 45 s holds exactly one ambush: the next one is 24 s after this one ends.
+            List<OniIntent> intents = RunBlind(brain, new RoomId(0, 0), 45f, out List<RoomId> rooms);
+
+            int first = intents.FindIndex(i => i.State == OniState.Ambush);
+            Assert.GreaterOrEqual(first, 0, "an ambush starts");
+            Assert.GreaterOrEqual(first * Dt, 23.5f, "not before 24 s of finding nothing");
+
+            int holdTicks = intents.Count(i => i.Hold);
+            Assert.That(holdTicks * Dt, Is.InRange(5.4f, 6.6f), "holds for about 6 s");
+
+            int holdAt = intents.FindIndex(i => i.Hold);
+            Assert.AreEqual(intents[holdAt].AmbushRoom, rooms[holdAt], "holds in the ambush room");
+            Assert.IsTrue(layout.Neighbors(intents[holdAt].AmbushRoom).Contains(intents[holdAt].AmbushWatch));
+
+            int lastHold = intents.FindLastIndex(i => i.Hold);
+            Assert.AreNotEqual(OniState.Ambush, intents[lastHold + 3].State, "back to searching afterwards");
+        }
+
+        [Test]
+        public void AnAmbushIsBrokenTheMomentThePlayerIsSensed()
+        {
+            OniBrain brain = NewBrain(3, new RoomId(0, 0));
+            RunBlind(brain, new RoomId(0, 0), 27f, out _);
+
+            PlayerObservation seen = Quiet(0, new RoomId(0, 0), 3f);
+            seen.Visible = true;
+            OniIntent intent = brain.Tick(Dt, new RoomId(0, 0), One(seen));
+            Assert.AreEqual(OniState.Chase, intent.State);
+            Assert.IsFalse(intent.Hold);
+        }
+
+        [Test]
+        public void OnlyOneOfTwoOnisAmbushesAtATime()
+        {
+            OniTuning tuning = new OniTuning();
+            OniIntel intel = new OniIntel(layout, new BeliefTuning(), new SeededRandom(7));
+            OniBrain a = new OniBrain(layout, new SeededRandom(1), tuning, intel, 0);
+            OniBrain b = new OniBrain(layout, new SeededRandom(2), tuning, intel, 1);
+            a.Reset(new RoomId(0, 0));
+            b.Reset(new RoomId(3, 3));
+            RoomId atA = new RoomId(0, 0);
+            RoomId atB = new RoomId(3, 3);
+
+            int ambushTicks = 0;
+            for (int i = 0; i < 900; i++)
+            {
+                intel.Advance(Dt);
+                OniIntent ia = a.Tick(Dt, atA, Nobody);
+                OniIntent ib = b.Tick(Dt, atB, Nobody);
+                if (ia.State == OniState.Ambush && ib.State == OniState.Ambush)
+                {
+                    Assert.Fail("both onis ambushing at tick " + i);
+                }
+
+                if (ia.State == OniState.Ambush || ib.State == OniState.Ambush)
+                {
+                    ambushTicks++;
+                }
+
+                if (!ia.Scan && !ia.Hold && i % 15 == 0) atA = ia.NextRoom;
+                if (!ib.Scan && !ib.Hold && i % 15 == 0) atB = ib.NextRoom;
+            }
+
+            Assert.Greater(ambushTicks, 0, "someone ambushed");
+        }
+
+        /// <summary>Share of first steps that bring the oni closer to the room where the player was last seen.</summary>
+        private float FractionOfFirstStepsTowardTheHotRoom(bool useBelief, RoomId start, RoomId hot)
+        {
+            int toward = 0;
+            int trials = 200;
+            for (int i = 0; i < trials; i++)
+            {
+                OniTuning tuning = new OniTuning { UseBeliefMap = useBelief };
+                OniIntel intel = new OniIntel(layout, new BeliefTuning(), new SeededRandom((ulong)i));
+                intel.ReportSeen(hot);
+                intel.Advance(0.5f);
+                OniBrain brain = new OniBrain(layout, new SeededRandom((ulong)(i + 1000)), tuning, intel, 0);
+                brain.Reset(start);
+                OniIntent intent = brain.Tick(Dt, start, Nobody);
+                if (PathLength(intent.NextRoom, hot) < PathLength(start, hot))
+                {
+                    toward++;
+                }
+            }
+
+            return (float)toward / trials;
+        }
+
+        private static readonly RoomId[] Starts = { new RoomId(1, 1), new RoomId(2, 2) };
+        private static readonly RoomId[] HotRooms = { new RoomId(3, 3), new RoomId(0, 0), new RoomId(0, 3), new RoomId(3, 0) };
+
+        private float AverageFraction(bool useBelief)
+        {
+            float sum = 0f;
+            int count = 0;
+            foreach (RoomId start in Starts)
+            {
+                foreach (RoomId hot in HotRooms)
+                {
+                    sum += FractionOfFirstStepsTowardTheHotRoom(useBelief, start, hot);
+                    count++;
+                }
+            }
+
+            return sum / count;
+        }
+
+        private int PathLength(RoomId from, RoomId to)
+        {
+            int steps = 0;
+            RoomId at = from;
+            while (at != to && steps < 64 && RoomPathing.TryNextStep(layout, at, to, out at))
+            {
+                steps++;
+            }
+
+            return steps;
+        }
+
+        [Test]
+        public void SearchHeadsTowardWhereThePlayerWasLastSeen()
+        {
+            foreach (RoomId start in Starts)
+            {
+                foreach (RoomId hot in HotRooms)
+                {
+                    Assert.Greater(FractionOfFirstStepsTowardTheHotRoom(true, start, hot), 0.9f, start + " toward " + hot);
+                }
+            }
+        }
+
+        [Test]
+        public void TheBeliefOniBeatsTheRandomBaselineByAWideMarginOnAverage()
+        {
+            // The random baseline is not 50%: it depends on how many far rooms lie in each direction. So compare averages.
+            float belief = AverageFraction(true);
+            float random = AverageFraction(false);
+            Assert.Greater(belief - random, 0.3f, "belief " + belief.ToString("F2") + " vs random " + random.ToString("F2"));
+        }
+
+        [Test]
+        public void WithoutEvidenceTheBeliefDoesNotDependOnWhereThePlayerReallyIs()
+        {
+            // The player is silent, out of sight and far away, in room X for one oni and room Y for the other.
+            float[] Run(RoomId playerRoom)
+            {
+                OniIntel intel = new OniIntel(layout, new BeliefTuning(), new SeededRandom(5));
+                OniBrain brain = new OniBrain(layout, new SeededRandom(5), new OniTuning(), intel, 0);
+                brain.Reset(new RoomId(0, 0));
+                PlayerObservation p = Quiet(0, playerRoom, 60f);
+                RoomId at = new RoomId(0, 0);
+                for (int i = 0; i < 200; i++)
+                {
+                    OniIntent intent = brain.Tick(Dt, at, One(p));
+                    if (!intent.Scan && !intent.Hold && i % 15 == 0) at = intent.NextRoom;
+                }
+
+                return layout.Rooms.Select(r => intel.Belief[r]).ToArray();
+            }
+
+            float[] x = Run(new RoomId(3, 3));
+            float[] y = Run(new RoomId(2, 0));
+            CollectionAssert.AreEqual(x, y, "belief must not leak the real player position");
         }
     }
 }
