@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 
 namespace HideNSeek.Core
 {
@@ -30,6 +31,10 @@ namespace HideNSeek.Core
         private RoomId? lastEvidenceRoom;
         private int? ambusher;
         private int? lastAmbusher;
+        private float clock;
+        private float lastEvidenceAt;
+        private RoomId? pendingRoom;
+        private float pendingSince;
 
         public BeliefTuning Tuning => tuning;
         public BeliefMap Belief { get; }
@@ -51,6 +56,9 @@ namespace HideNSeek.Core
             claims.Clear();
             knownOnis.Clear();
             lastEvidenceRoom = null;
+            pendingRoom = null;
+            clock = 0f;
+            lastEvidenceAt = 0f;
             ambusher = null;
             lastAmbusher = null;
             SecondsSinceEvidence = 0f;
@@ -61,6 +69,7 @@ namespace HideNSeek.Core
         {
             Belief.Diffuse(deltaTime, tuning.DiffusionPerSecond, Habits, tuning.HabitWeight);
             SecondsSinceEvidence += deltaTime;
+            clock += deltaTime;
         }
 
         public void ReportSeen(RoomId room)
@@ -93,7 +102,7 @@ namespace HideNSeek.Core
             }
 
             float rate = still ? tuning.ClearStillPerSecond : tuning.ClearMovingPerSecond;
-            Belief.Clear(room, rate * deltaTime);
+            Belief.Clear(room, rate * deltaTime, tuning.ClearToNeighborsShare);
         }
 
         /// <summary>A weighted-random room worth going to: likely, close, not the current room, not another oni's claim.</summary>
@@ -102,7 +111,7 @@ namespace HideNSeek.Core
             knownOnis.Add(oniId);
             List<RoomId> candidates = new List<RoomId>();
             List<double> weights = new List<double>();
-            double total = 0.0;
+            double best = 0.0;
             foreach (RoomId room in layout.Rooms)
             {
                 if (room == from || IsClaimedByOther(oniId, room))
@@ -110,16 +119,23 @@ namespace HideNSeek.Core
                     continue;
                 }
 
-                double score = Belief[room] / (1.0 + tuning.DistanceCost * PathLength(from, room));
-                double weight = Math.Pow(Math.Max(score, 0.0), tuning.GoalSharpness);
+                double score = Math.Max(Belief[room] / (1.0 + tuning.DistanceCost * PathLength(from, room)), 0.0);
                 candidates.Add(room);
-                weights.Add(weight);
-                total += weight;
+                weights.Add(score);
+                best = Math.Max(best, score);
             }
 
             if (candidates.Count == 0)
             {
                 return null;
+            }
+
+            // Relative to the best candidate, so the sharpness exponent cannot underflow on big maps or flat beliefs.
+            double total = 0.0;
+            for (int i = 0; i < weights.Count; i++)
+            {
+                weights[i] = best <= 0.0 ? 0.0 : Math.Pow(weights[i] / best, tuning.GoalSharpness);
+                total += weights[i];
             }
 
             int chosen;
@@ -171,15 +187,20 @@ namespace HideNSeek.Core
                     continue;
                 }
 
-                double weight = Math.Pow(Math.Max(Belief.NeighborMass(room), 0f), tuning.AmbushSharpness);
                 candidates.Add(room);
-                weights.Add(weight);
-                total += weight;
+                weights.Add(Math.Max(Belief.NeighborMass(room), 0f));
             }
 
             if (candidates.Count == 0)
             {
                 return false;
+            }
+
+            double bestMass = weights.Max();
+            for (int i = 0; i < weights.Count; i++)
+            {
+                weights[i] = bestMass <= 0.0 ? 0.0 : Math.Pow(weights[i] / bestMass, tuning.AmbushSharpness);
+                total += weights[i];
             }
 
             RoomId chosen = ChooseAmbushRoom(oniRoom, candidates, weights, total);
@@ -273,22 +294,57 @@ namespace HideNSeek.Core
             return false;
         }
 
+        /// <summary>
+        /// Counts the player walking from one room to an adjacent one. A new room only counts once it has held for a moment
+        /// (standing on a doorway flips the nearest room back and forth), and a sighting long after the last one is not a move.
+        /// </summary>
         private void RecordTransition(RoomId room)
         {
-            if (lastEvidenceRoom.HasValue && lastEvidenceRoom.Value != room)
+            if (lastEvidenceRoom.HasValue && clock - lastEvidenceAt > tuning.HabitMemorySeconds)
             {
-                IReadOnlyList<RoomId> neighbors = layout.Neighbors(lastEvidenceRoom.Value);
-                for (int i = 0; i < neighbors.Count; i++)
+                lastEvidenceRoom = null;
+                pendingRoom = null;
+            }
+
+            lastEvidenceAt = clock;
+
+            if (!lastEvidenceRoom.HasValue)
+            {
+                lastEvidenceRoom = room;
+                pendingRoom = null;
+                return;
+            }
+
+            if (room == lastEvidenceRoom.Value)
+            {
+                pendingRoom = null;
+                return;
+            }
+
+            if (pendingRoom != room)
+            {
+                pendingRoom = room;
+                pendingSince = clock;
+                return;
+            }
+
+            if (clock - pendingSince < tuning.HabitStableSeconds)
+            {
+                return;
+            }
+
+            IReadOnlyList<RoomId> neighbors = layout.Neighbors(lastEvidenceRoom.Value);
+            for (int i = 0; i < neighbors.Count; i++)
+            {
+                if (neighbors[i] == room)
                 {
-                    if (neighbors[i] == room)
-                    {
-                        Habits.Record(lastEvidenceRoom.Value, room);
-                        break;
-                    }
+                    Habits.Record(lastEvidenceRoom.Value, room);
+                    break;
                 }
             }
 
             lastEvidenceRoom = room;
+            pendingRoom = null;
         }
 
         private int PathLength(RoomId from, RoomId to)

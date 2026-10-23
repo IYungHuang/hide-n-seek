@@ -102,10 +102,10 @@ namespace HideNSeek.Tests
             float baseRw = Average(false, PlayerKind.RandomWalker, 300);
             float baseCamper = Average(false, PlayerKind.CamperRotation, 300);
             List<string> lines = new List<string>();
-            foreach (float diffusion in new[] { 0.1f, 0.2f, 0.3f, 0.5f })
-            foreach (float sharpness in new[] { 1f, 2f, 4f, 8f })
-            foreach (float distance in new[] { 0f, 0.15f, 0.4f })
-            foreach (float clear in new[] { 0.4f, 1.0f })
+            foreach (float diffusion in new[] { 0.15f, 0.2f, 0.3f })
+            foreach (float sharpness in new[] { 8f, 12f })
+            foreach (float distance in new[] { 0.4f, 0.8f })
+            foreach (float clear in new[] { 0.5f, 1.0f })
             {
                 BeliefTuning b = new BeliefTuning
                 {
@@ -123,6 +123,21 @@ namespace HideNSeek.Tests
             }
 
             TestContext.WriteLine("SWEEP baselines rw=" + baseRw.ToString("F1") + " camper=" + baseCamper.ToString("F1"));
+        }
+
+        [Test]
+        [Explicit("Prints belief/baseline ratios for different Clear neighbor shares; run by hand with -testFilter SweepClear")]
+        public void SweepClear()
+        {
+            float baseRw = Average(false, PlayerKind.RandomWalker, 300);
+            float baseCamper = Average(false, PlayerKind.CamperRotation, 300);
+            foreach (float share in new[] { 0f, 0.15f, 0.3f, 0.45f, 0.6f })
+            {
+                BeliefTuning b = new BeliefTuning { ClearToNeighborsShare = share };
+                float rw = Average(true, PlayerKind.RandomWalker, 300, b) / baseRw;
+                float camper = Average(true, PlayerKind.CamperRotation, 300, b) / baseCamper;
+                TestContext.WriteLine("SWEEPCLEAR share=" + share + " rw=" + rw.ToString("F2") + " camper=" + camper.ToString("F2"));
+            }
         }
 
         [Test]

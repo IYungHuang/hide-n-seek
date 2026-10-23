@@ -576,7 +576,7 @@ namespace HideNSeek.Tests
             Assert.GreaterOrEqual(arrivedTick, 0, "reached the ambush room");
 
             // Walking to the exact spot takes a while: the ambush must not expire meanwhile.
-            for (int i = 0; i < 150; i++)
+            for (int i = 0; i < 100; i++)
             {
                 intent = brain.Tick(Dt, at, Nobody);
                 Assert.AreEqual(OniState.Ambush, intent.State, "still ambushing after " + (i * Dt) + " s without reaching the spot");
@@ -594,6 +594,39 @@ namespace HideNSeek.Tests
             }
 
             Assert.That(held * Dt, Is.InRange(5.4f, 6.6f), "the six seconds count from arrival");
+        }
+
+        [Test]
+        public void AnAmbushThatNeverReachesItsSpotGivesUpAndFreesTheSlot()
+        {
+            OniIntel intel = new OniIntel(layout, new BeliefTuning(), new SeededRandom(7));
+            OniBrain stuck = new OniBrain(layout, new SeededRandom(1), new OniTuning(), intel, 0);
+            stuck.Reset(new RoomId(0, 0));
+            stuck.AtAmbushSpot = false;
+
+            RoomId at = new RoomId(0, 0);
+            int began = -1;
+            int gaveUp = -1;
+            for (int i = 0; i < 1200 && gaveUp < 0; i++)
+            {
+                intel.Advance(Dt);
+                OniIntent intent = stuck.Tick(Dt, at, Nobody);
+                if (intent.State == OniState.Ambush && began < 0)
+                {
+                    began = i;
+                }
+
+                if (began >= 0 && intent.State != OniState.Ambush)
+                {
+                    gaveUp = i;
+                }
+
+                if (!intent.Scan && !intent.Hold && i % 15 == 0) at = intent.NextRoom;
+            }
+
+            Assert.GreaterOrEqual(began, 0, "an ambush began");
+            Assert.GreaterOrEqual(gaveUp, 0, "and was abandoned instead of lasting forever");
+            Assert.That((gaveUp - began) * Dt, Is.InRange(19f, 21.5f), "after about the give-up time");
         }
     }
 }

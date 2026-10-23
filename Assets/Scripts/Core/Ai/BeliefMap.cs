@@ -98,15 +98,50 @@ namespace HideNSeek.Core
             Normalize();
         }
 
-        /// <summary>The oni looked here and found nothing: remove a share of this room's mass and renormalize.</summary>
-        public void Clear(RoomId room, float fraction)
+        /// <summary>
+        /// The oni looked here and found nothing. The removed share is not simply renormalized away (with all the mass on
+        /// one room that would put it straight back): a share (60% by default) goes to the neighbors, where the player may have moved on to,
+        /// and the rest is spread over the other rooms in proportion to what they already hold.
+        /// </summary>
+        public void Clear(RoomId room, float fraction, float neighborShare = 0.6f)
         {
-            if (!index.TryGetValue(room, out int i))
+            if (!index.TryGetValue(room, out int i) || mass.Length < 2)
             {
                 return;
             }
 
-            mass[i] *= 1.0 - Math.Max(0.0, Math.Min(1.0, fraction));
+            double removed = mass[i] * Math.Max(0.0, Math.Min(1.0, fraction));
+            mass[i] -= removed;
+
+            IReadOnlyList<RoomId> neighbors = layout.Neighbors(room);
+            double toNeighbors = neighbors.Count > 0 ? removed * Math.Max(0.0, Math.Min(1.0, neighborShare)) : 0.0;
+            for (int n = 0; n < neighbors.Count; n++)
+            {
+                mass[index[neighbors[n]]] += toNeighbors / neighbors.Count;
+            }
+
+            double toOthers = removed - toNeighbors;
+            double othersMass = 0.0;
+            for (int k = 0; k < mass.Length; k++)
+            {
+                if (k != i)
+                {
+                    othersMass += mass[k];
+                }
+            }
+
+            for (int k = 0; k < mass.Length; k++)
+            {
+                if (k == i)
+                {
+                    continue;
+                }
+
+                mass[k] += othersMass > 1e-12
+                    ? toOthers * mass[k] / othersMass
+                    : toOthers / (mass.Length - 1);
+            }
+
             Normalize();
         }
 

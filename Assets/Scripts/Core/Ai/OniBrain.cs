@@ -41,6 +41,7 @@ namespace HideNSeek.Core
         private AmbushSpot? ambushSpot;
         private float ambushHoldUntil;
         private bool ambushHolding;
+        private float ambushBeganAt;
 
         public OniState State { get; private set; }
 
@@ -348,6 +349,7 @@ namespace HideNSeek.Core
         {
             ambushSpot = spot;
             ambushHolding = false;
+            ambushBeganAt = clock;
             goal = spot.Room;
             SetState(OniState.Ambush);
         }
@@ -356,6 +358,16 @@ namespace HideNSeek.Core
         {
             if (!ambushSpot.HasValue)
             {
+                SetState(OniState.Patrol);
+                return;
+            }
+
+            if (!ambushHolding && clock - ambushBeganAt >= intel.Tuning.AmbushGiveUpSeconds)
+            {
+                // Never settled at the spot (blocked, or the engine could not reach it): give the slot back.
+                intel.EndAmbush(oniId);
+                ambushSpot = null;
+                goal = null;
                 SetState(OniState.Patrol);
                 return;
             }

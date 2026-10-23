@@ -40,7 +40,7 @@
 - 魔王的搜索方向是否有道理（玩家逃走後它是否朝你可能去的方向找，而不是亂走）。
 - 埋伏：站位是否好理解、呼吸聲是否聽得出方向、聽到後是否有機會繞開。
 - 兩隻魔王是否分散。
-- 模擬只達到 0.80 到 0.84 倍（目標 0.70）：如果覺得還不夠聰明，可調 `BeliefTuning`（`Assets/Scripts/Core/Ai/BeliefTuning.cs`），並用手動測試 `OniSimulationTests.Sweep` 重新掃描。
+- 模擬只達到 0.82 到 0.84 倍（目標 0.70）：如果覺得還不夠聰明，可調 `BeliefTuning`（`Assets/Scripts/Core/Ai/BeliefTuning.cs`），並用手動測試 `OniSimulationTests.Sweep` 重新掃描。
 
 ### 問題診斷（原始，供參考）
 

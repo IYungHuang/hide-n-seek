@@ -201,16 +201,103 @@ namespace HideNSeek.Tests
             Assert.Greater(moving.Belief[room], afterStill, "looking while walking removes less than standing and looking");
         }
 
+        private static void Hold(OniIntel intel, RoomId room, float seconds)
+        {
+            for (float t = 0f; t < seconds - 1e-4f; t += 0.1f)
+            {
+                intel.ReportSeen(room);
+                intel.Advance(0.1f);
+            }
+        }
+
         [Test]
         public void RouteTransitionsAreRecordedOnlyBetweenAdjacentRooms()
         {
             OniIntel intel = NewIntel();
-            intel.ReportSeen(new RoomId(0, 0));
-            intel.ReportSeen(new RoomId(3, 3));
+            Hold(intel, new RoomId(0, 0), 1f);
+            Hold(intel, new RoomId(3, 3), 1f);
             Assert.AreEqual(0f, intel.Habits.Frequency(new RoomId(0, 0), new RoomId(3, 3)));
 
-            intel.ReportSeen(new RoomId(3, 2));
+            Hold(intel, new RoomId(3, 2), 1f);
             Assert.AreEqual(1f, intel.Habits.Frequency(new RoomId(3, 3), new RoomId(3, 2)), 1e-4f);
+        }
+
+        [Test]
+        public void FlickeringAcrossADoorwayDoesNotBuildAHabit()
+        {
+            OniIntel intel = NewIntel();
+            RoomId a = new RoomId(1, 1);
+            RoomId b = new RoomId(2, 1);
+            Hold(intel, a, 1f);
+            for (int i = 0; i < 60; i++)
+            {
+                intel.ReportSeen(i % 2 == 0 ? b : a);
+                intel.Advance(0.1f);
+            }
+
+            Assert.AreEqual(0f, intel.Habits.Frequency(a, b), "standing on the threshold is not a route");
+            Assert.AreEqual(0f, intel.Habits.Frequency(b, a));
+        }
+
+        [Test]
+        public void ARealMoveIsRecordedOnceItHasHeldForAMoment()
+        {
+            OniIntel intel = NewIntel();
+            RoomId a = new RoomId(1, 1);
+            RoomId b = new RoomId(2, 1);
+            Hold(intel, a, 1f);
+            Hold(intel, b, 1f);
+            Assert.AreEqual(1f, intel.Habits.Frequency(a, b), 1e-4f);
+        }
+
+        [Test]
+        public void ASightingLongAfterTheLastOneIsNotAMove()
+        {
+            OniIntel intel = NewIntel();
+            Hold(intel, new RoomId(1, 1), 1f);
+            intel.Advance(40f);
+            Hold(intel, new RoomId(2, 1), 1f);
+            Assert.AreEqual(0f, intel.Habits.Frequency(new RoomId(1, 1), new RoomId(2, 1)), "too long ago to be one walk");
+        }
+
+        [Test]
+        public void OnLargerMapsPickRoomStillPrefersNearbyRooms()
+        {
+            // 8x8: uniform belief is 1/64 per room, where an absolute weight threshold used to give up and pick at random.
+            HoneycombLayout big = new HoneycombLayout(8, 8);
+            RoomId from = new RoomId(4, 4);
+            int near = 0;
+            for (int i = 0; i < 300; i++)
+            {
+                OniIntel intel = new OniIntel(big, new BeliefTuning(), new SeededRandom((ulong)i + 1));
+                RoomId? goal = intel.PickRoom(0, from, new SeededRandom((ulong)i + 500));
+                int steps = 0;
+                RoomId at = from;
+                while (at != goal.Value && steps < 20 && RoomPathing.TryNextStep(big, at, goal.Value, out at))
+                {
+                    steps++;
+                }
+
+                if (steps <= 2)
+                {
+                    near++;
+                }
+            }
+
+            // 18 of the 63 other rooms lie within two steps (29%); distance-weighted picking must do much better.
+            Assert.Greater(near, 210, "picked within two rooms " + near + " of 300 times");
+        }
+
+        [Test]
+        public void AnInterruptedAmbushFreesTheSlotForAnotherOni()
+        {
+            OniIntel intel = NewIntel();
+            intel.Advance(30f);
+            Assert.IsTrue(intel.TryBeginAmbush(0, new RoomId(0, 0), out _));
+            Assert.IsFalse(intel.TryBeginAmbush(1, new RoomId(3, 3), out _));
+
+            intel.ReleaseClaim(0);
+            Assert.IsTrue(intel.TryBeginAmbush(1, new RoomId(3, 3), out _), "the slot is free the moment the ambush is broken");
         }
 
         [Test]

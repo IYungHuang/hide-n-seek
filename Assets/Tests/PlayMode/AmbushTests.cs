@@ -107,6 +107,15 @@ namespace HideNSeek.Tests
             OniController holder = Holder();
             Assert.NotNull(holder);
 
+            // Walking to the spot beside the door is not part of the waiting; the six seconds count from arrival.
+            float walking = Time.time;
+            while (!holder.IsAtAmbushSpot && Time.time - walking < 12f)
+            {
+                yield return null;
+            }
+
+            Assert.IsTrue(holder.IsAtAmbushSpot, "it reaches the spot");
+
             float start = Time.time;
             while (holder.State == OniState.Ambush && Time.time - start < 20f)
             {
@@ -114,7 +123,7 @@ namespace HideNSeek.Tests
             }
 
             Assert.AreNotEqual(OniState.Ambush, holder.State, "the ambush is short");
-            Assert.Less(Time.time - start, 10f, "about six seconds of waiting");
+            Assert.That(Time.time - start, Is.InRange(5f, 7.5f), "about six seconds of waiting once in position");
         }
 
         [UnityTest]

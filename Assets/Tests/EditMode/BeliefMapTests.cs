@@ -99,6 +99,23 @@ namespace HideNSeek.Tests
         }
 
         [Test]
+        public void ClearingAConcentratedRoomReallyLowersIt()
+        {
+            // All the mass is on one room: normalizing would put it straight back to 1, so the removed share must go elsewhere.
+            BeliefMap map = NewMap();
+            RoomId x = new RoomId(1, 1);
+            map.Collapse(x);
+            map.Clear(x, 0.8f);
+
+            Assert.AreEqual(0.2f, map[x], 1e-3f);
+            Assert.AreEqual(1f, map.Total, 1e-4f);
+            foreach (RoomId neighbor in layout.Neighbors(x))
+            {
+                Assert.Greater(map[neighbor], 0.05f, "most of the removed mass moves on to the neighbors, where the player may have gone");
+            }
+        }
+
+        [Test]
         public void NeighborMassSumsTheBeliefAroundARoom()
         {
             BeliefMap map = NewMap();
