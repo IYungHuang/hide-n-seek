@@ -1,4 +1,4 @@
-using System.Collections.Generic;
+using HideNSeek.Core;
 using UnityEngine;
 
 namespace HideNSeek
@@ -6,29 +6,22 @@ namespace HideNSeek
     public class PlayerPressure : MonoBehaviour
     {
         public float SafeSeconds = 5f;
+        public float RaisedSeconds = 2f;
         public float DamageInterval = 1.5f;
         public int DamagePerTick = 1;
 
         public Room CurrentRoom { get; private set; }
 
-        public float CurrentRoomTime
-        {
-            get
-            {
-                if (CurrentRoom == null)
-                {
-                    return 0f;
-                }
+        public float CurrentRoomTime => CurrentRoom == null ? 0f : Cycle.StayTime;
 
-                return roomTimes.TryGetValue(CurrentRoom, out float time) ? time : 0f;
-            }
-        }
+        /// <summary>True while the spikes under the player are raised; the oni can hear it.</summary>
+        public bool IsOverstay => CurrentRoom != null && Cycle.Raised;
 
-        public bool IsOverstay => CurrentRoom != null && CurrentRoomTime >= SafeSeconds;
-
-        private readonly Dictionary<Room, float> roomTimes = new Dictionary<Room, float>();
+        private SpikeCycle cycle;
         private PlayerHealth health;
         private float nextDamageAt;
+
+        private SpikeCycle Cycle => cycle ?? (cycle = new SpikeCycle(SafeSeconds, RaisedSeconds));
 
         private void Awake()
         {
@@ -42,55 +35,53 @@ namespace HideNSeek
                 return;
             }
 
-            CurrentRoom = room;
-            if (!roomTimes.ContainsKey(room))
-            {
-                roomTimes[room] = 0f;
-            }
+            // Triggers overlap at doorways, so the old room's exit event can arrive after this one (or never).
+            ReleaseCurrentRoom();
 
+            CurrentRoom = room;
+            Cycle.Reset();
             nextDamageAt = 0f;
-            if (room.Hazard != null)
-            {
-                room.Hazard.SetActiveState(roomTimes[room] >= SafeSeconds);
-            }
         }
 
         public void ExitRoom(Room room)
         {
-            if (room == null || CurrentRoom != room)
+            if (room == null)
             {
                 return;
             }
 
-            if (room.Hazard != null)
+            if (CurrentRoom != room)
             {
-                room.Hazard.SetActiveState(false);
+                SetHazard(room, false);
+                return;
             }
 
-            CurrentRoom = null;
-            nextDamageAt = 0f;
-        }
-
-        public float GetRoomTime(Room room)
-        {
-            if (room == null)
-            {
-                return 0f;
-            }
-
-            return roomTimes.TryGetValue(room, out float time) ? time : 0f;
+            ReleaseCurrentRoom();
         }
 
         public void ResetAll()
         {
-            if (CurrentRoom != null && CurrentRoom.Hazard != null)
+            ReleaseCurrentRoom();
+        }
+
+        private void ReleaseCurrentRoom()
+        {
+            if (CurrentRoom != null)
             {
-                CurrentRoom.Hazard.SetActiveState(false);
+                SetHazard(CurrentRoom, false);
             }
 
-            roomTimes.Clear();
             CurrentRoom = null;
+            Cycle.Reset();
             nextDamageAt = 0f;
+        }
+
+        private static void SetHazard(Room room, bool raised)
+        {
+            if (room.Hazard != null)
+            {
+                room.Hazard.SetActiveState(raised);
+            }
         }
 
         private void Update()
@@ -101,16 +92,14 @@ namespace HideNSeek
                 return;
             }
 
-            float time = CurrentRoomTime + Time.deltaTime;
-            roomTimes[CurrentRoom] = time;
-
-            bool overstay = time >= SafeSeconds;
-            if (CurrentRoom.Hazard != null)
+            if (Cycle.Tick(Time.deltaTime))
             {
-                CurrentRoom.Hazard.SetActiveState(overstay);
+                nextDamageAt = 0f;
             }
 
-            if (!overstay || Time.time < nextDamageAt || health == null)
+            SetHazard(CurrentRoom, Cycle.Raised);
+
+            if (!Cycle.Raised || Time.time < nextDamageAt || health == null)
             {
                 return;
             }

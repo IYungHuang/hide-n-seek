@@ -7,9 +7,12 @@ namespace HideNSeek
         public float HiddenY = -0.45f;
         public float ActiveY = 0.35f;
         public float RiseSpeed = 5f;
+        public float RetractSpeed = 0.8f;
 
         private Transform[] spikes;
         private bool active;
+
+        public bool IsActive => active;
 
         public void Setup(Transform[] spikeTransforms)
         {
@@ -42,7 +45,7 @@ namespace HideNSeek
             }
 
             float targetY = active ? ActiveY : HiddenY;
-            float step = RiseSpeed * Time.deltaTime;
+            float step = (active ? RiseSpeed : RetractSpeed) * Time.deltaTime;
 
             foreach (Transform spike in spikes)
             {
