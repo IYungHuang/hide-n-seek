@@ -117,9 +117,11 @@ namespace HideNSeek
 
             titleStyle = new GUIStyle(GUI.skin.label)
             {
-                fontSize = 40,
+                fontSize = 32,
                 fontStyle = FontStyle.Bold,
                 alignment = TextAnchor.MiddleCenter,
+                wordWrap = false,
+                clipping = TextClipping.Overflow,
                 normal = { textColor = Color.white }
             };
             textStyle = new GUIStyle(GUI.skin.label)
@@ -144,18 +146,22 @@ namespace HideNSeek
             switch (Game.Flow.Phase)
             {
                 case MatchPhase.ModeSelect:
-                    GUI.Label(new Rect(cx - 300f, 30f, 600f, 60f), "HIDE-N-SEEK", titleStyle);
-                    if (GUI.Button(new Rect(cx - 170f, cy - 40f, 160f, 60f), "1 Player (1)"))
+                    GUI.Label(new Rect(cx - 300f, 24f, 600f, 60f), "HIDE-N-SEEK", titleStyle);
+
+                    // The menu sits in a strip along the bottom so the maze behind it stays visible.
+                    float strip = Screen.height - 150f;
+                    GUI.Box(new Rect(0f, strip, Screen.width, 150f), GUIContent.none);
+                    if (GUI.Button(new Rect(cx - 180f, strip + 20f, 170f, 56f), "1 Player (1)"))
                     {
                         Game.SelectPlayers(1);
                     }
 
-                    if (GUI.Button(new Rect(cx + 10f, cy - 40f, 160f, 60f), "2 Players (2)"))
+                    if (GUI.Button(new Rect(cx + 10f, strip + 20f, 170f, 56f), "2 Players (2)"))
                     {
                         Game.SelectPlayers(2);
                     }
 
-                    GUI.Label(new Rect(cx - 300f, cy + 30f, 600f, 30f), "2 players: keyboard + mouse, and a gamepad", textStyle);
+                    GUI.Label(new Rect(cx - 300f, strip + 90f, 600f, 30f), "2 players: keyboard + mouse, and a gamepad", textStyle);
                     break;
                 case MatchPhase.MapPreview:
                     DrawPreview(cx);
@@ -173,7 +179,7 @@ namespace HideNSeek
 
         private void DrawPreview(float cx)
         {
-            GUI.Label(new Rect(cx - 400f, 20f, 800f, 40f), "The maze — look around, then get ready", titleStyle);
+            GUI.Label(new Rect(cx - 400f, 16f, 800f, 50f), "The maze — look around, then get ready", titleStyle);
             GUI.Label(new Rect(cx - 400f, 70f, 800f, 30f), "Drag mouse or arrows: turn · scroll: zoom · green: exit · Esc: back", textStyle);
 
             float y = Screen.height - 150f;
