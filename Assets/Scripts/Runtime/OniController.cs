@@ -36,6 +36,12 @@ namespace HideNSeek
         /// <summary>True once the oni stands at its exact ambush spot (the hold timer runs from then).</summary>
         public bool IsAtAmbushSpot { get; private set; }
 
+        /// <summary>The oni's wind: a long chase leaves it spent and slow.</summary>
+        public OniStamina Stamina { get; } = new OniStamina();
+
+        /// <summary>Chase speed right now: a spent oni only manages a patrol walk.</summary>
+        public float CurrentChaseSpeed => Stamina.IsExhausted ? PatrolSpeed : ChaseSpeed;
+
         public Vector3 Velocity { get; private set; }
 
         Vector3 IDoorBody.Position => transform.position;
@@ -99,6 +105,7 @@ namespace HideNSeek
             nextCatchAt = 0f;
             nextVisionAt = 0f;
             canSeePlayer = false;
+            Stamina.Reset();
             System.Array.Clear(seen, 0, seen.Length);
 
             if (startingRoom != null)
@@ -136,6 +143,7 @@ namespace HideNSeek
             }
 
             LastIntent = intent;
+            Stamina.Tick(Time.deltaTime, intent.State == OniState.Chase);
             if (!intent.Hold)
             {
                 IsAtAmbushSpot = false;
@@ -198,6 +206,7 @@ namespace HideNSeek
                     Room = RoomMap.ToId(map.Nearest(rig.transform.position)),
                     Distance = FlatDistance(rig.transform.position),
                     Visible = seen[i],
+                    Walled = IsWalledOff(rig),
                     Moving = player.IsMoving,
                     // Walking is silent: it must not trigger the moving-nearby senses that running does.
                     MovingRecently = (player.IsMoving && player.CurrentGait != Gait.Walk) || player.WasMovingRecently,
@@ -214,6 +223,15 @@ namespace HideNSeek
             float dx = other.x - transform.position.x;
             float dz = other.z - transform.position.z;
             return Mathf.Sqrt(dx * dx + dz * dz);
+        }
+
+        /// <summary>Something solid (a wall, a closed door leaf) lies between the oni's eyes and this player's chest.</summary>
+        private bool IsWalledOff(PlayerRig target)
+        {
+            Vector3 eye = transform.position + Vector3.up * EyeHeight;
+            Vector3 chest = target.transform.position + Vector3.up * 1f;
+            return Physics.Linecast(eye, chest, out RaycastHit hit, ~0, QueryTriggerInteraction.Ignore) &&
+                   hit.collider.GetComponentInParent<PlayerRig>() != target;
         }
 
         /// <summary>Whether the oni sees the first player still in the maze.</summary>
@@ -286,7 +304,9 @@ namespace HideNSeek
                 for (int i = 0; i < count; i++)
                 {
                     Collider other = sceneryHits[i];
-                    if (!other.name.StartsWith("Wall") && !other.name.StartsWith("DoorPost"))
+                    // Walls and posts always stop the oni; a door leaf only does while it is solid (jammed by something behind it).
+                    bool solidLeaf = other.name.StartsWith("Leaf") && other.gameObject.layer != Door.LeafLayer;
+                    if (!other.name.StartsWith("Wall") && !other.name.StartsWith("DoorPost") && !solidLeaf)
                     {
                         continue;
                     }
@@ -376,7 +396,7 @@ namespace HideNSeek
                 PlayerRig pursued = PursuedPlayer(intent.TargetPlayerId);
                 if (pursued != null)
                 {
-                    MoveToward(pursued.transform.position, ChaseSpeed * SpeedFactor());
+                    MoveToward(pursued.transform.position, CurrentChaseSpeed * SpeedFactor());
                 }
 
                 return;
@@ -400,7 +420,7 @@ namespace HideNSeek
             }
 
             float speed = intent.State == OniState.Chase
-                ? ChaseSpeed
+                ? CurrentChaseSpeed
                 : (intent.State == OniState.Investigate ? InvestigateSpeed : PatrolSpeed);
             MoveToward(target, speed * SpeedFactor());
         }
@@ -465,7 +485,7 @@ namespace HideNSeek
 
             foreach (PlayerRig rig in players)
             {
-                if (!rig.IsActive || FlatDistance(rig.transform.position) > CatchDistance)
+                if (!rig.IsActive || FlatDistance(rig.transform.position) > CatchDistance || IsWalledOff(rig))
                 {
                     continue;
                 }

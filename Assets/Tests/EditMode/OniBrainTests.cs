@@ -628,5 +628,24 @@ namespace HideNSeek.Tests
             Assert.GreaterOrEqual(gaveUp, 0, "and was abandoned instead of lasting forever");
             Assert.That((gaveUp - began) * Dt, Is.InRange(19f, 21.5f), "after about the give-up time");
         }
+
+        [Test]
+        public void SomeoneRightBehindAWallIsNotNoticedByCloseness()
+        {
+            OniBrain brain = NewBrain(1, new RoomId(1, 1));
+            PlayerObservation behindWall = Quiet(0, new RoomId(2, 1), 1.0f);
+            behindWall.Walled = true;
+            OniIntent intent = brain.Tick(Dt, new RoomId(1, 1), One(behindWall));
+            Assert.AreNotEqual(OniState.Chase, intent.State, "a wall between them: no instant chase");
+        }
+
+        [Test]
+        public void SomeoneRightInFrontWithNothingBetweenIsStillNoticed()
+        {
+            OniBrain brain = NewBrain(1, new RoomId(1, 1));
+            PlayerObservation close = Quiet(0, new RoomId(2, 1), 1.0f);
+            OniIntent intent = brain.Tick(Dt, new RoomId(1, 1), One(close));
+            Assert.AreEqual(OniState.Chase, intent.State);
+        }
     }
 }

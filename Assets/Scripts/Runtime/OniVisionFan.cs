@@ -86,7 +86,8 @@ namespace HideNSeek
             }
 
             vertices[0] = new Vector3(eye.x, FloorHeight, eye.z);
-            colors[0] = new Color(tint.r, tint.g, tint.b, 0.38f);
+            float strength = oni.Stamina.IsExhausted ? 0.4f : 1f;
+            colors[0] = new Color(tint.r, tint.g, tint.b, 0.38f * strength);
 
             for (int i = 0; i <= RayCount; i++)
             {
@@ -99,7 +100,7 @@ namespace HideNSeek
                 }
 
                 vertices[i + 1] = new Vector3(eye.x + direction.x * distance, FloorHeight, eye.z + direction.z * distance);
-                colors[i + 1] = new Color(tint.r, tint.g, tint.b, 0.07f);
+                colors[i + 1] = new Color(tint.r, tint.g, tint.b, 0.07f * strength);
             }
 
             Mesh.vertices = vertices;

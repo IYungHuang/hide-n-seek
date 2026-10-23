@@ -1,0 +1,130 @@
+using System.Collections;
+using HideNSeek.Core;
+using NUnit.Framework;
+using UnityEditor.SceneManagement;
+using UnityEngine;
+using UnityEngine.TestTools;
+
+namespace HideNSeek.Tests
+{
+    public class OniStaminaPlayTests
+    {
+        private OniController oni;
+        private PlayerController player;
+        private RoomMap map;
+
+        [TearDown]
+        public void TearDown()
+        {
+            Time.captureFramerate = 0;
+        }
+
+        private IEnumerator Setup()
+        {
+            EditorSceneManager.LoadSceneInPlayMode(
+                "Assets/Scenes/Graybox.unity",
+                new UnityEngine.SceneManagement.LoadSceneParameters(UnityEngine.SceneManagement.LoadSceneMode.Single));
+            yield return null;
+            yield return null;
+
+            OniController[] onis = Object.FindObjectsOfType<OniController>();
+            oni = onis[0];
+            for (int i = 1; i < onis.Length; i++)
+            {
+                onis[i].enabled = false;
+            }
+
+            player = Object.FindObjectOfType<PlayerController>();
+            Object.FindObjectOfType<PlayerHealth>().MaxHealth = 999;
+            Object.FindObjectOfType<PlayerHealth>().ResetHealth();
+            player.InputSource = new ScriptedPlayerInput();
+            map = GrayboxGame.Instance.Map;
+            Time.captureFramerate = 60;
+        }
+
+        /// <summary>The player stands still in view; returns how far the oni got in half a second of chasing.</summary>
+        private IEnumerator HalfSecondOfChase(bool tired, System.Action<float> result)
+        {
+            Vector3 c = map.Get(new RoomId(1, 1)).Center;
+            player.Teleport(c + Vector3.right * 5f + Vector3.up * 0.1f);
+            player.transform.rotation = Quaternion.LookRotation(Vector3.left, Vector3.up);
+            oni.enabled = false;
+            yield return new WaitForSeconds(0f);
+            for (int i = 0; i < 90; i++)
+            {
+                yield return null; // let the landing noise from the teleport fade
+            }
+
+            oni.ResetOni();
+            oni.transform.position = c - Vector3.right * 5f + Vector3.up;
+            oni.transform.rotation = Quaternion.LookRotation(Vector3.right, Vector3.up);
+            Physics.SyncTransforms();
+            oni.Stamina.Reset();
+            if (tired)
+            {
+                oni.Stamina.Tick(9f, true);
+            }
+
+            oni.enabled = true;
+            for (int i = 0; i < 6; i++)
+            {
+                yield return null; // notice and start moving
+            }
+
+            Vector3 start = oni.transform.position;
+            for (int i = 0; i < 30; i++)
+            {
+                yield return null;
+            }
+
+            Assert.AreEqual(OniState.Chase, oni.State);
+            result(Vector3.Distance(start, oni.transform.position));
+        }
+
+        [UnityTest]
+        public IEnumerator ARestedOniChasesAtFullSpeed()
+        {
+            yield return Setup();
+            float moved = 0f;
+            yield return HalfSecondOfChase(false, d => moved = d);
+            Assert.Greater(moved, oni.ChaseSpeed * 0.5f * 0.8f);
+        }
+
+        [UnityTest]
+        public IEnumerator ATiredOniOnlyShufflesAtPatrolSpeed()
+        {
+            yield return Setup();
+            float moved = 0f;
+            yield return HalfSecondOfChase(true, d => moved = d);
+            Assert.Less(moved, oni.PatrolSpeed * 0.5f * 1.15f, "no faster than a patrol walk");
+            Assert.IsTrue(oni.Stamina.IsExhausted);
+        }
+
+        [UnityTest]
+        public IEnumerator ATiredOniBreathesHeavilyAndItsConeFades()
+        {
+            yield return Setup();
+            OniBreath breath = oni.GetComponent<OniBreath>();
+            OniVisionFan fan = oni.GetComponent<OniVisionFan>();
+            yield return null;
+            yield return null;
+            float restedAlpha = fan.Mesh.colors[0].a;
+            Assert.IsFalse(breath.IsBreathing);
+
+            oni.Stamina.Tick(9f, true);
+            yield return null;
+            yield return null;
+            Assert.IsTrue(breath.IsBreathing, "you can hear that it is spent");
+            Assert.Less(fan.Mesh.colors[0].a, restedAlpha * 0.7f, "the cone looks weaker");
+        }
+
+        [UnityTest]
+        public IEnumerator ResettingTheRoundRestsTheOni()
+        {
+            yield return Setup();
+            oni.Stamina.Tick(9f, true);
+            GrayboxGame.Instance.ResetRound();
+            Assert.IsFalse(oni.Stamina.IsExhausted);
+        }
+    }
+}

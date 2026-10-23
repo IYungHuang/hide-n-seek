@@ -202,7 +202,7 @@ namespace HideNSeek.Core
         private bool IsNearbyMovement(PlayerObservation p) =>
             p.MovingRecently && p.Distance <= tuning.AdjacentMovementRange && IsAdjacent(p);
 
-        private bool IsClose(PlayerObservation p) => p.Distance <= tuning.CloseSenseRange;
+        private bool IsClose(PlayerObservation p) => p.Distance <= tuning.CloseSenseRange && !p.Walled;
 
         private bool IsSensed(PlayerObservation p) =>
             p.Visible || IsHeard(p) || IsNearbyMovement(p) || IsClose(p);

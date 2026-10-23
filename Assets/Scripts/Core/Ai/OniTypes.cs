@@ -21,6 +21,9 @@ namespace HideNSeek.Core
         public bool LandingNoisy;
         public bool Overstay;
         public float NoiseLevel;
+
+        /// <summary>A wall or closed door is between the oni and this player, so being close does not count as noticing them.</summary>
+        public bool Walled;
     }
 
     /// <summary>A door pushed open somewhere. Distance is from the oni to the door; Loudness uses the player noise scale.</summary>

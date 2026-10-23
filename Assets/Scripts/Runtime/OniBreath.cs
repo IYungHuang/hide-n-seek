@@ -3,7 +3,7 @@ using UnityEngine;
 
 namespace HideNSeek
 {
-    /// <summary>The ambusher's heavy, rapid breathing: a 3D loop that plays only while the oni is lying in wait.</summary>
+    /// <summary>Heavy, rapid breathing: a 3D loop that plays while the oni lies in wait, and while it is too spent to run.</summary>
     [RequireComponent(typeof(OniController))]
     public class OniBreath : MonoBehaviour
     {
@@ -33,7 +33,7 @@ namespace HideNSeek
         private void Update()
         {
             GrayboxAudio audio = GrayboxAudio.Instance;
-            IsBreathing = oni != null && oni.State == OniState.Ambush && audio != null && audio.BreathClip != null;
+            IsBreathing = oni != null && (oni.State == OniState.Ambush || oni.Stamina.IsExhausted) && audio != null && audio.BreathClip != null;
             Source.mute = audio != null && audio.Muted;
 
             if (IsBreathing && !Source.isPlaying)

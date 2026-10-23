@@ -218,5 +218,24 @@ namespace HideNSeek.Tests
 
             Assert.Less(worst, 3f, "never stands idle for long, even with two targets to think about");
         }
+
+        [UnityTest]
+        public IEnumerator AClosedDoorBetweenThemMeansNoCatchAndNoChase()
+        {
+            yield return Setup();
+            Freeze();
+            Door door = map.Doors[0];
+            oni.enabled = false;
+            Place(b, map.Get(new RoomId(3, 0)).Center, Vector3.right);
+            Place(a, door.Midpoint + door.Normal * 0.6f, door.Normal);
+            yield return Frames(90); // let the landing noise from the teleport die down
+            PlaceOni(door.Midpoint - door.Normal * 0.6f, -door.Normal);
+            oni.enabled = true;
+            int before = a.Health.CurrentHealth;
+
+            yield return Frames(90);
+            Assert.AreEqual(before, a.Health.CurrentHealth, "not caught through a closed door");
+            Assert.AreNotEqual(OniState.Chase, oni.State, "not noticed through a closed door");
+        }
     }
 }
