@@ -12,15 +12,17 @@ namespace HideNSeek
         public bool IsInvulnerable => Time.time < invulnerableUntil;
 
         private float invulnerableUntil;
+        private PlayerRig rig;
 
         private void Awake()
         {
             CurrentHealth = MaxHealth;
+            rig = GetComponent<PlayerRig>();
         }
 
         public bool TakeDamage(int amount, string source)
         {
-            if (amount <= 0 || CurrentHealth <= 0 || IsInvulnerable)
+            if (amount <= 0 || CurrentHealth <= 0 || IsInvulnerable || (rig != null && !rig.IsActive))
             {
                 return false;
             }
@@ -36,7 +38,14 @@ namespace HideNSeek
 
             if (CurrentHealth <= 0 && GrayboxGame.Instance != null)
             {
-                GrayboxGame.Instance.OnPlayerDown(source);
+                if (rig != null)
+                {
+                    GrayboxGame.Instance.OnPlayerDown(rig, source);
+                }
+                else
+                {
+                    GrayboxGame.Instance.OnPlayerDown(source);
+                }
             }
 
             return true;

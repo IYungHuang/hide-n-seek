@@ -22,6 +22,22 @@ namespace HideNSeek
             }
         }
 
+        public void AddDoorBody(IDoorBody body)
+        {
+            foreach (Door door in Doors)
+            {
+                door.AddBody(body);
+            }
+        }
+
+        public void RemoveDoorBody(IDoorBody body)
+        {
+            foreach (Door door in Doors)
+            {
+                door.RemoveBody(body);
+            }
+        }
+
         public static RoomId ToId(Room room) => new RoomId(room.Coord.x, room.Coord.y);
 
         public Room Get(RoomId id) => byId[id];

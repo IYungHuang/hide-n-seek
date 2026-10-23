@@ -6,9 +6,10 @@ namespace HideNSeek
     {
         private void OnTriggerEnter(Collider other)
         {
-            if (other.GetComponentInParent<PlayerController>() != null && GrayboxGame.Instance != null)
+            PlayerRig rig = other.GetComponentInParent<PlayerRig>();
+            if (rig != null && GrayboxGame.Instance != null)
             {
-                GrayboxGame.Instance.Win();
+                GrayboxGame.Instance.PlayerEscaped(rig);
             }
         }
     }

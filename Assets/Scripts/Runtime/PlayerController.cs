@@ -19,6 +19,9 @@ namespace HideNSeek
         /// <summary>Where intent comes from. Defaults to keyboard and mouse; swap for touch, bots, or network input.</summary>
         public IPlayerInput InputSource;
 
+        /// <summary>An out or escaped player stands still: no input, no movement, no noise.</summary>
+        public bool Frozen { get; set; }
+
         public bool IsSprinting { get; private set; }
         public Gait CurrentGait { get; private set; }
         public bool IsLandingNoisy => Time.time - lastLandingTime <= LandingNoiseSeconds;
@@ -102,8 +105,9 @@ namespace HideNSeek
 
         private void Update()
         {
-            if (GrayboxGame.Instance != null &&
-                (GrayboxGame.Instance.RoundOver || GrayboxGame.Instance.IsPaused))
+            if (Frozen ||
+                (GrayboxGame.Instance != null &&
+                 (GrayboxGame.Instance.RoundOver || GrayboxGame.Instance.IsPaused)))
             {
                 IsMoving = false;
                 IsSprinting = false;

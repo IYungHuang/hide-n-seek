@@ -1,5 +1,6 @@
 using System.Collections;
 using System.Collections.Generic;
+using HideNSeek.Core;
 using UnityEngine;
 
 namespace HideNSeek
@@ -8,6 +9,8 @@ namespace HideNSeek
     {
         public static GrayboxGame Instance { get; private set; }
 
+        /// <summary>Every player in this match; one in single-player. The fields below are shortcuts for the first.</summary>
+        public List<PlayerRig> Players = new List<PlayerRig>();
         public PlayerController Player;
         public PlayerHealth Health;
         public PlayerPressure Pressure;
@@ -21,6 +24,10 @@ namespace HideNSeek
         public bool RoundOver { get; private set; }
         public bool IsPaused { get; private set; }
 
+        /// <summary>Who is still in the maze and how the round ended.</summary>
+        public CoopRound Round => round ?? (round = new CoopRound(Mathf.Max(1, Players.Count)));
+
+        private CoopRound round;
         private Coroutine resetRoutine;
 
         private void Awake()
@@ -99,36 +106,91 @@ namespace HideNSeek
 
         public void OnPlayerDown(string source)
         {
-            if (RoundOver)
+            if (Players.Count > 0)
+            {
+                OnPlayerDown(Players[0], source);
+            }
+        }
+
+        public void OnPlayerDown(PlayerRig rig, string source)
+        {
+            if (RoundOver || rig == null || !rig.IsActive)
             {
                 return;
             }
 
-            RoundOver = true;
-            Message = "CAUGHT by " + source + " — resetting...";
-            if (GrayboxAudio.Instance != null)
+            rig.SetOut();
+            Round.MarkOut(rig.Id);
+            if (Players.Count <= 1)
             {
-                GrayboxAudio.Instance.PlayLose();
+                EndRound("CAUGHT by " + source + " — resetting...", false, 2f);
             }
-
-            ScheduleReset(2f);
+            else if (Round.IsOver)
+            {
+                FinishCoopRound();
+            }
         }
 
         public void Win()
         {
-            if (RoundOver)
+            if (Players.Count > 0)
+            {
+                PlayerEscaped(Players[0]);
+            }
+        }
+
+        public void PlayerEscaped(PlayerRig rig)
+        {
+            if (RoundOver || rig == null || !rig.IsActive)
             {
                 return;
             }
 
+            rig.SetEscaped();
+            Round.MarkEscaped(rig.Id);
+            if (Players.Count <= 1)
+            {
+                EndRound("ESCAPED — press R to restart", true, 4f);
+            }
+            else if (Round.IsOver)
+            {
+                FinishCoopRound();
+            }
+        }
+
+        private void FinishCoopRound()
+        {
+            switch (Round.Outcome)
+            {
+                case CoopOutcome.Perfect:
+                    EndRound("PERFECT — both escaped", true, 4f);
+                    break;
+                case CoopOutcome.Success:
+                    EndRound("ONE ESCAPED — the team made it out", true, 4f);
+                    break;
+                default:
+                    EndRound("BOTH CAUGHT — resetting...", false, 4f);
+                    break;
+            }
+        }
+
+        private void EndRound(string message, bool won, float resetDelay)
+        {
             RoundOver = true;
-            Message = "ESCAPED — press R to restart";
+            Message = message;
             if (GrayboxAudio.Instance != null)
             {
-                GrayboxAudio.Instance.PlayWin();
+                if (won)
+                {
+                    GrayboxAudio.Instance.PlayWin();
+                }
+                else
+                {
+                    GrayboxAudio.Instance.PlayLose();
+                }
             }
 
-            ScheduleReset(4f);
+            ScheduleReset(resetDelay);
         }
 
         public void ResetRound()
@@ -147,20 +209,7 @@ namespace HideNSeek
             RoundOver = false;
             Message = "";
 
-            if (Health != null)
-            {
-                Health.ResetHealth();
-            }
-
-            if (Pressure != null)
-            {
-                Pressure.ResetAll();
-            }
-
-            if (Stamina != null)
-            {
-                Stamina.ResetStamina();
-            }
+            round = null;
 
             if (Director != null)
             {
@@ -177,10 +226,9 @@ namespace HideNSeek
                 Map.NoiseLog.Clear();
             }
 
-            if (Player != null)
+            foreach (PlayerRig rig in Players)
             {
-                Player.Teleport(SpawnPosition);
-                Player.transform.rotation = Quaternion.identity;
+                rig.ResetForRound();
             }
 
             if (Onis != null && Onis.Count > 0)

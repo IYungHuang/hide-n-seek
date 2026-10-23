@@ -13,6 +13,14 @@ namespace HideNSeek
         private const float WallThickness = 0.5f;
         private const float DoorWidth = 1.8f;
         private const int OniCount = 2;
+        private const int FirstBodyLayer = 8;
+        private const float SpawnSpread = 1.5f;
+
+        /// <summary>How many players the next match builds (1 or 2). Set before the scene loads.</summary>
+        public static int PlayerCount = 1;
+
+        /// <summary>Skip the start menu and map preview and begin at once. Tests set this.</summary>
+        public static bool SkipMenu;
 
         private readonly HoneycombLayout layout = new HoneycombLayout(GridWidth, GridHeight);
         private readonly Dictionary<Vector2Int, Room> rooms = new Dictionary<Vector2Int, Room>();
@@ -223,10 +231,13 @@ namespace HideNSeek
         private void RegisterAllDoorBodies()
         {
             List<IDoorBody> bodies = new List<IDoorBody>();
-            PlayerController player = FindObjectOfType<PlayerController>();
-            if (player != null)
+            GrayboxGame current = FindObjectOfType<GrayboxGame>();
+            if (current != null)
             {
-                bodies.Add(player);
+                foreach (PlayerRig rig in current.Players)
+                {
+                    bodies.Add(rig.Controller);
+                }
             }
 
             foreach (OniController oni in FindObjectsOfType<OniController>())
@@ -325,9 +336,36 @@ namespace HideNSeek
 
         private void CreatePlayerAndGame()
         {
-            Vector3 spawn = rooms[new Vector2Int(0, 0)].Center + Vector3.up * 0.1f;
+            Vector3 center = rooms[new Vector2Int(0, 0)].Center + Vector3.up * 0.1f;
+            int count = Mathf.Clamp(PlayerCount, 1, 2);
 
-            GameObject player = new GameObject("Player");
+            GameObject gameObject = new GameObject("Game");
+            GrayboxGame game = gameObject.AddComponent<GrayboxGame>();
+            game.Map = roomMap;
+            game.SpawnPosition = center;
+
+            for (int i = 0; i < count; i++)
+            {
+                Vector3 spawn = count == 1 ? center : center + Vector3.right * ((i == 0 ? -1f : 1f) * SpawnSpread);
+                game.Players.Add(CreatePlayer(i, count, spawn));
+            }
+
+            PlayerRig first = game.Players[0];
+            game.Player = first.Controller;
+            game.Health = first.Health;
+            game.Pressure = first.Pressure;
+            game.Stamina = first.Stamina;
+
+            GrayboxHUD hud = gameObject.AddComponent<GrayboxHUD>();
+            hud.Health = first.Health;
+            hud.Pressure = first.Pressure;
+            hud.Stamina = first.Stamina;
+            hud.Game = game;
+        }
+
+        private PlayerRig CreatePlayer(int index, int count, Vector3 spawn)
+        {
+            GameObject player = new GameObject(index == 0 ? "Player" : "Player" + (index + 1));
             player.tag = "Player";
             player.transform.position = spawn;
 
@@ -336,12 +374,21 @@ namespace HideNSeek
             character.radius = 0.35f;
             character.center = new Vector3(0f, 0.9f, 0f);
 
-            player.AddComponent<GrayboxAudio>();
+            if (index == 0)
+            {
+                player.AddComponent<GrayboxAudio>();
+            }
+
             PlayerPeek peek = player.AddComponent<PlayerPeek>();
             peek.Map = roomMap;
+            PlayerRig rig = player.AddComponent<PlayerRig>();
             PlayerController controller = player.AddComponent<PlayerController>();
             PlayerHealth health = player.AddComponent<PlayerHealth>();
             PlayerPressure pressure = player.AddComponent<PlayerPressure>();
+            if (index > 0)
+            {
+                controller.InputSource = new PadSlotInput();
+            }
 
             GameObject cameraObject = new GameObject("PlayerCamera");
             cameraObject.transform.SetParent(player.transform, false);
@@ -351,23 +398,46 @@ namespace HideNSeek
             camera.farClipPlane = 200f;
             camera.clearFlags = CameraClearFlags.SolidColor;
             camera.backgroundColor = new Color(0.015f, 0.018f, 0.03f);
-            cameraObject.AddComponent<AudioListener>();
+            camera.depth = index;
+            if (index == 0)
+            {
+                cameraObject.AddComponent<AudioListener>();
+            }
+
             controller.Cam = camera;
 
-            GameObject gameObject = new GameObject("Game");
-            GrayboxGame game = gameObject.AddComponent<GrayboxGame>();
-            game.Player = controller;
-            game.Health = health;
-            game.Pressure = pressure;
-            game.Stamina = player.GetComponent<PlayerStamina>();
-            game.Map = roomMap;
-            game.SpawnPosition = spawn;
+            rig.Id = index;
+            rig.Controller = controller;
+            rig.Health = health;
+            rig.Pressure = pressure;
+            rig.Stamina = player.GetComponent<PlayerStamina>();
+            rig.Peek = peek;
+            rig.Camera = camera;
+            rig.Map = roomMap;
+            rig.Spawn = spawn;
 
-            GrayboxHUD hud = gameObject.AddComponent<GrayboxHUD>();
-            hud.Health = health;
-            hud.Pressure = pressure;
-            hud.Stamina = player.GetComponent<PlayerStamina>();
-            hud.Game = game;
+            if (count > 1)
+            {
+                rig.Body = CreatePlayerBody(player.transform, index);
+                camera.cullingMask &= ~(1 << (FirstBodyLayer + index));
+            }
+
+            return rig;
+        }
+
+        /// <summary>A coloured capsule other players see; it sits on its own layer so the owner's camera skips it.</summary>
+        private GameObject CreatePlayerBody(Transform parent, int index)
+        {
+            GameObject body = GameObject.CreatePrimitive(PrimitiveType.Capsule);
+            body.name = "Body";
+            Destroy(body.GetComponent<Collider>());
+            body.transform.SetParent(parent, false);
+            body.transform.localPosition = new Vector3(0f, 0.9f, 0f);
+            body.transform.localScale = new Vector3(0.7f, 0.9f, 0.7f);
+            body.layer = FirstBodyLayer + index;
+            body.GetComponent<Renderer>().sharedMaterial = MakeMaterial(
+                "PlayerBody" + index, index == 0 ? new Color(0.2f, 0.45f, 0.95f) : new Color(0.2f, 0.85f, 0.4f));
+            return body;
         }
 
         private void CreateOnis()
@@ -380,10 +450,10 @@ namespace HideNSeek
                 new Vector2Int(1, GridHeight - 1)
             };
 
-            PlayerController player = FindObjectOfType<PlayerController>();
-            PlayerHealth health = FindObjectOfType<PlayerHealth>();
-            PlayerPressure pressure = FindObjectOfType<PlayerPressure>();
             GrayboxGame game = FindObjectOfType<GrayboxGame>();
+            PlayerController player = game.Player;
+            PlayerHealth health = game.Health;
+            PlayerPressure pressure = game.Pressure;
             int count = Mathf.Min(OniCount, startCoords.Length);
             ulong runSeed = (ulong)System.DateTime.UtcNow.Ticks;
             Debug.Log("Oni run seed: " + runSeed);

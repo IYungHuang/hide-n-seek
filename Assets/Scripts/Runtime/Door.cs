@@ -123,6 +123,28 @@ namespace HideNSeek
             bodies.AddRange(doorBodies);
         }
 
+        public void AddBody(IDoorBody who)
+        {
+            if (who != null && !bodies.Contains(who))
+            {
+                bodies.Add(who);
+            }
+        }
+
+        public void RemoveBody(IDoorBody who)
+        {
+            bodies.Remove(who);
+            if (peeker == who)
+            {
+                peeker = null;
+            }
+
+            if (heldPusher == who)
+            {
+                heldPusher = null;
+            }
+        }
+
         public void SetPeek(IDoorBody who, int side, bool on)
         {
             if (on)

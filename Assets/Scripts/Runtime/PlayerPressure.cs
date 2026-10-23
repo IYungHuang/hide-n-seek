@@ -32,7 +32,7 @@ namespace HideNSeek
 
         public void EnterRoom(Room room)
         {
-            if (room == null || CurrentRoom == room)
+            if (room == null || CurrentRoom == room || !enabled)
             {
                 return;
             }
