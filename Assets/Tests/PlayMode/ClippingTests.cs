@@ -1,0 +1,130 @@
+using System.Collections;
+using HideNSeek.Core;
+using NUnit.Framework;
+using UnityEngine;
+using UnityEngine.TestTools;
+using UnityEditor.SceneManagement;
+
+namespace HideNSeek.Tests
+{
+    public class ClippingTests
+    {
+        private PlayerController player;
+        private ScriptedPlayerInput input;
+        private OniController oni;
+        private RoomMap map;
+
+        private IEnumerator Setup()
+        {
+            EditorSceneManager.LoadSceneInPlayMode(
+                "Assets/Scenes/Graybox.unity",
+                new UnityEngine.SceneManagement.LoadSceneParameters(UnityEngine.SceneManagement.LoadSceneMode.Single));
+            yield return null;
+            yield return null;
+
+            OniController[] onis = Object.FindObjectsOfType<OniController>();
+            oni = onis[0];
+            for (int i = 1; i < onis.Length; i++)
+            {
+                onis[i].enabled = false;
+            }
+
+            player = Object.FindObjectOfType<PlayerController>();
+            input = new ScriptedPlayerInput();
+            player.InputSource = input;
+            map = Object.FindObjectOfType<GrayboxGame>().Map;
+            Time.captureFramerate = 60;
+            Physics.SyncTransforms();
+        }
+
+        [TearDown]
+        public void TearDown()
+        {
+            Time.captureFramerate = 0;
+        }
+
+        private static int SceneryOverlaps(Vector3 center, float radius)
+        {
+            Collider[] hits = Physics.OverlapCapsule(center + Vector3.up * -0.4f, center + Vector3.up * 0.9f, radius, ~0, QueryTriggerInteraction.Ignore);
+            int count = 0;
+            foreach (Collider c in hits)
+            {
+                if (c.name.StartsWith("Wall") || c.name.StartsWith("DoorPost"))
+                {
+                    count++;
+                }
+            }
+
+            return count;
+        }
+
+        [UnityTest]
+        public IEnumerator TheOniIsPushedOutOfWallsAndDoorPosts()
+        {
+            yield return Setup();
+            oni.PatrolSpeed = oni.InvestigateSpeed = oni.ChaseSpeed = 0f;
+            player.Teleport(map.Get(new RoomId(0, 0)).Center + Vector3.up * 0.1f);
+            Vector3 c = map.Get(new RoomId(1, 1)).Center;
+
+            // On a wall segment, and beside a door post (posts stand at +-0.9 along the edge).
+            foreach (Vector3 offset in new[] { new Vector3(6.5f, 0f, 3f), new Vector3(6.5f, 0f, 1.0f), new Vector3(-6.5f, 0f, -2.5f) })
+            {
+                oni.ResetOni();
+                oni.transform.position = c + offset + Vector3.up;
+                Physics.SyncTransforms();
+                Assert.Greater(SceneryOverlaps(oni.transform.position, 0.44f), 0, "setup: the oni starts inside geometry at " + offset);
+
+                yield return Frames(3);
+                Assert.AreEqual(0, SceneryOverlaps(oni.transform.position, 0.42f), "the oni is out of the wall again at " + offset);
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator SprintingAtADoorFromAnyAngleNeverPutsTheCameraInsideTheLeaf()
+        {
+            yield return Setup();
+            oni.enabled = false;
+            Door door = map.Doors[0];
+
+            int cameraInLeaf = 0;
+            int bodyInLeaf = 0;
+            foreach (float lateral in new[] { 0f, 2.2f, -2.2f, 3.5f })
+            {
+                door.ForceClose();
+                Vector3 start = door.Midpoint - door.Normal * 4.5f + door.Direction * lateral;
+                player.Teleport(start + Vector3.up * 0.1f);
+                player.transform.rotation = Quaternion.LookRotation(door.Midpoint - start, Vector3.up);
+                Physics.SyncTransforms();
+                input.Current = default;
+                yield return Frames(30);
+
+                input.Current = new PlayerInputFrame { MoveY = 1f, Sprint = true };
+                for (int i = 0; i < 75; i++)
+                {
+                    yield return null;
+                    foreach (Collider hit in Physics.OverlapSphere(player.Cam.transform.position, 0.12f, ~0, QueryTriggerInteraction.Ignore))
+                    {
+                        if (hit.name.StartsWith("Leaf")) cameraInLeaf++;
+                    }
+
+                    Vector3 p = player.transform.position;
+                    foreach (Collider hit in Physics.OverlapCapsule(p + Vector3.up * 0.4f, p + Vector3.up * 1.4f, 0.3f, ~0, QueryTriggerInteraction.Ignore))
+                    {
+                        if (hit.name.StartsWith("Leaf")) bodyInLeaf++;
+                    }
+                }
+            }
+
+            Assert.AreEqual(0, cameraInLeaf, "the door swings clear before the camera arrives");
+            Assert.LessOrEqual(bodyInLeaf, 3, "and the body barely touches it");
+        }
+
+        private static IEnumerator Frames(int count)
+        {
+            for (int i = 0; i < count; i++)
+            {
+                yield return null;
+            }
+        }
+    }
+}

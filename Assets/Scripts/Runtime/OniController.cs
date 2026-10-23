@@ -46,6 +46,8 @@ namespace HideNSeek
         private readonly List<PlayerObservation> observations = new List<PlayerObservation>(1);
         private readonly List<DoorNoise> doorNoises = new List<DoorNoise>();
         private float scanBaseYaw;
+        private CapsuleCollider bodyShape;
+        private readonly Collider[] sceneryHits = new Collider[16];
         private float scanTime;
         private RoomMap map;
         private OniBrain brain;
@@ -71,6 +73,12 @@ namespace HideNSeek
             map = roomMap;
             startingRoom = startRoom;
             brain = new OniBrain(roomMap.Layout, random, Tuning);
+
+            // A trigger shape used only to measure and undo overlap with walls; it never blocks the player or rays.
+            bodyShape = gameObject.AddComponent<CapsuleCollider>();
+            bodyShape.isTrigger = true;
+            bodyShape.radius = 0.5f;
+            bodyShape.height = 2f;
             ResetOni();
         }
 
@@ -126,6 +134,7 @@ namespace HideNSeek
                 Move(intent);
             }
 
+            ResolveScenery();
             TryCatch();
 
             if (Time.deltaTime > 0f)
@@ -202,6 +211,52 @@ namespace HideNSeek
             scanTime += Time.deltaTime;
             float yaw = scanBaseYaw + Mathf.Sin(scanTime * (2f * Mathf.PI / Tuning.ScanSeconds)) * 70f;
             transform.rotation = Quaternion.Euler(0f, yaw, 0f);
+        }
+
+        /// <summary>
+        /// The oni moves by transform, so a straight chase can cut corners through walls and door posts. Push it back out
+        /// along the shortest way; it then slides along the wall instead of sinking into it.
+        /// </summary>
+        private void ResolveScenery()
+        {
+            if (bodyShape == null)
+            {
+                return;
+            }
+
+            for (int pass = 0; pass < 2; pass++)
+            {
+                Vector3 position = transform.position;
+                int count = Physics.OverlapCapsuleNonAlloc(
+                    position + Vector3.up * -0.65f, position + Vector3.up * 0.65f, 0.45f, sceneryHits, ~0, QueryTriggerInteraction.Ignore);
+                bool moved = false;
+                for (int i = 0; i < count; i++)
+                {
+                    Collider other = sceneryHits[i];
+                    if (!other.name.StartsWith("Wall") && !other.name.StartsWith("DoorPost"))
+                    {
+                        continue;
+                    }
+
+                    if (Physics.ComputePenetration(
+                            bodyShape, transform.position, transform.rotation,
+                            other, other.transform.position, other.transform.rotation,
+                            out Vector3 direction, out float distance))
+                    {
+                        direction.y = 0f;
+                        if (direction.sqrMagnitude > 0.0001f)
+                        {
+                            transform.position += direction.normalized * distance;
+                            moved = true;
+                        }
+                    }
+                }
+
+                if (!moved)
+                {
+                    break;
+                }
+            }
         }
 
         private float SpeedFactor()
