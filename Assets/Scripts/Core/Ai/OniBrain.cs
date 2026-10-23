@@ -44,6 +44,12 @@ namespace HideNSeek.Core
 
         public OniState State { get; private set; }
 
+        /// <summary>
+        /// Set by the engine layer: is the oni standing at its exact ambush spot? The hold timer only runs while true.
+        /// Defaults to true so a brain with no engine layer holds as soon as it is in the right room.
+        /// </summary>
+        public bool AtAmbushSpot { get; set; } = true;
+
         /// <param name="intel">Belief and ambush data shared by every oni; null makes a private one this brain advances itself.</param>
         public OniBrain(IMapLayout layout, IRandom random, OniTuning tuning, OniIntel intel = null, int oniId = 0)
         {
@@ -83,6 +89,7 @@ namespace HideNSeek.Core
             ambushSpot = null;
             ambushHoldUntil = 0f;
             ambushHolding = false;
+            AtAmbushSpot = true;
             intel.ReleaseClaim(oniId);
             if (ownsIntel)
             {
@@ -353,8 +360,10 @@ namespace HideNSeek.Core
                 return;
             }
 
-            if (currentRoom != ambushSpot.Value.Room)
+            if (currentRoom != ambushSpot.Value.Room || !AtAmbushSpot)
             {
+                // Still on the way: the waiting does not start until the oni is really there.
+                ambushHolding = false;
                 return;
             }
 

@@ -235,7 +235,7 @@ namespace HideNSeek.Tests
                     new Vector3(player.transform.position.x, 0f, player.transform.position.z));
 
                 // Standing on top of the player is attacking, not idling.
-                if (moved > 0.005f || oni.IsScanning || toPlayer < 2f)
+                if (moved > 0.005f || oni.IsScanning || oni.IsHolding || toPlayer < 2f)
                 {
                     still = 0f;
                 }

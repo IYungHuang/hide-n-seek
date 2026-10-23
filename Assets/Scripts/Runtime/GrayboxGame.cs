@@ -13,6 +13,7 @@ namespace HideNSeek
         public PlayerPressure Pressure;
         public PlayerStamina Stamina;
         public RoomMap Map;
+        public OniDirector Director;
         public OniController Oni;
         public List<OniController> Onis = new List<OniController>();
         public Vector3 SpawnPosition;
@@ -159,6 +160,11 @@ namespace HideNSeek
             if (Stamina != null)
             {
                 Stamina.ResetStamina();
+            }
+
+            if (Director != null)
+            {
+                Director.ResetRun();
             }
 
             if (Map != null)

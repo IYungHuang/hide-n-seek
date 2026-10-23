@@ -43,7 +43,7 @@ namespace HideNSeek
             entries.Add(new Entry(TotalAdded, a, b, loudness, position, Time.time, source));
         }
 
-        /// <summary>Appends recent noises, skipping the listener's own, with distances measured from the listener.</summary>
+        /// <summary>Appends recent door noises the player made, with distances measured from the listener (the listener's own and other onis' are skipped).</summary>
         public void Collect(Vector3 listener, IDoorBody self, List<DoorNoise> into)
         {
             entries.RemoveAll(e => Time.time - e.Time > LifetimeSeconds);
@@ -51,6 +51,12 @@ namespace HideNSeek
             foreach (Entry entry in entries)
             {
                 if (entry.Source != null && ReferenceEquals(entry.Source, self))
+                {
+                    continue;
+                }
+
+                // Onis opening doors is not evidence of the player; only the player's doors are worth investigating.
+                if (entry.Source is OniController)
                 {
                     continue;
                 }

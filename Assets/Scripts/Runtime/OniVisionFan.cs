@@ -15,6 +15,7 @@ namespace HideNSeek
         private static readonly Color PatrolColor = new Color(1f, 0.85f, 0.2f);
         private static readonly Color InvestigateColor = new Color(1f, 0.5f, 0.1f);
         private static readonly Color ChaseColor = new Color(1f, 0.1f, 0.1f);
+        private static readonly Color AmbushColor = new Color(0.3f, 0.55f, 1f);
 
         private OniController oni;
         private GameObject fanObject;
@@ -64,9 +65,22 @@ namespace HideNSeek
             forward.Normalize();
             float half = oni.Tuning.VisionHalfAngleDegrees;
 
-            Color tint = oni.State == HideNSeek.Core.OniState.Chase
-                ? ChaseColor
-                : (oni.State == HideNSeek.Core.OniState.Investigate ? InvestigateColor : PatrolColor);
+            Color tint;
+            switch (oni.State)
+            {
+                case HideNSeek.Core.OniState.Chase:
+                    tint = ChaseColor;
+                    break;
+                case HideNSeek.Core.OniState.Investigate:
+                    tint = InvestigateColor;
+                    break;
+                case HideNSeek.Core.OniState.Ambush:
+                    tint = AmbushColor;
+                    break;
+                default:
+                    tint = PatrolColor;
+                    break;
+            }
 
             vertices[0] = new Vector3(eye.x, FloorHeight, eye.z);
             colors[0] = new Color(tint.r, tint.g, tint.b, 0.38f);

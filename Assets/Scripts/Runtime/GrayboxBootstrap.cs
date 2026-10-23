@@ -388,6 +388,14 @@ namespace HideNSeek
             ulong runSeed = (ulong)System.DateTime.UtcNow.Ticks;
             Debug.Log("Oni run seed: " + runSeed);
 
+            OniDirector director = null;
+            if (game != null)
+            {
+                director = game.gameObject.AddComponent<OniDirector>();
+                director.Setup(layout, new BeliefTuning(), SeededRandom.Derive(runSeed, 99UL));
+                game.Director = director;
+            }
+
             for (int i = 0; i < count; i++)
             {
                 Room startRoom = rooms[startCoords[i]];
@@ -406,7 +414,9 @@ namespace HideNSeek
                 }
 
                 OniController controller = oni.AddComponent<OniController>();
-                controller.Setup(player, health, pressure, roomMap, startRoom, SeededRandom.Derive(runSeed, (ulong)i));
+                controller.Setup(
+                    player, health, pressure, roomMap, startRoom, SeededRandom.Derive(runSeed, (ulong)i),
+                    director != null ? director.Intel : null, i);
                 AddOniFace(oni);
                 oni.AddComponent<OniVisionFan>().Setup(controller, visionFanMaterial);
 

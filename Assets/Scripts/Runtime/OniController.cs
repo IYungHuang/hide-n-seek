@@ -30,6 +30,14 @@ namespace HideNSeek
         public bool CanSeePlayer => canSeePlayer;
         public bool IsScanning { get; private set; }
 
+        /// <summary>Standing still on purpose at an ambush spot.</summary>
+        public bool IsHolding { get; private set; }
+
+        public OniIntent LastIntent { get; private set; }
+
+        /// <summary>True once the oni stands at its exact ambush spot (the hold timer runs from then).</summary>
+        public bool IsAtAmbushSpot { get; private set; }
+
         public Vector3 Velocity { get; private set; }
 
         Vector3 IDoorBody.Position => transform.position;
@@ -65,14 +73,16 @@ namespace HideNSeek
             PlayerPressure playerPressure,
             RoomMap roomMap,
             Room startRoom,
-            IRandom random)
+            IRandom random,
+            OniIntel intel,
+            int oniId)
         {
             Player = player;
             PlayerHealth = playerHealth;
             PlayerPressure = playerPressure;
             map = roomMap;
             startingRoom = startRoom;
-            brain = new OniBrain(roomMap.Layout, random, Tuning);
+            brain = new OniBrain(roomMap.Layout, random, Tuning, intel, oniId);
 
             // A trigger shape used only to measure and undo overlap with walls; it never blocks the player or rays.
             bodyShape = gameObject.AddComponent<CapsuleCollider>();
@@ -85,6 +95,10 @@ namespace HideNSeek
         public void ResetOni()
         {
             CurrentRoom = startingRoom;
+            IsHolding = false;
+            IsScanning = false;
+            IsAtAmbushSpot = false;
+            LastIntent = default;
             nextCatchAt = 0f;
             nextVisionAt = 0f;
             canSeePlayer = false;
@@ -116,6 +130,7 @@ namespace HideNSeek
             CurrentRoom = map.Nearest(transform.position);
             Observe();
             map.NoiseLog.Collect(transform.position, this, doorNoises);
+            brain.AtAmbushSpot = IsAtAmbushSpot;
             OniIntent intent = brain.Tick(Time.deltaTime, RoomMap.ToId(CurrentRoom), observations, doorNoises);
 
             if (brain.TakeAlert() && GrayboxAudio.Instance != null)
@@ -123,11 +138,22 @@ namespace HideNSeek
                 GrayboxAudio.Instance.PlayAlert();
             }
 
+            LastIntent = intent;
+            if (!intent.Hold)
+            {
+                IsAtAmbushSpot = false;
+            }
+
             bool wasScanning = IsScanning;
             IsScanning = intent.Scan;
+            IsHolding = intent.Hold;
             if (intent.Scan)
             {
                 Sweep(wasScanning);
+            }
+            else if (intent.Hold)
+            {
+                Ambush(intent);
             }
             else
             {
@@ -256,6 +282,41 @@ namespace HideNSeek
                 {
                     break;
                 }
+            }
+        }
+
+        /// <summary>
+        /// In the ambush room: walk to the spot just inside the door being watched, then stand still facing it.
+        /// The spot is 1.2 m inside the room from the door's midpoint and 1 m to one side of the doorway.
+        /// </summary>
+        private void Ambush(OniIntent intent)
+        {
+            Vector3 roomCenter = map.Get(intent.AmbushRoom).Center;
+            Vector3 doorMid = (roomCenter + map.Get(intent.AmbushWatch).Center) * 0.5f;
+            Vector3 inward = roomCenter - doorMid;
+            inward.y = 0f;
+            inward.Normalize();
+            Vector3 beside = Vector3.Cross(Vector3.up, inward).normalized;
+            Vector3 spot = doorMid + inward * 1.2f + beside * 1.0f;
+            spot.y = transform.position.y;
+
+            Vector3 toSpot = spot - transform.position;
+            toSpot.y = 0f;
+            if (toSpot.magnitude > 0.25f)
+            {
+                IsAtAmbushSpot = false;
+                MoveToward(spot, PatrolSpeed * SpeedFactor());
+                return;
+            }
+
+            IsAtAmbushSpot = true;
+
+            Vector3 toDoor = doorMid - transform.position;
+            toDoor.y = 0f;
+            if (toDoor.sqrMagnitude > 0.0001f)
+            {
+                transform.rotation = Quaternion.RotateTowards(
+                    transform.rotation, Quaternion.LookRotation(toDoor.normalized, Vector3.up), 240f * Time.deltaTime);
             }
         }
 

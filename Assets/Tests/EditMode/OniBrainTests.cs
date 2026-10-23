@@ -552,5 +552,48 @@ namespace HideNSeek.Tests
             float[] y = Run(new RoomId(2, 0));
             CollectionAssert.AreEqual(x, y, "belief must not leak the real player position");
         }
+
+        [Test]
+        public void TheHoldTimerOnlyStartsOnceTheOniIsActuallyAtTheSpot()
+        {
+            OniBrain brain = NewBrain(3, new RoomId(0, 0));
+            brain.AtAmbushSpot = false;
+
+            // Blind until an ambush begins and the oni is in the ambush room.
+            RoomId at = new RoomId(0, 0);
+            OniIntent intent = default;
+            int arrivedTick = -1;
+            for (int i = 0; i < 600 && arrivedTick < 0; i++)
+            {
+                intent = brain.Tick(Dt, at, Nobody);
+                if (!intent.PursueDirect && !intent.Scan && !intent.Hold && i % 15 == 0) at = intent.NextRoom;
+                if (intent.State == OniState.Ambush && intent.Hold)
+                {
+                    arrivedTick = i;
+                }
+            }
+
+            Assert.GreaterOrEqual(arrivedTick, 0, "reached the ambush room");
+
+            // Walking to the exact spot takes a while: the ambush must not expire meanwhile.
+            for (int i = 0; i < 150; i++)
+            {
+                intent = brain.Tick(Dt, at, Nobody);
+                Assert.AreEqual(OniState.Ambush, intent.State, "still ambushing after " + (i * Dt) + " s without reaching the spot");
+            }
+
+            brain.AtAmbushSpot = true;
+            int held = 0;
+            for (int i = 0; i < 100; i++)
+            {
+                intent = brain.Tick(Dt, at, Nobody);
+                if (intent.State == OniState.Ambush)
+                {
+                    held++;
+                }
+            }
+
+            Assert.That(held * Dt, Is.InRange(5.4f, 6.6f), "the six seconds count from arrival");
+        }
     }
 }

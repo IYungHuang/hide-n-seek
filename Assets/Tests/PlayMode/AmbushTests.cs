@@ -1,0 +1,183 @@
+using System.Collections;
+using System.Linq;
+using HideNSeek.Core;
+using NUnit.Framework;
+using UnityEngine;
+using UnityEngine.TestTools;
+using UnityEditor.SceneManagement;
+
+namespace HideNSeek.Tests
+{
+    public class AmbushTests
+    {
+        private OniController[] onis;
+        private PlayerController player;
+        private GrayboxGame game;
+        private RoomMap map;
+
+        private IEnumerator Setup()
+        {
+            EditorSceneManager.LoadSceneInPlayMode(
+                "Assets/Scenes/Graybox.unity",
+                new UnityEngine.SceneManagement.LoadSceneParameters(UnityEngine.SceneManagement.LoadSceneMode.Single));
+            yield return null;
+            yield return null;
+
+            onis = Object.FindObjectsOfType<OniController>();
+            player = Object.FindObjectOfType<PlayerController>();
+            game = Object.FindObjectOfType<GrayboxGame>();
+            map = game.Map;
+
+            // The player is far outside the maze: silent, out of sight, no spike noise. The onis get no evidence at all.
+            Object.FindObjectOfType<PlayerPressure>().SafeSeconds = 1000000f;
+            Object.FindObjectOfType<PlayerHealth>().MaxHealth = 999;
+            Object.FindObjectOfType<PlayerHealth>().ResetHealth();
+            player.InputSource = new ScriptedPlayerInput();
+            player.Teleport(new Vector3(1000f, 0.1f, 1000f));
+            Time.captureFramerate = 60;
+        }
+
+        [TearDown]
+        public void TearDown()
+        {
+            Time.captureFramerate = 0;
+        }
+
+        private static IEnumerator Frames(int count)
+        {
+            for (int i = 0; i < count; i++)
+            {
+                yield return null;
+            }
+        }
+
+        private OniController Holder() => onis.FirstOrDefault(o => o.IsHolding);
+
+        private IEnumerator WaitForHold(float maxSeconds)
+        {
+            float start = Time.time;
+            while (Holder() == null && Time.time - start < maxSeconds)
+            {
+                Assert.LessOrEqual(onis.Count(o => o.State == OniState.Ambush), 1, "only one oni ambushes at a time");
+                yield return null;
+            }
+        }
+
+        [UnityTest]
+        [Timeout(300000)]
+        public IEnumerator AfterTwentyFourSecondsWithNoEvidenceOneOniStandsAtADoor()
+        {
+            yield return Setup();
+            float begun = Time.time;
+            yield return WaitForHold(60f);
+
+            OniController holder = Holder();
+            Assert.NotNull(holder, "an oni should have settled into an ambush");
+            Assert.GreaterOrEqual(Time.time - begun, 23f, "not before about 24 s of finding nothing");
+
+            // Entering the room starts it; the oni may still have to walk to the spot beside the door.
+            float walking = Time.time;
+            while (!holder.IsAtAmbushSpot && Time.time - walking < 10f)
+            {
+                yield return null;
+            }
+
+            Assert.IsTrue(holder.IsAtAmbushSpot, "it reaches the spot");
+            yield return Frames(60);
+            Assert.AreEqual(OniState.Ambush, holder.State);
+            Assert.IsTrue(holder.IsHolding);
+
+            Vector3 roomCenter = map.Get(holder.LastIntent.AmbushRoom).Center;
+            Vector3 watchCenter = map.Get(holder.LastIntent.AmbushWatch).Center;
+            Vector3 doorMid = (roomCenter + watchCenter) * 0.5f;
+            Vector3 flat = new Vector3(holder.transform.position.x, 0f, holder.transform.position.z);
+            Assert.That(Vector3.Distance(flat, new Vector3(doorMid.x, 0f, doorMid.z)), Is.InRange(1.1f, 2.2f), "stands just inside the door");
+
+            Vector3 toDoor = doorMid - holder.transform.position;
+            toDoor.y = 0f;
+            Assert.Greater(Vector3.Dot(holder.transform.forward, toDoor.normalized), 0.85f, "and faces it");
+        }
+
+        [UnityTest]
+        [Timeout(300000)]
+        public IEnumerator TheAmbushEndsAndTheOniGoesBackToSearching()
+        {
+            yield return Setup();
+            yield return WaitForHold(60f);
+            OniController holder = Holder();
+            Assert.NotNull(holder);
+
+            float start = Time.time;
+            while (holder.State == OniState.Ambush && Time.time - start < 20f)
+            {
+                yield return null;
+            }
+
+            Assert.AreNotEqual(OniState.Ambush, holder.State, "the ambush is short");
+            Assert.Less(Time.time - start, 10f, "about six seconds of waiting");
+        }
+
+        [UnityTest]
+        [Timeout(300000)]
+        public IEnumerator AnAmbushIsBrokenWhenThePlayerAppearsInFrontOfTheOni()
+        {
+            yield return Setup();
+            yield return WaitForHold(60f);
+            OniController holder = Holder();
+            Assert.NotNull(holder);
+            yield return Frames(30);
+
+            player.Teleport(holder.transform.position + holder.transform.forward * 3f - Vector3.up * 0.9f);
+            Physics.SyncTransforms();
+            yield return Frames(45);
+
+            Assert.AreEqual(OniState.Chase, holder.State);
+            Assert.IsFalse(holder.IsHolding);
+        }
+
+        [UnityTest]
+        [Timeout(300000)]
+        public IEnumerator ResetRoundClearsBeliefHabitsAndAmbush()
+        {
+            yield return Setup();
+            yield return WaitForHold(60f);
+            Assert.NotNull(Holder());
+
+            OniIntel intel = game.Director.Intel;
+            intel.ReportSeen(new RoomId(2, 2));
+            intel.ReportSeen(new RoomId(2, 1));
+            Assert.Greater(intel.Belief[new RoomId(2, 1)], 0.5f);
+
+            game.ResetRound();
+
+            foreach (RoomId room in map.Layout.Rooms)
+            {
+                Assert.AreEqual(1f / 16f, intel.Belief[room], 0.01f, "belief is uniform again at " + room);
+            }
+
+            Assert.AreEqual(0f, intel.Habits.Frequency(new RoomId(2, 2), new RoomId(2, 1)));
+            Assert.AreEqual(0f, intel.SecondsSinceEvidence, 0.05f);
+            foreach (OniController oni in onis)
+            {
+                Assert.AreNotEqual(OniState.Ambush, oni.State);
+                Assert.IsFalse(oni.IsHolding);
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator OnisDoNotTreatEachOthersDoorPushesAsEvidenceOfThePlayer()
+        {
+            yield return Setup();
+            Assert.GreaterOrEqual(onis.Length, 2);
+            System.Collections.Generic.List<DoorNoise> heard = new System.Collections.Generic.List<DoorNoise>();
+
+            map.NoiseLog.Add(new RoomId(0, 0), new RoomId(1, 0), 1f, onis[1].transform.position, onis[0]);
+            map.NoiseLog.Collect(onis[1].transform.position, onis[1], heard);
+            Assert.AreEqual(0, heard.Count, "another oni's door is not the player");
+
+            map.NoiseLog.Add(new RoomId(0, 0), new RoomId(1, 0), 1f, onis[1].transform.position, player);
+            map.NoiseLog.Collect(onis[1].transform.position, onis[1], heard);
+            Assert.AreEqual(1, heard.Count, "the player's door still counts");
+        }
+    }
+}
