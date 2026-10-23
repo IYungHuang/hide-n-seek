@@ -29,6 +29,8 @@ namespace HideNSeek
         private Material oniMaterialAlt;
         private Material exitMaterial;
         private Material doorLeafMaterial;
+        private Material oniEyeMaterial;
+        private Material visionFanMaterial;
 
         private void Start()
         {
@@ -51,6 +53,8 @@ namespace HideNSeek
             oniMaterialAlt = MakeMaterial("OniAlt", new Color(0.95f, 0.38f, 0.05f));
             exitMaterial = MakeMaterial("Exit", new Color(0.1f, 0.95f, 0.45f));
             doorLeafMaterial = MakeMaterial("DoorLeaf", new Color(0.45f, 0.28f, 0.12f));
+            oniEyeMaterial = MakeMaterial("OniEye", new Color(1f, 0.92f, 0.2f));
+            visionFanMaterial = new Material(Shader.Find("Sprites/Default")) { name = "VisionFan" };
 
             hexFloorMesh = BuildHexPrismMesh(HexRadius, 0.5f);
             hexTriggerMesh = BuildHexPrismMesh(HexRadius + 0.35f, WallHeight);
@@ -202,6 +206,18 @@ namespace HideNSeek
                     }
                 }
             }
+        }
+
+        /// <summary>A bright visor on the front (+Z) so it is obvious which way the oni is facing.</summary>
+        private void AddOniFace(GameObject oni)
+        {
+            GameObject eyes = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            eyes.name = "Eyes";
+            Destroy(eyes.GetComponent<Collider>());
+            eyes.transform.SetParent(oni.transform, false);
+            eyes.transform.localPosition = new Vector3(0f, 0.5f, 0.5f);
+            eyes.transform.localScale = new Vector3(0.8f, 0.14f, 0.2f);
+            eyes.GetComponent<Renderer>().sharedMaterial = oniEyeMaterial;
         }
 
         private void RegisterAllDoorBodies()
@@ -391,6 +407,8 @@ namespace HideNSeek
 
                 OniController controller = oni.AddComponent<OniController>();
                 controller.Setup(player, health, pressure, roomMap, startRoom, SeededRandom.Derive(runSeed, (ulong)i));
+                AddOniFace(oni);
+                oni.AddComponent<OniVisionFan>().Setup(controller, visionFanMaterial);
 
                 if (game != null)
                 {

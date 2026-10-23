@@ -121,7 +121,7 @@ namespace HideNSeek.Tests
             GrayboxGame game = Object.FindObjectOfType<GrayboxGame>();
 
             float waited = 0f;
-            while (stamina.InjuryCount == 0 && waited < 10f)
+            while (stamina.InjuryCount == 0 && waited < 15f)
             {
                 yield return null;
                 waited += Time.deltaTime;

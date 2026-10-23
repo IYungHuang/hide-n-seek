@@ -1,0 +1,101 @@
+using UnityEngine;
+
+namespace HideNSeek
+{
+    /// <summary>
+    /// Draws what the oni can see as a translucent fan on the floor: the vision cone, cut short by anything that blocks
+    /// sight (walls, closed door leaves). The fan only shows the nearest part of the real range so it stays readable.
+    /// </summary>
+    public class OniVisionFan : MonoBehaviour
+    {
+        public int RayCount = 24;
+        public float VisualRange = 14f;
+        public float FloorHeight = 0.06f;
+
+        private static readonly Color PatrolColor = new Color(1f, 0.85f, 0.2f);
+        private static readonly Color InvestigateColor = new Color(1f, 0.5f, 0.1f);
+        private static readonly Color ChaseColor = new Color(1f, 0.1f, 0.1f);
+
+        private OniController oni;
+        private GameObject fanObject;
+        private Vector3[] vertices;
+        private Color[] colors;
+        private Mesh mesh;
+
+        public Mesh Mesh => mesh ?? (mesh = new Mesh { name = "OniVisionFan" });
+
+        public void Setup(OniController controller, Material material)
+        {
+            oni = controller;
+            vertices = new Vector3[RayCount + 2];
+            colors = new Color[RayCount + 2];
+
+            int[] triangles = new int[RayCount * 3];
+            for (int i = 0; i < RayCount; i++)
+            {
+                triangles[i * 3] = 0;
+                triangles[i * 3 + 1] = i + 2;
+                triangles[i * 3 + 2] = i + 1;
+            }
+
+            Mesh.MarkDynamic();
+            Mesh.vertices = vertices;
+            Mesh.triangles = triangles;
+
+            // World-space mesh on its own object so it does not turn or tilt with the oni.
+            fanObject = new GameObject("VisionFan_" + name);
+            fanObject.AddComponent<MeshFilter>().sharedMesh = Mesh;
+            MeshRenderer meshRenderer = fanObject.AddComponent<MeshRenderer>();
+            meshRenderer.sharedMaterial = material;
+            meshRenderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            meshRenderer.receiveShadows = false;
+        }
+
+        private void LateUpdate()
+        {
+            if (oni == null || fanObject == null)
+            {
+                return;
+            }
+
+            Vector3 eye = transform.position + Vector3.up * oni.EyeHeight;
+            Vector3 forward = transform.forward;
+            forward.y = 0f;
+            forward.Normalize();
+            float half = oni.Tuning.VisionHalfAngleDegrees;
+
+            Color tint = oni.State == HideNSeek.Core.OniState.Chase
+                ? ChaseColor
+                : (oni.State == HideNSeek.Core.OniState.Investigate ? InvestigateColor : PatrolColor);
+
+            vertices[0] = new Vector3(eye.x, FloorHeight, eye.z);
+            colors[0] = new Color(tint.r, tint.g, tint.b, 0.38f);
+
+            for (int i = 0; i <= RayCount; i++)
+            {
+                float angle = -half + 2f * half * i / RayCount;
+                Vector3 direction = Quaternion.AngleAxis(angle, Vector3.up) * forward;
+                float distance = VisualRange;
+                if (Physics.Raycast(eye, direction, out RaycastHit hit, VisualRange, ~0, QueryTriggerInteraction.Ignore))
+                {
+                    distance = hit.distance;
+                }
+
+                vertices[i + 1] = new Vector3(eye.x + direction.x * distance, FloorHeight, eye.z + direction.z * distance);
+                colors[i + 1] = new Color(tint.r, tint.g, tint.b, 0.07f);
+            }
+
+            Mesh.vertices = vertices;
+            Mesh.colors = colors;
+            Mesh.RecalculateBounds();
+        }
+
+        private void OnDestroy()
+        {
+            if (fanObject != null)
+            {
+                Destroy(fanObject);
+            }
+        }
+    }
+}

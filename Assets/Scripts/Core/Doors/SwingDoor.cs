@@ -13,8 +13,8 @@ namespace HideNSeek.Core
         public float PeekAngle = 20f;
         public float PeekNoise = 0.05f;
         public float NoiseThresholdAngle = 25f;
-        public float PushDragMultiplier = 0.6f;
-        public float PushDragSeconds = 0.35f;
+        public float PushDragMultiplier = 0.4f;
+        public float PushDragSeconds = 0.25f;
     }
 
     /// <summary>Someone pushing the door. <see cref="Side"/> is the side they stand on (-1, 1); 0 means nobody.</summary>

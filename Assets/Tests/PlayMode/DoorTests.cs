@@ -161,7 +161,7 @@ namespace HideNSeek.Tests
         }
 
         [UnityTest]
-        public IEnumerator PushingADoorSlowsThePusherBriefly()
+        public IEnumerator PushingADoorFeelsHeavyForAsLongAsYouAreShovingIt()
         {
             yield return Setup();
             StartFacingDoor();
@@ -184,7 +184,7 @@ namespace HideNSeek.Tests
             }
 
             Assert.AreEqual(4.6f, baseline, 0.3f);
-            Assert.Less(slowest, baseline * 0.75f, "speed dips while pushing the door");
+            Assert.Less(slowest, baseline * 0.55f, "a clear drag while shoving the door open");
 
             yield return Frames(60);
             Assert.AreEqual(4.6f, player.Velocity.magnitude, 0.5f, "and recovers");

@@ -167,6 +167,7 @@ namespace HideNSeek
             }
 
             DoorPush push = FindPush(out IDoorBody pusher);
+            IDoorBody shoving = pusher;
             if (pusher != null)
             {
                 if (Model.PreviewPushSide(push.Side) != push.Side)
@@ -200,16 +201,16 @@ namespace HideNSeek
             int swingToward = push.Side != 0 ? -push.Side : (peekSide != 0 ? -peekSide : System.Math.Sign(Model.Angle));
             float maxOpen = MaxOpenAngle(swingToward, pusher);
 
+            // A swing door has some weight: whoever is shoving it, from first contact until they are through, is slowed.
+            // The seconds value only has to outlast a frame; the drag is renewed every frame while shoving.
+            shoving?.ApplyPushDrag(Definition.PushDragMultiplier, Definition.PushDragSeconds);
+
             Model.Tick(Time.deltaTime, push, peekSide, maxOpen);
 
             if (Model.TryTakeNoise(out float loudness))
             {
                 IDoorBody source = pusher ?? peeker;
                 noiseLog?.Add(RoomA, RoomB, loudness, Midpoint, source);
-                if (pusher != null)
-                {
-                    pusher.ApplyPushDrag(Definition.PushDragMultiplier, Definition.PushDragSeconds);
-                }
             }
 
             bool posed = ApplyPose();

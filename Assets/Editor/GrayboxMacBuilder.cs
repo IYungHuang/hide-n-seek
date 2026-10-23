@@ -61,10 +61,17 @@ namespace HideNSeek.EditorTools
 
         private static void EnsureStandardShaderIncluded()
         {
-            Shader standard = Shader.Find("Standard");
-            if (standard == null)
+            // Both are looked up with Shader.Find at runtime, so the player build would strip them otherwise.
+            EnsureShaderIncluded("Standard");
+            EnsureShaderIncluded("Sprites/Default");
+        }
+
+        private static void EnsureShaderIncluded(string shaderName)
+        {
+            Shader shader = Shader.Find(shaderName);
+            if (shader == null)
             {
-                Debug.LogError("Could not find the built-in Standard shader.");
+                Debug.LogError("Could not find the built-in shader " + shaderName + ".");
                 EditorApplication.Exit(1);
                 return;
             }
@@ -91,17 +98,17 @@ namespace HideNSeek.EditorTools
 
             for (int i = 0; i < alwaysIncluded.arraySize; i++)
             {
-                if (alwaysIncluded.GetArrayElementAtIndex(i).objectReferenceValue == standard)
+                if (alwaysIncluded.GetArrayElementAtIndex(i).objectReferenceValue == shader)
                 {
                     return;
                 }
             }
 
             alwaysIncluded.InsertArrayElementAtIndex(alwaysIncluded.arraySize);
-            alwaysIncluded.GetArrayElementAtIndex(alwaysIncluded.arraySize - 1).objectReferenceValue = standard;
+            alwaysIncluded.GetArrayElementAtIndex(alwaysIncluded.arraySize - 1).objectReferenceValue = shader;
             serializedSettings.ApplyModifiedProperties();
             AssetDatabase.SaveAssets();
-            Debug.Log("Added Standard shader to Always Included Shaders.");
+            Debug.Log("Added " + shaderName + " shader to Always Included Shaders.");
         }
     }
 }
