@@ -1,0 +1,216 @@
+using System.Linq;
+using HideNSeek.Core;
+using NUnit.Framework;
+
+namespace HideNSeek.Tests
+{
+    public class OniIntelTests
+    {
+        private readonly HoneycombLayout layout = new HoneycombLayout(4, 4);
+
+        private OniIntel NewIntel(ulong seed = 1) => new OniIntel(layout, new BeliefTuning(), new SeededRandom(seed));
+
+        [Test]
+        public void SeenCollapsesBeliefAndResetsTheEvidenceTimer()
+        {
+            OniIntel intel = NewIntel();
+            intel.Advance(10f);
+            Assert.AreEqual(10f, intel.SecondsSinceEvidence, 1e-3f);
+
+            intel.ReportSeen(new RoomId(2, 2));
+            Assert.AreEqual(1f, intel.Belief[new RoomId(2, 2)], 1e-4f);
+            Assert.AreEqual(0f, intel.SecondsSinceEvidence);
+        }
+
+        [Test]
+        public void HeardAndDoorNoisePullMassAndResetTheTimer()
+        {
+            OniIntel intel = NewIntel();
+            float before = intel.Belief[new RoomId(3, 3)];
+            intel.Advance(5f);
+            intel.ReportHeard(new RoomId(3, 3));
+            Assert.Greater(intel.Belief[new RoomId(3, 3)], before + 0.2f);
+            Assert.AreEqual(0f, intel.SecondsSinceEvidence);
+
+            intel.Advance(5f);
+            intel.ReportDoorNoise(new RoomId(0, 0), new RoomId(1, 0));
+            Assert.AreEqual(0f, intel.SecondsSinceEvidence);
+            Assert.AreEqual(1f, intel.Belief.Total, 1e-4f);
+        }
+
+        [Test]
+        public void AmbushOpensAtTwentyFourSecondsWithoutEvidence()
+        {
+            OniIntel intel = NewIntel();
+            intel.Advance(23.9f);
+            Assert.IsFalse(intel.TryBeginAmbush(0, new RoomId(0, 0), out _));
+            intel.Advance(0.2f);
+            Assert.IsTrue(intel.TryBeginAmbush(0, new RoomId(0, 0), out AmbushSpot spot));
+            Assert.IsTrue(layout.Contains(spot.Room));
+            Assert.IsTrue(layout.Neighbors(spot.Room).Contains(spot.Watch));
+        }
+
+        [Test]
+        public void OnlyOneOniAmbushesAtATime()
+        {
+            OniIntel intel = NewIntel();
+            intel.Advance(30f);
+            Assert.IsTrue(intel.TryBeginAmbush(0, new RoomId(0, 0), out AmbushSpot first));
+            Assert.IsFalse(intel.TryBeginAmbush(1, new RoomId(3, 3), out _));
+
+            // And the second oni cannot take the first one's room by searching for another goal.
+            for (int i = 0; i < 100; i++)
+            {
+                RoomId? goal = intel.PickRoom(1, new RoomId(3, 3), new SeededRandom((ulong)i));
+                Assert.AreNotEqual(first.Room, goal);
+            }
+        }
+
+        [Test]
+        public void AmbushRotatesBetweenOnisAfterItEnds()
+        {
+            OniIntel intel = NewIntel();
+            intel.Advance(30f);
+            Assert.IsTrue(intel.TryBeginAmbush(0, new RoomId(0, 0), out _));
+            Assert.IsFalse(intel.TryBeginAmbush(1, new RoomId(3, 3), out _), "registers oni 1 and is refused");
+            intel.EndAmbush(0);
+
+            intel.Advance(30f);
+            Assert.IsFalse(intel.TryBeginAmbush(0, new RoomId(0, 0), out _), "oni 0 just ambushed; it is oni 1's turn");
+            Assert.IsTrue(intel.TryBeginAmbush(1, new RoomId(3, 3), out _));
+            intel.EndAmbush(1);
+
+            intel.Advance(30f);
+            Assert.IsTrue(intel.TryBeginAmbush(0, new RoomId(0, 0), out _));
+        }
+
+        [Test]
+        public void AFlankingSingleOniMayAmbushRepeatedly()
+        {
+            OniIntel intel = NewIntel();
+            for (int round = 0; round < 3; round++)
+            {
+                intel.Advance(30f);
+                Assert.IsTrue(intel.TryBeginAmbush(0, new RoomId(0, 0), out _), "round " + round);
+                intel.EndAmbush(0);
+            }
+        }
+
+        [Test]
+        public void TheAmbushSpotWatchesTheRoomWhereTheMassIs()
+        {
+            OniIntel intel = NewIntel();
+            intel.Advance(30f);
+            RoomId hot = new RoomId(2, 1);
+            intel.Belief.Collapse(hot);
+
+            Assert.IsTrue(intel.TryBeginAmbush(0, new RoomId(0, 0), out AmbushSpot spot));
+            Assert.AreEqual(hot, spot.Watch);
+            Assert.IsTrue(layout.Neighbors(hot).Contains(spot.Room), "stands in a room next to the hot room");
+        }
+
+        [Test]
+        public void PickRoomNeverReturnsTheCurrentRoomOrAnotherOnisClaim()
+        {
+            OniIntel intel = NewIntel();
+            RoomId from0 = new RoomId(0, 0);
+            RoomId from1 = new RoomId(3, 3);
+            for (int i = 0; i < 200; i++)
+            {
+                RoomId? a = intel.PickRoom(0, from0, new SeededRandom((ulong)(i * 2 + 1)));
+                RoomId? b = intel.PickRoom(1, from1, new SeededRandom((ulong)(i * 2 + 2)));
+                Assert.IsTrue(a.HasValue && b.HasValue);
+                Assert.AreNotEqual(from0, a.Value);
+                Assert.AreNotEqual(from1, b.Value);
+                Assert.AreNotEqual(a.Value, b.Value, "two onis are sent to different rooms (iteration " + i + ")");
+            }
+        }
+
+        [Test]
+        public void PickRoomFavorsRoomsWhereTheMassIs()
+        {
+            OniIntel intel = NewIntel();
+            RoomId hot = new RoomId(3, 3);
+            intel.Belief.Collapse(hot);
+            intel.Advance(0.5f);
+
+            int near = 0;
+            for (int i = 0; i < 300; i++)
+            {
+                RoomId? goal = intel.PickRoom(0, new RoomId(0, 0), new SeededRandom((ulong)i));
+                if (goal.Value == hot || layout.Neighbors(hot).Contains(goal.Value))
+                {
+                    near++;
+                }
+
+                intel.ReleaseClaim(0);
+            }
+
+            Assert.Greater(near, 180, "most picks land on or next to the hot room");
+        }
+
+        [Test]
+        public void PickRoomStillWorksWhenAllBeliefIsOnTheCurrentRoom()
+        {
+            OniIntel intel = NewIntel();
+            intel.Belief.Collapse(new RoomId(1, 1));
+            RoomId? goal = intel.PickRoom(0, new RoomId(1, 1), new SeededRandom(5));
+            Assert.IsTrue(goal.HasValue);
+            Assert.AreNotEqual(new RoomId(1, 1), goal.Value);
+        }
+
+        [Test]
+        public void PickRoomOnASingleRoomMapHasNothingToPick()
+        {
+            OniIntel intel = new OniIntel(new HoneycombLayout(1, 1), new BeliefTuning(), new SeededRandom(1));
+            Assert.IsNull(intel.PickRoom(0, new RoomId(0, 0), new SeededRandom(1)));
+        }
+
+        [Test]
+        public void SearchingNeedsAtLeastOneSecondOfDwell()
+        {
+            OniIntel intel = NewIntel();
+            RoomId room = new RoomId(1, 1);
+            float start = intel.Belief[room];
+
+            intel.ReportSearching(room, 0.9f, true, 0.5f);
+            Assert.AreEqual(start, intel.Belief[room], 1e-5f, "not long enough to count as searched");
+
+            intel.ReportSearching(room, 1.1f, true, 0.5f);
+            float afterStill = intel.Belief[room];
+            Assert.Less(afterStill, start);
+
+            OniIntel moving = NewIntel();
+            moving.ReportSearching(room, 1.1f, false, 0.5f);
+            Assert.Greater(moving.Belief[room], afterStill, "looking while walking removes less than standing and looking");
+        }
+
+        [Test]
+        public void RouteTransitionsAreRecordedOnlyBetweenAdjacentRooms()
+        {
+            OniIntel intel = NewIntel();
+            intel.ReportSeen(new RoomId(0, 0));
+            intel.ReportSeen(new RoomId(3, 3));
+            Assert.AreEqual(0f, intel.Habits.Frequency(new RoomId(0, 0), new RoomId(3, 3)));
+
+            intel.ReportSeen(new RoomId(3, 2));
+            Assert.AreEqual(1f, intel.Habits.Frequency(new RoomId(3, 3), new RoomId(3, 2)), 1e-4f);
+        }
+
+        [Test]
+        public void ResetRestoresUniformBeliefAndClearsEverything()
+        {
+            OniIntel intel = NewIntel();
+            intel.ReportSeen(new RoomId(0, 0));
+            intel.ReportSeen(new RoomId(1, 0));
+            intel.Advance(30f);
+            Assert.IsTrue(intel.TryBeginAmbush(0, new RoomId(0, 0), out _));
+            intel.Reset();
+
+            Assert.AreEqual(1f / 16f, intel.Belief[new RoomId(2, 2)], 1e-4f);
+            Assert.AreEqual(0f, intel.Habits.Frequency(new RoomId(0, 0), new RoomId(1, 0)));
+            Assert.AreEqual(0f, intel.SecondsSinceEvidence);
+            Assert.IsFalse(intel.TryBeginAmbush(0, new RoomId(0, 0), out _), "timer was reset");
+        }
+    }
+}
