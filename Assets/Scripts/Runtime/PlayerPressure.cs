@@ -78,11 +78,11 @@ namespace HideNSeek
             nextDamageAt = 0f;
         }
 
-        private static void SetHazard(Room room, bool raised)
+        private void SetHazard(Room room, bool raised)
         {
             if (room.Hazard != null)
             {
-                room.Hazard.SetActiveState(raised);
+                room.Hazard.Request(this, raised);
             }
         }
 

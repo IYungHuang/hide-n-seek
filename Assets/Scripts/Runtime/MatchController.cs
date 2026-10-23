@@ -29,6 +29,12 @@ namespace HideNSeek
                 Cursor.visible = true;
             }
 
+            if (Input.GetKeyDown(KeyCode.Escape) && (phase == MatchPhase.MapPreview || phase == MatchPhase.Over))
+            {
+                Game.BackToMenu();
+                return;
+            }
+
             switch (phase)
             {
                 case MatchPhase.ModeSelect:
@@ -168,7 +174,7 @@ namespace HideNSeek
         private void DrawPreview(float cx)
         {
             GUI.Label(new Rect(cx - 400f, 20f, 800f, 40f), "The maze — look around, then get ready", titleStyle);
-            GUI.Label(new Rect(cx - 400f, 70f, 800f, 30f), "Drag mouse or arrows: turn · scroll: zoom · green: exit", textStyle);
+            GUI.Label(new Rect(cx - 400f, 70f, 800f, 30f), "Drag mouse or arrows: turn · scroll: zoom · green: exit · Esc: back", textStyle);
 
             float y = Screen.height - 150f;
             for (int i = 0; i < Game.Flow.PlayerCount; i++)

@@ -201,8 +201,8 @@ namespace HideNSeek
             }
 
             PlayerInputFrame look = Controller.InputSource.Read();
-            GodView.Rotate(look.LookX * 2f);
-            GodView.Zoom(look.LookY * 0.02f + Input.mouseScrollDelta.y * 0.1f * (Id == 0 ? 1f : 0f));
+            GodView.Rotate(Id == 0 ? 0f : look.LookX * 2f);
+            GodView.Zoom(Id == 0 ? Input.mouseScrollDelta.y * 0.1f : look.LookY * 0.02f);
         }
 
         public void ResetForRound()

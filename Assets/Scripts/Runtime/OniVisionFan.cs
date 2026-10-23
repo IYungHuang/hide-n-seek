@@ -23,6 +23,8 @@ namespace HideNSeek
         private Color[] colors;
         private Mesh mesh;
 
+        public int FanLayer => fanObject != null ? fanObject.layer : -1;
+
         public Mesh Mesh => mesh ?? (mesh = new Mesh { name = "OniVisionFan" });
 
         public void Setup(OniController controller, Material material)
@@ -45,6 +47,7 @@ namespace HideNSeek
 
             // World-space mesh on its own object so it does not turn or tilt with the oni.
             fanObject = new GameObject("VisionFan_" + name);
+            fanObject.layer = GrayboxLayers.Oni;
             fanObject.AddComponent<MeshFilter>().sharedMesh = Mesh;
             MeshRenderer meshRenderer = fanObject.AddComponent<MeshRenderer>();
             meshRenderer.sharedMaterial = material;

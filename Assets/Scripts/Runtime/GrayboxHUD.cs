@@ -75,7 +75,8 @@ namespace HideNSeek
 
         private void OnGUI()
         {
-            if (Game == null || Game.Players.Count == 0)
+            if (Game == null || Game.Players.Count == 0 ||
+                Game.Flow.Phase == Core.MatchPhase.ModeSelect || Game.Flow.Phase == Core.MatchPhase.MapPreview)
             {
                 return;
             }
@@ -96,7 +97,7 @@ namespace HideNSeek
                 GUI.color = oldLine;
             }
 
-            if (!string.IsNullOrEmpty(Game.Message))
+            if (!string.IsNullOrEmpty(Game.Message) && Game.Flow.Phase != Core.MatchPhase.Over)
             {
                 GUI.Label(
                     new Rect(Screen.width * 0.5f - 320f, 40f, 640f, 50f),

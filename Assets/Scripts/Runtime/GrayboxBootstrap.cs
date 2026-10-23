@@ -378,7 +378,7 @@ namespace HideNSeek
             GrayboxGame game = gameObject.AddComponent<GrayboxGame>();
             game.Map = roomMap;
             game.SpawnPosition = rooms[new Vector2Int(0, 0)].Center + Vector3.up * 0.1f;
-            game.Preview = MapView.Create("PreviewMap", new Rect(0f, 0f, 1f, 1f), mazeBounds);
+            game.Preview = MapView.Create("PreviewMap", new Rect(0f, 0f, 1f, 1f), mazeBounds, false);
             game.BuildMatch = CreateMatch;
 
             GrayboxHUD hud = gameObject.AddComponent<GrayboxHUD>();
@@ -472,7 +472,7 @@ namespace HideNSeek
 
                 // Out or escaped players get the map (or the teammate's eyes) in their own half of the screen.
                 Rect half = SplitScreen.ViewportFor(index, count);
-                rig.GodView = MapView.Create("GodView" + (index + 1), half, mazeBounds);
+                rig.GodView = MapView.Create("GodView" + (index + 1), half, mazeBounds, true);
                 GameObject spectate = new GameObject("SpectateCamera" + (index + 1));
                 Camera spectateCamera = spectate.AddComponent<Camera>();
                 spectateCamera.nearClipPlane = 0.05f;
@@ -551,6 +551,10 @@ namespace HideNSeek
                 AddOniFace(oni);
                 oni.AddComponent<OniBreath>();
                 oni.AddComponent<OniVisionFan>().Setup(controller, visionFanMaterial);
+                foreach (Transform part in oni.GetComponentsInChildren<Transform>())
+                {
+                    part.gameObject.layer = GrayboxLayers.Oni;
+                }
 
                 if (game != null)
                 {

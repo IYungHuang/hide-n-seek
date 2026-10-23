@@ -25,7 +25,7 @@ namespace HideNSeek
         private bool savedFog;
         private Color savedAmbient;
 
-        public static MapView Create(string name, Rect viewport, Bounds maze)
+        public static MapView Create(string name, Rect viewport, Bounds maze, bool showOnis)
         {
             GameObject cameraObject = new GameObject(name);
             Camera camera = cameraObject.AddComponent<Camera>();
@@ -36,7 +36,8 @@ namespace HideNSeek
             camera.farClipPlane = 600f;
             camera.depth = 10;
             camera.rect = viewport;
-            camera.cullingMask = ~((1 << GrayboxLayers.TallWall) | (1 << GrayboxLayers.Leaf));
+            int hidden = (1 << GrayboxLayers.TallWall) | (1 << GrayboxLayers.Leaf) | (showOnis ? 0 : 1 << GrayboxLayers.Oni);
+            camera.cullingMask = ~hidden;
             camera.enabled = false;
 
             MapView view = cameraObject.AddComponent<MapView>();

@@ -235,6 +235,72 @@ namespace HideNSeek
             ShowPreview();
         }
 
+        /// <summary>Tear the match down and return to the one/two player choice.</summary>
+        public void BackToMenu()
+        {
+            if (Flow.Phase != MatchPhase.MapPreview && Flow.Phase != MatchPhase.Over)
+            {
+                return;
+            }
+
+            if (resetRoutine != null)
+            {
+                StopCoroutine(resetRoutine);
+                resetRoutine = null;
+            }
+
+            foreach (PlayerRig rig in Players)
+            {
+                if (rig.GodView != null)
+                {
+                    Destroy(rig.GodView.gameObject);
+                    Destroy(rig.SpectateCamera.gameObject);
+                }
+
+                Destroy(rig.gameObject);
+            }
+
+            foreach (OniController oni in Onis)
+            {
+                if (oni != null)
+                {
+                    Destroy(oni.gameObject);
+                }
+            }
+
+            if (Director != null)
+            {
+                Destroy(Director);
+            }
+
+            Players.Clear();
+            Onis.Clear();
+            Oni = null;
+            Player = null;
+            Health = null;
+            Pressure = null;
+            Stamina = null;
+            Director = null;
+            round = null;
+            RoundOver = false;
+            IsPaused = false;
+            Time.timeScale = 1f;
+            Message = "";
+            if (Map != null)
+            {
+                Map.Doors.ForEach(door => door.SetBodies(new IDoorBody[0]));
+                foreach (Door door in Map.Doors)
+                {
+                    door.ForceClose();
+                }
+
+                Map.NoiseLog.Clear();
+            }
+
+            Flow.Back();
+            ShowPreview();
+        }
+
         /// <summary>A player says they are ready (or not) on the map preview; when everyone is, the match begins.</summary>
         public void SetReady(int playerId, bool ready)
         {

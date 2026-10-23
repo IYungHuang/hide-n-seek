@@ -72,6 +72,19 @@ namespace HideNSeek.Core
             }
         }
 
+        /// <summary>Back to the mode select from the map preview or the result; ignored while playing.</summary>
+        public void Back()
+        {
+            if (Phase != MatchPhase.MapPreview && Phase != MatchPhase.Over)
+            {
+                return;
+            }
+
+            ready = new bool[0];
+            PlayerCount = 0;
+            Phase = MatchPhase.ModeSelect;
+        }
+
         public void Restart()
         {
             if (Phase != MatchPhase.Over)
