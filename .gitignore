@@ -1,0 +1,37 @@
+# macOS
+.DS_Store
+
+# Logs
+*.log
+
+# Node / web tooling
+node_modules/
+dist/
+coverage/
+
+# Unity
+[Ll]ibrary/
+[Tt]emp/
+[Oo]bj/
+[Bb]uild/
+[Bb]uilds/
+[Ll]ogs/
+[Uu]ser[Ss]ettings/
+*.csproj
+*.sln
+
+# Godot
+.godot/
+export.cfg
+export_presets.cfg
+
+# Unreal
+Binaries/
+DerivedDataCache/
+Intermediate/
+Saved/
+
+# IDEs
+.vscode/
+.idea/
+*.swp
