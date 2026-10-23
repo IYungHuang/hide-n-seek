@@ -6,6 +6,7 @@ namespace HideNSeek
     {
         public PlayerHealth Health;
         public PlayerPressure Pressure;
+        public PlayerStamina Stamina;
         public GrayboxGame Game;
 
         private GUIStyle labelStyle;
@@ -83,7 +84,7 @@ namespace HideNSeek
                 GUI.color = oldColor;
             }
 
-            GUI.Box(new Rect(16f, 16f, 360f, 178f), GUIContent.none);
+            GUI.Box(new Rect(16f, 16f, 360f, 214f), GUIContent.none);
 
             string hearts = new string('■', Health.CurrentHealth) +
                             new string('□', Mathf.Max(0, Health.MaxHealth - Health.CurrentHealth));
@@ -116,8 +117,10 @@ namespace HideNSeek
             GUI.DrawTexture(new Rect(28f, 96f, 320f * ratio, 18f), Texture2D.whiteTexture);
             GUI.color = oldBarColor;
 
-            GUI.Label(new Rect(28f, 120f, 330f, 22f), "WASD move · Shift sprint · Space jump", smallStyle);
-            GUI.Label(new Rect(28f, 138f, 330f, 22f), "Esc pause / unlock · R reset", smallStyle);
+            DrawStamina();
+
+            GUI.Label(new Rect(28f, 156f, 330f, 22f), "WASD run · Ctrl walk · Shift sprint · Space jump", smallStyle);
+            GUI.Label(new Rect(28f, 174f, 330f, 22f), "Esc pause / unlock · R reset", smallStyle);
             int oniCount = Game.Onis != null ? Game.Onis.Count : 0;
             if (oniCount == 0 && Game.Oni != null)
             {
@@ -128,7 +131,7 @@ namespace HideNSeek
                 (GrayboxAudio.Instance != null && GrayboxAudio.Instance.Muted
                     ? "M sound OFF"
                     : "M sound ON");
-            GUI.Label(new Rect(28f, 156f, 330f, 22f), soundLabel, smallStyle);
+            GUI.Label(new Rect(28f, 192f, 330f, 22f), soundLabel, smallStyle);
 
             if (Pressure.IsOverstay)
             {
@@ -158,6 +161,31 @@ namespace HideNSeek
             GUI.color = new Color(1f, 1f, 1f, 0.7f);
             GUI.DrawTexture(new Rect(Screen.width * 0.5f - 1f, Screen.height * 0.5f - 1f, 2f, 2f), Texture2D.whiteTexture);
             GUI.color = oldCrosshair;
+        }
+
+        private void DrawStamina()
+        {
+            if (Stamina == null || Stamina.Pool == null)
+            {
+                return;
+            }
+
+            float ratio = Mathf.Clamp01(Stamina.Pool.Ratio);
+            int injuries = Stamina.InjuryCount;
+            string label = "STA  " + Mathf.CeilToInt(Stamina.Pool.Current);
+            if (injuries > 0)
+            {
+                label += "   Injury x" + injuries;
+            }
+
+            GUI.Label(new Rect(28f, 114f, 330f, 22f), label, smallStyle);
+
+            Color oldColor = GUI.color;
+            GUI.color = new Color(0.1f, 0.1f, 0.12f, 0.9f);
+            GUI.DrawTexture(new Rect(28f, 136f, 320f, 12f), Texture2D.whiteTexture);
+            GUI.color = injuries > 0 ? new Color(0.9f, 0.45f, 0.25f) : new Color(0.3f, 0.65f, 1f);
+            GUI.DrawTexture(new Rect(28f, 136f, 320f * ratio, 12f), Texture2D.whiteTexture);
+            GUI.color = oldColor;
         }
 
         private void DrawPauseOverlay()

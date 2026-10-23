@@ -3,7 +3,7 @@ using UnityEngine;
 
 namespace HideNSeek
 {
-    /// <summary>Legacy Input Manager keyboard and mouse: WASD, mouse look, Shift sprint, Space jump.</summary>
+    /// <summary>Legacy Input Manager keyboard and mouse: WASD run, Ctrl walk, Shift sprint, mouse look, Space jump.</summary>
     public sealed class KeyboardMouseInput : IPlayerInput
     {
         public PlayerInputFrame Read()
@@ -14,6 +14,7 @@ namespace HideNSeek
                 MoveY = Input.GetAxisRaw("Vertical"),
                 LookX = Input.GetAxis("Mouse X"),
                 LookY = Input.GetAxis("Mouse Y"),
+                Walk = Input.GetKey(KeyCode.LeftControl),
                 Sprint = Input.GetKey(KeyCode.LeftShift),
                 Jump = Input.GetKeyDown(KeyCode.Space)
             };

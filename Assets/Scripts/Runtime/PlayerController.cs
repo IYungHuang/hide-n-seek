@@ -4,9 +4,11 @@ using UnityEngine;
 namespace HideNSeek
 {
     [RequireComponent(typeof(CharacterController))]
+    [RequireComponent(typeof(PlayerStamina))]
     public class PlayerController : MonoBehaviour
     {
-        public float WalkSpeed = 4.6f;
+        public float WalkSpeed = 2.8f;
+        public float RunSpeed = 4.6f;
         public float SprintSpeed = 7.2f;
         public float MouseSensitivity = 2f;
         public float Gravity = -20f;
@@ -18,7 +20,9 @@ namespace HideNSeek
         public IPlayerInput InputSource;
 
         public bool IsSprinting { get; private set; }
+        public Gait CurrentGait { get; private set; }
         public bool IsLandingNoisy => Time.time - lastLandingTime <= LandingNoiseSeconds;
+        /// <summary>Moved at an audible gait (run or sprint) within the last 0.8 s. Walking is silent.</summary>
         public bool WasMovingRecently => Time.time - lastMoveTime <= 0.8f;
 
         public float NoiseLevel
@@ -35,13 +39,19 @@ namespace HideNSeek
                     return 0.65f;
                 }
 
-                return IsMoving ? 0.35f : 0.05f;
+                if (!IsMoving)
+                {
+                    return 0.05f;
+                }
+
+                return CurrentGait == Gait.Walk ? 0.1f : 0.35f;
             }
         }
 
         public bool IsMoving { get; private set; }
 
         private CharacterController controller;
+        private PlayerStamina stamina;
         private GrayboxAudio audio;
         private float pitch;
         private float verticalVelocity;
@@ -57,6 +67,7 @@ namespace HideNSeek
             }
 
             controller = GetComponent<CharacterController>();
+            stamina = GetComponent<PlayerStamina>();
             audio = GetComponent<GrayboxAudio>();
             if (Cam == null)
             {
@@ -78,6 +89,7 @@ namespace HideNSeek
             {
                 IsMoving = false;
                 IsSprinting = false;
+                CurrentGait = Gait.Idle;
                 return;
             }
 
@@ -119,14 +131,18 @@ namespace HideNSeek
             }
 
             IsMoving = input.sqrMagnitude > 0.01f;
-            if (IsMoving)
+
+            Stamina pool = stamina.EnsurePool();
+            CurrentGait = GaitRules.Resolve(IsMoving, frame.Walk, z > 0.1f && frame.Sprint, pool.CanSprint);
+            IsSprinting = CurrentGait == Gait.Sprint;
+            if (CurrentGait == Gait.Run || CurrentGait == Gait.Sprint)
             {
                 lastMoveTime = Time.time;
             }
 
-            IsSprinting = IsMoving && z > 0.1f && frame.Sprint;
+            pool.Tick(Time.deltaTime, CurrentGait, stamina.Modifiers);
 
-            if (frame.Jump && controller.isGrounded)
+            if (frame.Jump && controller.isGrounded && pool.TrySpendJump())
             {
                 verticalVelocity = Mathf.Sqrt(2f * Mathf.Abs(Gravity) * JumpHeight);
                 if (audio != null)
@@ -135,7 +151,10 @@ namespace HideNSeek
                 }
             }
 
-            float speed = IsSprinting ? SprintSpeed : WalkSpeed;
+            float baseSpeed = CurrentGait == Gait.Sprint
+                ? SprintSpeed
+                : (CurrentGait == Gait.Walk ? WalkSpeed : RunSpeed);
+            float speed = baseSpeed * pool.SpeedMultiplier(CurrentGait) * stamina.Modifiers.Multiplier(StatId.MoveSpeed);
             Vector3 move = (transform.right * input.x + transform.forward * input.z) * speed;
             controller.Move(move * Time.deltaTime);
 

@@ -105,7 +105,8 @@ namespace HideNSeek
                 Distance = FlatDistance(Player.transform.position),
                 Visible = canSeePlayer,
                 Moving = Player.IsMoving,
-                MovingRecently = Player.IsMoving || Player.WasMovingRecently,
+                // Walking is silent: it must not trigger the moving-nearby senses that running does.
+                MovingRecently = (Player.IsMoving && Player.CurrentGait != Gait.Walk) || Player.WasMovingRecently,
                 Sprinting = Player.IsSprinting,
                 LandingNoisy = Player.IsLandingNoisy,
                 Overstay = PlayerPressure.IsOverstay,

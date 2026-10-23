@@ -11,6 +11,7 @@ namespace HideNSeek
         public PlayerController Player;
         public PlayerHealth Health;
         public PlayerPressure Pressure;
+        public PlayerStamina Stamina;
         public OniController Oni;
         public List<OniController> Onis = new List<OniController>();
         public Vector3 SpawnPosition;
@@ -152,6 +153,11 @@ namespace HideNSeek
             if (Pressure != null)
             {
                 Pressure.ResetAll();
+            }
+
+            if (Stamina != null)
+            {
+                Stamina.ResetStamina();
             }
 
             if (Player != null)

@@ -12,6 +12,8 @@ Design intent lives in `docs/design/`. `decisions.md` holds only confirmed/defer
 
 Unity binary: `/Applications/Unity/Hub/Editor/6000.3.10f1/Unity.app/Contents/MacOS/Unity`. Pure-logic tests live in `Assets/Tests/EditMode` (NUnit, `HideNSeek.Core` only); gameplay feel still needs playing the scene.
 
+Pure-logic tests are EditMode; scene-level behavior is covered by PlayMode tests in `Assets/Tests/PlayMode` (use `-testPlatform PlayMode`, slower, add `-testFilter <name>`). The Mac app in `Builds/` is NOT rebuilt automatically — rebuild after changes before the user playtests.
+
 Run tests (add `-testFilter <name>` for a single test):
 ```bash
 Unity -batchmode -nographics -projectPath "$(pwd)" -runTests -testPlatform EditMode -testResults results.xml -logFile /tmp/hide-n-seek-tests.log
@@ -37,6 +39,7 @@ Editor menus: `Hide-N-Seek > Build Graybox Scene` / `Build macOS App`. The Mac b
 - **Room pressure loop:** `RoomTrigger` reports current room → `PlayerPressure` runs the 5 s stay limit → `RoomHazard` spikes rise and damage on a 1.5 s tick → `PlayerHealth` (3 HP, post-hit invulnerability) → `GrayboxGame.OnPlayerDown`.
 - **Assemblies:** `HideNSeek.Core` (`Assets/Scripts/Core`, `noEngineReferences`: no `UnityEngine`) holds engine-free rules — `IRandom`/`SeededRandom`, `IMapLayout`/`HoneycombLayout`/`RoomId`/`RoomPathing`, and `OniBrain`. `HideNSeek.Runtime` and `HideNSeek.Editor` depend on Core, never the reverse. Gameplay randomness goes through `IRandom`, not `UnityEngine.Random`.
 - **Oni AI:** `OniBrain` (Core) turns per-player `PlayerObservation`s into an `OniIntent` (pursue directly, or step to an adjacent room); it must never idle. `OniController` (Runtime) is a thin adapter: measures line of sight/distance/noise, derives rooms from positions via `RoomMap.Nearest`, moves the capsule, applies catch damage. Noise from `PlayerController` (sprint, landing) and overstay spikes widens hearing range — that coupling is the core mechanic.
+- **Player rules in Core:** `Stamina`/`GaitRules` (three gaits, drain/regen, speed curve), `StatModifiers`/`Injuries` (per-run multipliers; spike hits add injuries), `SpikeCycle` (room pressure), and `IPlayerInput`/`PlayerInputFrame` (device-agnostic intent). Runtime wraps them in `PlayerStamina`, `PlayerPressure`, and `PlayerController`, which reads one input frame per Update from `InputSource` (default `KeyboardMouseInput`). Per D-016 nothing outside the current round may change base stats: `GrayboxGame.ResetRound` clears stamina and modifiers.
 - **`GrayboxAudio`** synthesizes all SFX procedurally (no audio assets); `GrayboxHUD` draws HUD/pause overlay with IMGUI.
 - Namespaces: runtime `HideNSeek`, editor `HideNSeek.EditorTools`.
 

@@ -298,11 +298,13 @@ namespace HideNSeek
             game.Player = controller;
             game.Health = health;
             game.Pressure = pressure;
+            game.Stamina = player.GetComponent<PlayerStamina>();
             game.SpawnPosition = spawn;
 
             GrayboxHUD hud = gameObject.AddComponent<GrayboxHUD>();
             hud.Health = health;
             hud.Pressure = pressure;
+            hud.Stamina = player.GetComponent<PlayerStamina>();
             hud.Game = game;
         }
 

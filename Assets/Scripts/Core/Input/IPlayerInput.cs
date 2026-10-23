@@ -15,6 +15,9 @@ namespace HideNSeek.Core
         /// <summary>Raw look delta for this frame (pitch, positive looks up), before sensitivity.</summary>
         public float LookY;
 
+        /// <summary>Slow, quiet walk is held. Takes precedence over sprint.</summary>
+        public bool Walk;
+
         /// <summary>Sprint is held.</summary>
         public bool Sprint;
 

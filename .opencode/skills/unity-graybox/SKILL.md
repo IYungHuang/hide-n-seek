@@ -28,6 +28,7 @@ Do not hand-edit `Assets/Scenes/Graybox.unity`; regenerate it through `GrayboxBo
 - Rooms are regular hexagons in a 4x4 axial honeycomb; each room has up to 6 neighbors. Shared edges get door gaps, outer edges stay solid.
 - Each room allows at most 5 seconds before spikes/HP pressure.
 - The graybox spawns 2 oni by default (`GrayboxBootstrap.OniCount`, max 4), each in a different far room; `GrayboxGame.Onis` resets all of them.
+- Three gaits: walk (hold Ctrl, 2.8 m/s, silent), run (default, 4.6 m/s), sprint (Shift + forward, 7.2 m/s, loud). Running, sprinting and jumping drain stamina; walking and standing recover it. Low stamina slows run/sprint on a log curve (floor 0.45); empty stamina blocks sprint and jump. Spike hits add an injury (slower regen and movement) that only clears on round reset for now.
 - Sprinting and landing from a jump are loud; the oni's hearing range expands.
 - Oni hearing crosses adjacent rooms, and a chasing oni keeps pursuing when it hears recent movement instead of dropping to search at the last room.
 - `Space` jumps only from the ground, with no double jump and no spike immunity.

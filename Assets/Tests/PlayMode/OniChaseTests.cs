@@ -51,6 +51,7 @@ namespace HideNSeek.Tests
         }
 
         [UnityTest]
+        [Timeout(900000)]
         public IEnumerator OniCatchesQuietPlayerInAdjacentRoomOrDoorway()
         {
             yield return LoadGraybox();

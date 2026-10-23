@@ -19,6 +19,7 @@ namespace HideNSeek
 
         private SpikeCycle cycle;
         private PlayerHealth health;
+        private PlayerStamina stamina;
         private float nextDamageAt;
 
         private SpikeCycle Cycle => cycle ?? (cycle = new SpikeCycle(SafeSeconds, RaisedSeconds));
@@ -26,6 +27,7 @@ namespace HideNSeek
         private void Awake()
         {
             health = GetComponent<PlayerHealth>();
+            stamina = GetComponent<PlayerStamina>();
         }
 
         public void EnterRoom(Room room)
@@ -107,6 +109,10 @@ namespace HideNSeek
             if (health.TakeDamage(DamagePerTick, "spikes"))
             {
                 nextDamageAt = Time.time + DamageInterval;
+                if (stamina != null)
+                {
+                    stamina.ApplyInjury("spikes");
+                }
             }
         }
     }

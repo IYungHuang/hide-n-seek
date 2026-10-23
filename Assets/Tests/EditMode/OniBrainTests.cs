@@ -202,5 +202,23 @@ namespace HideNSeek.Tests
             Assert.IsTrue(brain.TakeAlert());
             Assert.IsFalse(brain.TakeAlert());
         }
+
+        [Test]
+        public void WalkingNextDoorIsNotSensedButRunningIs()
+        {
+            // Adjacent room, about 10 m away, out of sight. Walking is silent; running is heard and noticed.
+            PlayerObservation walking = Quiet(0, new RoomId(1, 0), 10f);
+            walking.Moving = true;
+            walking.NoiseLevel = 0.1f;
+
+            OniBrain brain = NewBrain(1, new RoomId(0, 0));
+            Assert.AreEqual(OniState.Patrol, brain.Tick(Dt, new RoomId(0, 0), One(walking)).State);
+
+            PlayerObservation running = walking;
+            running.MovingRecently = true;
+            running.NoiseLevel = 0.35f;
+            OniBrain other = NewBrain(1, new RoomId(0, 0));
+            Assert.AreNotEqual(OniState.Patrol, other.Tick(Dt, new RoomId(0, 0), One(running)).State);
+        }
     }
 }
