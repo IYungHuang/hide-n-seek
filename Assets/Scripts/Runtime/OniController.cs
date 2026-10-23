@@ -47,6 +47,9 @@ namespace HideNSeek
 
         public Vector3 Velocity { get; private set; }
 
+        /// <summary>What the views were last told this oni is doing.</summary>
+        public CharacterPose Pose { get; private set; }
+
         Vector3 IDoorBody.Position => transform.position;
         Vector3 IDoorBody.Velocity => Velocity;
         float IDoorBody.PushLoudness => State == OniState.Chase ? 1f : 0.35f;
@@ -75,6 +78,8 @@ namespace HideNSeek
         private Vector3 lastPosition;
         private float pushDragMultiplier = 1f;
         private float pushDragUntil;
+        private ICharacterView[] views;
+        private float lastYaw;
 
         public void Setup(
             IReadOnlyList<PlayerRig> playerRigs,
@@ -177,6 +182,38 @@ namespace HideNSeek
             }
 
             lastPosition = transform.position;
+            SendPose();
+        }
+
+        /// <summary>Finds the views under this oni again, e.g. after one was added or removed.</summary>
+        public void RefreshViews()
+        {
+            views = GetComponentsInChildren<ICharacterView>(true);
+        }
+
+        private void SendPose()
+        {
+            if (views == null)
+            {
+                RefreshViews();
+            }
+
+            float yaw = transform.eulerAngles.y;
+            float dt = Time.deltaTime;
+            Vector3 flat = new Vector3(Velocity.x, 0f, Velocity.z);
+            Pose = new CharacterPose
+            {
+                Mode = CharacterPoses.ForOni(State, Stamina.IsExhausted),
+                Speed01 = CharacterPoses.Speed01(flat.magnitude, ChaseSpeed),
+                TurnRate = dt > 0f ? Mathf.DeltaAngle(lastYaw, yaw) / dt : 0f
+            };
+            lastYaw = yaw;
+
+            CharacterPose pose = Pose;
+            for (int i = 0; i < views.Length; i++)
+            {
+                views[i].Apply(in pose, dt);
+            }
         }
 
         private void Observe()

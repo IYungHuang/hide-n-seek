@@ -19,8 +19,14 @@ namespace HideNSeek
         /// <summary>The numbers the rules use for this character. A model swap changes these, not the code.</summary>
         public BodySpec Body = BodySpec.Player();
 
+        /// <summary>How long after a hit the pose says "hurt".</summary>
+        public float HurtPulseSeconds = 0.25f;
+
         /// <summary>Where intent comes from. Defaults to keyboard and mouse; swap for touch, bots, or network input.</summary>
         public IPlayerInput InputSource;
+
+        /// <summary>What the views were last told this player is doing.</summary>
+        public CharacterPose Pose { get; private set; }
 
         /// <summary>An out or escaped player stands still: no input, no movement, no noise.</summary>
         public bool Frozen { get; set; }
@@ -81,6 +87,10 @@ namespace HideNSeek
         private float lastLandingTime = -10f;
         private float lastMoveTime = -10f;
         private bool wasGrounded = true;
+        private ICharacterView[] views;
+        private PlayerRig rig;
+        private PlayerHealth health;
+        private float lastYaw;
 
         private void Awake()
         {
@@ -115,6 +125,7 @@ namespace HideNSeek
                 CurrentGait = Gait.Idle;
                 Velocity = Vector3.zero;
                 lastPosition = transform.position;
+                SendPose(0f);
                 return;
             }
 
@@ -127,6 +138,60 @@ namespace HideNSeek
             PlayerInputFrame frame = InputSource.Read();
             HandleLook(frame);
             HandleMove(frame);
+            SendPose(GaitTopSpeed(CurrentGait));
+        }
+
+        /// <summary>Finds the views under this player again, e.g. after one was added or removed.</summary>
+        public void RefreshViews()
+        {
+            views = GetComponentsInChildren<ICharacterView>(true);
+        }
+
+        private float GaitTopSpeed(Gait gait)
+        {
+            switch (gait)
+            {
+                case Gait.Walk: return WalkSpeed;
+                case Gait.Run: return RunSpeed;
+                case Gait.Sprint: return SprintSpeed;
+                default: return 0f;
+            }
+        }
+
+        private void SendPose(float topSpeed)
+        {
+            if (rig == null)
+            {
+                rig = GetComponent<PlayerRig>();
+            }
+
+            if (health == null)
+            {
+                health = GetComponent<PlayerHealth>();
+            }
+
+            if (views == null)
+            {
+                RefreshViews();
+            }
+
+            float yaw = transform.eulerAngles.y;
+            float dt = Time.deltaTime;
+            Vector3 flat = new Vector3(Velocity.x, 0f, Velocity.z);
+            Pose = new CharacterPose
+            {
+                Mode = CharacterPoses.ForPlayer(CurrentGait, rig != null ? rig.Status : PlayerStatus.Alive),
+                Speed01 = CharacterPoses.Speed01(flat.magnitude, topSpeed),
+                TurnRate = dt > 0f ? Mathf.DeltaAngle(lastYaw, yaw) / dt : 0f,
+                HurtPulse = health != null && Time.time - health.LastDamageTime < HurtPulseSeconds
+            };
+            lastYaw = yaw;
+
+            CharacterPose pose = Pose;
+            for (int i = 0; i < views.Length; i++)
+            {
+                views[i].Apply(in pose, dt);
+            }
         }
 
         private void HandleLook(PlayerInputFrame frame)
