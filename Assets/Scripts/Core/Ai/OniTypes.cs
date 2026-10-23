@@ -22,6 +22,15 @@ namespace HideNSeek.Core
         public float NoiseLevel;
     }
 
+    /// <summary>A door pushed open somewhere. Distance is from the oni to the door; Loudness uses the player noise scale.</summary>
+    public struct DoorNoise
+    {
+        public RoomId RoomA;
+        public RoomId RoomB;
+        public float Loudness;
+        public float Distance;
+    }
+
     /// <summary>What the oni should do this tick. Never idle: either pursue directly or head to <see cref="NextRoom"/>.</summary>
     public struct OniIntent
     {
@@ -29,6 +38,9 @@ namespace HideNSeek.Core
         public bool PursueDirect;
         public int TargetPlayerId;
         public RoomId NextRoom;
+
+        /// <summary>Deliberate pause to look around (the only time the oni may stand still).</summary>
+        public bool Scan;
     }
 
     /// <summary>Tunable AI numbers. Distances are in world units, times in seconds.</summary>
@@ -53,6 +65,13 @@ namespace HideNSeek.Core
 
         /// <summary>A visible player this close is chased in a straight line even from another room.</summary>
         public float DirectPursuitRange = 10f;
+
+        /// <summary>Anyone this close is noticed regardless of facing or sound.</summary>
+        public float CloseSenseRange = 1.5f;
+
+        public float VisionHalfAngleDegrees = 60f;
+        public float VisionRange = 32f;
+        public float ScanSeconds = 1.5f;
 
         public int PatrolMinRooms = 2;
         public int PatrolMaxRooms = 6;

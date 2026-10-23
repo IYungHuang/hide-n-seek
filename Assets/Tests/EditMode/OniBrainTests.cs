@@ -30,7 +30,9 @@ namespace HideNSeek.Tests
         public void PlayerInSameRoomIsPursuedDirectly()
         {
             OniBrain brain = NewBrain(1, new RoomId(1, 1));
-            OniIntent intent = brain.Tick(Dt, new RoomId(1, 1), One(Quiet(0, new RoomId(1, 1), 3f)));
+            PlayerObservation seen = Quiet(0, new RoomId(1, 1), 3f);
+            seen.Visible = true;
+            OniIntent intent = brain.Tick(Dt, new RoomId(1, 1), One(seen));
             Assert.AreEqual(OniState.Chase, intent.State);
             Assert.IsTrue(intent.PursueDirect);
         }
@@ -69,7 +71,7 @@ namespace HideNSeek.Tests
             for (int i = 0; i < 400; i++)
             {
                 OniIntent intent = brain.Tick(Dt, at, One(far));
-                Assert.IsTrue(intent.PursueDirect || intent.NextRoom != at, "idle at tick " + i + " in " + at);
+                Assert.IsTrue(intent.PursueDirect || intent.Scan || intent.NextRoom != at, "idle at tick " + i + " in " + at);
                 if (!intent.PursueDirect && i % 5 == 0)
                 {
                     at = intent.NextRoom;
@@ -93,7 +95,7 @@ namespace HideNSeek.Tests
                 OniIntent intent = brain.Tick(Dt, at, nobody);
                 sawInvestigate |= intent.State == OniState.Investigate;
                 sawPatrol |= intent.State == OniState.Patrol;
-                Assert.AreNotEqual(at, intent.NextRoom, "idle at tick " + i);
+                Assert.IsTrue(intent.Scan || at != intent.NextRoom, "idle at tick " + i);
                 if (i % 5 == 0)
                 {
                     at = intent.NextRoom;
@@ -130,7 +132,7 @@ namespace HideNSeek.Tests
 
                     OniIntent intent = brain.Tick(Dt, oni, One(p));
                     Assert.IsTrue(
-                        intent.PursueDirect || intent.NextRoom != oni,
+                        intent.PursueDirect || intent.Scan || intent.NextRoom != oni,
                         "seed " + seed + " idle at tick " + tick);
                     if (!intent.PursueDirect && tick % 6 == 0)
                     {
@@ -219,6 +221,103 @@ namespace HideNSeek.Tests
             running.NoiseLevel = 0.35f;
             OniBrain other = NewBrain(1, new RoomId(0, 0));
             Assert.AreNotEqual(OniState.Patrol, other.Tick(Dt, new RoomId(0, 0), One(running)).State);
+        }
+
+        [Test]
+        public void SameRoomBehindAndQuietIsNotSensed()
+        {
+            OniBrain brain = NewBrain(1, new RoomId(1, 1));
+            PlayerObservation p = Quiet(0, new RoomId(1, 1), 6f);
+            p.Moving = true;
+            p.NoiseLevel = 0.1f;
+            Assert.AreEqual(OniState.Patrol, brain.Tick(Dt, new RoomId(1, 1), One(p)).State);
+        }
+
+        [Test]
+        public void ClosePlayerIsNoticedEvenWithoutSightOrSound()
+        {
+            // Next room over (a wall away), standing still, but only 1.2 away: inside the close-sense range.
+            OniBrain brain = NewBrain(1, new RoomId(1, 1));
+            PlayerObservation p = Quiet(0, new RoomId(2, 1), 1.2f);
+            Assert.AreEqual(OniState.Chase, brain.Tick(Dt, new RoomId(1, 1), One(p)).State);
+
+            OniBrain other = NewBrain(1, new RoomId(1, 1));
+            PlayerObservation farther = Quiet(0, new RoomId(2, 1), 3f);
+            Assert.AreEqual(OniState.Patrol, other.Tick(Dt, new RoomId(1, 1), One(farther)).State);
+        }
+
+        [Test]
+        public void QuietPlayerStandingNearInTheSameRoomIsStillHeard()
+        {
+            OniBrain brain = NewBrain(1, new RoomId(1, 1));
+            PlayerObservation p = Quiet(0, new RoomId(1, 1), 3f);
+            Assert.AreNotEqual(OniState.Patrol, brain.Tick(Dt, new RoomId(1, 1), One(p)).State);
+        }
+
+        private static List<DoorNoise> Noises(float loudness, float distance) => new List<DoorNoise>
+        {
+            new DoorNoise { RoomA = new RoomId(0, 0), RoomB = new RoomId(1, 0), Loudness = loudness, Distance = distance }
+        };
+
+        [Test]
+        public void LoudDoorNoiseSendsTheOniToTheFarSideRoom()
+        {
+            OniBrain brain = NewBrain(1, new RoomId(0, 0));
+            OniIntent intent = brain.Tick(Dt, new RoomId(0, 0), new List<PlayerObservation>(), Noises(1f, 20f));
+            Assert.AreEqual(OniState.Investigate, intent.State);
+            Assert.AreEqual(new RoomId(1, 0), intent.NextRoom);
+
+            OniBrain fromTheOtherSide = NewBrain(1, new RoomId(1, 0));
+            OniIntent back = fromTheOtherSide.Tick(Dt, new RoomId(1, 0), new List<PlayerObservation>(), Noises(1f, 20f));
+            Assert.AreEqual(new RoomId(0, 0), back.NextRoom);
+        }
+
+        [Test]
+        public void QuietDoorNoiseFarAwayIsIgnoredButCloseOneIsHeard()
+        {
+            OniBrain far = NewBrain(1, new RoomId(0, 0));
+            Assert.AreEqual(OniState.Patrol, far.Tick(Dt, new RoomId(0, 0), new List<PlayerObservation>(), Noises(0.05f, 12f)).State);
+
+            OniBrain near = NewBrain(1, new RoomId(0, 0));
+            Assert.AreEqual(OniState.Investigate, near.Tick(Dt, new RoomId(0, 0), new List<PlayerObservation>(), Noises(0.05f, 4f)).State);
+        }
+
+        [Test]
+        public void ArrivingAtASearchGoalScansBeforeMovingOn()
+        {
+            OniBrain brain = NewBrain(5, new RoomId(1, 1));
+            PlayerObservation seen = Quiet(0, new RoomId(1, 1), 2f);
+            seen.Visible = true;
+            brain.Tick(Dt, new RoomId(1, 1), One(seen));
+
+            RoomId at = new RoomId(1, 1);
+            List<PlayerObservation> nobody = new List<PlayerObservation>();
+            int scanTicks = 0;
+            int longestScan = 0;
+            int run = 0;
+            for (int i = 0; i < 200; i++)
+            {
+                OniIntent intent = brain.Tick(Dt, at, nobody);
+                if (intent.Scan)
+                {
+                    scanTicks++;
+                    run++;
+                    longestScan = System.Math.Max(longestScan, run);
+                    Assert.AreEqual(OniState.Investigate, intent.State, "scanning only while investigating");
+                    Assert.AreEqual(at, intent.NextRoom);
+                }
+                else
+                {
+                    run = 0;
+                    if (i % 5 == 0)
+                    {
+                        at = intent.NextRoom;
+                    }
+                }
+            }
+
+            Assert.Greater(scanTicks, 0, "the oni should look around when it reaches a search spot");
+            Assert.LessOrEqual(longestScan, 17, "a scan lasts about 1.5 s, not forever");
         }
     }
 }

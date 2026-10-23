@@ -27,6 +27,7 @@ namespace HideNSeek.Core
         private float searchUntil;
         private float nextChaseDecisionAt;
         private float nextAlertAt;
+        private float scanUntil;
         private bool alertPending;
         private int targetPlayerId = -1;
 
@@ -54,6 +55,7 @@ namespace HideNSeek.Core
             searchUntil = 0f;
             nextChaseDecisionAt = 0f;
             nextAlertAt = 0f;
+            scanUntil = 0f;
             alertPending = false;
             targetPlayerId = -1;
             sensedLastTick.Clear();
@@ -68,7 +70,15 @@ namespace HideNSeek.Core
             return pending;
         }
 
+        private static readonly List<DoorNoise> NoDoorNoises = new List<DoorNoise>();
+
         public OniIntent Tick(float deltaTime, RoomId oniRoom, IReadOnlyList<PlayerObservation> players)
+        {
+            return Tick(deltaTime, oniRoom, players, NoDoorNoises);
+        }
+
+        public OniIntent Tick(
+            float deltaTime, RoomId oniRoom, IReadOnlyList<PlayerObservation> players, IReadOnlyList<DoorNoise> doorNoises)
         {
             clock += deltaTime;
             currentRoom = oniRoom;
@@ -76,6 +86,11 @@ namespace HideNSeek.Core
             // Arriving at a goal invalidates it, so the oni never stands around waiting for a cache to expire.
             if (goal.HasValue && goal.Value == currentRoom)
             {
+                if (State == OniState.Investigate)
+                {
+                    scanUntil = clock + tuning.ScanSeconds;
+                }
+
                 goal = null;
             }
 
@@ -86,7 +101,7 @@ namespace HideNSeek.Core
             }
 
             int targetIndex = Sense(players);
-            Decide(players, targetIndex);
+            Decide(players, targetIndex, doorNoises);
 
             sensedLastTick.Clear();
             sensedLastTick.AddRange(sensedThisTick);
@@ -129,8 +144,10 @@ namespace HideNSeek.Core
         private bool IsNearbyMovement(PlayerObservation p) =>
             p.MovingRecently && p.Distance <= tuning.AdjacentMovementRange && IsAdjacent(p);
 
+        private bool IsClose(PlayerObservation p) => p.Distance <= tuning.CloseSenseRange;
+
         private bool IsSensed(PlayerObservation p) =>
-            p.Visible || IsSameRoom(p) || IsHeard(p) || IsNearbyMovement(p);
+            p.Visible || IsHeard(p) || IsNearbyMovement(p) || IsClose(p);
 
         /// <summary>Picks the chase target: a newly perceived player wins, then the current target, then the closest.</summary>
         private int Sense(IReadOnlyList<PlayerObservation> players)
@@ -161,7 +178,7 @@ namespace HideNSeek.Core
             return best;
         }
 
-        private void Decide(IReadOnlyList<PlayerObservation> players, int targetIndex)
+        private void Decide(IReadOnlyList<PlayerObservation> players, int targetIndex, IReadOnlyList<DoorNoise> doorNoises)
         {
             if (targetIndex >= 0)
             {
@@ -173,7 +190,7 @@ namespace HideNSeek.Core
                 bool keepChasing = recentlyAlerted && (IsHeard(target) || IsNearbyMovement(target));
                 NoteSensed(target.Room);
 
-                if (target.Visible || IsSameRoom(target) || IsLoud(target) || keepChasing)
+                if (target.Visible || IsLoud(target) || keepChasing || IsClose(target))
                 {
                     SetState(OniState.Chase);
                     goal = IsSameRoom(target) ? (RoomId?)null : ChooseChaseGoal(target);
@@ -184,6 +201,15 @@ namespace HideNSeek.Core
                     goal = lastKnownRoom;
                 }
 
+                return;
+            }
+
+            if (TryHearDoor(doorNoises, out RoomId doorRoom))
+            {
+                SetState(OniState.Investigate);
+                searchCenter = doorRoom;
+                searchUntil = clock + tuning.SearchSeconds;
+                goal = doorRoom;
                 return;
             }
 
@@ -206,6 +232,7 @@ namespace HideNSeek.Core
                 {
                     SetState(OniState.Investigate);
                     BeginSearch(memoryTarget);
+                    scanUntil = clock + tuning.ScanSeconds;
                 }
                 else
                 {
@@ -233,6 +260,13 @@ namespace HideNSeek.Core
                     intent.PursueDirect = true;
                     return intent;
                 }
+            }
+
+            if (State == OniState.Investigate && clock < scanUntil)
+            {
+                intent.Scan = true;
+                intent.NextRoom = currentRoom;
+                return intent;
             }
 
             if (!goal.HasValue || goal.Value == currentRoom)
@@ -285,6 +319,56 @@ namespace HideNSeek.Core
             }
 
             return picked ?? currentRoom;
+        }
+
+        /// <summary>Loudest heard door noise wins; the oni goes to the side of the door it is not on.</summary>
+        private bool TryHearDoor(IReadOnlyList<DoorNoise> doorNoises, out RoomId target)
+        {
+            target = default;
+            bool found = false;
+            float bestLoudness = -1f;
+            for (int i = 0; i < doorNoises.Count; i++)
+            {
+                DoorNoise noise = doorNoises[i];
+                float range = noise.Loudness >= 1f
+                    ? tuning.LoudHearingRange
+                    : (noise.Loudness >= tuning.NoiseThreshold ? tuning.NoisyHearingRange : tuning.QuietHearingRange);
+                if (noise.Distance > range || noise.Loudness <= bestLoudness)
+                {
+                    continue;
+                }
+
+                bestLoudness = noise.Loudness;
+                found = true;
+                if (currentRoom == noise.RoomA)
+                {
+                    target = noise.RoomB;
+                }
+                else if (currentRoom == noise.RoomB)
+                {
+                    target = noise.RoomA;
+                }
+                else
+                {
+                    target = PathLength(currentRoom, noise.RoomA) <= PathLength(currentRoom, noise.RoomB)
+                        ? noise.RoomA
+                        : noise.RoomB;
+                }
+            }
+
+            return found;
+        }
+
+        private int PathLength(RoomId from, RoomId to)
+        {
+            int steps = 0;
+            RoomId at = from;
+            while (at != to && steps < 64 && RoomPathing.TryNextStep(layout, at, to, out at))
+            {
+                steps++;
+            }
+
+            return at == to ? steps : int.MaxValue;
         }
 
         private RoomId NextStepToward(RoomId destination)
