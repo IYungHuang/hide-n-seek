@@ -17,6 +17,7 @@ description: Work on the Hide-n-Seek Unity graybox: procedural 4x4 maze, first-p
   - `PlayerPressure.cs`: 5-second room limit and spike damage
   - `GrayboxGame.cs`: round state, pause, cursor lock, quit, reset
   - `GrayboxHUD.cs`: HUD, pause overlay, controls text
+  - `GrayboxAudio.cs`: procedural footsteps, jump, landing, damage, alert, win/lose, and mute
 - Editor/build: `Assets/Editor/GrayboxSceneBuilder.cs`, `Assets/Editor/GrayboxMacBuilder.cs`
 - Build output: `Builds/macOS/Hide-n-Seek.app` (ignored by git)
 

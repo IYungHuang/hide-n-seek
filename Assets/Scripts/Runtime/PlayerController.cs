@@ -37,6 +37,7 @@ namespace HideNSeek
         public bool IsMoving { get; private set; }
 
         private CharacterController controller;
+        private GrayboxAudio audio;
         private float pitch;
         private float verticalVelocity;
         private float lastLandingTime = -10f;
@@ -45,6 +46,7 @@ namespace HideNSeek
         private void Awake()
         {
             controller = GetComponent<CharacterController>();
+            audio = GetComponent<GrayboxAudio>();
             if (Cam == null)
             {
                 Cam = GetComponentInChildren<Camera>();
@@ -110,6 +112,10 @@ namespace HideNSeek
             if (Input.GetKeyDown(KeyCode.Space) && controller.isGrounded)
             {
                 verticalVelocity = Mathf.Sqrt(2f * Mathf.Abs(Gravity) * JumpHeight);
+                if (audio != null)
+                {
+                    audio.PlayJump();
+                }
             }
 
             float speed = IsSprinting ? SprintSpeed : WalkSpeed;
@@ -125,9 +131,18 @@ namespace HideNSeek
             controller.Move(Vector3.up * (verticalVelocity * Time.deltaTime));
 
             bool groundedAfterMove = controller.isGrounded;
-            if (!wasGrounded && groundedAfterMove && verticalVelocity <= 0f)
+            bool justLanded = !wasGrounded && groundedAfterMove && verticalVelocity <= 0f;
+            if (justLanded)
             {
                 lastLandingTime = Time.time;
+                if (audio != null)
+                {
+                    audio.PlayLand();
+                }
+            }
+            else if (groundedAfterMove && IsMoving && audio != null)
+            {
+                audio.PlayFootstep(IsSprinting);
             }
 
             wasGrounded = groundedAfterMove;
@@ -139,6 +154,7 @@ namespace HideNSeek
             transform.position = position;
             controller.enabled = true;
             verticalVelocity = 0f;
+            wasGrounded = true;
             pitch = 0f;
             if (Cam != null)
             {

@@ -307,6 +307,7 @@ namespace HideNSeek
             character.radius = 0.35f;
             character.center = new Vector3(0f, 0.9f, 0f);
 
+            player.AddComponent<GrayboxAudio>();
             PlayerController controller = player.AddComponent<PlayerController>();
             PlayerHealth health = player.AddComponent<PlayerHealth>();
             PlayerPressure pressure = player.AddComponent<PlayerPressure>();

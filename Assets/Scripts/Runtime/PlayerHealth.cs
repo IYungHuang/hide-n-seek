@@ -29,6 +29,11 @@ namespace HideNSeek
             LastDamageTime = Time.time;
             invulnerableUntil = Time.time + InvulnerabilitySeconds;
 
+            if (GrayboxAudio.Instance != null)
+            {
+                GrayboxAudio.Instance.PlayDamage();
+            }
+
             if (CurrentHealth <= 0 && GrayboxGame.Instance != null)
             {
                 GrayboxGame.Instance.OnPlayerDown(source);

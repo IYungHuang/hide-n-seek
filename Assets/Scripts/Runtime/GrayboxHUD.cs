@@ -83,7 +83,7 @@ namespace HideNSeek
                 GUI.color = oldColor;
             }
 
-            GUI.Box(new Rect(16f, 16f, 360f, 156f), GUIContent.none);
+            GUI.Box(new Rect(16f, 16f, 360f, 178f), GUIContent.none);
 
             string hearts = new string('■', Health.CurrentHealth) +
                             new string('□', Mathf.Max(0, Health.MaxHealth - Health.CurrentHealth));
@@ -118,6 +118,10 @@ namespace HideNSeek
 
             GUI.Label(new Rect(28f, 120f, 330f, 22f), "WASD move · Shift sprint · Space jump", smallStyle);
             GUI.Label(new Rect(28f, 138f, 330f, 22f), "Esc pause / unlock · R reset", smallStyle);
+            string soundLabel = GrayboxAudio.Instance != null && GrayboxAudio.Instance.Muted
+                ? "M sound OFF"
+                : "M sound ON";
+            GUI.Label(new Rect(28f, 156f, 330f, 22f), soundLabel, smallStyle);
 
             if (Pressure.IsOverstay)
             {

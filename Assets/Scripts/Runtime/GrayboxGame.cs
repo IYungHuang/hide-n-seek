@@ -78,6 +78,11 @@ namespace HideNSeek
 
             RoundOver = true;
             Message = "CAUGHT by " + source + " — resetting...";
+            if (GrayboxAudio.Instance != null)
+            {
+                GrayboxAudio.Instance.PlayLose();
+            }
+
             ScheduleReset(2f);
         }
 
@@ -90,6 +95,11 @@ namespace HideNSeek
 
             RoundOver = true;
             Message = "ESCAPED — press R to restart";
+            if (GrayboxAudio.Instance != null)
+            {
+                GrayboxAudio.Instance.PlayWin();
+            }
+
             ScheduleReset(4f);
         }
 

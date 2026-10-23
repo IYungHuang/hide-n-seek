@@ -22,6 +22,8 @@ namespace HideNSeek
         private Room targetRoom;
         private float nextCatchAt;
         private float nextDetectionAt;
+        private float nextAlertAt;
+        private bool wasChasing;
 
         public void Setup(PlayerController player, PlayerHealth playerHealth, PlayerPressure playerPressure, Room startRoom)
         {
@@ -39,6 +41,8 @@ namespace HideNSeek
             IsChasing = false;
             nextCatchAt = 0f;
             nextDetectionAt = 0f;
+            nextAlertAt = 0f;
+            wasChasing = false;
 
             if (startingRoom != null)
             {
@@ -85,6 +89,17 @@ namespace HideNSeek
             bool nearbyMovement = adjacent && Player.IsMoving && distance <= 12f;
 
             IsChasing = distance <= 32f && (sameRoom || visible || heard || nearbyMovement);
+
+            if (IsChasing && !wasChasing && Time.time >= nextAlertAt)
+            {
+                nextAlertAt = Time.time + 2.5f;
+                if (GrayboxAudio.Instance != null)
+                {
+                    GrayboxAudio.Instance.PlayAlert();
+                }
+            }
+
+            wasChasing = IsChasing;
 
             if (IsChasing)
             {
