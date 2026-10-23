@@ -7,9 +7,10 @@ namespace HideNSeek
     /// <summary>Engine adapter for <see cref="OniBrain"/>: measures the world, executes the brain's intent, applies catch damage.</summary>
     public class OniController : MonoBehaviour, IDoorBody
     {
-        public float PatrolSpeed = 2.8f;
-        public float InvestigateSpeed = 3.6f;
-        public float ChaseSpeed = 5.1f;
+        // Speeds are 10% under the original 2.8 / 3.6 / 5.1, so a player who keeps running (4.6 m/s) is not caught up with.
+        public float PatrolSpeed = 2.52f;
+        public float InvestigateSpeed = 3.24f;
+        public float ChaseSpeed = 4.59f;
         public float CatchDistance = 1.4f;
         public float CatchCooldown = 1.3f;
         public float DetectionInterval = 0.1f;
@@ -20,13 +21,10 @@ namespace HideNSeek
         /// <summary>Sight, hearing and scan numbers. Public so tests and tuning can adjust them per oni.</summary>
         public OniTuning Tuning = new OniTuning();
 
-        public PlayerController Player;
-        public PlayerHealth PlayerHealth;
-        public PlayerPressure PlayerPressure;
-
         public Room CurrentRoom { get; private set; }
         public OniState State => brain != null ? brain.State : OniState.Patrol;
         public bool IsChasing => State == OniState.Chase;
+        /// <summary>The oni currently sees at least one player.</summary>
         public bool CanSeePlayer => canSeePlayer;
         public bool IsScanning { get; private set; }
 
@@ -51,7 +49,9 @@ namespace HideNSeek
             pushDragUntil = Time.time + seconds;
         }
 
-        private readonly List<PlayerObservation> observations = new List<PlayerObservation>(1);
+        private readonly List<PlayerObservation> observations = new List<PlayerObservation>(2);
+        private IReadOnlyList<PlayerRig> players;
+        private bool[] seen = new bool[0];
         private readonly List<DoorNoise> doorNoises = new List<DoorNoise>();
         private float scanBaseYaw;
         private CapsuleCollider bodyShape;
@@ -68,18 +68,15 @@ namespace HideNSeek
         private float pushDragUntil;
 
         public void Setup(
-            PlayerController player,
-            PlayerHealth playerHealth,
-            PlayerPressure playerPressure,
+            IReadOnlyList<PlayerRig> playerRigs,
             RoomMap roomMap,
             Room startRoom,
             IRandom random,
             OniIntel intel,
             int oniId)
         {
-            Player = player;
-            PlayerHealth = playerHealth;
-            PlayerPressure = playerPressure;
+            players = playerRigs;
+            seen = new bool[playerRigs.Count];
             map = roomMap;
             startingRoom = startRoom;
             brain = new OniBrain(roomMap.Layout, random, Tuning, intel, oniId);
@@ -102,6 +99,7 @@ namespace HideNSeek
             nextCatchAt = 0f;
             nextVisionAt = 0f;
             canSeePlayer = false;
+            System.Array.Clear(seen, 0, seen.Length);
 
             if (startingRoom != null)
             {
@@ -115,7 +113,7 @@ namespace HideNSeek
 
         private void Update()
         {
-            if (brain == null || Player == null || PlayerHealth == null || PlayerPressure == null)
+            if (brain == null || players == null || players.Count == 0)
             {
                 return;
             }
@@ -176,24 +174,40 @@ namespace HideNSeek
             if (Time.time >= nextVisionAt)
             {
                 nextVisionAt = Time.time + DetectionInterval;
-                canSeePlayer = EvaluateSight();
+                canSeePlayer = false;
+                for (int i = 0; i < players.Count; i++)
+                {
+                    seen[i] = players[i].IsActive && EvaluateSight(players[i]);
+                    canSeePlayer |= seen[i];
+                }
             }
 
+            // Out and escaped players are not in the maze any more: the brain only hears about the ones still in it.
             observations.Clear();
-            observations.Add(new PlayerObservation
+            for (int i = 0; i < players.Count; i++)
             {
-                PlayerId = 0,
-                Room = RoomMap.ToId(map.Nearest(Player.transform.position)),
-                Distance = FlatDistance(Player.transform.position),
-                Visible = canSeePlayer,
-                Moving = Player.IsMoving,
-                // Walking is silent: it must not trigger the moving-nearby senses that running does.
-                MovingRecently = (Player.IsMoving && Player.CurrentGait != Gait.Walk) || Player.WasMovingRecently,
-                Sprinting = Player.IsSprinting,
-                LandingNoisy = Player.IsLandingNoisy,
-                Overstay = PlayerPressure.IsOverstay,
-                NoiseLevel = Player.NoiseLevel
-            });
+                PlayerRig rig = players[i];
+                if (!rig.IsActive)
+                {
+                    continue;
+                }
+
+                PlayerController player = rig.Controller;
+                observations.Add(new PlayerObservation
+                {
+                    PlayerId = rig.Id,
+                    Room = RoomMap.ToId(map.Nearest(rig.transform.position)),
+                    Distance = FlatDistance(rig.transform.position),
+                    Visible = seen[i],
+                    Moving = player.IsMoving,
+                    // Walking is silent: it must not trigger the moving-nearby senses that running does.
+                    MovingRecently = (player.IsMoving && player.CurrentGait != Gait.Walk) || player.WasMovingRecently,
+                    Sprinting = player.IsSprinting,
+                    LandingNoisy = player.IsLandingNoisy,
+                    Overstay = rig.Pressure.IsOverstay,
+                    NoiseLevel = player.NoiseLevel
+                });
+            }
         }
 
         private float FlatDistance(Vector3 other)
@@ -203,11 +217,25 @@ namespace HideNSeek
             return Mathf.Sqrt(dx * dx + dz * dz);
         }
 
-        /// <summary>One rule for seeing: the player is inside the vision cone and nothing (wall, door leaf) is in the way.</summary>
+        /// <summary>Whether the oni sees the first player still in the maze.</summary>
         public bool EvaluateSight()
         {
+            foreach (PlayerRig rig in players)
+            {
+                if (rig.IsActive)
+                {
+                    return EvaluateSight(rig);
+                }
+            }
+
+            return false;
+        }
+
+        /// <summary>One rule for seeing: the player is inside the vision cone and nothing (wall, door leaf, another player) is in the way.</summary>
+        public bool EvaluateSight(PlayerRig target)
+        {
             Vector3 eye = transform.position + Vector3.up * EyeHeight;
-            Vector3 head = Player.transform.position + Vector3.up * PlayerHeadHeight;
+            Vector3 head = target.transform.position + Vector3.up * PlayerHeadHeight;
             Vector3 facing = transform.forward;
 
             if (!VisionCone.Contains(
@@ -219,7 +247,7 @@ namespace HideNSeek
 
             if (Physics.Linecast(eye, head, out RaycastHit hit, ~0, QueryTriggerInteraction.Ignore))
             {
-                return hit.collider.GetComponentInParent<PlayerController>() != null;
+                return hit.collider.GetComponentInParent<PlayerRig>() == target;
             }
 
             return true;
@@ -346,7 +374,12 @@ namespace HideNSeek
         {
             if (intent.PursueDirect)
             {
-                MoveToward(Player.transform.position, ChaseSpeed * SpeedFactor());
+                PlayerRig pursued = PursuedPlayer(intent.TargetPlayerId);
+                if (pursued != null)
+                {
+                    MoveToward(pursued.transform.position, ChaseSpeed * SpeedFactor());
+                }
+
                 return;
             }
 
@@ -396,16 +429,53 @@ namespace HideNSeek
             );
         }
 
+        /// <summary>The brain's target if it is still in the maze, otherwise the nearest player that is.</summary>
+        private PlayerRig PursuedPlayer(int targetId)
+        {
+            PlayerRig nearest = null;
+            float nearestDistance = float.MaxValue;
+            foreach (PlayerRig rig in players)
+            {
+                if (!rig.IsActive)
+                {
+                    continue;
+                }
+
+                if (rig.Id == targetId)
+                {
+                    return rig;
+                }
+
+                float distance = FlatDistance(rig.transform.position);
+                if (distance < nearestDistance)
+                {
+                    nearestDistance = distance;
+                    nearest = rig;
+                }
+            }
+
+            return nearest;
+        }
+
         private void TryCatch()
         {
-            if (Time.time < nextCatchAt || FlatDistance(Player.transform.position) > CatchDistance)
+            if (Time.time < nextCatchAt)
             {
                 return;
             }
 
-            if (PlayerHealth.TakeDamage(1, "oni"))
+            foreach (PlayerRig rig in players)
             {
-                nextCatchAt = Time.time + CatchCooldown;
+                if (!rig.IsActive || FlatDistance(rig.transform.position) > CatchDistance)
+                {
+                    continue;
+                }
+
+                if (rig.Health.TakeDamage(1, "oni"))
+                {
+                    nextCatchAt = Time.time + CatchCooldown;
+                    return;
+                }
             }
         }
     }

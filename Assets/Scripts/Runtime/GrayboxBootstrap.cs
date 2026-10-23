@@ -451,9 +451,6 @@ namespace HideNSeek
             };
 
             GrayboxGame game = FindObjectOfType<GrayboxGame>();
-            PlayerController player = game.Player;
-            PlayerHealth health = game.Health;
-            PlayerPressure pressure = game.Pressure;
             int count = Mathf.Min(OniCount, startCoords.Length);
             ulong runSeed = (ulong)System.DateTime.UtcNow.Ticks;
             Debug.Log("Oni run seed: " + runSeed);
@@ -485,7 +482,7 @@ namespace HideNSeek
 
                 OniController controller = oni.AddComponent<OniController>();
                 controller.Setup(
-                    player, health, pressure, roomMap, startRoom, SeededRandom.Derive(runSeed, (ulong)i),
+                    game.Players, roomMap, startRoom, SeededRandom.Derive(runSeed, (ulong)i),
                     director != null ? director.Intel : null, i);
                 AddOniFace(oni);
                 oni.AddComponent<OniBreath>();
