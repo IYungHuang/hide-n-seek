@@ -238,18 +238,6 @@ namespace HideNSeek
             }
         }
 
-        /// <summary>A bright visor on the front (+Z) so it is obvious which way the oni is facing.</summary>
-        private void AddOniFace(GameObject oni)
-        {
-            GameObject eyes = GameObject.CreatePrimitive(PrimitiveType.Cube);
-            eyes.name = "Eyes";
-            Destroy(eyes.GetComponent<Collider>());
-            eyes.transform.SetParent(oni.transform, false);
-            eyes.transform.localPosition = new Vector3(0f, 0.5f, 0.5f);
-            eyes.transform.localScale = new Vector3(0.8f, 0.14f, 0.2f);
-            eyes.GetComponent<Renderer>().sharedMaterial = oniEyeMaterial;
-        }
-
         private void RegisterAllDoorBodies()
         {
             List<IDoorBody> bodies = new List<IDoorBody>();
@@ -464,7 +452,7 @@ namespace HideNSeek
 
             if (count > 1)
             {
-                rig.Body = CreatePlayerBody(player.transform, index);
+                rig.Body = CreatePlayerBody(controller, index);
                 camera.cullingMask &= ~(1 << (FirstBodyLayer + index));
 
                 // Out or escaped players get the map (or the teammate's eyes) in their own half of the screen.
@@ -487,18 +475,13 @@ namespace HideNSeek
         }
 
         /// <summary>A coloured capsule other players see; it sits on its own layer so the owner's camera skips it.</summary>
-        private GameObject CreatePlayerBody(Transform parent, int index)
+        private GameObject CreatePlayerBody(PlayerController player, int index)
         {
-            GameObject body = GameObject.CreatePrimitive(PrimitiveType.Capsule);
-            body.name = "Body";
-            Destroy(body.GetComponent<Collider>());
-            body.transform.SetParent(parent, false);
-            body.transform.localPosition = new Vector3(0f, 0.9f, 0f);
-            body.transform.localScale = new Vector3(0.7f, 0.9f, 0.7f);
-            body.layer = FirstBodyLayer + index;
-            body.GetComponent<Renderer>().sharedMaterial = MakeMaterial(
+            GrayboxCharacterView view = player.gameObject.AddComponent<GrayboxCharacterView>();
+            Material material = MakeMaterial(
                 "PlayerBody" + index, index == 0 ? new Color(0.2f, 0.45f, 0.95f) : new Color(0.2f, 0.85f, 0.4f));
-            return body;
+            view.Build(GrayboxCharacterView.Kind.PlayerMarker, player.Body, material, null, FirstBodyLayer + index);
+            return view.Shape;
         }
 
         private void CreateOnis()
@@ -528,24 +511,16 @@ namespace HideNSeek
             {
                 Room startRoom = rooms[startCoords[i]];
 
-                GameObject oni = GameObject.CreatePrimitive(PrimitiveType.Capsule);
-                oni.name = "Oni_" + (i + 1);
+                GameObject oni = new GameObject("Oni_" + (i + 1));
                 oni.transform.position = startRoom.Center + Vector3.up * 1f;
-                oni.transform.localScale = new Vector3(0.9f, 1.1f, 0.9f);
-                oni.GetComponent<Renderer>().sharedMaterial =
-                    i % 2 == 0 ? oniMaterial : oniMaterialAlt;
-
-                Collider oniCollider = oni.GetComponent<Collider>();
-                if (oniCollider != null)
-                {
-                    Destroy(oniCollider);
-                }
 
                 OniController controller = oni.AddComponent<OniController>();
                 controller.Setup(
                     game.Players, roomMap, startRoom, SeededRandom.Derive(runSeed, (ulong)i),
                     director != null ? director.Intel : null, i);
-                AddOniFace(oni);
+                oni.AddComponent<GrayboxCharacterView>().Build(
+                    GrayboxCharacterView.Kind.Oni, controller.Body,
+                    i % 2 == 0 ? oniMaterial : oniMaterialAlt, oniEyeMaterial, GrayboxLayers.Oni);
                 oni.AddComponent<OniBreath>();
                 oni.AddComponent<OniVisionFan>().Setup(controller, visionFanMaterial);
                 foreach (Transform part in oni.GetComponentsInChildren<Transform>())

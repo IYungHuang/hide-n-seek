@@ -98,8 +98,8 @@ namespace HideNSeek
             // A trigger shape used only to measure and undo overlap with walls; it never blocks the player or rays.
             bodyShape = gameObject.AddComponent<CapsuleCollider>();
             bodyShape.isTrigger = true;
-            bodyShape.radius = 0.5f;
-            bodyShape.height = 2f;
+            bodyShape.radius = Body.Radius;
+            bodyShape.height = Body.Height;
             ResetOni();
         }
 
@@ -339,6 +339,12 @@ namespace HideNSeek
             if (bodyShape == null)
             {
                 return;
+            }
+
+            if (bodyShape.radius != Body.Radius || bodyShape.height != Body.Height)
+            {
+                bodyShape.radius = Body.Radius;
+                bodyShape.height = Body.Height;
             }
 
             for (int pass = 0; pass < 2; pass++)
