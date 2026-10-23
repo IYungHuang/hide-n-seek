@@ -2,15 +2,15 @@ using UnityEngine;
 
 namespace HideNSeek
 {
-    [RequireComponent(typeof(BoxCollider))]
+    [RequireComponent(typeof(MeshCollider))]
     public class RoomTrigger : MonoBehaviour
     {
         public Room Room;
 
         private void Reset()
         {
-            BoxCollider box = GetComponent<BoxCollider>();
-            box.isTrigger = true;
+            MeshCollider mesh = GetComponent<MeshCollider>();
+            mesh.isTrigger = true;
         }
 
         private void OnTriggerEnter(Collider other)

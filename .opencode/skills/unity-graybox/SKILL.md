@@ -1,6 +1,6 @@
 ---
 name: unity-graybox
-description: Work on the Hide-n-Seek Unity graybox: procedural 4x4 maze, first-person controller, 5-second room pressure, oni hearing, pause/quit UI, scene regeneration, macOS player build, and batch-mode smoke tests. Use when editing or verifying this project's Unity scripts, scene, or player build.
+description: Work on the Hide-n-Seek Unity graybox: procedural 4x4 hexagonal honeycomb maze, first-person controller, 5-second room pressure, oni hearing, pause/quit UI, procedural audio, scene regeneration, macOS player build, and batch-mode smoke tests. Use when editing or verifying this project's Unity scripts, scene, or player build.
 ---
 
 # Hide-n-Seek Unity Graybox
@@ -11,7 +11,7 @@ description: Work on the Hide-n-Seek Unity graybox: procedural 4x4 maze, first-p
 - Unity: `6000.3.10f1`, Built-in Render Pipeline, old Input Manager
 - Scene: `Assets/Scenes/Graybox.unity`
 - Runtime: `Assets/Scripts/Runtime/`
-  - `GrayboxBootstrap.cs`: procedural 4x4 rooms, player, oni, exit, lighting
+  - `GrayboxBootstrap.cs`: procedural 4x4 hexagonal honeycomb rooms, player, oni, exit, lighting
   - `PlayerController.cs`: first-person movement, sprint, jump, landing noise
   - `OniController.cs`: route/patrol, sight, hearing, catch
   - `PlayerPressure.cs`: 5-second room limit and spike damage
@@ -25,6 +25,7 @@ Do not hand-edit `Assets/Scenes/Graybox.unity`; regenerate it through `GrayboxBo
 
 ## Gameplay contracts
 
+- Rooms are regular hexagons in a 4x4 axial honeycomb; each room has up to 6 neighbors. Shared edges get door gaps, outer edges stay solid.
 - Each room allows at most 5 seconds before spikes/HP pressure.
 - Sprinting and landing from a jump are loud; the oni's hearing range expands.
 - `Space` jumps only from the ground, with no double jump and no spike immunity.
@@ -70,12 +71,16 @@ LOG=/tmp/hide-n-seek-player.log
 "$APP" -batchmode -nographics -logFile "$LOG" &
 PID=$!
 for i in {1..20}; do
-  grep -q 'Hide-n-Seek graybox built: 4x4 rooms.' "$LOG" && break
+  if grep -q 'Hide-n-Seek graybox built: 4x4 rooms.' "$LOG" && \
+     grep -q 'Maze layout: 16 hexagonal cells.' "$LOG"; then
+    break
+  fi
   sleep 0.5
 done
 kill "$PID" 2>/dev/null || true
 wait "$PID" 2>/dev/null || true
 grep -n 'Hide-n-Seek graybox built: 4x4 rooms.' "$LOG"
+grep -n 'Maze layout: 16 hexagonal cells.' "$LOG"
 ```
 
 ## Common pitfalls

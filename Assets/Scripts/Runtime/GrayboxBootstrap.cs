@@ -7,13 +7,26 @@ namespace HideNSeek
     {
         private const int GridWidth = 4;
         private const int GridHeight = 4;
-        private const float RoomSize = 14f;
+        private const float HexRadius = 7.5f;
         private const float WallHeight = 4f;
         private const float WallThickness = 0.5f;
         private const float DoorWidth = 4f;
 
+        // Edge order: 30-90, 90-150, 150-210, 210-270, 270-330, 330-30.
+        private static readonly Vector2Int[] HexNeighborOffsets =
+        {
+            new Vector2Int(0, 1),
+            new Vector2Int(-1, 1),
+            new Vector2Int(-1, 0),
+            new Vector2Int(0, -1),
+            new Vector2Int(1, -1),
+            new Vector2Int(1, 0)
+        };
+
         private readonly Dictionary<Vector2Int, Room> rooms = new Dictionary<Vector2Int, Room>();
         private Transform mazeRoot;
+        private Mesh hexFloorMesh;
+        private Mesh hexTriggerMesh;
         private Material floorMaterial;
         private Material wallMaterial;
         private Material doorMaterial;
@@ -41,6 +54,9 @@ namespace HideNSeek
             oniMaterial = MakeMaterial("Oni", new Color(0.85f, 0.08f, 0.06f));
             exitMaterial = MakeMaterial("Exit", new Color(0.1f, 0.95f, 0.45f));
 
+            hexFloorMesh = BuildHexPrismMesh(HexRadius, 0.5f);
+            hexTriggerMesh = BuildHexPrismMesh(HexRadius + 0.35f, WallHeight);
+
             mazeRoot = new GameObject("Maze").transform;
             CreateRooms();
             ConnectRooms();
@@ -51,47 +67,30 @@ namespace HideNSeek
             CreateLighting();
 
             Debug.Log("Hide-n-Seek graybox built: " + GridWidth + "x" + GridHeight + " rooms.");
+            Debug.Log("Maze layout: " + (GridWidth * GridHeight) + " hexagonal cells.");
         }
 
         private void CreateRooms()
         {
-            for (int row = 0; row < GridHeight; row++)
+            for (int r = 0; r < GridHeight; r++)
             {
-                for (int col = 0; col < GridWidth; col++)
+                for (int q = 0; q < GridWidth; q++)
                 {
-                    Vector2Int coord = new Vector2Int(col, row);
-                    Vector3 center = new Vector3(
-                        col * RoomSize + RoomSize * 0.5f,
-                        0f,
-                        row * RoomSize + RoomSize * 0.5f
-                    );
+                    Vector2Int coord = new Vector2Int(q, r);
+                    Vector3 center = HexToWorld(coord);
 
-                    GameObject roomObject = new GameObject("Room_" + col + "_" + row);
+                    GameObject roomObject = new GameObject("Room_" + q + "_" + r);
                     roomObject.transform.SetParent(mazeRoot, false);
                     roomObject.transform.position = center;
 
                     Room room = roomObject.AddComponent<Room>();
                     room.Coord = coord;
                     room.Center = center;
-                    room.Size = RoomSize;
+                    room.Size = HexRadius;
                     rooms.Add(coord, room);
 
-                    CreateCube(
-                        "Floor",
-                        center + Vector3.down * 0.25f,
-                        new Vector3(RoomSize, 0.5f, RoomSize),
-                        floorMaterial,
-                        roomObject.transform
-                    );
-
-                    GameObject triggerObject = new GameObject("RoomTrigger");
-                    triggerObject.transform.SetParent(roomObject.transform, false);
-                    triggerObject.transform.localPosition = new Vector3(0f, 2f, 0f);
-                    BoxCollider trigger = triggerObject.AddComponent<BoxCollider>();
-                    trigger.isTrigger = true;
-                    trigger.size = new Vector3(RoomSize + 1f, 4f, RoomSize + 1f);
-                    RoomTrigger roomTrigger = triggerObject.AddComponent<RoomTrigger>();
-                    roomTrigger.Room = room;
+                    CreateHexFloor(roomObject.transform);
+                    CreateHexTrigger(roomObject.transform, room);
 
                     GameObject hazardObject = new GameObject("Hazard");
                     hazardObject.transform.SetParent(roomObject.transform, false);
@@ -99,13 +98,18 @@ namespace HideNSeek
                     room.Hazard = hazard;
 
                     List<Transform> spikes = new List<Transform>();
-                    for (int x = -2; x <= 2; x++)
+                    for (float x = -HexRadius + 1.5f; x <= HexRadius - 1.5f; x += 2f)
                     {
-                        for (int z = -2; z <= 2; z++)
+                        for (float z = -HexRadius + 1.5f; z <= HexRadius - 1.5f; z += 2f)
                         {
+                            if (!IsInsideHex(x, z, HexRadius - 1f))
+                            {
+                                continue;
+                            }
+
                             GameObject spike = CreateCube(
                                 "Spike",
-                                center + new Vector3(x * 2f, -0.45f, z * 2f),
+                                center + new Vector3(x, -0.45f, z),
                                 new Vector3(0.35f, 0.8f, 0.35f),
                                 spikeMaterial,
                                 hazardObject.transform
@@ -126,22 +130,46 @@ namespace HideNSeek
             }
         }
 
+        private void CreateHexFloor(Transform roomTransform)
+        {
+            GameObject floor = new GameObject("Floor");
+            floor.transform.SetParent(roomTransform, false);
+            floor.transform.localPosition = new Vector3(0f, -0.5f, 0f);
+
+            MeshFilter filter = floor.AddComponent<MeshFilter>();
+            filter.sharedMesh = hexFloorMesh;
+
+            MeshRenderer renderer = floor.AddComponent<MeshRenderer>();
+            renderer.sharedMaterial = floorMaterial;
+
+            MeshCollider collider = floor.AddComponent<MeshCollider>();
+            collider.sharedMesh = hexFloorMesh;
+            collider.convex = true;
+        }
+
+        private void CreateHexTrigger(Transform roomTransform, Room room)
+        {
+            GameObject triggerObject = new GameObject("RoomTrigger");
+            triggerObject.transform.SetParent(roomTransform, false);
+
+            MeshCollider trigger = triggerObject.AddComponent<MeshCollider>();
+            trigger.sharedMesh = hexTriggerMesh;
+            trigger.convex = true;
+            trigger.isTrigger = true;
+
+            RoomTrigger roomTrigger = triggerObject.AddComponent<RoomTrigger>();
+            roomTrigger.Room = room;
+        }
+
         private void ConnectRooms()
         {
-            for (int row = 0; row < GridHeight; row++)
+            foreach (Room room in rooms.Values)
             {
-                for (int col = 0; col < GridWidth; col++)
+                foreach (Vector2Int offset in HexNeighborOffsets)
                 {
-                    Room room = rooms[new Vector2Int(col, row)];
-
-                    if (col + 1 < GridWidth)
+                    if (rooms.TryGetValue(room.Coord + offset, out Room neighbor))
                     {
-                        room.Connect(rooms[new Vector2Int(col + 1, row)]);
-                    }
-
-                    if (row + 1 < GridHeight)
-                    {
-                        room.Connect(rooms[new Vector2Int(col, row + 1)]);
+                        room.Connect(neighbor);
                     }
                 }
             }
@@ -149,149 +177,96 @@ namespace HideNSeek
 
         private void BuildWalls()
         {
-            for (int row = 0; row <= GridHeight; row++)
+            HashSet<Vector2Int> builtEdges = new HashSet<Vector2Int>();
+
+            foreach (Room room in rooms.Values)
             {
-                for (int col = 0; col < GridWidth; col++)
+                for (int edgeIndex = 0; edgeIndex < 6; edgeIndex++)
                 {
-                    float xStart = col * RoomSize;
-                    float xEnd = (col + 1) * RoomSize;
-                    float z = row * RoomSize;
-                    bool outer = row == 0 || row == GridHeight;
-                    bool hasDoor = !outer && rooms[new Vector2Int(col, row - 1)]
-                        .Neighbors.Contains(rooms[new Vector2Int(col, row)]);
+                    GetHexEdge(room.Center, edgeIndex, out Vector3 a, out Vector3 b, out Vector3 normal);
+                    Vector3 midpoint = (a + b) * 0.5f;
+                    Vector2Int edgeKey = new Vector2Int(
+                        Mathf.RoundToInt(midpoint.x * 10f),
+                        Mathf.RoundToInt(midpoint.z * 10f)
+                    );
 
-                    BuildHorizontalWall(xStart, xEnd, z, hasDoor);
-                }
-            }
+                    if (!builtEdges.Add(edgeKey))
+                    {
+                        continue;
+                    }
 
-            for (int col = 0; col <= GridWidth; col++)
-            {
-                for (int row = 0; row < GridHeight; row++)
-                {
-                    float zStart = row * RoomSize;
-                    float zEnd = (row + 1) * RoomSize;
-                    float x = col * RoomSize;
-                    bool outer = col == 0 || col == GridWidth;
-                    bool hasDoor = !outer && rooms[new Vector2Int(col - 1, row)]
-                        .Neighbors.Contains(rooms[new Vector2Int(col, row)]);
-
-                    BuildVerticalWall(zStart, zEnd, x, hasDoor);
+                    bool hasDoor = rooms.ContainsKey(room.Coord + HexNeighborOffsets[edgeIndex]);
+                    BuildHexWallEdge(a, b, normal, hasDoor);
                 }
             }
         }
 
-        private void BuildHorizontalWall(float xStart, float xEnd, float z, bool hasDoor)
+        private void BuildHexWallEdge(Vector3 a, Vector3 b, Vector3 normal, bool hasDoor)
         {
             if (!hasDoor)
             {
-                CreateHorizontalWallSegment(xStart, xEnd, z);
+                BuildHexWallSegment(a, b, normal);
                 return;
             }
 
-            float middle = (xStart + xEnd) * 0.5f;
+            Vector3 direction = (b - a).normalized;
+            Vector3 midpoint = (a + b) * 0.5f;
             float gapHalf = DoorWidth * 0.5f;
-            CreateHorizontalWallSegment(xStart, middle - gapHalf, z);
-            CreateHorizontalWallSegment(middle + gapHalf, xEnd, z);
-            CreateHorizontalDoorFrame(middle, z);
+
+            BuildHexWallSegment(a, midpoint - direction * gapHalf, normal);
+            BuildHexWallSegment(midpoint + direction * gapHalf, b, normal);
+            BuildHexDoorFrame(midpoint, direction, normal);
         }
 
-        private void BuildVerticalWall(float zStart, float zEnd, float x, bool hasDoor)
+        private void BuildHexWallSegment(Vector3 a, Vector3 b, Vector3 normal)
         {
-            if (!hasDoor)
-            {
-                CreateVerticalWallSegment(zStart, zEnd, x);
-                return;
-            }
-
-            float middle = (zStart + zEnd) * 0.5f;
-            float gapHalf = DoorWidth * 0.5f;
-            CreateVerticalWallSegment(zStart, middle - gapHalf, x);
-            CreateVerticalWallSegment(middle + gapHalf, zEnd, x);
-            CreateVerticalDoorFrame(x, middle);
-        }
-
-        private void CreateHorizontalWallSegment(float xStart, float xEnd, float z)
-        {
-            if (xEnd - xStart <= 0.05f)
+            float length = Vector3.Distance(a, b);
+            if (length <= 0.05f)
             {
                 return;
             }
 
-            CreateCube(
+            GameObject wall = CreateCube(
                 "Wall",
-                new Vector3((xStart + xEnd) * 0.5f, WallHeight * 0.5f, z),
-                new Vector3(xEnd - xStart, WallHeight, WallThickness),
+                (a + b) * 0.5f + Vector3.up * (WallHeight * 0.5f),
+                new Vector3(length, WallHeight, WallThickness),
                 wallMaterial,
                 mazeRoot
             );
+            wall.transform.rotation = Quaternion.LookRotation(normal, Vector3.up);
         }
 
-        private void CreateVerticalWallSegment(float zStart, float zEnd, float x)
+        private void BuildHexDoorFrame(Vector3 midpoint, Vector3 direction, Vector3 normal)
         {
-            if (zEnd - zStart <= 0.05f)
-            {
-                return;
-            }
+            Quaternion rotation = Quaternion.LookRotation(normal, Vector3.up);
+            float gapHalf = DoorWidth * 0.5f;
 
-            CreateCube(
-                "Wall",
-                new Vector3(x, WallHeight * 0.5f, (zStart + zEnd) * 0.5f),
-                new Vector3(WallThickness, WallHeight, zEnd - zStart),
-                wallMaterial,
-                mazeRoot
-            );
-        }
-
-        private void CreateHorizontalDoorFrame(float x, float z)
-        {
-            float half = DoorWidth * 0.5f;
-            CreateCube(
+            GameObject leftPost = CreateCube(
                 "DoorPost",
-                new Vector3(x - half, WallHeight * 0.5f, z),
+                midpoint - direction * gapHalf + Vector3.up * (WallHeight * 0.5f),
                 new Vector3(0.25f, WallHeight, 0.75f),
                 doorMaterial,
                 mazeRoot
             );
-            CreateCube(
+            leftPost.transform.rotation = rotation;
+
+            GameObject rightPost = CreateCube(
                 "DoorPost",
-                new Vector3(x + half, WallHeight * 0.5f, z),
+                midpoint + direction * gapHalf + Vector3.up * (WallHeight * 0.5f),
                 new Vector3(0.25f, WallHeight, 0.75f),
                 doorMaterial,
                 mazeRoot
             );
-            CreateCube(
+            rightPost.transform.rotation = rotation;
+
+            GameObject beam = CreateCube(
                 "DoorBeam",
-                new Vector3(x, WallHeight - 0.15f, z),
+                midpoint + Vector3.up * (WallHeight - 0.15f),
                 new Vector3(DoorWidth + 0.5f, 0.3f, 0.75f),
                 doorMaterial,
                 mazeRoot
             );
-        }
-
-        private void CreateVerticalDoorFrame(float x, float z)
-        {
-            float half = DoorWidth * 0.5f;
-            CreateCube(
-                "DoorPost",
-                new Vector3(x, WallHeight * 0.5f, z - half),
-                new Vector3(0.75f, WallHeight, 0.25f),
-                doorMaterial,
-                mazeRoot
-            );
-            CreateCube(
-                "DoorPost",
-                new Vector3(x, WallHeight * 0.5f, z + half),
-                new Vector3(0.75f, WallHeight, 0.25f),
-                doorMaterial,
-                mazeRoot
-            );
-            CreateCube(
-                "DoorBeam",
-                new Vector3(x, WallHeight - 0.15f, z),
-                new Vector3(0.75f, 0.3f, DoorWidth + 0.5f),
-                doorMaterial,
-                mazeRoot
-            );
+            beam.transform.rotation = rotation;
         }
 
         private void CreatePlayerAndGame()
@@ -412,11 +387,92 @@ namespace HideNSeek
 
                 Light roomLight = roomLightObject.AddComponent<Light>();
                 roomLight.type = LightType.Point;
-                roomLight.range = 12f;
+                roomLight.range = 14f;
                 roomLight.intensity = 0.65f;
                 roomLight.color = new Color(1f, 0.82f, 0.62f);
                 roomLight.shadows = LightShadows.None;
             }
+        }
+
+        private static Vector3 HexToWorld(Vector2Int coord)
+        {
+            return new Vector3(
+                HexRadius * Mathf.Sqrt(3f) * (coord.x + coord.y * 0.5f),
+                0f,
+                HexRadius * 1.5f * coord.y
+            );
+        }
+
+        private static void GetHexEdge(
+            Vector3 center,
+            int edgeIndex,
+            out Vector3 a,
+            out Vector3 b,
+            out Vector3 normal)
+        {
+            float angleA = Mathf.Deg2Rad * (30f + edgeIndex * 60f);
+            float angleB = Mathf.Deg2Rad * (30f + (edgeIndex + 1) * 60f);
+            a = center + new Vector3(Mathf.Cos(angleA), 0f, Mathf.Sin(angleA)) * HexRadius;
+            b = center + new Vector3(Mathf.Cos(angleB), 0f, Mathf.Sin(angleB)) * HexRadius;
+            normal = ((a + b) * 0.5f - center).normalized;
+        }
+
+        private static bool IsInsideHex(float x, float z, float radius)
+        {
+            float absX = Mathf.Abs(x);
+            float absZ = Mathf.Abs(z);
+            float apothem = radius * Mathf.Sqrt(3f) * 0.5f;
+            if (absX > apothem)
+            {
+                return false;
+            }
+
+            return absZ <= radius - absX / Mathf.Sqrt(3f);
+        }
+
+        private static Mesh BuildHexPrismMesh(float radius, float height)
+        {
+            Vector3[] vertices = new Vector3[14];
+            for (int i = 0; i < 6; i++)
+            {
+                float angle = Mathf.Deg2Rad * (30f + i * 60f);
+                float x = Mathf.Cos(angle) * radius;
+                float z = Mathf.Sin(angle) * radius;
+                vertices[i] = new Vector3(x, 0f, z);
+                vertices[i + 6] = new Vector3(x, height, z);
+            }
+
+            vertices[12] = Vector3.zero;
+            vertices[13] = new Vector3(0f, height, 0f);
+
+            List<int> triangles = new List<int>(72);
+            for (int i = 0; i < 6; i++)
+            {
+                int next = (i + 1) % 6;
+
+                // Top cap (facing up) and bottom cap (facing down).
+                triangles.Add(13);
+                triangles.Add(6 + next);
+                triangles.Add(6 + i);
+                triangles.Add(12);
+                triangles.Add(i);
+                triangles.Add(next);
+
+                // Two triangles per outer wall.
+                triangles.Add(i);
+                triangles.Add(6 + i);
+                triangles.Add(6 + next);
+                triangles.Add(i);
+                triangles.Add(6 + next);
+                triangles.Add(next);
+            }
+
+            Mesh mesh = new Mesh { name = "HexPrism" };
+            mesh.vertices = vertices;
+            mesh.triangles = triangles.ToArray();
+            mesh.RecalculateNormals();
+            mesh.RecalculateBounds();
+            return mesh;
         }
 
         private Material MakeMaterial(string name, Color color)
