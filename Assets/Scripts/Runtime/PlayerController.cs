@@ -1,3 +1,4 @@
+using HideNSeek.Core;
 using UnityEngine;
 
 namespace HideNSeek
@@ -12,6 +13,9 @@ namespace HideNSeek
         public float JumpHeight = 0.9f;
         public float LandingNoiseSeconds = 0.45f;
         public Camera Cam;
+
+        /// <summary>Where intent comes from. Defaults to keyboard and mouse; swap for touch, bots, or network input.</summary>
+        public IPlayerInput InputSource;
 
         public bool IsSprinting { get; private set; }
         public bool IsLandingNoisy => Time.time - lastLandingTime <= LandingNoiseSeconds;
@@ -47,6 +51,11 @@ namespace HideNSeek
 
         private void Awake()
         {
+            if (InputSource == null)
+            {
+                InputSource = new KeyboardMouseInput();
+            }
+
             controller = GetComponent<CharacterController>();
             audio = GetComponent<GrayboxAudio>();
             if (Cam == null)
@@ -78,29 +87,30 @@ namespace HideNSeek
                 Cursor.visible = false;
             }
 
-            HandleLook();
-            HandleMove();
+            PlayerInputFrame frame = InputSource.Read();
+            HandleLook(frame);
+            HandleMove(frame);
         }
 
-        private void HandleLook()
+        private void HandleLook(PlayerInputFrame frame)
         {
             if (Cursor.lockState != CursorLockMode.Locked || Cam == null)
             {
                 return;
             }
 
-            float mouseX = Input.GetAxis("Mouse X") * MouseSensitivity;
-            float mouseY = Input.GetAxis("Mouse Y") * MouseSensitivity;
+            float mouseX = frame.LookX * MouseSensitivity;
+            float mouseY = frame.LookY * MouseSensitivity;
 
             transform.Rotate(Vector3.up * mouseX);
             pitch = Mathf.Clamp(pitch - mouseY, -80f, 80f);
             Cam.transform.localEulerAngles = new Vector3(pitch, 0f, 0f);
         }
 
-        private void HandleMove()
+        private void HandleMove(PlayerInputFrame frame)
         {
-            float x = Input.GetAxisRaw("Horizontal");
-            float z = Input.GetAxisRaw("Vertical");
+            float x = frame.MoveX;
+            float z = frame.MoveY;
 
             Vector3 input = new Vector3(x, 0f, z);
             if (input.sqrMagnitude > 1f)
@@ -114,9 +124,9 @@ namespace HideNSeek
                 lastMoveTime = Time.time;
             }
 
-            IsSprinting = IsMoving && z > 0.1f && Input.GetKey(KeyCode.LeftShift);
+            IsSprinting = IsMoving && z > 0.1f && frame.Sprint;
 
-            if (Input.GetKeyDown(KeyCode.Space) && controller.isGrounded)
+            if (frame.Jump && controller.isGrounded)
             {
                 verticalVelocity = Mathf.Sqrt(2f * Mathf.Abs(Gravity) * JumpHeight);
                 if (audio != null)

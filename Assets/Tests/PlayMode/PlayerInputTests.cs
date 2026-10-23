@@ -1,0 +1,112 @@
+using System.Collections;
+using HideNSeek.Core;
+using NUnit.Framework;
+using UnityEngine;
+using UnityEngine.TestTools;
+using UnityEditor.SceneManagement;
+
+namespace HideNSeek.Tests
+{
+    public class PlayerInputTests
+    {
+        private PlayerController player;
+        private ScriptedPlayerInput input;
+
+        private IEnumerator Setup()
+        {
+            EditorSceneManager.LoadSceneInPlayMode(
+                "Assets/Scenes/Graybox.unity",
+                new UnityEngine.SceneManagement.LoadSceneParameters(UnityEngine.SceneManagement.LoadSceneMode.Single));
+            yield return null;
+            yield return null;
+
+            foreach (OniController oni in Object.FindObjectsOfType<OniController>())
+            {
+                oni.enabled = false;
+            }
+
+            player = Object.FindObjectOfType<PlayerController>();
+            input = new ScriptedPlayerInput();
+            player.InputSource = input;
+            Time.captureFramerate = 60;
+        }
+
+        [TearDown]
+        public void TearDown()
+        {
+            Time.captureFramerate = 0;
+        }
+
+        private IEnumerator Frames(int count)
+        {
+            for (int i = 0; i < count; i++)
+            {
+                yield return null;
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator ScriptedForwardInputMovesPlayerWithoutSprint()
+        {
+            yield return Setup();
+            Vector3 start = player.transform.position;
+            input.Current = new PlayerInputFrame { MoveY = 1f };
+            yield return Frames(30);
+
+            Assert.IsTrue(player.IsMoving);
+            Assert.IsFalse(player.IsSprinting);
+            float walked = Vector3.Distance(start, player.transform.position);
+            Assert.That(walked, Is.InRange(2f, 2.8f), "about 0.5 s at 4.6 m/s");
+        }
+
+        [UnityTest]
+        public IEnumerator SprintOnlyCountsWhenMovingForward()
+        {
+            yield return Setup();
+            input.Current = new PlayerInputFrame { MoveY = 1f, Sprint = true };
+            yield return Frames(5);
+            Assert.IsTrue(player.IsSprinting);
+
+            input.Current = new PlayerInputFrame { MoveX = 1f, Sprint = true };
+            yield return Frames(5);
+            Assert.IsFalse(player.IsSprinting, "sideways sprint is not sprinting");
+
+            input.Current = new PlayerInputFrame { Sprint = true };
+            yield return Frames(5);
+            Assert.IsFalse(player.IsMoving);
+            Assert.IsFalse(player.IsSprinting);
+        }
+
+        [UnityTest]
+        public IEnumerator JumpLeavesTheGroundOnlyOnce()
+        {
+            yield return Setup();
+            yield return Frames(10);
+
+            float groundY = player.transform.position.y;
+            input.Current = new PlayerInputFrame { Jump = true };
+            float peak = groundY;
+            for (int i = 0; i < 20; i++)
+            {
+                yield return null;
+                peak = Mathf.Max(peak, player.transform.position.y);
+            }
+
+            Assert.Greater(peak - groundY, 0.5f, "jump should rise");
+            Assert.Less(peak - groundY, 1.1f, "single jump height is about 0.9 m");
+        }
+
+        [UnityTest]
+        public IEnumerator DefaultInputSourceIsKeyboardAndMouse()
+        {
+            EditorSceneManager.LoadSceneInPlayMode(
+                "Assets/Scenes/Graybox.unity",
+                new UnityEngine.SceneManagement.LoadSceneParameters(UnityEngine.SceneManagement.LoadSceneMode.Single));
+            yield return null;
+            yield return null;
+
+            PlayerController fresh = Object.FindObjectOfType<PlayerController>();
+            Assert.IsInstanceOf<KeyboardMouseInput>(fresh.InputSource);
+        }
+    }
+}

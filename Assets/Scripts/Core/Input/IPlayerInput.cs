@@ -1,0 +1,30 @@
+namespace HideNSeek.Core
+{
+    /// <summary>One frame of player intent. Device-agnostic: keyboard, touch, gamepad, scripted bots or network input all produce this.</summary>
+    public struct PlayerInputFrame
+    {
+        /// <summary>Strafe, -1 (left) to 1 (right).</summary>
+        public float MoveX;
+
+        /// <summary>Forward, -1 (back) to 1 (forward).</summary>
+        public float MoveY;
+
+        /// <summary>Raw look delta for this frame (yaw), before sensitivity.</summary>
+        public float LookX;
+
+        /// <summary>Raw look delta for this frame (pitch, positive looks up), before sensitivity.</summary>
+        public float LookY;
+
+        /// <summary>Sprint is held.</summary>
+        public bool Sprint;
+
+        /// <summary>Jump was pressed this frame (edge, not held).</summary>
+        public bool Jump;
+    }
+
+    /// <summary>Source of player intent. <see cref="Read"/> is called once per frame by the owning controller.</summary>
+    public interface IPlayerInput
+    {
+        PlayerInputFrame Read();
+    }
+}
