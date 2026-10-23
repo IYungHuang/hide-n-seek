@@ -78,7 +78,9 @@ namespace HideNSeek
             bool adjacent = playerRoom != null && CurrentRoom != null && CurrentRoom.Neighbors.Contains(playerRoom);
             bool visible = HasLineOfSight(distance);
 
-            float hearingRange = Player.IsSprinting ? 24f : (Player.NoiseLevel > 0.2f ? 9f : 4f);
+            float hearingRange = Player.IsSprinting || Player.IsLandingNoisy
+                ? 24f
+                : (Player.NoiseLevel > 0.2f ? 9f : 4f);
             bool heard = distance <= hearingRange;
             bool nearbyMovement = adjacent && Player.IsMoving && distance <= 12f;
 

@@ -11,7 +11,7 @@ Unity 灰盒已可執行，使用 Unity `6000.3.10f1`、Built-in Render Pipeline
 目前灰盒包含：
 
 - 4×4 格狀房間，所有相鄰房間以開放門洞連接
-- 第一人稱移動、滑鼠視角、Shift 衝刺
+- 第一人稱移動、滑鼠視角、Shift 衝刺、Space 跳躍
 - 每房 5 秒停留壓力；超過 5 秒地板刺升起並每 1.5 秒造成 1 點傷害
 - 3 點生命值與受傷短暫無敵
 - 魔王巡邏／追逐；會依聲音、視線與相鄰房間動靜追蹤玩家
@@ -24,7 +24,7 @@ Unity 灰盒已可執行，使用 Unity `6000.3.10f1`、Built-in Render Pipeline
 2. 開啟 `Assets/Scenes/Graybox.unity`。
 3. 按 Play。
 
-操作：`WASD` 移動、滑鼠視角、`Shift` 衝刺、`R` 重置回合。按 `Esc` 會暫停並解鎖滑鼠，暫停畫面可用滑鼠點 `Resume` 或 `Quit`；也可按 `Q` 直接離開、按 `Esc` 繼續。若編輯器內游標解鎖，點擊 Game 視窗可重新鎖定。
+操作：`WASD` 移動、滑鼠視角、`Shift` 衝刺、`Space` 跳躍、`R` 重置回合。跳躍只能在地面發動，不能連跳，也不會免疫地板刺傷害；落地會放大腳步聲。按 `Esc` 會暫停並解鎖滑鼠，暫停畫面可用滑鼠點 `Resume` 或 `Quit`；也可按 `Q` 直接離開、按 `Esc` 繼續。若編輯器內游標解鎖，點擊 Game 視窗可重新鎖定。
 
 ### 重建灰盒場景
 
@@ -69,6 +69,15 @@ Unity 選單：`Hide-N-Seek > Build macOS App`。
 - 能力卡／藥水
 - 魔王由玩家操作或混合模式
 - 房間效果型卡片（`P-001`，暫緩）
+
+## AI skills
+
+`.opencode/skills/` 放了這個專案的 Unity 工作流程，以及從 GitHub 精選、可直接載入的公開 Unity skills：
+
+- [Unity-Technologies/skills](https://github.com/Unity-Technologies/skills)：官方 Unity workflow skills（Unity Companion License）
+- [gamedev-skills/awesome-gamedev-agent-skills](https://github.com/gamedev-skills/awesome-gamedev-agent-skills)：Unity 6.3 C#、物理、build、ScriptableObject、NavMesh（Apache-2.0）
+
+完整清單、來源 commit 與授權檔案見 [`.opencode/skills/README.md`](.opencode/skills/README.md)。`unity-mcp-orchestrator` 另外安裝在 OpenCode 全域 skills 路徑。
 
 ## 設計文件
 

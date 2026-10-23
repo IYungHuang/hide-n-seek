@@ -83,7 +83,7 @@ namespace HideNSeek
                 GUI.color = oldColor;
             }
 
-            GUI.Box(new Rect(16f, 16f, 360f, 132f), GUIContent.none);
+            GUI.Box(new Rect(16f, 16f, 360f, 156f), GUIContent.none);
 
             string hearts = new string('■', Health.CurrentHealth) +
                             new string('□', Mathf.Max(0, Health.MaxHealth - Health.CurrentHealth));
@@ -116,7 +116,8 @@ namespace HideNSeek
             GUI.DrawTexture(new Rect(28f, 96f, 320f * ratio, 18f), Texture2D.whiteTexture);
             GUI.color = oldBarColor;
 
-            GUI.Label(new Rect(28f, 120f, 330f, 22f), "WASD · Shift sprint · Esc pause · R reset", smallStyle);
+            GUI.Label(new Rect(28f, 120f, 330f, 22f), "WASD move · Shift sprint · Space jump", smallStyle);
+            GUI.Label(new Rect(28f, 138f, 330f, 22f), "Esc pause / unlock · R reset", smallStyle);
 
             if (Pressure.IsOverstay)
             {

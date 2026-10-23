@@ -9,17 +9,25 @@ namespace HideNSeek
         public float SprintSpeed = 7.2f;
         public float MouseSensitivity = 2f;
         public float Gravity = -20f;
+        public float JumpHeight = 0.9f;
+        public float LandingNoiseSeconds = 0.45f;
         public Camera Cam;
 
         public bool IsSprinting { get; private set; }
+        public bool IsLandingNoisy => Time.time - lastLandingTime <= LandingNoiseSeconds;
 
         public float NoiseLevel
         {
             get
             {
-                if (IsSprinting)
+                if (IsSprinting || IsLandingNoisy)
                 {
                     return 1f;
+                }
+
+                if (controller != null && !controller.isGrounded)
+                {
+                    return 0.65f;
                 }
 
                 return IsMoving ? 0.35f : 0.05f;
@@ -31,6 +39,8 @@ namespace HideNSeek
         private CharacterController controller;
         private float pitch;
         private float verticalVelocity;
+        private float lastLandingTime = -10f;
+        private bool wasGrounded = true;
 
         private void Awake()
         {
@@ -45,6 +55,7 @@ namespace HideNSeek
         {
             Cursor.lockState = CursorLockMode.Locked;
             Cursor.visible = false;
+            wasGrounded = true;
         }
 
         private void Update()
@@ -96,6 +107,11 @@ namespace HideNSeek
             IsMoving = input.sqrMagnitude > 0.01f;
             IsSprinting = IsMoving && z > 0.1f && Input.GetKey(KeyCode.LeftShift);
 
+            if (Input.GetKeyDown(KeyCode.Space) && controller.isGrounded)
+            {
+                verticalVelocity = Mathf.Sqrt(2f * Mathf.Abs(Gravity) * JumpHeight);
+            }
+
             float speed = IsSprinting ? SprintSpeed : WalkSpeed;
             Vector3 move = (transform.right * input.x + transform.forward * input.z) * speed;
             controller.Move(move * Time.deltaTime);
@@ -107,6 +123,14 @@ namespace HideNSeek
 
             verticalVelocity += Gravity * Time.deltaTime;
             controller.Move(Vector3.up * (verticalVelocity * Time.deltaTime));
+
+            bool groundedAfterMove = controller.isGrounded;
+            if (!wasGrounded && groundedAfterMove && verticalVelocity <= 0f)
+            {
+                lastLandingTime = Time.time;
+            }
+
+            wasGrounded = groundedAfterMove;
         }
 
         public void Teleport(Vector3 position)

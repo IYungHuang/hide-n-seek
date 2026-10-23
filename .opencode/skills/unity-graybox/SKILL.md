@@ -1,0 +1,85 @@
+---
+name: unity-graybox
+description: Work on the Hide-n-Seek Unity graybox: procedural 4x4 maze, first-person controller, 5-second room pressure, oni hearing, pause/quit UI, scene regeneration, macOS player build, and batch-mode smoke tests. Use when editing or verifying this project's Unity scripts, scene, or player build.
+---
+
+# Hide-n-Seek Unity Graybox
+
+## Ground truth
+
+- Project root: `/Users/appgongyong/hide-n-seek`
+- Unity: `6000.3.10f1`, Built-in Render Pipeline, old Input Manager
+- Scene: `Assets/Scenes/Graybox.unity`
+- Runtime: `Assets/Scripts/Runtime/`
+  - `GrayboxBootstrap.cs`: procedural 4x4 rooms, player, oni, exit, lighting
+  - `PlayerController.cs`: first-person movement, sprint, jump, landing noise
+  - `OniController.cs`: route/patrol, sight, hearing, catch
+  - `PlayerPressure.cs`: 5-second room limit and spike damage
+  - `GrayboxGame.cs`: round state, pause, cursor lock, quit, reset
+  - `GrayboxHUD.cs`: HUD, pause overlay, controls text
+- Editor/build: `Assets/Editor/GrayboxSceneBuilder.cs`, `Assets/Editor/GrayboxMacBuilder.cs`
+- Build output: `Builds/macOS/Hide-n-Seek.app` (ignored by git)
+
+Do not hand-edit `Assets/Scenes/Graybox.unity`; regenerate it through `GrayboxBootstrap` and `GrayboxSceneBuilder` so the scene stays reproducible.
+
+## Gameplay contracts
+
+- Each room allows at most 5 seconds before spikes/HP pressure.
+- Sprinting and landing from a jump are loud; the oni's hearing range expands.
+- `Space` jumps only from the ground, with no double jump and no spike immunity.
+- `Esc` pauses, sets `Time.timeScale = 0`, and unlocks the cursor.
+- Pause menu has clickable `Resume` and `Quit`; `Q` quits, `R` resets.
+- `Builds/` is local output; do not commit it.
+
+## Build and verify
+
+Compile / regenerate the scene:
+
+```bash
+"/Applications/Unity/Hub/Editor/6000.3.10f1/Unity.app/Contents/MacOS/Unity" \
+  -batchmode -nographics -quit \
+  -projectPath /Users/appgongyong/hide-n-seek \
+  -executeMethod HideNSeek.EditorTools.GrayboxSceneBuilder.Build \
+  -logFile /tmp/hide-n-seek-scene.log
+```
+
+Build the macOS player (the builder calls `EditorApplication.Exit`, so do **not** add `-quit`):
+
+```bash
+"/Applications/Unity/Hub/Editor/6000.3.10f1/Unity.app/Contents/MacOS/Unity" \
+  -batchmode -nographics \
+  -projectPath /Users/appgongyong/hide-n-seek \
+  -buildTarget StandaloneOSX \
+  -executeMethod HideNSeek.EditorTools.GrayboxMacBuilder.Build \
+  -logFile /tmp/hide-n-seek-macos.log
+```
+
+Success markers:
+
+```text
+Build Finished, Result: Success.
+macOS build result: Succeeded
+```
+
+Smoke-test the built player:
+
+```bash
+APP=Builds/macOS/Hide-n-Seek.app/Contents/MacOS/Hide-n-Seek
+LOG=/tmp/hide-n-seek-player.log
+"$APP" -batchmode -nographics -logFile "$LOG" &
+PID=$!
+for i in {1..20}; do
+  grep -q 'Hide-n-Seek graybox built: 4x4 rooms.' "$LOG" && break
+  sleep 0.5
+done
+kill "$PID" 2>/dev/null || true
+wait "$PID" 2>/dev/null || true
+grep -n 'Hide-n-Seek graybox built: 4x4 rooms.' "$LOG"
+```
+
+## Common pitfalls
+
+- `Time.timeScale = 0` freezes reset coroutines; resume before expecting death/win resets.
+- Standard shader must stay in Always Included Shaders or player materials can turn magenta.
+- The macOS app is windowed/resizable at 1280x720 with product name `Hide-n-Seek`.
+- Keep the Beat Attack repo untouched.
