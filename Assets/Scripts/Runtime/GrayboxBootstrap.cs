@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using HideNSeek.Core;
 using UnityEngine;
 
 namespace HideNSeek
@@ -13,17 +14,7 @@ namespace HideNSeek
         private const float DoorWidth = 4f;
         private const int OniCount = 2;
 
-        // Edge order: 30-90, 90-150, 150-210, 210-270, 270-330, 330-30.
-        private static readonly Vector2Int[] HexNeighborOffsets =
-        {
-            new Vector2Int(0, 1),
-            new Vector2Int(-1, 1),
-            new Vector2Int(-1, 0),
-            new Vector2Int(0, -1),
-            new Vector2Int(1, -1),
-            new Vector2Int(1, 0)
-        };
-
+        private readonly HoneycombLayout layout = new HoneycombLayout(GridWidth, GridHeight);
         private readonly Dictionary<Vector2Int, Room> rooms = new Dictionary<Vector2Int, Room>();
         private Transform mazeRoot;
         private Mesh hexFloorMesh;
@@ -75,61 +66,60 @@ namespace HideNSeek
 
         private void CreateRooms()
         {
-            for (int r = 0; r < GridHeight; r++)
+            foreach (RoomId id in layout.Rooms)
             {
-                for (int q = 0; q < GridWidth; q++)
+                int q = id.Q;
+                int r = id.R;
+                Vector2Int coord = new Vector2Int(q, r);
+                Vector3 center = HexToWorld(coord);
+
+                GameObject roomObject = new GameObject("Room_" + q + "_" + r);
+                roomObject.transform.SetParent(mazeRoot, false);
+                roomObject.transform.position = center;
+
+                Room room = roomObject.AddComponent<Room>();
+                room.Coord = coord;
+                room.Center = center;
+                room.Size = HexRadius;
+                rooms.Add(coord, room);
+
+                CreateHexFloor(roomObject.transform);
+                CreateHexTrigger(roomObject.transform, room);
+
+                GameObject hazardObject = new GameObject("Hazard");
+                hazardObject.transform.SetParent(roomObject.transform, false);
+                RoomHazard hazard = hazardObject.AddComponent<RoomHazard>();
+                room.Hazard = hazard;
+
+                List<Transform> spikes = new List<Transform>();
+                for (float x = -HexRadius + 1.5f; x <= HexRadius - 1.5f; x += 2f)
                 {
-                    Vector2Int coord = new Vector2Int(q, r);
-                    Vector3 center = HexToWorld(coord);
-
-                    GameObject roomObject = new GameObject("Room_" + q + "_" + r);
-                    roomObject.transform.SetParent(mazeRoot, false);
-                    roomObject.transform.position = center;
-
-                    Room room = roomObject.AddComponent<Room>();
-                    room.Coord = coord;
-                    room.Center = center;
-                    room.Size = HexRadius;
-                    rooms.Add(coord, room);
-
-                    CreateHexFloor(roomObject.transform);
-                    CreateHexTrigger(roomObject.transform, room);
-
-                    GameObject hazardObject = new GameObject("Hazard");
-                    hazardObject.transform.SetParent(roomObject.transform, false);
-                    RoomHazard hazard = hazardObject.AddComponent<RoomHazard>();
-                    room.Hazard = hazard;
-
-                    List<Transform> spikes = new List<Transform>();
-                    for (float x = -HexRadius + 1.5f; x <= HexRadius - 1.5f; x += 2f)
+                    for (float z = -HexRadius + 1.5f; z <= HexRadius - 1.5f; z += 2f)
                     {
-                        for (float z = -HexRadius + 1.5f; z <= HexRadius - 1.5f; z += 2f)
+                        if (!IsInsideHex(x, z, HexRadius - 1f))
                         {
-                            if (!IsInsideHex(x, z, HexRadius - 1f))
-                            {
-                                continue;
-                            }
-
-                            GameObject spike = CreateCube(
-                                "Spike",
-                                center + new Vector3(x, -0.45f, z),
-                                new Vector3(0.35f, 0.8f, 0.35f),
-                                spikeMaterial,
-                                hazardObject.transform
-                            );
-
-                            Collider spikeCollider = spike.GetComponent<Collider>();
-                            if (spikeCollider != null)
-                            {
-                                Destroy(spikeCollider);
-                            }
-
-                            spikes.Add(spike.transform);
+                            continue;
                         }
-                    }
 
-                    hazard.Setup(spikes.ToArray());
+                        GameObject spike = CreateCube(
+                            "Spike",
+                            center + new Vector3(x, -0.45f, z),
+                            new Vector3(0.35f, 0.8f, 0.35f),
+                            spikeMaterial,
+                            hazardObject.transform
+                        );
+
+                        Collider spikeCollider = spike.GetComponent<Collider>();
+                        if (spikeCollider != null)
+                        {
+                            Destroy(spikeCollider);
+                        }
+
+                        spikes.Add(spike.transform);
+                    }
                 }
+
+                hazard.Setup(spikes.ToArray());
             }
         }
 
@@ -168,9 +158,9 @@ namespace HideNSeek
         {
             foreach (Room room in rooms.Values)
             {
-                foreach (Vector2Int offset in HexNeighborOffsets)
+                foreach (RoomId neighborId in layout.Neighbors(new RoomId(room.Coord.x, room.Coord.y)))
                 {
-                    if (rooms.TryGetValue(room.Coord + offset, out Room neighbor))
+                    if (rooms.TryGetValue(new Vector2Int(neighborId.Q, neighborId.R), out Room neighbor))
                     {
                         room.Connect(neighbor);
                     }
@@ -198,7 +188,7 @@ namespace HideNSeek
                         continue;
                     }
 
-                    bool hasDoor = rooms.ContainsKey(room.Coord + HexNeighborOffsets[edgeIndex]);
+                    bool hasDoor = layout.TryGetNeighbor(new RoomId(room.Coord.x, room.Coord.y), edgeIndex, out _);
                     BuildHexWallEdge(a, b, normal, hasDoor);
                 }
             }

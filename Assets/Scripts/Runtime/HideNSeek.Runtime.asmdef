@@ -1,0 +1,16 @@
+{
+    "name": "HideNSeek.Runtime",
+    "rootNamespace": "HideNSeek",
+    "references": [
+        "HideNSeek.Core"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}
