@@ -29,6 +29,9 @@ namespace HideNSeek.Core
         public RoomId RoomB;
         public float Loudness;
         public float Distance;
+
+        /// <summary>Increases with every door push. The oni answers each id once.</summary>
+        public long Id;
     }
 
     /// <summary>What the oni should do this tick. Never idle: either pursue directly or head to <see cref="NextRoom"/>.</summary>
@@ -41,6 +44,7 @@ namespace HideNSeek.Core
 
         /// <summary>Deliberate pause to look around (the only time the oni may stand still).</summary>
         public bool Scan;
+
     }
 
     /// <summary>Tunable AI numbers. Distances are in world units, times in seconds.</summary>

@@ -17,9 +17,11 @@ namespace HideNSeek
             public readonly Vector3 Position;
             public readonly float Time;
             public readonly IDoorBody Source;
+            public readonly long Id;
 
-            public Entry(RoomId a, RoomId b, float loudness, Vector3 position, float time, IDoorBody source)
+            public Entry(long id, RoomId a, RoomId b, float loudness, Vector3 position, float time, IDoorBody source)
             {
+                Id = id;
                 RoomA = a;
                 RoomB = b;
                 Loudness = loudness;
@@ -37,8 +39,8 @@ namespace HideNSeek
 
         public void Add(RoomId a, RoomId b, float loudness, Vector3 position, IDoorBody source)
         {
-            entries.Add(new Entry(a, b, loudness, position, Time.time, source));
             TotalAdded++;
+            entries.Add(new Entry(TotalAdded, a, b, loudness, position, Time.time, source));
         }
 
         /// <summary>Appends recent noises, skipping the listener's own, with distances measured from the listener.</summary>
@@ -60,7 +62,8 @@ namespace HideNSeek
                     RoomA = entry.RoomA,
                     RoomB = entry.RoomB,
                     Loudness = entry.Loudness,
-                    Distance = Mathf.Sqrt(dx * dx + dz * dz)
+                    Distance = Mathf.Sqrt(dx * dx + dz * dz),
+                    Id = entry.Id
                 });
             }
         }

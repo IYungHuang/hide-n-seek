@@ -13,8 +13,8 @@ namespace HideNSeek.Tests
         private sealed class StubBody : IDoorBody
         {
             public Vector3 Position { get; set; }
-            public Vector3 Velocity => Vector3.zero;
-            public float PushLoudness => 0f;
+            public Vector3 Velocity { get; set; }
+            public float PushLoudness { get; set; }
             public float Radius => 0.3f;
             public void ApplyPushDrag(float speedMultiplier, float seconds) { }
         }
@@ -269,6 +269,73 @@ namespace HideNSeek.Tests
             }
 
             Assert.AreEqual(0, map.NoiseLog.Entries.Count);
+        }
+
+        [UnityTest]
+        public IEnumerator ColliderPoseFollowsTheDoorAngleOnEveryFrame()
+        {
+            yield return Setup();
+            StubBody peeker = new StubBody { Position = door.Midpoint - door.Normal * 5f };
+            door.SetPeek(peeker, -1, true);
+
+            Vector3 from = door.Midpoint - door.Normal * 0.6f + Vector3.up * 1.2f;
+            Vector3 to = door.Midpoint + door.Normal * 2f + Vector3.up * 1.2f;
+            int mismatches = 0;
+            for (int i = 0; i < 90; i++)
+            {
+                yield return null;
+                float angle = Mathf.Abs(door.Angle);
+                bool blocked = Physics.Linecast(from, to, ~0, QueryTriggerInteraction.Ignore);
+                if ((angle >= 19.9f && blocked) || (angle < 6f && !blocked))
+                {
+                    mismatches++;
+                }
+            }
+
+            Assert.AreEqual(0, mismatches, "the leaf colliders must match what the door shows, with no manual physics sync");
+        }
+
+        [UnityTest]
+        public IEnumerator ALouderPusherJoiningFromTheOtherSideDoesNotStealTheDoor()
+        {
+            yield return Setup();
+            StubBody first = new StubBody { Position = door.Midpoint + door.Normal * 0.6f, Velocity = -door.Normal * 3f, PushLoudness = 0.35f };
+            door.Bodies.Add(first);
+            yield return Frames(2);
+            Assert.Less(Mathf.Abs(door.Angle), 24f, "still opening when the second body arrives");
+
+            // Louder, on the far side, right where the door is swinging to: it fights the first pusher and is not the pusher itself.
+            StubBody second = new StubBody { Position = door.Midpoint - door.Normal * 0.95f, Velocity = door.Normal * 3f, PushLoudness = 1f };
+            door.Bodies.Add(second);
+            yield return Frames(40);
+
+            Assert.GreaterOrEqual(map.NoiseLog.Entries.Count, 1);
+            Assert.AreSame(first, map.NoiseLog.Entries[0].Source, "the noise belongs to whoever actually opened the door");
+            Assert.IsTrue(door.IsJammed, "the leaf stops against the second body instead of swinging through it");
+            Assert.Less(Mathf.Abs(door.Angle), 70f);
+        }
+
+        [UnityTest]
+        public IEnumerator DoorNeverTurnsSolidOnSomeoneStandingInTheDoorway()
+        {
+            yield return Setup();
+            player.Teleport(door.Midpoint + Vector3.up * 0.1f);
+            player.transform.rotation = Quaternion.LookRotation(door.Normal, Vector3.up);
+            Physics.SyncTransforms();
+            yield return Frames(30);
+
+            StubBody pusher = new StubBody { Position = door.Midpoint + door.Normal * 0.6f, Velocity = -door.Normal * 3f, PushLoudness = 0.35f };
+            door.Bodies.Add(pusher);
+            for (int i = 0; i < 40; i++)
+            {
+                yield return null;
+                Assert.IsFalse(door.LeavesBlockMovement, "frame " + i + ": leaves must not go solid around the player in the doorway");
+            }
+
+            Vector3 before = player.transform.position;
+            input.Current = new PlayerInputFrame { MoveY = -1f };
+            yield return Frames(60);
+            Assert.Greater(Vector3.Distance(before, player.transform.position), 1.5f, "the player can still walk out");
         }
     }
 }

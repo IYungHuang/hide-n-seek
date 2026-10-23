@@ -28,6 +28,7 @@ namespace HideNSeek.Core
         private float nextChaseDecisionAt;
         private float nextAlertAt;
         private float scanUntil;
+        private long handledNoiseId = -1;
         private bool alertPending;
         private int targetPlayerId = -1;
 
@@ -56,6 +57,7 @@ namespace HideNSeek.Core
             nextChaseDecisionAt = 0f;
             nextAlertAt = 0f;
             scanUntil = 0f;
+            handledNoiseId = -1;
             alertPending = false;
             targetPlayerId = -1;
             sensedLastTick.Clear();
@@ -210,6 +212,7 @@ namespace HideNSeek.Core
                 searchCenter = doorRoom;
                 searchUntil = clock + tuning.SearchSeconds;
                 goal = doorRoom;
+                scanUntil = 0f;
                 return;
             }
 
@@ -262,7 +265,8 @@ namespace HideNSeek.Core
                 }
             }
 
-            if (State == OniState.Investigate && clock < scanUntil)
+            // Scanning is for when nobody is sensed; an audible player is dealt with by the chase rules instead.
+            if (State == OniState.Investigate && targetIndex < 0 && clock < scanUntil)
             {
                 intent.Scan = true;
                 intent.NextRoom = currentRoom;
@@ -327,9 +331,15 @@ namespace HideNSeek.Core
             target = default;
             bool found = false;
             float bestLoudness = -1f;
+            long bestId = handledNoiseId;
             for (int i = 0; i < doorNoises.Count; i++)
             {
                 DoorNoise noise = doorNoises[i];
+                if (noise.Id <= handledNoiseId)
+                {
+                    continue;
+                }
+
                 float range = noise.Loudness >= 1f
                     ? tuning.LoudHearingRange
                     : (noise.Loudness >= tuning.NoiseThreshold ? tuning.NoisyHearingRange : tuning.QuietHearingRange);
@@ -339,6 +349,7 @@ namespace HideNSeek.Core
                 }
 
                 bestLoudness = noise.Loudness;
+                bestId = noise.Id;
                 found = true;
                 if (currentRoom == noise.RoomA)
                 {
@@ -354,6 +365,11 @@ namespace HideNSeek.Core
                         ? noise.RoomA
                         : noise.RoomB;
                 }
+            }
+
+            if (found)
+            {
+                handledNoiseId = bestId;
             }
 
             return found;

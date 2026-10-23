@@ -41,6 +41,7 @@ namespace HideNSeek
         private DoorPush heldPush;
         private IDoorBody heldPusher;
         private float heldUntil;
+        private float appliedAngle;
 
         public RoomId RoomA { get; private set; }
         public RoomId RoomB { get; private set; }
@@ -150,6 +151,7 @@ namespace HideNSeek
             peekSide = 0;
             ApplyPose();
             SetSolid(false);
+            Physics.SyncTransforms();
         }
 
         private void Update()
@@ -167,9 +169,26 @@ namespace HideNSeek
             DoorPush push = FindPush(out IDoorBody pusher);
             if (pusher != null)
             {
-                heldPush = push;
-                heldPusher = pusher;
-                heldUntil = Time.time + PushHoldSeconds;
+                if (Model.PreviewPushSide(push.Side) != push.Side)
+                {
+                    if (Time.time < heldUntil && heldPusher != null)
+                    {
+                        // Someone else is holding the door open from the other side. This body fights it: it is an
+                        // obstacle, not the pusher, and does not get credit for the noise or the drag.
+                        push = heldPush;
+                        pusher = heldPusher;
+                    }
+                    else
+                    {
+                        // The holder has gone; the new body takes over.
+                        Model.ClearActiveSide();
+                        Hold(push, pusher);
+                    }
+                }
+                else
+                {
+                    Hold(push, pusher);
+                }
             }
             else if (Time.time < heldUntil)
             {
@@ -177,6 +196,7 @@ namespace HideNSeek
                 push = heldPush;
                 pusher = heldPusher;
             }
+
             int swingToward = push.Side != 0 ? -push.Side : (peekSide != 0 ? -peekSide : System.Math.Sign(Model.Angle));
             float maxOpen = MaxOpenAngle(swingToward, pusher);
 
@@ -192,8 +212,21 @@ namespace HideNSeek
                 }
             }
 
-            ApplyPose();
-            SetSolid(Model.IsJammed && !OverlapsLeaves(pusher));
+            bool posed = ApplyPose();
+            bool solidChanged = SetSolid(Model.IsJammed && !AnyBodyInsideLeaves());
+
+            // Auto-sync of transforms is off in this project, so tell physics now or rays and movement see an old pose.
+            if (posed || solidChanged)
+            {
+                Physics.SyncTransforms();
+            }
+        }
+
+        private void Hold(DoorPush push, IDoorBody pusher)
+        {
+            heldPush = push;
+            heldPusher = pusher;
+            heldUntil = Time.time + PushHoldSeconds;
         }
 
         private DoorPush FindPush(out IDoorBody pusher)
@@ -254,44 +287,48 @@ namespace HideNSeek
             return limit;
         }
 
-        private bool OverlapsLeaves(IDoorBody who)
+        /// <summary>True if any body is clearly inside a leaf's swept line; solid leaves there would shove or trap it.</summary>
+        private bool AnyBodyInsideLeaves()
         {
-            if (who == null)
+            foreach (IDoorBody who in bodies)
             {
-                return false;
-            }
-
-            foreach (Leaf leaf in leaves)
-            {
-                Vector3 tip = leaf.Hinge + leaf.Pivot.rotation * leaf.ClosedDir * leafLength;
-                Vector3 segment = tip - leaf.Hinge;
-                Vector3 toBody = who.Position - leaf.Hinge;
-                segment.y = 0f;
-                toBody.y = 0f;
-                float t = Mathf.Clamp01(Vector3.Dot(toBody, segment) / Mathf.Max(0.0001f, segment.sqrMagnitude));
-                // Resting against a solid leaf sits at about one radius; only count someone clearly inside it.
-                if ((toBody - segment * t).magnitude < who.Radius * 0.6f)
+                foreach (Leaf leaf in leaves)
                 {
-                    return true;
+                    Vector3 tip = leaf.Hinge + leaf.Pivot.rotation * leaf.ClosedDir * leafLength;
+                    Vector3 segment = tip - leaf.Hinge;
+                    Vector3 toBody = who.Position - leaf.Hinge;
+                    segment.y = 0f;
+                    toBody.y = 0f;
+                    float t = Mathf.Clamp01(Vector3.Dot(toBody, segment) / Mathf.Max(0.0001f, segment.sqrMagnitude));
+
+                    // Resting against a solid leaf sits at about one radius; only count someone clearly inside it.
+                    if ((toBody - segment * t).magnitude < who.Radius * 0.6f)
+                    {
+                        return true;
+                    }
                 }
             }
 
             return false;
         }
 
-        private void ApplyPose()
+        private bool ApplyPose()
         {
+            bool changed = !Mathf.Approximately(appliedAngle, Model.Angle);
+            appliedAngle = Model.Angle;
             foreach (Leaf leaf in leaves)
             {
                 leaf.Pivot.rotation = Quaternion.AngleAxis(Model.Angle * leaf.RotateSign, Vector3.up);
             }
+
+            return changed;
         }
 
-        private void SetSolid(bool value)
+        private bool SetSolid(bool value)
         {
             if (solid == value)
             {
-                return;
+                return false;
             }
 
             solid = value;
@@ -299,6 +336,8 @@ namespace HideNSeek
             {
                 leaf.Collider.gameObject.layer = value ? 0 : LeafLayer;
             }
+
+            return true;
         }
     }
 }

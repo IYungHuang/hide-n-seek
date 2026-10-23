@@ -70,7 +70,7 @@ namespace HideNSeek.Core
         /// <param name="maxOpenAngle">Largest |angle| allowed by obstacles on the swing side; pass MaxAngle when clear.</param>
         public void Tick(float deltaTime, DoorPush push, int peekSide, float maxOpenAngle)
         {
-            int side = ResolvePushSide(push.Side);
+            int side = ResolvePushSide(push.Side, true);
 
             float wanted;
             if (side != 0)
@@ -119,12 +119,22 @@ namespace HideNSeek.Core
             }
         }
 
+        /// <summary>The side that would actually push if <paramref name="pushSide"/> asked now, without changing anything.</summary>
+        public int PreviewPushSide(int pushSide) => ResolvePushSide(pushSide, false);
+
+        /// <summary>Forget which side is holding the door (the holder has left).</summary>
+        public void ClearActiveSide() => activeSide = 0;
+
         /// <summary>While the door is held open from one side, a push from the other side does not fight it.</summary>
-        private int ResolvePushSide(int pushSide)
+        private int ResolvePushSide(int pushSide, bool commit)
         {
             if (pushSide == 0)
             {
-                activeSide = 0;
+                if (commit)
+                {
+                    activeSide = 0;
+                }
+
                 return 0;
             }
 
@@ -133,7 +143,11 @@ namespace HideNSeek.Core
                 return activeSide;
             }
 
-            activeSide = pushSide;
+            if (commit)
+            {
+                activeSide = pushSide;
+            }
+
             return pushSide;
         }
 

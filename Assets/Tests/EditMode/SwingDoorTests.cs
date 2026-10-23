@@ -162,6 +162,28 @@ namespace HideNSeek.Tests
             Assert.IsFalse(door.TryTakeNoise(out _));
             Assert.IsFalse(door.IsJammed);
         }
+
+        [Test]
+        public void ADoorHeldOpenFromOneSideKeepsThatSideAgainstTheOtherPusher()
+        {
+            SwingDoor door = new SwingDoor(def);
+            Run(door, 0.5f, Push(+1));
+
+            Assert.AreEqual(+1, door.PreviewPushSide(-1), "the holder wins");
+            Assert.AreEqual(+1, door.PreviewPushSide(+1));
+            Assert.AreEqual(0, door.PreviewPushSide(0));
+
+            door.ClearActiveSide();
+            Assert.AreEqual(-1, door.PreviewPushSide(-1), "once the holder has left, the other side can push");
+        }
+
+        [Test]
+        public void AClosedDoorLetsWhoeverPushesFirstWin()
+        {
+            SwingDoor door = new SwingDoor(def);
+            Assert.AreEqual(-1, door.PreviewPushSide(-1));
+            Assert.AreEqual(+1, door.PreviewPushSide(+1));
+        }
     }
 
     public class DoorGeometryTests

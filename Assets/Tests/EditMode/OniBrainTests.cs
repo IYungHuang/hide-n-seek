@@ -319,5 +319,42 @@ namespace HideNSeek.Tests
             Assert.Greater(scanTicks, 0, "the oni should look around when it reaches a search spot");
             Assert.LessOrEqual(longestScan, 17, "a scan lasts about 1.5 s, not forever");
         }
+
+        [Test]
+        public void AnAudiblePlayerInTheSameRoomIsChasedNotSweptForForever()
+        {
+            // A reviewer feared: heard but unseen, goal == current room, so the scan re-arms forever. Pin the real behavior.
+            OniBrain brain = NewBrain(1, new RoomId(1, 1));
+            PlayerObservation p = Quiet(0, new RoomId(1, 1), 3f);
+
+            for (int i = 0; i < 100; i++)
+            {
+                OniIntent intent = brain.Tick(Dt, new RoomId(1, 1), One(p));
+                Assert.IsFalse(intent.Scan, "tick " + i + ": never sweeping while the player is audible");
+                if (i >= 2)
+                {
+                    Assert.AreEqual(OniState.Chase, intent.State, "tick " + i);
+                    Assert.IsTrue(intent.PursueDirect);
+                }
+            }
+        }
+
+        [Test]
+        public void ADoorNoiseIsAnsweredOnceSoTheOniDoesNotTurnBackAfterCrossing()
+        {
+            List<DoorNoise> noise = new List<DoorNoise>
+            {
+                new DoorNoise { RoomA = new RoomId(0, 0), RoomB = new RoomId(1, 0), Loudness = 1f, Distance = 10f, Id = 7 }
+            };
+            OniBrain brain = NewBrain(1, new RoomId(0, 0));
+            Assert.AreEqual(new RoomId(1, 0), brain.Tick(Dt, new RoomId(0, 0), new List<PlayerObservation>(), noise).NextRoom);
+
+            // The oni has crossed; the same noise (still in the log) must not send it back.
+            OniIntent after = brain.Tick(Dt, new RoomId(1, 0), new List<PlayerObservation>(), noise);
+            Assert.IsFalse(!after.Scan && after.NextRoom == new RoomId(0, 0), "turned back toward the door it just used");
+
+            noise[0] = new DoorNoise { RoomA = new RoomId(0, 0), RoomB = new RoomId(1, 0), Loudness = 1f, Distance = 10f, Id = 8 };
+            Assert.AreEqual(new RoomId(0, 0), brain.Tick(Dt, new RoomId(1, 0), new List<PlayerObservation>(), noise).NextRoom, "a new push is a new noise");
+        }
     }
 }
