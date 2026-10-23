@@ -15,6 +15,7 @@ namespace HideNSeek
 
         public bool IsSprinting { get; private set; }
         public bool IsLandingNoisy => Time.time - lastLandingTime <= LandingNoiseSeconds;
+        public bool WasMovingRecently => Time.time - lastMoveTime <= 0.8f;
 
         public float NoiseLevel
         {
@@ -41,6 +42,7 @@ namespace HideNSeek
         private float pitch;
         private float verticalVelocity;
         private float lastLandingTime = -10f;
+        private float lastMoveTime = -10f;
         private bool wasGrounded = true;
 
         private void Awake()
@@ -107,6 +109,11 @@ namespace HideNSeek
             }
 
             IsMoving = input.sqrMagnitude > 0.01f;
+            if (IsMoving)
+            {
+                lastMoveTime = Time.time;
+            }
+
             IsSprinting = IsMoving && z > 0.1f && Input.GetKey(KeyCode.LeftShift);
 
             if (Input.GetKeyDown(KeyCode.Space) && controller.isGrounded)
@@ -154,6 +161,7 @@ namespace HideNSeek
             transform.position = position;
             controller.enabled = true;
             verticalVelocity = 0f;
+            lastMoveTime = -10f;
             wasGrounded = true;
             pitch = 0f;
             if (Cam != null)

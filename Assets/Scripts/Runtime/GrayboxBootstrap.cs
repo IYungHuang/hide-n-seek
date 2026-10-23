@@ -11,6 +11,7 @@ namespace HideNSeek
         private const float WallHeight = 4f;
         private const float WallThickness = 0.5f;
         private const float DoorWidth = 4f;
+        private const int OniCount = 2;
 
         // Edge order: 30-90, 90-150, 150-210, 210-270, 270-330, 330-30.
         private static readonly Vector2Int[] HexNeighborOffsets =
@@ -32,6 +33,7 @@ namespace HideNSeek
         private Material doorMaterial;
         private Material spikeMaterial;
         private Material oniMaterial;
+        private Material oniMaterialAlt;
         private Material exitMaterial;
 
         private void Start()
@@ -52,6 +54,7 @@ namespace HideNSeek
             doorMaterial = MakeMaterial("DoorFrame", new Color(0.95f, 0.72f, 0.15f));
             spikeMaterial = MakeMaterial("Spike", new Color(0.75f, 0.1f, 0.08f));
             oniMaterial = MakeMaterial("Oni", new Color(0.85f, 0.08f, 0.06f));
+            oniMaterialAlt = MakeMaterial("OniAlt", new Color(0.95f, 0.38f, 0.05f));
             exitMaterial = MakeMaterial("Exit", new Color(0.1f, 0.95f, 0.45f));
 
             hexFloorMesh = BuildHexPrismMesh(HexRadius, 0.5f);
@@ -62,7 +65,7 @@ namespace HideNSeek
             ConnectRooms();
             BuildWalls();
             CreatePlayerAndGame();
-            CreateOni();
+            CreateOnis();
             CreateExit();
             CreateLighting();
 
@@ -311,34 +314,49 @@ namespace HideNSeek
             hud.Game = game;
         }
 
-        private void CreateOni()
+        private void CreateOnis()
         {
-            Room startRoom = rooms[new Vector2Int(GridWidth - 1, 0)];
-
-            GameObject oni = GameObject.CreatePrimitive(PrimitiveType.Capsule);
-            oni.name = "Oni";
-            oni.transform.position = startRoom.Center + Vector3.up * 1f;
-            oni.transform.localScale = new Vector3(0.9f, 1.1f, 0.9f);
-            oni.GetComponent<Renderer>().sharedMaterial = oniMaterial;
-
-            Collider oniCollider = oni.GetComponent<Collider>();
-            if (oniCollider != null)
+            Vector2Int[] startCoords =
             {
-                Destroy(oniCollider);
-            }
+                new Vector2Int(GridWidth - 1, 0),
+                new Vector2Int(0, GridHeight - 1),
+                new Vector2Int(GridWidth - 1, 1),
+                new Vector2Int(1, GridHeight - 1)
+            };
 
-            OniController controller = oni.AddComponent<OniController>();
-            controller.Setup(
-                FindObjectOfType<PlayerController>(),
-                FindObjectOfType<PlayerHealth>(),
-                FindObjectOfType<PlayerPressure>(),
-                startRoom
-            );
-
+            PlayerController player = FindObjectOfType<PlayerController>();
+            PlayerHealth health = FindObjectOfType<PlayerHealth>();
+            PlayerPressure pressure = FindObjectOfType<PlayerPressure>();
             GrayboxGame game = FindObjectOfType<GrayboxGame>();
-            if (game != null)
+            int count = Mathf.Min(OniCount, startCoords.Length);
+
+            for (int i = 0; i < count; i++)
             {
-                game.Oni = controller;
+                Room startRoom = rooms[startCoords[i]];
+
+                GameObject oni = GameObject.CreatePrimitive(PrimitiveType.Capsule);
+                oni.name = "Oni_" + (i + 1);
+                oni.transform.position = startRoom.Center + Vector3.up * 1f;
+                oni.transform.localScale = new Vector3(0.9f, 1.1f, 0.9f);
+                oni.GetComponent<Renderer>().sharedMaterial =
+                    i % 2 == 0 ? oniMaterial : oniMaterialAlt;
+
+                Collider oniCollider = oni.GetComponent<Collider>();
+                if (oniCollider != null)
+                {
+                    Destroy(oniCollider);
+                }
+
+                OniController controller = oni.AddComponent<OniController>();
+                controller.Setup(player, health, pressure, startRoom);
+
+                if (game != null)
+                {
+                    game.RegisterOni(controller);
+                }
+
+                Debug.Log("Spawned oni " + (i + 1) + " in room " +
+                          startRoom.Coord.x + "," + startRoom.Coord.y + ".");
             }
         }
 

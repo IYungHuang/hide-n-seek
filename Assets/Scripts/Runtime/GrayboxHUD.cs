@@ -118,9 +118,16 @@ namespace HideNSeek
 
             GUI.Label(new Rect(28f, 120f, 330f, 22f), "WASD move · Shift sprint · Space jump", smallStyle);
             GUI.Label(new Rect(28f, 138f, 330f, 22f), "Esc pause / unlock · R reset", smallStyle);
-            string soundLabel = GrayboxAudio.Instance != null && GrayboxAudio.Instance.Muted
-                ? "M sound OFF"
-                : "M sound ON";
+            int oniCount = Game.Onis != null ? Game.Onis.Count : 0;
+            if (oniCount == 0 && Game.Oni != null)
+            {
+                oniCount = 1;
+            }
+
+            string soundLabel = "Oni x" + oniCount + " · " +
+                (GrayboxAudio.Instance != null && GrayboxAudio.Instance.Muted
+                    ? "M sound OFF"
+                    : "M sound ON");
             GUI.Label(new Rect(28f, 156f, 330f, 22f), soundLabel, smallStyle);
 
             if (Pressure.IsOverstay)

@@ -1,4 +1,5 @@
 using System.Collections;
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace HideNSeek
@@ -11,6 +12,7 @@ namespace HideNSeek
         public PlayerHealth Health;
         public PlayerPressure Pressure;
         public OniController Oni;
+        public List<OniController> Onis = new List<OniController>();
         public Vector3 SpawnPosition;
         public string Message = "";
         public bool RoundOver { get; private set; }
@@ -21,6 +23,29 @@ namespace HideNSeek
         private void Awake()
         {
             Instance = this;
+        }
+
+        public void RegisterOni(OniController oni)
+        {
+            if (oni == null)
+            {
+                return;
+            }
+
+            if (Onis == null)
+            {
+                Onis = new List<OniController>();
+            }
+
+            if (!Onis.Contains(oni))
+            {
+                Onis.Add(oni);
+            }
+
+            if (Oni == null)
+            {
+                Oni = oni;
+            }
         }
 
         private void Update()
@@ -135,7 +160,17 @@ namespace HideNSeek
                 Player.transform.rotation = Quaternion.identity;
             }
 
-            if (Oni != null)
+            if (Onis != null && Onis.Count > 0)
+            {
+                for (int i = 0; i < Onis.Count; i++)
+                {
+                    if (Onis[i] != null)
+                    {
+                        Onis[i].ResetOni();
+                    }
+                }
+            }
+            else if (Oni != null)
             {
                 Oni.ResetOni();
             }

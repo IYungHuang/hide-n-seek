@@ -11,9 +11,9 @@ description: Work on the Hide-n-Seek Unity graybox: procedural 4x4 hexagonal hon
 - Unity: `6000.3.10f1`, Built-in Render Pipeline, old Input Manager
 - Scene: `Assets/Scenes/Graybox.unity`
 - Runtime: `Assets/Scripts/Runtime/`
-  - `GrayboxBootstrap.cs`: procedural 4x4 hexagonal honeycomb rooms, player, oni, exit, lighting
-  - `PlayerController.cs`: first-person movement, sprint, jump, landing noise
-  - `OniController.cs`: proactive patrol, sight/hearing, last-known memory, search, route prediction, catch
+  - `GrayboxBootstrap.cs`: procedural 4x4 hexagonal honeycomb rooms, player, multiple oni, exit, lighting
+  - `PlayerController.cs`: first-person movement, sprint, jump, landing noise, recent-movement memory
+  - `OniController.cs`: proactive patrol, sight/hearing, last-known memory, cross-room pursuit, search, route prediction, catch
   - `PlayerPressure.cs`: 5-second room limit and spike damage
   - `GrayboxGame.cs`: round state, pause, cursor lock, quit, reset
   - `GrayboxHUD.cs`: HUD, pause overlay, controls text
@@ -27,7 +27,9 @@ Do not hand-edit `Assets/Scenes/Graybox.unity`; regenerate it through `GrayboxBo
 
 - Rooms are regular hexagons in a 4x4 axial honeycomb; each room has up to 6 neighbors. Shared edges get door gaps, outer edges stay solid.
 - Each room allows at most 5 seconds before spikes/HP pressure.
+- The graybox spawns 2 oni by default (`GrayboxBootstrap.OniCount`, max 4), each in a different far room; `GrayboxGame.Onis` resets all of them.
 - Sprinting and landing from a jump are loud; the oni's hearing range expands.
+- Oni hearing crosses adjacent rooms, and a chasing oni keeps pursuing when it hears recent movement instead of dropping to search at the last room.
 - `Space` jumps only from the ground, with no double jump and no spike immunity.
 - `Esc` pauses, sets `Time.timeScale = 0`, and unlocks the cursor.
 - Pause menu has clickable `Resume` and `Quit`; `Q` quits, `R` resets.

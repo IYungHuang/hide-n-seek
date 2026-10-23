@@ -115,16 +115,20 @@ namespace HideNSeek
             bool visible = HasLineOfSight(distance);
             bool overstayNoise = PlayerPressure.IsOverstay;
             bool loud = Player.IsSprinting || Player.IsLandingNoisy || overstayNoise;
+            bool movingRecently = Player.IsMoving || Player.WasMovingRecently;
 
-            float hearingRange = loud ? 24f : (Player.NoiseLevel > 0.2f ? 10f : 4f);
+            float hearingRange = loud ? 26f : ((Player.NoiseLevel > 0.2f || movingRecently) ? 16f : 5f);
             bool heard = distance <= hearingRange &&
-                         (sameRoom || Player.NoiseLevel > 0.2f || overstayNoise);
+                         (sameRoom || Player.NoiseLevel > 0.2f || movingRecently || overstayNoise);
             if (overstayNoise && distance <= 40f)
             {
                 heard = true;
             }
 
-            bool nearbyMovement = adjacent && Player.IsMoving && distance <= 12f;
+            bool nearbyMovement = adjacent && movingRecently && distance <= 18f;
+            bool recentlyAlerted = State == OniState.Chase ||
+                                   (lastKnownPlayerRoom != null && Time.time - lastKnownAt <= 2f);
+            bool keepChasing = recentlyAlerted && (heard || nearbyMovement);
             bool sensed = visible || sameRoom || heard || nearbyMovement;
             canSeePlayer = visible;
 
@@ -132,10 +136,21 @@ namespace HideNSeek
             {
                 NotePlayerSensed(playerRoom);
 
-                if (visible || sameRoom || loud)
+                if (visible || sameRoom || loud || keepChasing)
                 {
                     SetState(OniState.Chase);
-                    if (playerRoom == null || playerRoom == CurrentRoom)
+                    if (playerRoom == null)
+                    {
+                        if (visible)
+                        {
+                            moveGoal = null;
+                        }
+                        else
+                        {
+                            moveGoal = moveGoal ?? lastKnownPlayerRoom;
+                        }
+                    }
+                    else if (playerRoom == CurrentRoom)
                     {
                         moveGoal = null;
                     }
@@ -163,12 +178,20 @@ namespace HideNSeek
             float memoryAge = Time.time - lastKnownAt;
             if (lastKnownPlayerRoom != null && memoryAge <= ChaseMemorySeconds)
             {
-                if (CurrentRoom == lastKnownPlayerRoom && memoryAge > 0.8f)
+                Room memoryTarget = lastKnownPlayerRoom;
+                if (chaseGoal != null &&
+                    chaseGoalForPlayerRoom == lastKnownPlayerRoom &&
+                    chaseGoal != lastKnownPlayerRoom)
+                {
+                    memoryTarget = chaseGoal;
+                }
+
+                if (CurrentRoom == memoryTarget && memoryAge > 0.8f)
                 {
                     SetState(OniState.Investigate);
                     if (searchCenter == null || Time.time >= searchUntil)
                     {
-                        BeginSearch(lastKnownPlayerRoom);
+                        BeginSearch(memoryTarget);
                     }
 
                     UpdateSearchGoal();
@@ -176,7 +199,7 @@ namespace HideNSeek
                 else
                 {
                     SetState(OniState.Chase);
-                    moveGoal = lastKnownPlayerRoom;
+                    moveGoal = memoryTarget;
                 }
 
                 return;
@@ -260,7 +283,8 @@ namespace HideNSeek
                 nextChaseDecisionAt = Time.time + PredictionInterval;
 
                 Room nextGoal = playerRoom;
-                if (Player.IsMoving && Random.value < PredictionChance)
+                float distance = Vector3.Distance(transform.position, Player.transform.position);
+                if (Player.IsMoving && distance > 14f && Random.value < PredictionChance)
                 {
                     Room predicted = PredictNextRoom();
                     if (predicted != null)
@@ -438,14 +462,6 @@ namespace HideNSeek
                 return;
             }
 
-            if (State == OniState.Chase && playerRoom != null && playerRoom != CurrentRoom)
-            {
-                if (moveGoal == null || moveGoal == CurrentRoom)
-                {
-                    moveGoal = ChooseChaseGoal(playerRoom);
-                }
-            }
-
             if (moveGoal == null)
             {
                 return;
@@ -460,10 +476,6 @@ namespace HideNSeek
                 else if (State == OniState.Investigate)
                 {
                     moveGoal = ChooseSearchGoal();
-                }
-                else if (State == OniState.Chase && playerRoom != null && playerRoom != CurrentRoom)
-                {
-                    moveGoal = ChooseChaseGoal(playerRoom);
                 }
 
                 if (moveGoal == null || CurrentRoom == moveGoal)
