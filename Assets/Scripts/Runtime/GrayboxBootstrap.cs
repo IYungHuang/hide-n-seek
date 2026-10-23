@@ -416,10 +416,7 @@ namespace HideNSeek
             player.tag = "Player";
             player.transform.position = spawn;
 
-            CharacterController character = player.AddComponent<CharacterController>();
-            character.height = 1.8f;
-            character.radius = 0.35f;
-            character.center = new Vector3(0f, 0.9f, 0f);
+            player.AddComponent<CharacterController>();
 
             if (index == 0)
             {
@@ -439,7 +436,6 @@ namespace HideNSeek
 
             GameObject cameraObject = new GameObject("PlayerCamera");
             cameraObject.transform.SetParent(player.transform, false);
-            cameraObject.transform.localPosition = new Vector3(0f, 1.65f, 0f);
             Camera camera = cameraObject.AddComponent<Camera>();
             camera.nearClipPlane = 0.05f;
             camera.farClipPlane = 200f;
@@ -454,6 +450,7 @@ namespace HideNSeek
 
             camera.cullingMask &= ~(1 << GrayboxLayers.MapWall);
             controller.Cam = camera;
+            controller.ApplyBody();
 
             rig.Id = index;
             rig.Controller = controller;

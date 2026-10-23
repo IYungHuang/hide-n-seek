@@ -16,6 +16,9 @@ namespace HideNSeek
         public float LandingNoiseSeconds = 0.45f;
         public Camera Cam;
 
+        /// <summary>The numbers the rules use for this character. A model swap changes these, not the code.</summary>
+        public BodySpec Body = BodySpec.Player();
+
         /// <summary>Where intent comes from. Defaults to keyboard and mouse; swap for touch, bots, or network input.</summary>
         public IPlayerInput InputSource;
 
@@ -58,7 +61,7 @@ namespace HideNSeek
         Vector3 IDoorBody.Position => transform.position;
         Vector3 IDoorBody.Velocity => Velocity;
         float IDoorBody.PushLoudness => NoiseLevel;
-        float IDoorBody.Radius => 0.35f;
+        float IDoorBody.Radius => Body.Radius;
 
         public void ApplyPushDrag(float speedMultiplier, float seconds)
         {
@@ -214,6 +217,19 @@ namespace HideNSeek
             }
 
             lastPosition = transform.position;
+        }
+
+        /// <summary>Applies <see cref="Body"/> to the character controller and the camera.</summary>
+        public void ApplyBody()
+        {
+            CharacterController character = GetComponent<CharacterController>();
+            character.height = Body.Height;
+            character.radius = Body.Radius;
+            character.center = new Vector3(0f, Body.Height * 0.5f, 0f);
+            if (Cam != null)
+            {
+                Cam.transform.localPosition = new Vector3(0f, Body.CameraHeight, 0f);
+            }
         }
 
         public void Teleport(Vector3 position)

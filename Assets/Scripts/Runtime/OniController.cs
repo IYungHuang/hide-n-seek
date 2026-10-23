@@ -11,15 +11,18 @@ namespace HideNSeek
         public float PatrolSpeed = 2.52f;
         public float InvestigateSpeed = 3.24f;
         public float ChaseSpeed = 4.59f;
-        public float CatchDistance = 1.4f;
         public float CatchCooldown = 1.3f;
         public float DetectionInterval = 0.1f;
-        public float EyeHeight = 0.8f;
-        public float PlayerHeadHeight = 1.5f;
         public float JammedDoorSpeedFactor = 0.25f;
 
         /// <summary>Sight, hearing and scan numbers. Public so tests and tuning can adjust them per oni.</summary>
         public OniTuning Tuning = new OniTuning();
+
+        /// <summary>The numbers the rules use for this character. A model swap changes these, not the code.</summary>
+        public BodySpec Body = BodySpec.Oni();
+
+        /// <summary>Where the oni looks from.</summary>
+        public Vector3 EyePosition => transform.position + Vector3.up * Body.EyeHeight + transform.forward * Body.EyeForward;
 
         public Room CurrentRoom { get; private set; }
         public OniState State => brain != null ? brain.State : OniState.Patrol;
@@ -47,7 +50,7 @@ namespace HideNSeek
         Vector3 IDoorBody.Position => transform.position;
         Vector3 IDoorBody.Velocity => Velocity;
         float IDoorBody.PushLoudness => State == OniState.Chase ? 1f : 0.35f;
-        float IDoorBody.Radius => 0.45f;
+        float IDoorBody.Radius => Body.Radius;
 
         public void ApplyPushDrag(float speedMultiplier, float seconds)
         {
@@ -228,8 +231,8 @@ namespace HideNSeek
         /// <summary>Something solid (a wall, a closed door leaf) lies between the oni's eyes and this player's chest.</summary>
         private bool IsWalledOff(PlayerRig target)
         {
-            Vector3 eye = transform.position + Vector3.up * EyeHeight;
-            Vector3 chest = target.transform.position + Vector3.up * 1f;
+            Vector3 eye = EyePosition;
+            Vector3 chest = target.transform.position + Vector3.up * target.Controller.Body.ChestHeight;
             return Physics.Linecast(eye, chest, out RaycastHit hit, ~0, QueryTriggerInteraction.Ignore) &&
                    hit.collider.GetComponentInParent<PlayerRig>() != target;
         }
@@ -251,8 +254,8 @@ namespace HideNSeek
         /// <summary>One rule for seeing: the player is inside the vision cone and nothing (wall, door leaf, another player) is in the way.</summary>
         public bool EvaluateSight(PlayerRig target)
         {
-            Vector3 eye = transform.position + Vector3.up * EyeHeight;
-            Vector3 head = target.transform.position + Vector3.up * PlayerHeadHeight;
+            Vector3 eye = EyePosition;
+            Vector3 head = target.transform.position + Vector3.up * target.Controller.Body.SightTargetHeight;
             Vector3 facing = transform.forward;
 
             if (!VisionCone.Contains(
@@ -304,8 +307,9 @@ namespace HideNSeek
             for (int pass = 0; pass < 2; pass++)
             {
                 Vector3 position = transform.position;
+                float half = Mathf.Max(0f, Body.Height * 0.5f - Body.Radius);
                 int count = Physics.OverlapCapsuleNonAlloc(
-                    position + Vector3.up * -0.65f, position + Vector3.up * 0.65f, 0.45f, sceneryHits, ~0, QueryTriggerInteraction.Ignore);
+                    position + Vector3.up * -half, position + Vector3.up * half, Body.Radius, sceneryHits, ~0, QueryTriggerInteraction.Ignore);
                 bool moved = false;
                 for (int i = 0; i < count; i++)
                 {
@@ -493,7 +497,7 @@ namespace HideNSeek
 
             foreach (PlayerRig rig in players)
             {
-                if (!rig.IsActive || FlatDistance(rig.transform.position) > CatchDistance || IsWalledOff(rig))
+                if (!rig.IsActive || FlatDistance(rig.transform.position) > Body.CatchReach || IsWalledOff(rig))
                 {
                     continue;
                 }
