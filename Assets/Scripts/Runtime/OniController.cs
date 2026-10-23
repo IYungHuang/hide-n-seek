@@ -288,6 +288,12 @@ namespace HideNSeek
         /// The oni moves by transform, so a straight chase can cut corners through walls and door posts. Push it back out
         /// along the shortest way; it then slides along the wall instead of sinking into it.
         /// </summary>
+        private static bool OpenedWide(Collider leaf)
+        {
+            Door door = leaf.GetComponentInParent<Door>();
+            return door != null && Mathf.Abs(door.Angle) >= 30f;
+        }
+
         private void ResolveScenery()
         {
             if (bodyShape == null)
@@ -305,7 +311,9 @@ namespace HideNSeek
                 {
                     Collider other = sceneryHits[i];
                     // Walls and posts always stop the oni; a door leaf only does while it is solid (jammed by something behind it).
-                    bool solidLeaf = other.name.StartsWith("Leaf") && other.gameObject.layer != Door.LeafLayer;
+                    // An already swung-open leaf is a plank sticking out of the doorway: the oni slides along it. A closed one it still has to push.
+                    bool solidLeaf = other.name.StartsWith("Leaf") &&
+                                     (other.gameObject.layer != Door.LeafLayer || OpenedWide(other));
                     if (!other.name.StartsWith("Wall") && !other.name.StartsWith("DoorPost") && !solidLeaf)
                     {
                         continue;

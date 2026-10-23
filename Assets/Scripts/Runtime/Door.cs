@@ -227,7 +227,7 @@ namespace HideNSeek
             // The seconds value only has to outlast a frame; the drag is renewed every frame while shoving.
             shoving?.ApplyPushDrag(Definition.PushDragMultiplier, Definition.PushDragSeconds);
 
-            Model.Tick(Time.deltaTime, push, peekSide, maxOpen);
+            Model.Tick(Time.deltaTime, push, peekSide, maxOpen, AnyBodyInDoorway());
 
             if (Model.TryTakeNoise(out float loudness))
             {
@@ -308,6 +308,24 @@ namespace HideNSeek
             }
 
             return limit;
+        }
+
+        /// <summary>Someone's body is in the opening itself (within its radius of the door plane), so the leaves must not swing back onto them.</summary>
+        private bool AnyBodyInDoorway()
+        {
+            foreach (IDoorBody who in bodies)
+            {
+                Vector3 relative = who.Position - Midpoint;
+                relative.y = 0f;
+                float across = Mathf.Abs(Vector3.Dot(relative, Normal));
+                float along = Mathf.Abs(Vector3.Dot(relative, Direction));
+                if (across < who.Radius + LeafThickness * 0.5f + 0.1f && along < Definition.OpeningWidth * 0.5f + who.Radius)
+                {
+                    return true;
+                }
+            }
+
+            return false;
         }
 
         /// <summary>True if any body is clearly inside a leaf's swept line; solid leaves there would shove or trap it.</summary>

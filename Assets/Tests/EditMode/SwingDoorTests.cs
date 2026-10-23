@@ -230,5 +230,33 @@ namespace HideNSeek.Tests
                 }
             }
         }
+
+        [Test]
+        public void ADoorWithSomeoneStillInTheDoorwayDoesNotSpringShut()
+        {
+            SwingDoor door = new SwingDoor(new DoorDefinition());
+            DoorPush push = new DoorPush { Side = 1, Loudness = 0.35f };
+            for (int i = 0; i < 20; i++)
+            {
+                door.Tick(0.05f, push, 0, 90f);
+            }
+
+            float open = System.Math.Abs(door.Angle);
+            Assert.Greater(open, 80f);
+
+            for (int i = 0; i < 40; i++)
+            {
+                door.Tick(0.05f, default, 0, 90f, true);
+            }
+
+            Assert.AreEqual(open, System.Math.Abs(door.Angle), 0.01f, "held open while the doorway is occupied");
+
+            for (int i = 0; i < 40; i++)
+            {
+                door.Tick(0.05f, default, 0, 90f, false);
+            }
+
+            Assert.IsTrue(door.IsClosed, "and shuts once the doorway is clear");
+        }
     }
 }

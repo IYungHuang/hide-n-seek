@@ -68,7 +68,8 @@ namespace HideNSeek.Core
         }
 
         /// <param name="maxOpenAngle">Largest |angle| allowed by obstacles on the swing side; pass MaxAngle when clear.</param>
-        public void Tick(float deltaTime, DoorPush push, int peekSide, float maxOpenAngle)
+        /// <param name="blockClose">Someone is still standing in the doorway: the door may open further but must not swing back onto them.</param>
+        public void Tick(float deltaTime, DoorPush push, int peekSide, float maxOpenAngle, bool blockClose = false)
         {
             int side = ResolvePushSide(push.Side, true);
 
@@ -89,6 +90,10 @@ namespace HideNSeek.Core
             float limit = Math.Max(0f, maxOpenAngle);
             IsJammed = Math.Abs(wanted) > limit + 0.01f;
             float target = Math.Sign(wanted) * Math.Min(Math.Abs(wanted), limit);
+            if (blockClose && Math.Abs(target) < Math.Abs(Angle))
+            {
+                target = Angle;
+            }
 
             float previousAbs = Math.Abs(Angle);
             bool opening = Math.Abs(target) > Math.Abs(Angle) && (Angle == 0f || Math.Sign(target) == Math.Sign(Angle));
