@@ -1,0 +1,198 @@
+using System;
+
+namespace HideNSeek.Core
+{
+    /// <summary>Tunables for one door type. A heavier door is a different definition, not different rules.</summary>
+    [Serializable]
+    public sealed class DoorDefinition
+    {
+        public float OpeningWidth = 1.8f;
+        public float MaxAngle = 90f;
+        public float OpenSpeed = 240f;
+        public float CloseSpeed = 120f;
+        public float PeekAngle = 8f;
+        public float PeekNoise = 0.05f;
+        public float NoiseThresholdAngle = 12f;
+        public float PushDragMultiplier = 0.6f;
+        public float PushDragSeconds = 0.35f;
+    }
+
+    /// <summary>Someone pushing the door. <see cref="Side"/> is the side they stand on (-1, 1); 0 means nobody.</summary>
+    public struct DoorPush
+    {
+        public int Side;
+        public float Loudness;
+    }
+
+    /// <summary>Two-way swinging door: opens away from the pusher, springs shut, holds a narrow crack for peeking.</summary>
+    public sealed class SwingDoor
+    {
+        private readonly DoorDefinition def;
+        private int activeSide;
+        private int previousPeekSide;
+        private bool noiseArmed = true;
+        private bool hasNoise;
+        private float pendingNoise;
+
+        /// <summary>Signed degrees; the sign is the swing side (opposite the pusher). 0 is closed.</summary>
+        public float Angle { get; private set; }
+
+        public bool IsClosed => Math.Abs(Angle) < 0.5f;
+
+        /// <summary>The wanted opening was cut short by an obstacle.</summary>
+        public bool IsJammed { get; private set; }
+
+        public SwingDoor(DoorDefinition definition)
+        {
+            def = definition;
+        }
+
+        public void Reset()
+        {
+            Angle = 0f;
+            activeSide = 0;
+            previousPeekSide = 0;
+            noiseArmed = true;
+            hasNoise = false;
+            pendingNoise = 0f;
+            IsJammed = false;
+        }
+
+        public bool TryTakeNoise(out float loudness)
+        {
+            loudness = pendingNoise;
+            bool had = hasNoise;
+            hasNoise = false;
+            pendingNoise = 0f;
+            return had;
+        }
+
+        /// <param name="maxOpenAngle">Largest |angle| allowed by obstacles on the swing side; pass MaxAngle when clear.</param>
+        public void Tick(float deltaTime, DoorPush push, int peekSide, float maxOpenAngle)
+        {
+            int side = ResolvePushSide(push.Side);
+
+            float wanted;
+            if (side != 0)
+            {
+                wanted = -side * def.MaxAngle;
+            }
+            else if (peekSide != 0)
+            {
+                wanted = -peekSide * def.PeekAngle;
+            }
+            else
+            {
+                wanted = 0f;
+            }
+
+            float limit = Math.Max(0f, maxOpenAngle);
+            IsJammed = Math.Abs(wanted) > limit + 0.01f;
+            float target = Math.Sign(wanted) * Math.Min(Math.Abs(wanted), limit);
+
+            float previousAbs = Math.Abs(Angle);
+            bool opening = Math.Abs(target) > Math.Abs(Angle) && (Angle == 0f || Math.Sign(target) == Math.Sign(Angle));
+            float speed = opening ? def.OpenSpeed : def.CloseSpeed;
+            Angle = MoveToward(Angle, target, speed * deltaTime);
+
+            if (side == 0 && peekSide != 0 && previousPeekSide == 0)
+            {
+                RaiseNoise(def.PeekNoise);
+            }
+
+            float absAngle = Math.Abs(Angle);
+            if (absAngle < def.NoiseThresholdAngle * 0.5f)
+            {
+                noiseArmed = true;
+            }
+
+            if (side != 0 && noiseArmed && previousAbs < def.NoiseThresholdAngle && absAngle >= def.NoiseThresholdAngle)
+            {
+                noiseArmed = false;
+                RaiseNoise(push.Loudness);
+            }
+
+            previousPeekSide = peekSide;
+            if (side == 0 && IsClosed)
+            {
+                activeSide = 0;
+            }
+        }
+
+        /// <summary>While the door is held open from one side, a push from the other side does not fight it.</summary>
+        private int ResolvePushSide(int pushSide)
+        {
+            if (pushSide == 0)
+            {
+                activeSide = 0;
+                return 0;
+            }
+
+            if (activeSide != 0 && Math.Abs(Angle) > 5f && pushSide == -activeSide)
+            {
+                return activeSide;
+            }
+
+            activeSide = pushSide;
+            return pushSide;
+        }
+
+        private void RaiseNoise(float loudness)
+        {
+            hasNoise = true;
+            pendingNoise = Math.Max(pendingNoise, loudness);
+        }
+
+        private static float MoveToward(float from, float to, float maxDelta)
+        {
+            float delta = to - from;
+            return Math.Abs(delta) <= maxDelta ? to : from + Math.Sign(delta) * maxDelta;
+        }
+    }
+
+    public static class DoorGeometry
+    {
+        /// <summary>
+        /// Largest angle in degrees (0 to maxAngle) a leaf can swing toward <paramref name="swingSign"/> before it touches
+        /// a round obstacle. The leaf runs from the hinge along the closed direction for leafLength.
+        /// </summary>
+        public static float MaxClearAngle(
+            float hingeX, float hingeZ, float closedDirX, float closedDirZ, float leafLength,
+            float obstacleX, float obstacleZ, float obstacleRadius, int swingSign, float maxAngle)
+        {
+            double length = Math.Sqrt(closedDirX * closedDirX + closedDirZ * closedDirZ);
+            if (length < 1e-6)
+            {
+                return maxAngle;
+            }
+
+            double dirX = closedDirX / length;
+            double dirZ = closedDirZ / length;
+
+            for (int degrees = 0; degrees <= (int)Math.Ceiling(maxAngle); degrees++)
+            {
+                double radians = swingSign * degrees * Math.PI / 180.0;
+                double cos = Math.Cos(radians);
+                double sin = Math.Sin(radians);
+                double leafX = dirX * cos - dirZ * sin;
+                double leafZ = dirX * sin + dirZ * cos;
+
+                if (DistanceToSegment(obstacleX - hingeX, obstacleZ - hingeZ, leafX * leafLength, leafZ * leafLength) < obstacleRadius)
+                {
+                    return Math.Max(0f, degrees - 1);
+                }
+            }
+
+            return maxAngle;
+        }
+
+        private static double DistanceToSegment(double px, double pz, double sx, double sz)
+        {
+            double lengthSquared = sx * sx + sz * sz;
+            double t = lengthSquared < 1e-9 ? 0.0 : Math.Max(0.0, Math.Min(1.0, (px * sx + pz * sz) / lengthSquared));
+            double dx = px - sx * t;
+            double dz = pz - sz * t;
+            return Math.Sqrt(dx * dx + dz * dz);
+        }
+    }
+}
