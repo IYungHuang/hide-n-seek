@@ -120,7 +120,7 @@ namespace HideNSeek
             DrawStamina();
 
             GUI.Label(new Rect(28f, 156f, 330f, 22f), "WASD run · Ctrl walk · Shift sprint · Space jump", smallStyle);
-            GUI.Label(new Rect(28f, 174f, 330f, 22f), "Esc pause / unlock · R reset", smallStyle);
+            GUI.Label(new Rect(28f, 174f, 330f, 22f), "E peek at door · Esc pause · R reset", smallStyle);
             int oniCount = Game.Onis != null ? Game.Onis.Count : 0;
             if (oniCount == 0 && Game.Oni != null)
             {
