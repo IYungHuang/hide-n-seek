@@ -1,0 +1,86 @@
+namespace HideNSeek.Core
+{
+    public enum MatchPhase { ModeSelect, MapPreview, Playing, Over }
+
+    /// <summary>Mode select, then a map preview everyone has to ready up in, then play, then the result.</summary>
+    public sealed class MatchFlow
+    {
+        private bool[] ready = new bool[0];
+
+        public MatchPhase Phase { get; private set; } = MatchPhase.ModeSelect;
+
+        public int PlayerCount { get; private set; }
+
+        public bool AllReady
+        {
+            get
+            {
+                if (ready.Length == 0)
+                {
+                    return false;
+                }
+
+                foreach (bool isReady in ready)
+                {
+                    if (!isReady)
+                    {
+                        return false;
+                    }
+                }
+
+                return true;
+            }
+        }
+
+        public void SelectPlayers(int count)
+        {
+            if (Phase != MatchPhase.ModeSelect || count < 1 || count > 2)
+            {
+                return;
+            }
+
+            PlayerCount = count;
+            ready = new bool[count];
+            Phase = MatchPhase.MapPreview;
+        }
+
+        public bool ReadyOf(int playerId) => playerId >= 0 && playerId < ready.Length && ready[playerId];
+
+        public void SetReady(int playerId, bool isReady)
+        {
+            if (Phase != MatchPhase.MapPreview || playerId < 0 || playerId >= ready.Length)
+            {
+                return;
+            }
+
+            ready[playerId] = isReady;
+        }
+
+        public void Tick()
+        {
+            if (Phase == MatchPhase.MapPreview && AllReady)
+            {
+                Phase = MatchPhase.Playing;
+            }
+        }
+
+        public void End()
+        {
+            if (Phase == MatchPhase.Playing)
+            {
+                Phase = MatchPhase.Over;
+            }
+        }
+
+        public void Restart()
+        {
+            if (Phase != MatchPhase.Over)
+            {
+                return;
+            }
+
+            ready = new bool[PlayerCount];
+            Phase = MatchPhase.MapPreview;
+        }
+    }
+}
