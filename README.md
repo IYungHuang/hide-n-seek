@@ -40,6 +40,28 @@ Unity 選單：`Hide-N-Seek > Build Graybox Scene`。
   -logFile /tmp/hide-n-seek-build.log
 ```
 
+### 打包 macOS App
+
+Unity 選單：`Hide-N-Seek > Build macOS App`。
+
+或使用命令列：
+
+```bash
+/Applications/Unity/Hub/Editor/6000.3.10f1/Unity.app/Contents/MacOS/Unity \
+  -batchmode -nographics \
+  -projectPath "$(pwd)" \
+  -buildTarget StandaloneOSX \
+  -executeMethod HideNSeek.EditorTools.GrayboxMacBuilder.Build \
+  -logFile /tmp/hide-n-seek-mac-build.log
+```
+
+輸出：
+
+- `Builds/macOS/Hide-n-Seek.app`
+- `Builds/Hide-n-Seek-macOS.zip`（若手動建立壓縮檔）
+
+`Builds/` 已被 `.gitignore` 忽略，不會進版控。Build script 會自動把內建 `Standard` shader 加入 Always Included Shaders，避免 player build 時材質 shader 被 strip。
+
 ### 尚未實作
 
 - 多人連線與 server-authoritative 判定
