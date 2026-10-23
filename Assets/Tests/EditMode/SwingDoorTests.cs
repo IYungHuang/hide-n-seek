@@ -67,11 +67,11 @@ namespace HideNSeek.Tests
         }
 
         [Test]
-        public void PeekingHoldsAnEightDegreeCrackAndMakesOnlyTheQuietPeekNoise()
+        public void PeekingHoldsAShallowCrackAndMakesOnlyTheQuietPeekNoise()
         {
             SwingDoor door = new SwingDoor(def);
             Run(door, 1f, NoPush, peekSide: +1);
-            Assert.AreEqual(-8f, door.Angle, 0.2f);
+            Assert.AreEqual(-def.PeekAngle, door.Angle, 0.2f);
 
             Assert.IsTrue(door.TryTakeNoise(out float loudness));
             Assert.AreEqual(def.PeekNoise, loudness);
@@ -79,6 +79,29 @@ namespace HideNSeek.Tests
 
             Run(door, 1f, NoPush);
             Assert.IsTrue(door.IsClosed);
+        }
+
+        [Test]
+        public void PushingFromAPeekStillMakesNoise()
+        {
+            SwingDoor door = new SwingDoor(def);
+            Run(door, 1f, NoPush, peekSide: +1);
+            door.TryTakeNoise(out _);
+
+            Run(door, 0.5f, Push(+1, 0.35f), peekSide: +1);
+            Assert.IsTrue(door.TryTakeNoise(out float loudness), "the push crosses the noise threshold");
+            Assert.AreEqual(0.35f, loudness);
+        }
+
+        [Test]
+        public void PeekAngleSitsBelowTheNoiseThresholdAndOpensASlit()
+        {
+            Assert.Less(def.PeekAngle, def.NoiseThresholdAngle);
+
+            // Leaf tips (length half-width + 0.03 overlap) only part once the swing pulls them back past the centre.
+            double half = def.OpeningWidth / 2.0;
+            double tipOffset = -half + (half + 0.03) * System.Math.Cos(def.PeekAngle * System.Math.PI / 180.0);
+            Assert.Less(tipOffset, 0.0, "tips have pulled back past the centre line, leaving a gap");
         }
 
         [Test]

@@ -36,7 +36,8 @@ namespace HideNSeek.Tests
             Assert.NotNull(player);
             Assert.NotNull(oni);
 
-            Teleport(player, oni.transform.position + new Vector3(3f, -0.9f, 0f));
+            // In front of the oni, so it can see the player (it no longer notices a silent player just for being in the room).
+            Teleport(player, oni.transform.position + oni.transform.forward * 3f + new Vector3(0f, -0.9f, 0f));
             float start = Time.time;
             while (Time.time - start < 4f)
             {
@@ -48,59 +49,6 @@ namespace HideNSeek.Tests
             }
 
             Assert.Less(health.CurrentHealth, health.MaxHealth, "oni never hurt a player standing next to it");
-        }
-
-        [UnityTest]
-        [Timeout(900000)]
-        public IEnumerator OniCatchesQuietPlayerInAdjacentRoomOrDoorway()
-        {
-            yield return LoadGraybox();
-
-            PlayerController player = Object.FindObjectOfType<PlayerController>();
-            PlayerHealth health = Object.FindObjectOfType<PlayerHealth>();
-            OniController oni = Object.FindObjectOfType<OniController>();
-            foreach (OniController other in Object.FindObjectsOfType<OniController>())
-            {
-                if (other != oni)
-                {
-                    other.enabled = false;
-                }
-            }
-
-            Room[] rooms = Object.FindObjectsOfType<Room>();
-            int failures = 0;
-            int trials = 0;
-            foreach (Room a in rooms)
-            {
-                foreach (Room b in a.Neighbors)
-                {
-                    for (int mode = 0; mode < 2; mode++)
-                    {
-                        health.ResetHealth();
-                        oni.ResetOni();
-                        oni.transform.position = a.Center + Vector3.up;
-                        Vector3 target = mode == 0 ? b.Center : (a.Center + b.Center) * 0.5f;
-                        Teleport(player, target + Vector3.up * 0.1f);
-
-                        float start = Time.time;
-                        while (Time.time - start < 12f && health.CurrentHealth == health.MaxHealth)
-                        {
-                            yield return null;
-                        }
-
-                        trials++;
-                        if (health.CurrentHealth == health.MaxHealth)
-                        {
-                            failures++;
-                            Debug.Log("NOCATCH oni=" + a.Coord + " player=" + (mode == 0 ? "center " : "door ") + b.Coord +
-                                      " oniPos=" + oni.transform.position + " state=" + oni.State);
-                        }
-                    }
-                }
-            }
-
-            Debug.Log("TRIALS=" + trials + " FAILURES=" + failures);
-            Assert.AreEqual(0, failures);
         }
 
         [UnityTest]

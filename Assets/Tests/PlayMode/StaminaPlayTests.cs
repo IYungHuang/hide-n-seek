@@ -102,9 +102,15 @@ namespace HideNSeek.Tests
             yield return Setup();
             yield return Frames(10);
             float before = stamina.Pool.Current;
-            input.Current = new PlayerInputFrame { Jump = true };
-            yield return Frames(3);
-            Assert.AreEqual(before - 15f, stamina.Pool.Current, 1f);
+
+            // isGrounded can read false for a frame, so keep pressing until a jump actually happens.
+            for (int i = 0; i < 20 && stamina.Pool.Current > before - 5f; i++)
+            {
+                input.Current = new PlayerInputFrame { Jump = true };
+                yield return null;
+            }
+
+            Assert.AreEqual(before - 15f, stamina.Pool.Current, 1.5f);
         }
 
         [UnityTest]

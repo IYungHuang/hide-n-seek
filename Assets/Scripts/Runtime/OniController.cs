@@ -12,8 +12,13 @@ namespace HideNSeek
         public float ChaseSpeed = 5.1f;
         public float CatchDistance = 1.4f;
         public float CatchCooldown = 1.3f;
-        public float DetectionInterval = 0.2f;
-        public float SightRange = 32f;
+        public float DetectionInterval = 0.1f;
+        public float EyeHeight = 0.8f;
+        public float PlayerHeadHeight = 1.5f;
+        public float JammedDoorSpeedFactor = 0.25f;
+
+        /// <summary>Sight, hearing and scan numbers. Public so tests and tuning can adjust them per oni.</summary>
+        public OniTuning Tuning = new OniTuning();
 
         public PlayerController Player;
         public PlayerHealth PlayerHealth;
@@ -22,6 +27,8 @@ namespace HideNSeek
         public Room CurrentRoom { get; private set; }
         public OniState State => brain != null ? brain.State : OniState.Patrol;
         public bool IsChasing => State == OniState.Chase;
+        public bool CanSeePlayer => canSeePlayer;
+        public bool IsScanning { get; private set; }
 
         public Vector3 Velocity { get; private set; }
 
@@ -37,6 +44,9 @@ namespace HideNSeek
         }
 
         private readonly List<PlayerObservation> observations = new List<PlayerObservation>(1);
+        private readonly List<DoorNoise> doorNoises = new List<DoorNoise>();
+        private float scanBaseYaw;
+        private float scanTime;
         private RoomMap map;
         private OniBrain brain;
         private Room startingRoom;
@@ -60,7 +70,7 @@ namespace HideNSeek
             PlayerPressure = playerPressure;
             map = roomMap;
             startingRoom = startRoom;
-            brain = new OniBrain(roomMap.Layout, random, new OniTuning());
+            brain = new OniBrain(roomMap.Layout, random, Tuning);
             ResetOni();
         }
 
@@ -97,14 +107,25 @@ namespace HideNSeek
             // The room comes from where the oni actually is, never from which waypoint it last reached.
             CurrentRoom = map.Nearest(transform.position);
             Observe();
-            OniIntent intent = brain.Tick(Time.deltaTime, RoomMap.ToId(CurrentRoom), observations);
+            map.NoiseLog.Collect(transform.position, this, doorNoises);
+            OniIntent intent = brain.Tick(Time.deltaTime, RoomMap.ToId(CurrentRoom), observations, doorNoises);
 
             if (brain.TakeAlert() && GrayboxAudio.Instance != null)
             {
                 GrayboxAudio.Instance.PlayAlert();
             }
 
-            Move(intent);
+            bool wasScanning = IsScanning;
+            IsScanning = intent.Scan;
+            if (intent.Scan)
+            {
+                Sweep(wasScanning);
+            }
+            else
+            {
+                Move(intent);
+            }
+
             TryCatch();
 
             if (Time.deltaTime > 0f)
@@ -120,7 +141,7 @@ namespace HideNSeek
             if (Time.time >= nextVisionAt)
             {
                 nextVisionAt = Time.time + DetectionInterval;
-                canSeePlayer = HasLineOfSight();
+                canSeePlayer = EvaluateSight();
             }
 
             observations.Clear();
@@ -147,17 +168,21 @@ namespace HideNSeek
             return Mathf.Sqrt(dx * dx + dz * dz);
         }
 
-        private bool HasLineOfSight()
+        /// <summary>One rule for seeing: the player is inside the vision cone and nothing (wall, door leaf) is in the way.</summary>
+        public bool EvaluateSight()
         {
-            if (Vector3.Distance(transform.position, Player.transform.position) > SightRange)
+            Vector3 eye = transform.position + Vector3.up * EyeHeight;
+            Vector3 head = Player.transform.position + Vector3.up * PlayerHeadHeight;
+            Vector3 facing = transform.forward;
+
+            if (!VisionCone.Contains(
+                    eye.x, eye.z, facing.x, facing.z, head.x, head.z,
+                    Tuning.VisionHalfAngleDegrees, Tuning.VisionRange))
             {
                 return false;
             }
 
-            Vector3 origin = transform.position + Vector3.up * 1.2f;
-            Vector3 target = Player.transform.position + Vector3.up * 1.2f;
-
-            if (Physics.Linecast(origin, target, out RaycastHit hit, ~0, QueryTriggerInteraction.Ignore))
+            if (Physics.Linecast(eye, head, out RaycastHit hit, ~0, QueryTriggerInteraction.Ignore))
             {
                 return hit.collider.GetComponentInParent<PlayerController>() != null;
             }
@@ -165,11 +190,47 @@ namespace HideNSeek
             return true;
         }
 
+        /// <summary>Looking around at a search spot: swing the head left and right instead of standing like a post.</summary>
+        private void Sweep(bool continuing)
+        {
+            if (!continuing)
+            {
+                scanBaseYaw = transform.eulerAngles.y;
+                scanTime = 0f;
+            }
+
+            scanTime += Time.deltaTime;
+            float yaw = scanBaseYaw + Mathf.Sin(scanTime * (2f * Mathf.PI / Tuning.ScanSeconds)) * 70f;
+            transform.rotation = Quaternion.Euler(0f, yaw, 0f);
+        }
+
+        private float SpeedFactor()
+        {
+            float factor = Time.time < pushDragUntil ? pushDragMultiplier : 1f;
+            foreach (Door door in map.Doors)
+            {
+                if (!door.IsJammed)
+                {
+                    continue;
+                }
+
+                float dx = door.Midpoint.x - transform.position.x;
+                float dz = door.Midpoint.z - transform.position.z;
+                if (dx * dx + dz * dz <= 1.3f * 1.3f)
+                {
+                    factor *= JammedDoorSpeedFactor;
+                    break;
+                }
+            }
+
+            return factor;
+        }
+
         private void Move(OniIntent intent)
         {
             if (intent.PursueDirect)
             {
-                MoveToward(Player.transform.position, ChaseSpeed);
+                MoveToward(Player.transform.position, ChaseSpeed * SpeedFactor());
                 return;
             }
 
@@ -193,11 +254,16 @@ namespace HideNSeek
             float speed = intent.State == OniState.Chase
                 ? ChaseSpeed
                 : (intent.State == OniState.Investigate ? InvestigateSpeed : PatrolSpeed);
-            MoveToward(target, speed * (Time.time < pushDragUntil ? pushDragMultiplier : 1f));
+            MoveToward(target, speed * SpeedFactor());
         }
 
         private void MoveToward(Vector3 target, float speed)
         {
+            if (speed <= 0f)
+            {
+                return;
+            }
+
             Vector3 flatTarget = new Vector3(target.x, transform.position.y, target.z);
             Vector3 direction = flatTarget - transform.position;
             direction.y = 0f;

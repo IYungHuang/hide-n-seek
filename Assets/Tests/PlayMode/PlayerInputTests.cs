@@ -84,10 +84,15 @@ namespace HideNSeek.Tests
             yield return Frames(10);
 
             float groundY = player.transform.position.y;
-            input.Current = new PlayerInputFrame { Jump = true };
             float peak = groundY;
-            for (int i = 0; i < 20; i++)
+            for (int i = 0; i < 40; i++)
             {
+                // isGrounded can read false for a frame; press until the jump takes, then stop pressing (no double jump).
+                if (peak - groundY < 0.05f)
+                {
+                    input.Current = new PlayerInputFrame { Jump = true };
+                }
+
                 yield return null;
                 peak = Mathf.Max(peak, player.transform.position.y);
             }

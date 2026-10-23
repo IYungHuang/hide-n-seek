@@ -10,9 +10,9 @@ namespace HideNSeek.Core
         public float MaxAngle = 90f;
         public float OpenSpeed = 240f;
         public float CloseSpeed = 120f;
-        public float PeekAngle = 8f;
+        public float PeekAngle = 20f;
         public float PeekNoise = 0.05f;
-        public float NoiseThresholdAngle = 12f;
+        public float NoiseThresholdAngle = 25f;
         public float PushDragMultiplier = 0.6f;
         public float PushDragSeconds = 0.35f;
     }
