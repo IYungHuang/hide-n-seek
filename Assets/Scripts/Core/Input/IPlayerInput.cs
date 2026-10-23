@@ -18,6 +18,9 @@ namespace HideNSeek.Core
         /// <summary>Slow, quiet walk is held. Takes precedence over sprint.</summary>
         public bool Walk;
 
+        /// <summary>Peek through a nearby door is held.</summary>
+        public bool Peek;
+
         /// <summary>Sprint is held.</summary>
         public bool Sprint;
 

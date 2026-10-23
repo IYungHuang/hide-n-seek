@@ -65,6 +65,7 @@ namespace HideNSeek
 
         private CharacterController controller;
         private PlayerStamina stamina;
+        private PlayerPeek peek;
         private Vector3 lastPosition;
         private float pushDragMultiplier = 1f;
         private float pushDragUntil;
@@ -84,6 +85,7 @@ namespace HideNSeek
 
             controller = GetComponent<CharacterController>();
             stamina = GetComponent<PlayerStamina>();
+            peek = GetComponent<PlayerPeek>();
             audio = GetComponent<GrayboxAudio>();
             if (Cam == null)
             {
@@ -151,7 +153,9 @@ namespace HideNSeek
             IsMoving = input.sqrMagnitude > 0.01f;
 
             Stamina pool = stamina.EnsurePool();
-            CurrentGait = GaitRules.Resolve(IsMoving, frame.Walk, z > 0.1f && frame.Sprint, pool.CanSprint);
+            // Holding a door ajar is slow and quiet work: no running or sprinting while peeking.
+            bool peeking = peek != null && peek.Tick(frame.Peek);
+            CurrentGait = GaitRules.Resolve(IsMoving, frame.Walk || peeking, z > 0.1f && frame.Sprint, pool.CanSprint);
             IsSprinting = CurrentGait == Gait.Sprint;
             if (CurrentGait == Gait.Run || CurrentGait == Gait.Sprint)
             {

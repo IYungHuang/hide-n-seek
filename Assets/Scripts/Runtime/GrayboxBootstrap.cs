@@ -321,6 +321,8 @@ namespace HideNSeek
             character.center = new Vector3(0f, 0.9f, 0f);
 
             player.AddComponent<GrayboxAudio>();
+            PlayerPeek peek = player.AddComponent<PlayerPeek>();
+            peek.Map = roomMap;
             PlayerController controller = player.AddComponent<PlayerController>();
             PlayerHealth health = player.AddComponent<PlayerHealth>();
             PlayerPressure pressure = player.AddComponent<PlayerPressure>();

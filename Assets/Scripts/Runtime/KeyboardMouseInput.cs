@@ -15,6 +15,7 @@ namespace HideNSeek
                 LookX = Input.GetAxis("Mouse X"),
                 LookY = Input.GetAxis("Mouse Y"),
                 Walk = Input.GetKey(KeyCode.LeftControl),
+                Peek = Input.GetKey(KeyCode.E),
                 Sprint = Input.GetKey(KeyCode.LeftShift),
                 Jump = Input.GetKeyDown(KeyCode.Space)
             };
