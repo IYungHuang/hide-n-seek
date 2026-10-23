@@ -95,7 +95,8 @@ namespace HideNSeek
 
         private void Update()
         {
-            if (CurrentRoom == null)
+            if (CurrentRoom == null ||
+                (GrayboxGame.Instance != null && GrayboxGame.Instance.IsPaused))
             {
                 return;
             }

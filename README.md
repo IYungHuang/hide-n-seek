@@ -24,7 +24,7 @@ Unity 灰盒已可執行，使用 Unity `6000.3.10f1`、Built-in Render Pipeline
 2. 開啟 `Assets/Scenes/Graybox.unity`。
 3. 按 Play。
 
-操作：`WASD` 移動、滑鼠視角、`Shift` 衝刺、`R` 重置回合。若編輯器內游標解鎖，點擊 Game 視窗可重新鎖定。
+操作：`WASD` 移動、滑鼠視角、`Shift` 衝刺、`R` 重置回合。按 `Esc` 會暫停並解鎖滑鼠，暫停畫面可用滑鼠點 `Resume` 或 `Quit`；也可按 `Q` 直接離開、按 `Esc` 繼續。若編輯器內游標解鎖，點擊 Game 視窗可重新鎖定。
 
 ### 重建灰盒場景
 

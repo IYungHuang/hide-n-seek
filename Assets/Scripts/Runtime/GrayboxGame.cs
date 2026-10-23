@@ -14,6 +14,7 @@ namespace HideNSeek
         public Vector3 SpawnPosition;
         public string Message = "";
         public bool RoundOver { get; private set; }
+        public bool IsPaused { get; private set; }
 
         private Coroutine resetRoutine;
 
@@ -24,10 +25,48 @@ namespace HideNSeek
 
         private void Update()
         {
+            if (Input.GetKeyDown(KeyCode.Escape))
+            {
+                TogglePause();
+            }
+
+            if (IsPaused)
+            {
+                if (Input.GetKeyDown(KeyCode.Q))
+                {
+                    QuitGame();
+                }
+                else if (Input.GetKeyDown(KeyCode.R))
+                {
+                    TogglePause();
+                    ResetRound();
+                }
+
+                return;
+            }
+
             if (Input.GetKeyDown(KeyCode.R))
             {
                 ResetRound();
             }
+        }
+
+        public void TogglePause()
+        {
+            IsPaused = !IsPaused;
+            Time.timeScale = IsPaused ? 0f : 1f;
+            Cursor.lockState = IsPaused ? CursorLockMode.None : CursorLockMode.Locked;
+            Cursor.visible = IsPaused;
+        }
+
+        public void QuitGame()
+        {
+            Time.timeScale = 1f;
+#if UNITY_EDITOR
+            UnityEditor.EditorApplication.isPlaying = false;
+#else
+            Application.Quit();
+#endif
         }
 
         public void OnPlayerDown(string source)
@@ -61,6 +100,11 @@ namespace HideNSeek
                 StopCoroutine(resetRoutine);
                 resetRoutine = null;
             }
+
+            IsPaused = false;
+            Time.timeScale = 1f;
+            Cursor.lockState = CursorLockMode.Locked;
+            Cursor.visible = false;
 
             RoundOver = false;
             Message = "";

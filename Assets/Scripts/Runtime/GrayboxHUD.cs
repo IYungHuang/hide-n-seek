@@ -12,6 +12,8 @@ namespace HideNSeek
         private GUIStyle smallStyle;
         private GUIStyle warningStyle;
         private GUIStyle messageStyle;
+        private GUIStyle pauseTitleStyle;
+        private GUIStyle pauseTextStyle;
 
         private void EnsureStyles()
         {
@@ -46,6 +48,21 @@ namespace HideNSeek
                 fontStyle = FontStyle.Bold,
                 alignment = TextAnchor.MiddleCenter,
                 normal = { textColor = Color.white }
+            };
+
+            pauseTitleStyle = new GUIStyle(GUI.skin.label)
+            {
+                fontSize = 48,
+                fontStyle = FontStyle.Bold,
+                alignment = TextAnchor.MiddleCenter,
+                normal = { textColor = Color.white }
+            };
+
+            pauseTextStyle = new GUIStyle(GUI.skin.label)
+            {
+                fontSize = 18,
+                alignment = TextAnchor.MiddleCenter,
+                normal = { textColor = new Color(0.8f, 0.85f, 0.95f) }
             };
         }
 
@@ -99,7 +116,7 @@ namespace HideNSeek
             GUI.DrawTexture(new Rect(28f, 96f, 320f * ratio, 18f), Texture2D.whiteTexture);
             GUI.color = oldBarColor;
 
-            GUI.Label(new Rect(28f, 120f, 330f, 22f), "WASD move · Shift sprint · R reset", smallStyle);
+            GUI.Label(new Rect(28f, 120f, 330f, 22f), "WASD · Shift sprint · Esc pause · R reset", smallStyle);
 
             if (Pressure.IsOverstay)
             {
@@ -119,10 +136,50 @@ namespace HideNSeek
                 );
             }
 
+            if (Game.IsPaused)
+            {
+                DrawPauseOverlay();
+                return;
+            }
+
             Color oldCrosshair = GUI.color;
             GUI.color = new Color(1f, 1f, 1f, 0.7f);
             GUI.DrawTexture(new Rect(Screen.width * 0.5f - 1f, Screen.height * 0.5f - 1f, 2f, 2f), Texture2D.whiteTexture);
             GUI.color = oldCrosshair;
+        }
+
+        private void DrawPauseOverlay()
+        {
+            Color oldColor = GUI.color;
+            GUI.color = new Color(0f, 0f, 0f, 0.78f);
+            GUI.DrawTexture(new Rect(0f, 0f, Screen.width, Screen.height), Texture2D.whiteTexture);
+            GUI.color = oldColor;
+
+            float centerX = Screen.width * 0.5f;
+            float centerY = Screen.height * 0.5f;
+
+            GUI.Label(new Rect(centerX - 250f, centerY - 150f, 500f, 64f), "PAUSED", pauseTitleStyle);
+            GUI.Label(
+                new Rect(centerX - 300f, centerY - 78f, 600f, 30f),
+                "Mouse unlocked. The game is paused.",
+                pauseTextStyle
+            );
+
+            if (GUI.Button(new Rect(centerX - 160f, centerY - 20f, 140f, 42f), "Resume (Esc)"))
+            {
+                Game.TogglePause();
+            }
+
+            if (GUI.Button(new Rect(centerX + 20f, centerY - 20f, 140f, 42f), "Quit (Q)"))
+            {
+                Game.QuitGame();
+            }
+
+            GUI.Label(
+                new Rect(centerX - 300f, centerY + 40f, 600f, 30f),
+                "Esc resume · Q quit · R restart",
+                pauseTextStyle
+            );
         }
     }
 }
