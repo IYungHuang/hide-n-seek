@@ -4,6 +4,7 @@
     "references": [
         "HideNSeek.Core",
         "HideNSeek.Runtime",
+        "Unity.InputSystem",
         "UnityEngine.TestRunner",
         "UnityEditor.TestRunner"
     ],

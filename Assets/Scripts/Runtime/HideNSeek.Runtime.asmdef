@@ -2,7 +2,8 @@
     "name": "HideNSeek.Runtime",
     "rootNamespace": "HideNSeek",
     "references": [
-        "HideNSeek.Core"
+        "HideNSeek.Core",
+        "Unity.InputSystem"
     ],
     "includePlatforms": [],
     "excludePlatforms": [],
