@@ -1,0 +1,124 @@
+using UnityEngine;
+
+namespace HideNSeek
+{
+    [RequireComponent(typeof(CharacterController))]
+    public class PlayerController : MonoBehaviour
+    {
+        public float WalkSpeed = 4.6f;
+        public float SprintSpeed = 7.2f;
+        public float MouseSensitivity = 2f;
+        public float Gravity = -20f;
+        public Camera Cam;
+
+        public bool IsSprinting { get; private set; }
+
+        public float NoiseLevel
+        {
+            get
+            {
+                if (IsSprinting)
+                {
+                    return 1f;
+                }
+
+                return IsMoving ? 0.35f : 0.05f;
+            }
+        }
+
+        public bool IsMoving { get; private set; }
+
+        private CharacterController controller;
+        private float pitch;
+        private float verticalVelocity;
+
+        private void Awake()
+        {
+            controller = GetComponent<CharacterController>();
+            if (Cam == null)
+            {
+                Cam = GetComponentInChildren<Camera>();
+            }
+        }
+
+        private void Start()
+        {
+            Cursor.lockState = CursorLockMode.Locked;
+            Cursor.visible = false;
+        }
+
+        private void Update()
+        {
+            if (GrayboxGame.Instance != null && GrayboxGame.Instance.RoundOver)
+            {
+                IsMoving = false;
+                IsSprinting = false;
+                return;
+            }
+
+            if (Cursor.lockState != CursorLockMode.Locked && Input.GetMouseButtonDown(0))
+            {
+                Cursor.lockState = CursorLockMode.Locked;
+                Cursor.visible = false;
+            }
+
+            HandleLook();
+            HandleMove();
+        }
+
+        private void HandleLook()
+        {
+            if (Cursor.lockState != CursorLockMode.Locked || Cam == null)
+            {
+                return;
+            }
+
+            float mouseX = Input.GetAxis("Mouse X") * MouseSensitivity;
+            float mouseY = Input.GetAxis("Mouse Y") * MouseSensitivity;
+
+            transform.Rotate(Vector3.up * mouseX);
+            pitch = Mathf.Clamp(pitch - mouseY, -80f, 80f);
+            Cam.transform.localEulerAngles = new Vector3(pitch, 0f, 0f);
+        }
+
+        private void HandleMove()
+        {
+            float x = Input.GetAxisRaw("Horizontal");
+            float z = Input.GetAxisRaw("Vertical");
+
+            Vector3 input = new Vector3(x, 0f, z);
+            if (input.sqrMagnitude > 1f)
+            {
+                input.Normalize();
+            }
+
+            IsMoving = input.sqrMagnitude > 0.01f;
+            IsSprinting = IsMoving && z > 0.1f && Input.GetKey(KeyCode.LeftShift);
+
+            float speed = IsSprinting ? SprintSpeed : WalkSpeed;
+            Vector3 move = (transform.right * input.x + transform.forward * input.z) * speed;
+            controller.Move(move * Time.deltaTime);
+
+            if (controller.isGrounded && verticalVelocity < 0f)
+            {
+                verticalVelocity = -2f;
+            }
+
+            verticalVelocity += Gravity * Time.deltaTime;
+            controller.Move(Vector3.up * (verticalVelocity * Time.deltaTime));
+        }
+
+        public void Teleport(Vector3 position)
+        {
+            controller.enabled = false;
+            transform.position = position;
+            controller.enabled = true;
+            verticalVelocity = 0f;
+            pitch = 0f;
+            if (Cam != null)
+            {
+                Cam.transform.localEulerAngles = Vector3.zero;
+            }
+        }
+    }
+}

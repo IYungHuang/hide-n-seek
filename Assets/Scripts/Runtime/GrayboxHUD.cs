@@ -1,0 +1,128 @@
+using UnityEngine;
+
+namespace HideNSeek
+{
+    public class GrayboxHUD : MonoBehaviour
+    {
+        public PlayerHealth Health;
+        public PlayerPressure Pressure;
+        public GrayboxGame Game;
+
+        private GUIStyle labelStyle;
+        private GUIStyle smallStyle;
+        private GUIStyle warningStyle;
+        private GUIStyle messageStyle;
+
+        private void EnsureStyles()
+        {
+            if (labelStyle != null)
+            {
+                return;
+            }
+
+            labelStyle = new GUIStyle(GUI.skin.label)
+            {
+                fontSize = 18,
+                normal = { textColor = Color.white }
+            };
+
+            smallStyle = new GUIStyle(GUI.skin.label)
+            {
+                fontSize = 14,
+                normal = { textColor = new Color(0.75f, 0.8f, 0.9f) }
+            };
+
+            warningStyle = new GUIStyle(GUI.skin.label)
+            {
+                fontSize = 24,
+                fontStyle = FontStyle.Bold,
+                alignment = TextAnchor.MiddleCenter,
+                normal = { textColor = new Color(1f, 0.3f, 0.2f) }
+            };
+
+            messageStyle = new GUIStyle(GUI.skin.label)
+            {
+                fontSize = 22,
+                fontStyle = FontStyle.Bold,
+                alignment = TextAnchor.MiddleCenter,
+                normal = { textColor = Color.white }
+            };
+        }
+
+        private void OnGUI()
+        {
+            if (Health == null || Pressure == null || Game == null)
+            {
+                return;
+            }
+
+            EnsureStyles();
+
+            if (Time.time - Health.LastDamageTime < 0.25f)
+            {
+                Color oldColor = GUI.color;
+                GUI.color = new Color(1f, 0.1f, 0.1f, 0.18f);
+                GUI.DrawTexture(new Rect(0f, 0f, Screen.width, Screen.height), Texture2D.whiteTexture);
+                GUI.color = oldColor;
+            }
+
+            GUI.Box(new Rect(16f, 16f, 360f, 132f), GUIContent.none);
+
+            string hearts = new string('■', Health.CurrentHealth) +
+                            new string('□', Mathf.Max(0, Health.MaxHealth - Health.CurrentHealth));
+            GUI.Label(new Rect(28f, 24f, 330f, 28f), "HP  " + hearts, labelStyle);
+
+            Room room = Pressure.CurrentRoom;
+            string roomLabel = room != null ? "Room " + room.Coord.x + "," + room.Coord.y : "Doorway / threshold";
+            float time = Pressure.CurrentRoomTime;
+            GUI.Label(
+                new Rect(28f, 56f, 330f, 28f),
+                roomLabel + "   " + time.ToString("0.0") + "s / " + Pressure.SafeSeconds.ToString("0") + "s",
+                labelStyle
+            );
+
+            float ratio = Mathf.Clamp01(time / Mathf.Max(0.01f, Pressure.SafeSeconds));
+            Color oldBarColor = GUI.color;
+            if (ratio < 0.6f)
+            {
+                GUI.color = new Color(0.2f, 0.9f, 0.45f);
+            }
+            else if (ratio < 1f)
+            {
+                GUI.color = new Color(1f, 0.8f, 0.2f);
+            }
+            else
+            {
+                GUI.color = new Color(1f, 0.2f, 0.15f);
+            }
+
+            GUI.DrawTexture(new Rect(28f, 96f, 320f * ratio, 18f), Texture2D.whiteTexture);
+            GUI.color = oldBarColor;
+
+            GUI.Label(new Rect(28f, 120f, 330f, 22f), "WASD move · Shift sprint · R reset", smallStyle);
+
+            if (Pressure.IsOverstay)
+            {
+                GUI.Label(
+                    new Rect(Screen.width * 0.5f - 220f, Screen.height - 130f, 440f, 44f),
+                    "MOVE — SPIKES ACTIVE",
+                    warningStyle
+                );
+            }
+
+            if (!string.IsNullOrEmpty(Game.Message))
+            {
+                GUI.Label(
+                    new Rect(Screen.width * 0.5f - 320f, 40f, 640f, 50f),
+                    Game.Message,
+                    messageStyle
+                );
+            }
+
+            Color oldCrosshair = GUI.color;
+            GUI.color = new Color(1f, 1f, 1f, 0.7f);
+            GUI.DrawTexture(new Rect(Screen.width * 0.5f - 1f, Screen.height * 0.5f - 1f, 2f, 2f), Texture2D.whiteTexture);
+            GUI.color = oldCrosshair;
+        }
+    }
+}

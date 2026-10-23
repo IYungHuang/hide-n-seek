@@ -6,7 +6,47 @@
 
 ## 目前狀態
 
-Pre-prototype / 設計討論階段。尚未選定引擎，也還沒有可執行關卡。
+Unity 灰盒已可執行，使用 Unity `6000.3.10f1`、Built-in Render Pipeline 與舊 Input Manager。
+
+目前灰盒包含：
+
+- 4×4 格狀房間，所有相鄰房間以開放門洞連接
+- 第一人稱移動、滑鼠視角、Shift 衝刺
+- 每房 5 秒停留壓力；超過 5 秒地板刺升起並每 1.5 秒造成 1 點傷害
+- 3 點生命值與受傷短暫無敵
+- 魔王巡邏／追逐；會依聲音、視線與相鄰房間動靜追蹤玩家
+- 綠色逃脫點與回合重置
+- 即時 HUD：HP、房間座標、停留時間、危險警告
+
+### 開啟灰盒
+
+1. 用 Unity Hub 開啟這個 repo 根目錄。
+2. 開啟 `Assets/Scenes/Graybox.unity`。
+3. 按 Play。
+
+操作：`WASD` 移動、滑鼠視角、`Shift` 衝刺、`R` 重置回合。若編輯器內游標解鎖，點擊 Game 視窗可重新鎖定。
+
+### 重建灰盒場景
+
+Unity 選單：`Hide-N-Seek > Build Graybox Scene`。
+
+或使用命令列：
+
+```bash
+/Applications/Unity/Hub/Editor/6000.3.10f1/Unity.app/Contents/MacOS/Unity \
+  -batchmode -nographics -quit \
+  -projectPath "$(pwd)" \
+  -executeMethod HideNSeek.EditorTools.GrayboxSceneBuilder.Build \
+  -logFile /tmp/hide-n-seek-build.log
+```
+
+### 尚未實作
+
+- 多人連線與 server-authoritative 判定
+- 可互動的門板（目前是開放門洞）
+- 能力卡／藥水
+- 魔王由玩家操作或混合模式
+- 房間效果型卡片（`P-001`，暫緩）
 
 ## 設計文件
 
