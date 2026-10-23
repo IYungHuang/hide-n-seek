@@ -115,6 +115,30 @@ namespace HideNSeek
             View = PlayerView.God;
         }
 
+        /// <summary>Every camera of this player off, e.g. while the full-screen map is shown.</summary>
+        public void HideCameras()
+        {
+            Camera.enabled = false;
+            if (GodView != null)
+            {
+                GodView.Camera.enabled = false;
+                SpectateCamera.enabled = false;
+            }
+        }
+
+        /// <summary>Back inside the maze (or, if out or escaped, on the map).</summary>
+        public void ShowFirstPerson()
+        {
+            if (IsActive)
+            {
+                ExitToFirstPerson();
+            }
+            else
+            {
+                EnterGodView();
+            }
+        }
+
         private void ExitToFirstPerson()
         {
             if (GodView != null)

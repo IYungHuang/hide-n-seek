@@ -24,6 +24,21 @@ namespace HideNSeek
         public bool RoundOver { get; private set; }
         public bool IsPaused { get; private set; }
 
+        /// <summary>Mode select, map preview, play, result. Nothing in the maze moves unless this is <see cref="MatchPhase.Playing"/>.</summary>
+        public MatchFlow Flow { get; } = new MatchFlow();
+
+        /// <summary>Full-screen map shown behind the menu and during the preview.</summary>
+        public MapView Preview;
+
+        /// <summary>Builds the players and onis for the chosen player count. Set by the bootstrap.</summary>
+        public System.Action<int> BuildMatch;
+
+        /// <summary>Skip the map preview when a round restarts (tests drive the maze directly).</summary>
+        public bool SkipPreview;
+
+        public bool IsPlaying => Flow.Phase == MatchPhase.Playing;
+        public bool IsSimulationRunning => IsPlaying && !IsPaused && !RoundOver;
+
         /// <summary>Who is still in the maze and how the round ended.</summary>
         public CoopRound Round => round ?? (round = new CoopRound(Mathf.Max(1, Players.Count)));
 
@@ -60,7 +75,13 @@ namespace HideNSeek
 
         private void Update()
         {
-            if (Input.GetKeyDown(KeyCode.Escape))
+            if (!IsPlaying && Flow.Phase != MatchPhase.Over)
+            {
+                return;
+            }
+
+            bool padPause = Players.Count > 1 && Players[1].Controller.InputSource is PadSlotInput pad && pad.PausePressed();
+            if ((Input.GetKeyDown(KeyCode.Escape) || padPause) && IsPlaying)
             {
                 TogglePause();
             }
@@ -163,13 +184,13 @@ namespace HideNSeek
             switch (Round.Outcome)
             {
                 case CoopOutcome.Perfect:
-                    EndRound("PERFECT — both escaped", true, 4f);
+                    EndRound("PERFECT — both escaped", true, 0f);
                     break;
                 case CoopOutcome.Success:
-                    EndRound("ONE ESCAPED — the team made it out", true, 4f);
+                    EndRound("ONE ESCAPED — the team made it out", true, 0f);
                     break;
                 default:
-                    EndRound("BOTH CAUGHT — resetting...", false, 4f);
+                    EndRound("BOTH CAUGHT — resetting...", false, 0f);
                     break;
             }
         }
@@ -190,7 +211,73 @@ namespace HideNSeek
                 }
             }
 
-            ScheduleReset(resetDelay);
+            if (Players.Count > 1)
+            {
+                // Two players get a result screen and restart by choice; one player resets by itself as before.
+                Flow.End();
+            }
+            else
+            {
+                ScheduleReset(resetDelay);
+            }
+        }
+
+        /// <summary>Menu choice: build the maze's players for this count and show the map preview.</summary>
+        public void SelectPlayers(int count)
+        {
+            if (Flow.Phase != MatchPhase.ModeSelect || count < 1 || count > 2)
+            {
+                return;
+            }
+
+            BuildMatch?.Invoke(count);
+            Flow.SelectPlayers(count);
+            ShowPreview();
+        }
+
+        /// <summary>A player says they are ready (or not) on the map preview; when everyone is, the match begins.</summary>
+        public void SetReady(int playerId, bool ready)
+        {
+            bool wasPlaying = IsPlaying;
+            Flow.SetReady(playerId, ready);
+            Flow.Tick();
+            if (!wasPlaying && IsPlaying)
+            {
+                BeginPlay();
+            }
+        }
+
+        /// <summary>The full-screen map covers the maze: players' own cameras go dark and the cursor is free.</summary>
+        public void ShowPreview()
+        {
+            if (Preview != null)
+            {
+                Preview.Camera.enabled = true;
+            }
+
+            foreach (PlayerRig rig in Players)
+            {
+                rig.HideCameras();
+            }
+
+            Cursor.lockState = CursorLockMode.None;
+            Cursor.visible = true;
+        }
+
+        private void BeginPlay()
+        {
+            if (Preview != null)
+            {
+                Preview.Camera.enabled = false;
+            }
+
+            foreach (PlayerRig rig in Players)
+            {
+                rig.ShowFirstPerson();
+            }
+
+            Cursor.lockState = CursorLockMode.Locked;
+            Cursor.visible = false;
         }
 
         public void ResetRound()
@@ -199,6 +286,12 @@ namespace HideNSeek
             {
                 StopCoroutine(resetRoutine);
                 resetRoutine = null;
+            }
+
+            bool restartedFromResult = Flow.Phase == MatchPhase.Over;
+            if (restartedFromResult)
+            {
+                Flow.Restart();
             }
 
             IsPaused = false;
@@ -229,6 +322,23 @@ namespace HideNSeek
             foreach (PlayerRig rig in Players)
             {
                 rig.ResetForRound();
+            }
+
+            if (restartedFromResult)
+            {
+                if (SkipPreview)
+                {
+                    for (int i = 0; i < Players.Count; i++)
+                    {
+                        Flow.SetReady(i, true);
+                    }
+
+                    Flow.Tick();
+                }
+                else
+                {
+                    ShowPreview();
+                }
             }
 
             if (Onis != null && Onis.Count > 0)

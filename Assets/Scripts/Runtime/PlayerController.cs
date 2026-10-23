@@ -105,9 +105,7 @@ namespace HideNSeek
 
         private void Update()
         {
-            if (Frozen ||
-                (GrayboxGame.Instance != null &&
-                 (GrayboxGame.Instance.RoundOver || GrayboxGame.Instance.IsPaused)))
+            if (Frozen || (GrayboxGame.Instance != null && !GrayboxGame.Instance.IsSimulationRunning))
             {
                 IsMoving = false;
                 IsSprinting = false;

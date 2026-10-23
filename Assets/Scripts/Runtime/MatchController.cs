@@ -1,0 +1,192 @@
+using HideNSeek.Core;
+using UnityEngine;
+
+namespace HideNSeek
+{
+    /// <summary>The screens around a match: choose one or two players, look over the map and ready up, and the coop result. Rules live in <see cref="MatchFlow"/>.</summary>
+    public class MatchController : MonoBehaviour
+    {
+        public GrayboxGame Game;
+
+        /// <summary>Something the players should know right now, e.g. that player two needs a gamepad.</summary>
+        public string Hint { get; private set; } = "";
+
+        private GUIStyle titleStyle;
+        private GUIStyle textStyle;
+
+        private void Update()
+        {
+            if (Game == null)
+            {
+                return;
+            }
+
+            MatchPhase phase = Game.Flow.Phase;
+            Hint = "";
+            if (phase != MatchPhase.Playing && !Game.IsPaused)
+            {
+                Cursor.lockState = CursorLockMode.None;
+                Cursor.visible = true;
+            }
+
+            switch (phase)
+            {
+                case MatchPhase.ModeSelect:
+                    if (Input.GetKeyDown(KeyCode.Alpha1) || Input.GetKeyDown(KeyCode.Keypad1))
+                    {
+                        Game.SelectPlayers(1);
+                    }
+                    else if (Input.GetKeyDown(KeyCode.Alpha2) || Input.GetKeyDown(KeyCode.Keypad2))
+                    {
+                        Game.SelectPlayers(2);
+                    }
+
+                    break;
+                case MatchPhase.MapPreview:
+                    UpdatePreview();
+                    break;
+                case MatchPhase.Over:
+                    if (Input.GetKeyDown(KeyCode.Return) || Input.GetKeyDown(KeyCode.KeypadEnter) || PadPressedReady())
+                    {
+                        Game.ResetRound();
+                    }
+
+                    break;
+            }
+        }
+
+        private PadSlotInput SecondPad => Game.Players.Count > 1 ? Game.Players[1].Controller.InputSource as PadSlotInput : null;
+
+        private bool PadPressedReady()
+        {
+            PadSlotInput pad = SecondPad;
+            return pad != null && pad.ReadyPressed();
+        }
+
+        private void UpdatePreview()
+        {
+            MapView map = Game.Preview;
+            if (Input.GetMouseButton(0))
+            {
+                map.Rotate(Input.GetAxis("Mouse X") * 3f);
+            }
+
+            float arrows = (Input.GetKey(KeyCode.RightArrow) ? 1f : 0f) - (Input.GetKey(KeyCode.LeftArrow) ? 1f : 0f);
+            map.Rotate(arrows * 60f * Time.unscaledDeltaTime);
+            map.Zoom(Input.mouseScrollDelta.y * 0.1f);
+
+            PadSlotInput pad = SecondPad;
+            if (pad != null && pad.Pad != null)
+            {
+                PlayerInputFrame look = pad.Read();
+                map.Rotate(look.LookX * 2f);
+                map.Zoom(look.LookY * 0.02f);
+            }
+
+            if (Input.GetKeyDown(KeyCode.Return) || Input.GetKeyDown(KeyCode.KeypadEnter))
+            {
+                Game.SetReady(0, !Game.Flow.ReadyOf(0));
+            }
+
+            if (Game.Flow.PlayerCount > 1)
+            {
+                if (pad != null && pad.ReadyPressed())
+                {
+                    Game.SetReady(1, !Game.Flow.ReadyOf(1));
+                }
+
+                if (pad == null || pad.Pad == null)
+                {
+                    Hint = "Connect a gamepad for player 2 (PS DualSense).";
+                }
+            }
+        }
+
+        private void EnsureStyles()
+        {
+            if (titleStyle != null)
+            {
+                return;
+            }
+
+            titleStyle = new GUIStyle(GUI.skin.label)
+            {
+                fontSize = 40,
+                fontStyle = FontStyle.Bold,
+                alignment = TextAnchor.MiddleCenter,
+                normal = { textColor = Color.white }
+            };
+            textStyle = new GUIStyle(GUI.skin.label)
+            {
+                fontSize = 18,
+                alignment = TextAnchor.MiddleCenter,
+                normal = { textColor = new Color(0.85f, 0.9f, 1f) }
+            };
+        }
+
+        private void OnGUI()
+        {
+            if (Game == null)
+            {
+                return;
+            }
+
+            EnsureStyles();
+            float cx = Screen.width * 0.5f;
+            float cy = Screen.height * 0.5f;
+
+            switch (Game.Flow.Phase)
+            {
+                case MatchPhase.ModeSelect:
+                    GUI.Label(new Rect(cx - 300f, 30f, 600f, 60f), "HIDE-N-SEEK", titleStyle);
+                    if (GUI.Button(new Rect(cx - 170f, cy - 40f, 160f, 60f), "1 Player (1)"))
+                    {
+                        Game.SelectPlayers(1);
+                    }
+
+                    if (GUI.Button(new Rect(cx + 10f, cy - 40f, 160f, 60f), "2 Players (2)"))
+                    {
+                        Game.SelectPlayers(2);
+                    }
+
+                    GUI.Label(new Rect(cx - 300f, cy + 30f, 600f, 30f), "2 players: keyboard + mouse, and a gamepad", textStyle);
+                    break;
+                case MatchPhase.MapPreview:
+                    DrawPreview(cx);
+                    break;
+                case MatchPhase.Over:
+                    GUI.Label(new Rect(cx - 360f, cy - 40f, 720f, 60f), Game.Message, titleStyle);
+                    if (GUI.Button(new Rect(cx - 100f, cy + 40f, 200f, 44f), "Play again (Enter / X)"))
+                    {
+                        Game.ResetRound();
+                    }
+
+                    break;
+            }
+        }
+
+        private void DrawPreview(float cx)
+        {
+            GUI.Label(new Rect(cx - 400f, 20f, 800f, 40f), "The maze — look around, then get ready", titleStyle);
+            GUI.Label(new Rect(cx - 400f, 70f, 800f, 30f), "Drag mouse or arrows: turn · scroll: zoom · green: exit", textStyle);
+
+            float y = Screen.height - 150f;
+            for (int i = 0; i < Game.Flow.PlayerCount; i++)
+            {
+                bool ready = Game.Flow.ReadyOf(i);
+                string label = "P" + (i + 1) + (ready ? "  READY" : "  not ready") + (i == 0 ? "  (Enter)" : "  (X)");
+                GUI.Label(new Rect(cx - 400f, y + i * 30f, 800f, 28f), label, textStyle);
+            }
+
+            if (GUI.Button(new Rect(cx - 100f, Screen.height - 80f, 200f, 44f), Game.Flow.ReadyOf(0) ? "Not ready" : "Ready (Enter)"))
+            {
+                Game.SetReady(0, !Game.Flow.ReadyOf(0));
+            }
+
+            if (!string.IsNullOrEmpty(Hint))
+            {
+                GUI.Label(new Rect(cx - 400f, Screen.height - 110f, 800f, 28f), Hint, textStyle);
+            }
+        }
+    }
+}

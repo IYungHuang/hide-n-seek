@@ -80,11 +80,25 @@ namespace HideNSeek
             }
 
             BuildWalls();
-            CreatePlayerAndGame();
-            CreateOnis();
-            RegisterAllDoorBodies();
+            GrayboxGame game = CreateGame();
             CreateExit();
             CreateLighting();
+
+            if (SkipMenu)
+            {
+                // Tests and quick starts: build the players now and begin playing without the menu and map preview.
+                int count = Mathf.Clamp(PlayerCount, 1, 2);
+                game.SkipPreview = true;
+                game.SelectPlayers(count);
+                for (int i = 0; i < count; i++)
+                {
+                    game.SetReady(i, true);
+                }
+            }
+            else
+            {
+                game.ShowPreview();
+            }
 
             Debug.Log("Hide-n-Seek graybox built: " + GridWidth + "x" + GridHeight + " rooms.");
             Debug.Log("Maze layout: " + (GridWidth * GridHeight) + " hexagonal cells.");
@@ -358,15 +372,27 @@ namespace HideNSeek
             beam.layer = GrayboxLayers.TallWall;
         }
 
-        private void CreatePlayerAndGame()
+        private GrayboxGame CreateGame()
         {
-            Vector3 center = rooms[new Vector2Int(0, 0)].Center + Vector3.up * 0.1f;
-            int count = Mathf.Clamp(PlayerCount, 1, 2);
-
             GameObject gameObject = new GameObject("Game");
             GrayboxGame game = gameObject.AddComponent<GrayboxGame>();
             game.Map = roomMap;
-            game.SpawnPosition = center;
+            game.SpawnPosition = rooms[new Vector2Int(0, 0)].Center + Vector3.up * 0.1f;
+            game.Preview = MapView.Create("PreviewMap", new Rect(0f, 0f, 1f, 1f), mazeBounds);
+            game.BuildMatch = CreateMatch;
+
+            GrayboxHUD hud = gameObject.AddComponent<GrayboxHUD>();
+            hud.Game = game;
+            MatchController match = gameObject.AddComponent<MatchController>();
+            match.Game = game;
+            return game;
+        }
+
+        /// <summary>Builds the players and onis once the player count is known.</summary>
+        private void CreateMatch(int count)
+        {
+            GrayboxGame game = FindObjectOfType<GrayboxGame>();
+            Vector3 center = game.SpawnPosition;
 
             for (int i = 0; i < count; i++)
             {
@@ -380,8 +406,8 @@ namespace HideNSeek
             game.Pressure = first.Pressure;
             game.Stamina = first.Stamina;
 
-            GrayboxHUD hud = gameObject.AddComponent<GrayboxHUD>();
-            hud.Game = game;
+            CreateOnis();
+            RegisterAllDoorBodies();
         }
 
         private PlayerRig CreatePlayer(int index, int count, Vector3 spawn)

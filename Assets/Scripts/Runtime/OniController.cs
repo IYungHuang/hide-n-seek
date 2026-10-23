@@ -118,8 +118,7 @@ namespace HideNSeek
                 return;
             }
 
-            if (GrayboxGame.Instance != null &&
-                (GrayboxGame.Instance.RoundOver || GrayboxGame.Instance.IsPaused))
+            if (GrayboxGame.Instance != null && !GrayboxGame.Instance.IsSimulationRunning)
             {
                 return;
             }

@@ -8,14 +8,15 @@ description: Work on the Hide-n-Seek Unity graybox: procedural 4x4 hexagonal hon
 ## Ground truth
 
 - Project root: `/Users/appgongyong/hide-n-seek`
-- Unity: `6000.3.10f1`, Built-in Render Pipeline, old Input Manager
+- Unity: `6000.3.10f1`, Built-in Render Pipeline, old Input Manager for keyboard/mouse plus the `com.unity.inputsystem` package (Active Input Handling = Both) for gamepads only
 - Scene: `Assets/Scenes/Graybox.unity`
 - Runtime: `Assets/Scripts/Runtime/`
   - `GrayboxBootstrap.cs`: procedural 4x4 hexagonal honeycomb rooms, player, multiple oni, exit, lighting
   - `PlayerController.cs`: first-person movement, sprint, jump, landing noise, recent-movement memory
   - `OniController.cs`: proactive patrol, sight/hearing, last-known memory, cross-room pursuit, search, route prediction, catch
   - `PlayerPressure.cs`: 5-second room limit and spike damage
-  - `GrayboxGame.cs`: round state, pause, cursor lock, quit, reset
+  - `GrayboxGame.cs`: round state, match phase (`Flow`), `Players` list, pause, cursor lock, quit, reset
+  - `PlayerRig.cs`, `MatchController.cs`, `MapView.cs`, `SplitScreen.cs`, `GamepadInput.cs`/`PadSlotInput.cs`: one player's state and cameras, the menu/preview/result screens, the 45 degree map camera, split-screen viewports, gamepad input
   - `GrayboxHUD.cs`: HUD, pause overlay, controls text
   - `GrayboxAudio.cs`: procedural footsteps, jump, landing, damage, alert, win/lose, and mute
 - Editor/build: `Assets/Editor/GrayboxSceneBuilder.cs`, `Assets/Editor/GrayboxMacBuilder.cs`
@@ -25,6 +26,7 @@ Do not hand-edit `Assets/Scenes/Graybox.unity`; regenerate it through `GrayboxBo
 
 ## Gameplay contracts
 
+- Local two-player coop (D-033..D-036): left/right split screen, independent HP/stamina/room timer per player, caught (HP 0) = out, reaching the exit = escaped; both escape = perfect, one = success, none = failed. Out or escaped players get a 45 degree map camera in their half (Tab / gamepad triangle toggles watching the teammate). The match starts from a mode menu and a shared map preview where every player readies up; nothing moves until then (`GrayboxGame.IsSimulationRunning`). Single-player must stay as it was: no menu changes to its rules, auto reset after the round. Player 2 uses a gamepad (DualSense); with none connected they stand idle and the preview asks for one.
 - Rooms are regular hexagons in a 4x4 axial honeycomb; each room has up to 6 neighbors. Shared edges get door gaps, outer edges stay solid.
 - Each room allows at most 8 seconds before spikes/HP pressure.
 - The graybox spawns 2 oni by default (`GrayboxBootstrap.OniCount`, max 4), each in a different far room; `GrayboxGame.Onis` resets all of them.
