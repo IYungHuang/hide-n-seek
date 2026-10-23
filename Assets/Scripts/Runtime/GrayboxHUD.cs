@@ -188,11 +188,10 @@ namespace HideNSeek
 
             if (!rig.IsActive)
             {
-                GUI.Label(
-                    new Rect(half.x, half.center.y - 40f, half.width, 60f),
-                    rig.Status == Core.PlayerStatus.Escaped ? "ESCAPED" : "OUT",
-                    pauseTitleStyle
-                );
+                string state = rig.Status == Core.PlayerStatus.Escaped ? "ESCAPED" : "OUT";
+                string hint = rig.Id == 0 ? "Tab: map / watch teammate" : "Triangle: map / watch teammate";
+                GUI.Label(new Rect(half.x, half.yMax - 120f, half.width, 40f), state, pauseTitleStyle);
+                GUI.Label(new Rect(half.x, half.yMax - 70f, half.width, 30f), hint, pauseTextStyle);
                 return;
             }
 

@@ -13,7 +13,8 @@ namespace HideNSeek
         private const float WallThickness = 0.5f;
         private const float DoorWidth = 1.8f;
         private const int OniCount = 2;
-        private const int FirstBodyLayer = 8;
+        private const int FirstBodyLayer = GrayboxLayers.FirstBody;
+        private const float MapWallHeight = 0.4f;
         private const float SpawnSpread = 1.5f;
 
         /// <summary>How many players the next match builds (1 or 2). Set before the scene loads.</summary>
@@ -27,6 +28,7 @@ namespace HideNSeek
         private RoomMap roomMap;
         private readonly DoorDefinition doorDefinition = new DoorDefinition { OpeningWidth = DoorWidth };
         private Transform mazeRoot;
+        private Bounds mazeBounds;
         private Mesh hexFloorMesh;
         private Mesh hexTriggerMesh;
         private Material floorMaterial;
@@ -71,6 +73,12 @@ namespace HideNSeek
             CreateRooms();
             ConnectRooms();
             roomMap = new RoomMap(layout, rooms.Values);
+            mazeBounds = new Bounds(rooms[new Vector2Int(0, 0)].Center, Vector3.zero);
+            foreach (Room room in rooms.Values)
+            {
+                mazeBounds.Encapsulate(new Bounds(room.Center, new Vector3(HexRadius * 2f, WallHeight, HexRadius * 2f)));
+            }
+
             BuildWalls();
             CreatePlayerAndGame();
             CreateOnis();
@@ -299,6 +307,17 @@ namespace HideNSeek
                 mazeRoot
             );
             wall.transform.rotation = Quaternion.LookRotation(normal, Vector3.up);
+            wall.layer = GrayboxLayers.TallWall;
+            CreateMapWall((a + b) * 0.5f, new Vector3(length, MapWallHeight, WallThickness), wallMaterial, wall.transform.rotation);
+        }
+
+        /// <summary>A knee-high copy of a wall with no collider: the map camera draws this instead of the tall wall.</summary>
+        private void CreateMapWall(Vector3 groundPosition, Vector3 size, Material material, Quaternion rotation)
+        {
+            GameObject low = CreateCube("MapWall", groundPosition + Vector3.up * (size.y * 0.5f), size, material, mazeRoot);
+            low.transform.rotation = rotation;
+            low.layer = GrayboxLayers.MapWall;
+            Destroy(low.GetComponent<Collider>());
         }
 
         private void BuildHexDoorFrame(Vector3 midpoint, Vector3 direction, Vector3 normal)
@@ -314,6 +333,8 @@ namespace HideNSeek
                 mazeRoot
             );
             leftPost.transform.rotation = rotation;
+            leftPost.layer = GrayboxLayers.TallWall;
+            CreateMapWall(midpoint - direction * gapHalf, new Vector3(0.25f, MapWallHeight, 0.75f), doorMaterial, rotation);
 
             GameObject rightPost = CreateCube(
                 "DoorPost",
@@ -323,6 +344,8 @@ namespace HideNSeek
                 mazeRoot
             );
             rightPost.transform.rotation = rotation;
+            rightPost.layer = GrayboxLayers.TallWall;
+            CreateMapWall(midpoint + direction * gapHalf, new Vector3(0.25f, MapWallHeight, 0.75f), doorMaterial, rotation);
 
             GameObject beam = CreateCube(
                 "DoorBeam",
@@ -332,6 +355,7 @@ namespace HideNSeek
                 mazeRoot
             );
             beam.transform.rotation = rotation;
+            beam.layer = GrayboxLayers.TallWall;
         }
 
         private void CreatePlayerAndGame()
@@ -402,6 +426,7 @@ namespace HideNSeek
                 cameraObject.AddComponent<AudioListener>();
             }
 
+            camera.cullingMask &= ~(1 << GrayboxLayers.MapWall);
             controller.Cam = camera;
 
             rig.Id = index;
@@ -418,6 +443,21 @@ namespace HideNSeek
             {
                 rig.Body = CreatePlayerBody(player.transform, index);
                 camera.cullingMask &= ~(1 << (FirstBodyLayer + index));
+
+                // Out or escaped players get the map (or the teammate's eyes) in their own half of the screen.
+                Rect half = SplitScreen.ViewportFor(index, count);
+                rig.GodView = MapView.Create("GodView" + (index + 1), half, mazeBounds);
+                GameObject spectate = new GameObject("SpectateCamera" + (index + 1));
+                Camera spectateCamera = spectate.AddComponent<Camera>();
+                spectateCamera.nearClipPlane = 0.05f;
+                spectateCamera.farClipPlane = 200f;
+                spectateCamera.clearFlags = CameraClearFlags.SolidColor;
+                spectateCamera.backgroundColor = camera.backgroundColor;
+                spectateCamera.cullingMask = camera.cullingMask;
+                spectateCamera.depth = 6;
+                spectateCamera.rect = half;
+                spectateCamera.enabled = false;
+                rig.SpectateCamera = spectateCamera;
             }
 
             return rig;

@@ -20,6 +20,12 @@ namespace HideNSeek
             }
         }
 
+        public bool ToggleViewPressed()
+        {
+            GamepadInput current = Pad;
+            return current != null && current.ToggleViewPressed();
+        }
+
         public PlayerInputFrame Read()
         {
             GamepadInput current = Pad;

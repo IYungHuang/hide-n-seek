@@ -3,6 +3,8 @@ using UnityEngine;
 
 namespace HideNSeek
 {
+    public enum PlayerView { FirstPerson, God, Spectate }
+
     /// <summary>One player's body, state and camera. Out and escaped players stop affecting the world.</summary>
     public class PlayerRig : MonoBehaviour
     {
@@ -19,10 +21,19 @@ namespace HideNSeek
         /// <summary>Third-person marker other players see; hidden once this player is out or escaped.</summary>
         public GameObject Body;
 
+        /// <summary>Map camera shown in this player's half once they are out or escaped. Only exists with two players.</summary>
+        public MapView GodView;
+
+        /// <summary>Looks through the teammate's eyes while spectating.</summary>
+        public Camera SpectateCamera;
+
+        public PlayerView View { get; private set; }
+
         public PlayerStatus Status { get; private set; }
         public bool IsActive => Status == PlayerStatus.Alive;
 
         private CharacterController character;
+        private PlayerRig spectating;
 
         private CharacterController Character => character != null ? character : (character = GetComponent<CharacterController>());
 
@@ -56,6 +67,118 @@ namespace HideNSeek
             {
                 Map.RemoveDoorBody(Controller);
             }
+
+            EnterGodView();
+        }
+
+        /// <summary>Out or escaped players switch between the god-view map and watching the teammate.</summary>
+        public void ToggleView()
+        {
+            if (IsActive || GodView == null)
+            {
+                return;
+            }
+
+            if (View == PlayerView.God)
+            {
+                PlayerRig other = FirstOtherActive();
+                if (other == null)
+                {
+                    return;
+                }
+
+                spectating = other;
+                SpectateCamera.transform.SetParent(other.Camera.transform, false);
+                SpectateCamera.transform.localPosition = Vector3.zero;
+                SpectateCamera.transform.localRotation = Quaternion.identity;
+                GodView.Camera.enabled = false;
+                SpectateCamera.enabled = true;
+                View = PlayerView.Spectate;
+            }
+            else
+            {
+                EnterGodView();
+            }
+        }
+
+        private void EnterGodView()
+        {
+            if (GodView == null)
+            {
+                return;
+            }
+
+            Camera.enabled = false;
+            SpectateCamera.enabled = false;
+            spectating = null;
+            GodView.Camera.enabled = true;
+            View = PlayerView.God;
+        }
+
+        private void ExitToFirstPerson()
+        {
+            if (GodView != null)
+            {
+                GodView.Camera.enabled = false;
+                SpectateCamera.enabled = false;
+                SpectateCamera.transform.SetParent(null, false);
+            }
+
+            spectating = null;
+            Camera.enabled = true;
+            View = PlayerView.FirstPerson;
+        }
+
+        private PlayerRig FirstOtherActive()
+        {
+            if (GrayboxGame.Instance == null)
+            {
+                return null;
+            }
+
+            foreach (PlayerRig rig in GrayboxGame.Instance.Players)
+            {
+                if (rig != this && rig.IsActive)
+                {
+                    return rig;
+                }
+            }
+
+            return null;
+        }
+
+        private void Update()
+        {
+            if (IsActive || GodView == null)
+            {
+                return;
+            }
+
+            if (View == PlayerView.Spectate && (spectating == null || !spectating.IsActive))
+            {
+                EnterGodView();
+            }
+
+            if (GrayboxGame.Instance != null && GrayboxGame.Instance.IsPaused)
+            {
+                return;
+            }
+
+            PadSlotInput pad = Controller.InputSource as PadSlotInput;
+            bool toggle = Id == 0 ? Input.GetKeyDown(KeyCode.Tab) : pad != null && pad.ToggleViewPressed();
+            if (toggle)
+            {
+                ToggleView();
+            }
+
+            if (View != PlayerView.God)
+            {
+                return;
+            }
+
+            PlayerInputFrame look = Controller.InputSource.Read();
+            GodView.Rotate(look.LookX * 2f);
+            GodView.Zoom(look.LookY * 0.02f + Input.mouseScrollDelta.y * 0.1f * (Id == 0 ? 1f : 0f));
         }
 
         public void ResetForRound()
@@ -79,6 +202,7 @@ namespace HideNSeek
 
             Controller.Teleport(Spawn);
             transform.rotation = Quaternion.identity;
+            ExitToFirstPerson();
         }
     }
 }
