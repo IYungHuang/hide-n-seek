@@ -86,6 +86,7 @@ Unity 選單：`Hide-N-Seek > Build macOS App`。
 
 - [2026-10-23 初始設計討論](docs/design/2026-10-23-initial-design-discussion.md)
 - [決策紀錄](docs/design/decisions.md)
+- [Backlog](docs/design/backlog.md)
 
 ## 核心關鍵字
 
