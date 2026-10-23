@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Linq;
 using HideNSeek.Core;
 using NUnit.Framework;
@@ -104,7 +105,7 @@ namespace HideNSeek.Tests
             RoomId hot = new RoomId(2, 1);
             intel.Belief.Collapse(hot);
 
-            Assert.IsTrue(intel.TryBeginAmbush(0, new RoomId(0, 0), out AmbushSpot spot));
+            Assert.IsTrue(intel.TryBeginAmbush(0, new RoomId(1, 1), out AmbushSpot spot));
             Assert.AreEqual(hot, spot.Watch);
             Assert.IsTrue(layout.Neighbors(hot).Contains(spot.Room), "stands in a room next to the hot room");
         }
@@ -167,6 +168,21 @@ namespace HideNSeek.Tests
         }
 
         [Test]
+        public void AmbushSpotsVaryInsteadOfAlwaysUsingTheSingleBestRoom()
+        {
+            HashSet<RoomId> spots = new HashSet<RoomId>();
+            for (int i = 0; i < 60; i++)
+            {
+                OniIntel intel = NewIntel((ulong)i + 1);
+                intel.Advance(30f);
+                intel.TryBeginAmbush(0, new RoomId(1, 1), out AmbushSpot spot);
+                spots.Add(spot.Room);
+            }
+
+            Assert.GreaterOrEqual(spots.Count, 3, "the ambush room is not predictable");
+        }
+
+        [Test]
         public void SearchingNeedsAtLeastOneSecondOfDwell()
         {
             OniIntel intel = NewIntel();
@@ -211,6 +227,28 @@ namespace HideNSeek.Tests
             Assert.AreEqual(0f, intel.Habits.Frequency(new RoomId(0, 0), new RoomId(1, 0)));
             Assert.AreEqual(0f, intel.SecondsSinceEvidence);
             Assert.IsFalse(intel.TryBeginAmbush(0, new RoomId(0, 0), out _), "timer was reset");
+        }
+
+        [Test]
+        public void TheAmbushSpotIsNeverMoreThanOneRoomFromTheOni()
+        {
+            // Travel counts toward the ambush share, so the spot must stay close to where the oni already is.
+            for (int i = 0; i < 100; i++)
+            {
+                OniIntel intel = NewIntel((ulong)i + 1);
+                intel.Advance(30f);
+                RoomId oni = layout.Rooms[i % layout.Rooms.Count];
+                Assert.IsTrue(intel.TryBeginAmbush(0, oni, out AmbushSpot spot));
+
+                int steps = 0;
+                RoomId at = oni;
+                while (at != spot.Room && steps < 10 && RoomPathing.TryNextStep(layout, at, spot.Room, out at))
+                {
+                    steps++;
+                }
+
+                Assert.LessOrEqual(steps, 1, "oni in " + oni + " was sent to " + spot.Room);
+            }
         }
     }
 }

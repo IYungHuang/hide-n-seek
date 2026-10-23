@@ -164,12 +164,14 @@ namespace HideNSeek.Core
             double total = 0.0;
             foreach (RoomId room in layout.Rooms)
             {
-                if (layout.Neighbors(room).Count == 0 || IsClaimedByOther(oniId, room))
+                if (layout.Neighbors(room).Count == 0 ||
+                    IsClaimedByOther(oniId, room) ||
+                    PathLength(oniRoom, room) > tuning.AmbushMaxRooms)
                 {
                     continue;
                 }
 
-                double weight = Math.Pow(Math.Max(Belief.NeighborMass(room), 0f), tuning.GoalSharpness);
+                double weight = Math.Pow(Math.Max(Belief.NeighborMass(room), 0f), tuning.AmbushSharpness);
                 candidates.Add(room);
                 weights.Add(weight);
                 total += weight;
