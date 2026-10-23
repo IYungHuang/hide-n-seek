@@ -10,7 +10,12 @@ Design intent lives in `docs/design/`. `decisions.md` holds only confirmed/defer
 
 ## Commands
 
-Unity binary: `/Applications/Unity/Hub/Editor/6000.3.10f1/Unity.app/Contents/MacOS/Unity`. There is no test suite; verify via batch-mode compile/scene build and playing the scene.
+Unity binary: `/Applications/Unity/Hub/Editor/6000.3.10f1/Unity.app/Contents/MacOS/Unity`. Pure-logic tests live in `Assets/Tests/EditMode` (NUnit, `HideNSeek.Core` only); gameplay feel still needs playing the scene.
+
+Run tests (add `-testFilter <name>` for a single test):
+```bash
+Unity -batchmode -nographics -projectPath "$(pwd)" -runTests -testPlatform EditMode -testResults results.xml -logFile /tmp/hide-n-seek-tests.log
+```
 
 Regenerate scene (also compiles scripts):
 ```bash
@@ -27,14 +32,16 @@ Editor menus: `Hide-N-Seek > Build Graybox Scene` / `Build macOS App`. The Mac b
 
 ## Architecture
 
-- **The world is built procedurally at runtime.** `Assets/Scenes/Graybox.unity` is minimal; `GrayboxBootstrap.Start()` generates the 4×4 axial hex honeycomb (rooms, walls with door gaps on shared edges, floors, hazard spikes, materials, lighting, player, oni, exit, HUD). **Do not hand-edit the .unity file**; change `GrayboxBootstrap` and re-run `GrayboxSceneBuilder`. Hex neighbor edge order is fixed by `HexNeighborOffsets` in the bootstrap.
+- **The world is built procedurally at runtime.** `Assets/Scenes/Graybox.unity` is minimal; `GrayboxBootstrap.Start()` generates the 4×4 axial hex honeycomb (rooms, walls with door gaps on shared edges, floors, hazard spikes, materials, lighting, player, oni, exit, HUD). **Do not hand-edit the .unity file**; change `GrayboxBootstrap` and re-run `GrayboxSceneBuilder`. Hex neighbor edge order is fixed by `EdgeOffsets` in `HoneycombLayout` (wall geometry indexes edges by it).
 - **`GrayboxGame`** (singleton `Instance`) owns round state, pause (`Time.timeScale`, cursor lock), reset, quit; other components call into it (`OnPlayerDown`, etc.) and hold refs to Player/Health/Pressure/Oni.
 - **Room pressure loop:** `RoomTrigger` reports current room → `PlayerPressure` runs the 5 s stay limit → `RoomHazard` spikes rise and damage on a 1.5 s tick → `PlayerHealth` (3 HP, post-hit invulnerability) → `GrayboxGame.OnPlayerDown`.
-- **`OniController`** (largest file) is the AI: patrol, sight/hearing, last-known-position memory, adjacent-room search, route prediction. Noise from `PlayerController` (sprint, landing) and spikes widens its hearing range — noise coupling between player and oni is the core mechanic.
+- **Assemblies:** `HideNSeek.Core` (`Assets/Scripts/Core`, `noEngineReferences`: no `UnityEngine`) holds engine-free rules — `IRandom`/`SeededRandom`, `IMapLayout`/`HoneycombLayout`/`RoomId`/`RoomPathing`, and `OniBrain`. `HideNSeek.Runtime` and `HideNSeek.Editor` depend on Core, never the reverse. Gameplay randomness goes through `IRandom`, not `UnityEngine.Random`.
+- **Oni AI:** `OniBrain` (Core) turns per-player `PlayerObservation`s into an `OniIntent` (pursue directly, or step to an adjacent room); it must never idle. `OniController` (Runtime) is a thin adapter: measures line of sight/distance/noise, derives rooms from positions via `RoomMap.Nearest`, moves the capsule, applies catch damage. Noise from `PlayerController` (sprint, landing) and overstay spikes widens hearing range — that coupling is the core mechanic.
 - **`GrayboxAudio`** synthesizes all SFX procedurally (no audio assets); `GrayboxHUD` draws HUD/pause overlay with IMGUI.
 - Namespaces: runtime `HideNSeek`, editor `HideNSeek.EditorTools`.
 
 ## Repo notes
 
 - `.opencode/skills/` holds project/third-party Unity agent skills (see its README); `unity-graybox/SKILL.md` documents gameplay contracts and verify steps — keep it in sync when gameplay contracts change.
+- Design backlog and decisions: `docs/design/backlog.md`, `docs/design/decisions.md`.
 - `Library/`, `Logs/`, `UserSettings/`, `Builds/` are local/ignored.

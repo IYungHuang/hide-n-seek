@@ -1,0 +1,61 @@
+namespace HideNSeek.Core
+{
+    public enum OniState
+    {
+        Patrol,
+        Investigate,
+        Chase
+    }
+
+    /// <summary>Raw facts about one player, measured by the engine layer. The brain derives hearing and sensing from these.</summary>
+    public struct PlayerObservation
+    {
+        public int PlayerId;
+        public RoomId Room;
+        public float Distance;
+        public bool Visible;
+        public bool Moving;
+        public bool MovingRecently;
+        public bool Sprinting;
+        public bool LandingNoisy;
+        public bool Overstay;
+        public float NoiseLevel;
+    }
+
+    /// <summary>What the oni should do this tick. Never idle: either pursue directly or head to <see cref="NextRoom"/>.</summary>
+    public struct OniIntent
+    {
+        public OniState State;
+        public bool PursueDirect;
+        public int TargetPlayerId;
+        public RoomId NextRoom;
+    }
+
+    /// <summary>Tunable AI numbers. Distances are in world units, times in seconds.</summary>
+    public sealed class OniTuning
+    {
+        public float ChaseMemorySeconds = 5f;
+        public float SearchSeconds = 7f;
+        public float PredictionChance = 0.45f;
+        public float PredictionInterval = 1.2f;
+        public float PredictionMinDistance = 14f;
+        public float PredictionMaxAgeSeconds = 2f;
+        public float AlertCooldownSeconds = 2.5f;
+        public float RecentAlertSeconds = 2f;
+        public float SearchArrivalDelaySeconds = 0.8f;
+
+        public float NoiseThreshold = 0.2f;
+        public float LoudHearingRange = 26f;
+        public float NoisyHearingRange = 16f;
+        public float QuietHearingRange = 5f;
+        public float OverstayHearingRange = 40f;
+        public float AdjacentMovementRange = 18f;
+
+        /// <summary>A visible player this close is chased in a straight line even from another room.</summary>
+        public float DirectPursuitRange = 10f;
+
+        public int PatrolMinRooms = 2;
+        public int PatrolMaxRooms = 6;
+        public int SearchRadiusRooms = 2;
+    }
+}

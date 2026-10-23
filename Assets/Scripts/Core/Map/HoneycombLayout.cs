@@ -71,6 +71,22 @@ namespace HideNSeek.Core
                 : Array.Empty<RoomId>();
         }
 
+        public bool TryContinue(RoomId from, RoomId via, out RoomId next)
+        {
+            for (int edge = 0; edge < EdgeCount; edge++)
+            {
+                (int dq, int dr) = EdgeOffsets[edge];
+                if (from.Q + dq == via.Q && from.R + dr == via.R)
+                {
+                    next = new RoomId(via.Q + dq, via.R + dr);
+                    return Contains(from) && Contains(via) && Contains(next);
+                }
+            }
+
+            next = default;
+            return false;
+        }
+
         /// <summary>Neighbor across hex edge <paramref name="edgeIndex"/> (0-5); false on the map boundary.</summary>
         public bool TryGetNeighbor(RoomId room, int edgeIndex, out RoomId neighbor)
         {

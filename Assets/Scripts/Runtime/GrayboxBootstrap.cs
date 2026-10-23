@@ -16,6 +16,7 @@ namespace HideNSeek
 
         private readonly HoneycombLayout layout = new HoneycombLayout(GridWidth, GridHeight);
         private readonly Dictionary<Vector2Int, Room> rooms = new Dictionary<Vector2Int, Room>();
+        private RoomMap roomMap;
         private Transform mazeRoot;
         private Mesh hexFloorMesh;
         private Mesh hexTriggerMesh;
@@ -54,6 +55,7 @@ namespace HideNSeek
             mazeRoot = new GameObject("Maze").transform;
             CreateRooms();
             ConnectRooms();
+            roomMap = new RoomMap(layout, rooms.Values);
             BuildWalls();
             CreatePlayerAndGame();
             CreateOnis();
@@ -319,6 +321,8 @@ namespace HideNSeek
             PlayerPressure pressure = FindObjectOfType<PlayerPressure>();
             GrayboxGame game = FindObjectOfType<GrayboxGame>();
             int count = Mathf.Min(OniCount, startCoords.Length);
+            ulong runSeed = (ulong)System.DateTime.UtcNow.Ticks;
+            Debug.Log("Oni run seed: " + runSeed);
 
             for (int i = 0; i < count; i++)
             {
@@ -338,7 +342,7 @@ namespace HideNSeek
                 }
 
                 OniController controller = oni.AddComponent<OniController>();
-                controller.Setup(player, health, pressure, startRoom);
+                controller.Setup(player, health, pressure, roomMap, startRoom, SeededRandom.Derive(runSeed, (ulong)i));
 
                 if (game != null)
                 {

@@ -11,5 +11,11 @@ namespace HideNSeek.Core
 
         /// <summary>Rooms directly reachable from <paramref name="room"/>.</summary>
         IReadOnlyList<RoomId> Neighbors(RoomId room);
+
+        /// <summary>
+        /// The room reached by keeping the same heading when going <paramref name="from"/> to <paramref name="via"/>.
+        /// False when the layout has no room in that direction.
+        /// </summary>
+        bool TryContinue(RoomId from, RoomId via, out RoomId next);
     }
 }
