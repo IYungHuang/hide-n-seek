@@ -1,0 +1,73 @@
+using System.Collections.Generic;
+using HideNSeek.Core;
+using UnityEngine;
+
+namespace HideNSeek
+{
+    /// <summary>Short-lived record of doors being pushed, so listeners can react a few frames later.</summary>
+    public sealed class DoorNoiseLog
+    {
+        public const float LifetimeSeconds = 0.5f;
+
+        public readonly struct Entry
+        {
+            public readonly RoomId RoomA;
+            public readonly RoomId RoomB;
+            public readonly float Loudness;
+            public readonly Vector3 Position;
+            public readonly float Time;
+            public readonly IDoorBody Source;
+
+            public Entry(RoomId a, RoomId b, float loudness, Vector3 position, float time, IDoorBody source)
+            {
+                RoomA = a;
+                RoomB = b;
+                Loudness = loudness;
+                Position = position;
+                Time = time;
+                Source = source;
+            }
+        }
+
+        private readonly List<Entry> entries = new List<Entry>();
+
+        public IReadOnlyList<Entry> Entries => entries;
+
+        public int TotalAdded { get; private set; }
+
+        public void Add(RoomId a, RoomId b, float loudness, Vector3 position, IDoorBody source)
+        {
+            entries.Add(new Entry(a, b, loudness, position, Time.time, source));
+            TotalAdded++;
+        }
+
+        /// <summary>Appends recent noises, skipping the listener's own, with distances measured from the listener.</summary>
+        public void Collect(Vector3 listener, IDoorBody self, List<DoorNoise> into)
+        {
+            entries.RemoveAll(e => Time.time - e.Time > LifetimeSeconds);
+            into.Clear();
+            foreach (Entry entry in entries)
+            {
+                if (entry.Source != null && ReferenceEquals(entry.Source, self))
+                {
+                    continue;
+                }
+
+                float dx = entry.Position.x - listener.x;
+                float dz = entry.Position.z - listener.z;
+                into.Add(new DoorNoise
+                {
+                    RoomA = entry.RoomA,
+                    RoomB = entry.RoomB,
+                    Loudness = entry.Loudness,
+                    Distance = Mathf.Sqrt(dx * dx + dz * dz)
+                });
+            }
+        }
+
+        public void Clear()
+        {
+            entries.Clear();
+        }
+    }
+}

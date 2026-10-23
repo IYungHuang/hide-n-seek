@@ -11,12 +11,13 @@ namespace HideNSeek
         private const float HexRadius = 7.5f;
         private const float WallHeight = 4f;
         private const float WallThickness = 0.5f;
-        private const float DoorWidth = 4f;
+        private const float DoorWidth = 1.8f;
         private const int OniCount = 2;
 
         private readonly HoneycombLayout layout = new HoneycombLayout(GridWidth, GridHeight);
         private readonly Dictionary<Vector2Int, Room> rooms = new Dictionary<Vector2Int, Room>();
         private RoomMap roomMap;
+        private readonly DoorDefinition doorDefinition = new DoorDefinition { OpeningWidth = DoorWidth };
         private Transform mazeRoot;
         private Mesh hexFloorMesh;
         private Mesh hexTriggerMesh;
@@ -27,6 +28,7 @@ namespace HideNSeek
         private Material oniMaterial;
         private Material oniMaterialAlt;
         private Material exitMaterial;
+        private Material doorLeafMaterial;
 
         private void Start()
         {
@@ -48,6 +50,7 @@ namespace HideNSeek
             oniMaterial = MakeMaterial("Oni", new Color(0.85f, 0.08f, 0.06f));
             oniMaterialAlt = MakeMaterial("OniAlt", new Color(0.95f, 0.38f, 0.05f));
             exitMaterial = MakeMaterial("Exit", new Color(0.1f, 0.95f, 0.45f));
+            doorLeafMaterial = MakeMaterial("DoorLeaf", new Color(0.45f, 0.28f, 0.12f));
 
             hexFloorMesh = BuildHexPrismMesh(HexRadius, 0.5f);
             hexTriggerMesh = BuildHexPrismMesh(HexRadius + 0.35f, WallHeight);
@@ -59,6 +62,7 @@ namespace HideNSeek
             BuildWalls();
             CreatePlayerAndGame();
             CreateOnis();
+            RegisterAllDoorBodies();
             CreateExit();
             CreateLighting();
 
@@ -190,9 +194,48 @@ namespace HideNSeek
                         continue;
                     }
 
-                    bool hasDoor = layout.TryGetNeighbor(new RoomId(room.Coord.x, room.Coord.y), edgeIndex, out _);
+                    bool hasDoor = layout.TryGetNeighbor(new RoomId(room.Coord.x, room.Coord.y), edgeIndex, out RoomId neighborId);
                     BuildHexWallEdge(a, b, normal, hasDoor);
+                    if (hasDoor)
+                    {
+                        CreateDoor(new RoomId(room.Coord.x, room.Coord.y), neighborId, midpoint, (b - a).normalized, normal);
+                    }
                 }
+            }
+        }
+
+        private void RegisterAllDoorBodies()
+        {
+            List<IDoorBody> bodies = new List<IDoorBody>();
+            PlayerController player = FindObjectOfType<PlayerController>();
+            if (player != null)
+            {
+                bodies.Add(player);
+            }
+
+            foreach (OniController oni in FindObjectsOfType<OniController>())
+            {
+                bodies.Add(oni);
+            }
+
+            RegisterDoorBodies(bodies);
+        }
+
+        private void CreateDoor(RoomId a, RoomId b, Vector3 midpoint, Vector3 direction, Vector3 normal)
+        {
+            GameObject doorObject = new GameObject("Door_" + a + "_" + b);
+            doorObject.transform.SetParent(mazeRoot, true);
+            Door door = doorObject.AddComponent<Door>();
+            door.Build(doorDefinition, a, b, midpoint, direction, normal, WallHeight, doorLeafMaterial, roomMap.NoiseLog);
+            roomMap.Doors.Add(door);
+        }
+
+        private void RegisterDoorBodies(IEnumerable<IDoorBody> bodies)
+        {
+            List<IDoorBody> list = new List<IDoorBody>(bodies);
+            foreach (Door door in roomMap.Doors)
+            {
+                door.SetBodies(list);
             }
         }
 
@@ -299,6 +342,7 @@ namespace HideNSeek
             game.Health = health;
             game.Pressure = pressure;
             game.Stamina = player.GetComponent<PlayerStamina>();
+            game.Map = roomMap;
             game.SpawnPosition = spawn;
 
             GrayboxHUD hud = gameObject.AddComponent<GrayboxHUD>();

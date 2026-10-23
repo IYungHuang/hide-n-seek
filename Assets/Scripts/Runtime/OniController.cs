@@ -5,7 +5,7 @@ using UnityEngine;
 namespace HideNSeek
 {
     /// <summary>Engine adapter for <see cref="OniBrain"/>: measures the world, executes the brain's intent, applies catch damage.</summary>
-    public class OniController : MonoBehaviour
+    public class OniController : MonoBehaviour, IDoorBody
     {
         public float PatrolSpeed = 2.8f;
         public float InvestigateSpeed = 3.6f;
@@ -23,6 +23,19 @@ namespace HideNSeek
         public OniState State => brain != null ? brain.State : OniState.Patrol;
         public bool IsChasing => State == OniState.Chase;
 
+        public Vector3 Velocity { get; private set; }
+
+        Vector3 IDoorBody.Position => transform.position;
+        Vector3 IDoorBody.Velocity => Velocity;
+        float IDoorBody.PushLoudness => State == OniState.Chase ? 1f : 0.35f;
+        float IDoorBody.Radius => 0.45f;
+
+        public void ApplyPushDrag(float speedMultiplier, float seconds)
+        {
+            pushDragMultiplier = speedMultiplier;
+            pushDragUntil = Time.time + seconds;
+        }
+
         private readonly List<PlayerObservation> observations = new List<PlayerObservation>(1);
         private RoomMap map;
         private OniBrain brain;
@@ -30,6 +43,9 @@ namespace HideNSeek
         private float nextCatchAt;
         private float nextVisionAt;
         private bool canSeePlayer;
+        private Vector3 lastPosition;
+        private float pushDragMultiplier = 1f;
+        private float pushDragUntil;
 
         public void Setup(
             PlayerController player,
@@ -60,6 +76,9 @@ namespace HideNSeek
                 brain.Reset(RoomMap.ToId(startingRoom));
                 transform.position = startingRoom.Center + Vector3.up * 1f;
             }
+
+            lastPosition = transform.position;
+            Velocity = Vector3.zero;
         }
 
         private void Update()
@@ -87,6 +106,13 @@ namespace HideNSeek
 
             Move(intent);
             TryCatch();
+
+            if (Time.deltaTime > 0f)
+            {
+                Velocity = (transform.position - lastPosition) / Time.deltaTime;
+            }
+
+            lastPosition = transform.position;
         }
 
         private void Observe()
@@ -167,7 +193,7 @@ namespace HideNSeek
             float speed = intent.State == OniState.Chase
                 ? ChaseSpeed
                 : (intent.State == OniState.Investigate ? InvestigateSpeed : PatrolSpeed);
-            MoveToward(target, speed);
+            MoveToward(target, speed * (Time.time < pushDragUntil ? pushDragMultiplier : 1f));
         }
 
         private void MoveToward(Vector3 target, float speed)

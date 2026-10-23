@@ -12,6 +12,7 @@ namespace HideNSeek
         public PlayerHealth Health;
         public PlayerPressure Pressure;
         public PlayerStamina Stamina;
+        public RoomMap Map;
         public OniController Oni;
         public List<OniController> Onis = new List<OniController>();
         public Vector3 SpawnPosition;
@@ -158,6 +159,16 @@ namespace HideNSeek
             if (Stamina != null)
             {
                 Stamina.ResetStamina();
+            }
+
+            if (Map != null)
+            {
+                foreach (Door door in Map.Doors)
+                {
+                    door.ForceClose();
+                }
+
+                Map.NoiseLog.Clear();
             }
 
             if (Player != null)

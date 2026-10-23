@@ -5,7 +5,7 @@ namespace HideNSeek
 {
     [RequireComponent(typeof(CharacterController))]
     [RequireComponent(typeof(PlayerStamina))]
-    public class PlayerController : MonoBehaviour
+    public class PlayerController : MonoBehaviour, IDoorBody
     {
         public float WalkSpeed = 2.8f;
         public float RunSpeed = 4.6f;
@@ -50,8 +50,24 @@ namespace HideNSeek
 
         public bool IsMoving { get; private set; }
 
+        public Vector3 Velocity { get; private set; }
+
+        Vector3 IDoorBody.Position => transform.position;
+        Vector3 IDoorBody.Velocity => Velocity;
+        float IDoorBody.PushLoudness => NoiseLevel;
+        float IDoorBody.Radius => 0.35f;
+
+        public void ApplyPushDrag(float speedMultiplier, float seconds)
+        {
+            pushDragMultiplier = speedMultiplier;
+            pushDragUntil = Time.time + seconds;
+        }
+
         private CharacterController controller;
         private PlayerStamina stamina;
+        private Vector3 lastPosition;
+        private float pushDragMultiplier = 1f;
+        private float pushDragUntil;
         private GrayboxAudio audio;
         private float pitch;
         private float verticalVelocity;
@@ -90,6 +106,8 @@ namespace HideNSeek
                 IsMoving = false;
                 IsSprinting = false;
                 CurrentGait = Gait.Idle;
+                Velocity = Vector3.zero;
+                lastPosition = transform.position;
                 return;
             }
 
@@ -154,7 +172,8 @@ namespace HideNSeek
             float baseSpeed = CurrentGait == Gait.Sprint
                 ? SprintSpeed
                 : (CurrentGait == Gait.Walk ? WalkSpeed : RunSpeed);
-            float speed = baseSpeed * pool.SpeedMultiplier(CurrentGait) * stamina.Modifiers.Multiplier(StatId.MoveSpeed);
+            float drag = Time.time < pushDragUntil ? pushDragMultiplier : 1f;
+            float speed = baseSpeed * pool.SpeedMultiplier(CurrentGait) * stamina.Modifiers.Multiplier(StatId.MoveSpeed) * drag;
             Vector3 move = (transform.right * input.x + transform.forward * input.z) * speed;
             controller.Move(move * Time.deltaTime);
 
@@ -182,6 +201,13 @@ namespace HideNSeek
             }
 
             wasGrounded = groundedAfterMove;
+
+            if (Time.deltaTime > 0f)
+            {
+                Velocity = (transform.position - lastPosition) / Time.deltaTime;
+            }
+
+            lastPosition = transform.position;
         }
 
         public void Teleport(Vector3 position)
@@ -192,6 +218,8 @@ namespace HideNSeek
             verticalVelocity = 0f;
             lastMoveTime = -10f;
             wasGrounded = true;
+            lastPosition = position;
+            Velocity = Vector3.zero;
             pitch = 0f;
             if (Cam != null)
             {

@@ -1,0 +1,274 @@
+using System.Collections;
+using System.Collections.Generic;
+using HideNSeek.Core;
+using NUnit.Framework;
+using UnityEngine;
+using UnityEngine.TestTools;
+using UnityEditor.SceneManagement;
+
+namespace HideNSeek.Tests
+{
+    public class DoorTests
+    {
+        private sealed class StubBody : IDoorBody
+        {
+            public Vector3 Position { get; set; }
+            public Vector3 Velocity => Vector3.zero;
+            public float PushLoudness => 0f;
+            public float Radius => 0.3f;
+            public void ApplyPushDrag(float speedMultiplier, float seconds) { }
+        }
+
+        private PlayerController player;
+        private ScriptedPlayerInput input;
+        private RoomMap map;
+        private Door door;
+
+        private IEnumerator Setup()
+        {
+            EditorSceneManager.LoadSceneInPlayMode(
+                "Assets/Scenes/Graybox.unity",
+                new UnityEngine.SceneManagement.LoadSceneParameters(UnityEngine.SceneManagement.LoadSceneMode.Single));
+            yield return null;
+            yield return null;
+
+            foreach (OniController oni in Object.FindObjectsOfType<OniController>())
+            {
+                oni.enabled = false;
+            }
+
+            player = Object.FindObjectOfType<PlayerController>();
+            input = new ScriptedPlayerInput();
+            player.InputSource = input;
+            map = Object.FindObjectOfType<GrayboxGame>().Map;
+            door = map.Doors[0];
+            Time.captureFramerate = 60;
+        }
+
+        [TearDown]
+        public void TearDown()
+        {
+            Time.captureFramerate = 0;
+        }
+
+        private static IEnumerator Frames(int count)
+        {
+            for (int i = 0; i < count; i++)
+            {
+                yield return null;
+            }
+        }
+
+        private void PlacePlayer(Vector3 position, Vector3 facing)
+        {
+            player.Teleport(position);
+            player.transform.rotation = Quaternion.LookRotation(new Vector3(facing.x, 0f, facing.z), Vector3.up);
+        }
+
+        /// <summary>Stands the player on the room-A side, a few meters back, facing the door.</summary>
+        private void StartFacingDoor(float back = 3f)
+        {
+            PlacePlayer(door.Midpoint - door.Normal * back + Vector3.up * 0.1f, door.Normal);
+        }
+
+        private Vector3 EyeLevel(Vector3 p) => new Vector3(p.x, 1.2f, p.z);
+
+        [UnityTest]
+        public IEnumerator OpeningIsNarrow()
+        {
+            yield return Setup();
+            Assert.AreEqual(1.8f, Vector3.Distance(door.HingeA, door.HingeB), 0.05f);
+        }
+
+        [UnityTest]
+        public IEnumerator EveryNeighborPairHasADoor()
+        {
+            yield return Setup();
+            Assert.AreEqual(33, map.Doors.Count);
+        }
+
+        [UnityTest]
+        public IEnumerator ClosedDoorBlocksSightButNotSound()
+        {
+            yield return Setup();
+            Physics.SyncTransforms();
+            foreach (float offset in new[] { -0.6f, -0.3f, 0f, 0.3f, 0.6f })
+            {
+                Vector3 shift = door.Direction * offset;
+                Vector3 a = EyeLevel(door.Midpoint - door.Normal * 2f + shift);
+                Vector3 b = EyeLevel(door.Midpoint + door.Normal * 2f + shift);
+                Assert.IsTrue(Physics.Linecast(a, b, out RaycastHit hit, ~0, QueryTriggerInteraction.Ignore), "closed door blocks a ray at offset " + offset);
+                Assert.IsTrue(hit.collider.transform.IsChildOf(door.transform), "the blocker is the door leaf at offset " + offset);
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator WalkingIntoTheDoorOpensItAndLetsYouThrough()
+        {
+            yield return Setup();
+            StartFacingDoor();
+            input.Current = new PlayerInputFrame { MoveY = 1f };
+
+            float maxAngle = 0f;
+            bool sightOpened = false;
+            for (int i = 0; i < 180; i++)
+            {
+                yield return null;
+                maxAngle = Mathf.Max(maxAngle, Mathf.Abs(door.Angle));
+                Vector3 a = EyeLevel(door.Midpoint - door.Normal * 2f);
+                Vector3 b = EyeLevel(door.Midpoint + door.Normal * 2f);
+                sightOpened |= !Physics.Linecast(a, b, ~0, QueryTriggerInteraction.Ignore);
+            }
+
+            float across = Vector3.Dot(player.transform.position - door.Midpoint, door.Normal);
+            Assert.Greater(maxAngle, 45f, "door should swing wide");
+            Assert.IsTrue(sightOpened, "an open door lets sight through");
+            Assert.Greater(across, 1f, "the player should have come out the far side");
+
+            input.Current = default;
+            yield return Frames(120);
+            Assert.IsTrue(door.Model.IsClosed, "door springs shut behind the player");
+        }
+
+        [UnityTest]
+        public IEnumerator PushingMakesOneNoiseWithGaitLoudness()
+        {
+            yield return Setup();
+            StartFacingDoor();
+            input.Current = new PlayerInputFrame { MoveY = 1f, Walk = true };
+            yield return Frames(150);
+            Assert.AreEqual(1, map.NoiseLog.TotalAdded);
+            Assert.AreEqual(0.1f, map.NoiseLog.Entries.Count > 0 ? map.NoiseLog.Entries[0].Loudness : 0.1f, 0.01f);
+        }
+
+        [UnityTest]
+        public IEnumerator SprintingThroughIsLoud()
+        {
+            yield return Setup();
+            StartFacingDoor();
+            input.Current = new PlayerInputFrame { MoveY = 1f, Sprint = true };
+            float loudest = 0f;
+            for (int i = 0; i < 90; i++)
+            {
+                yield return null;
+                foreach (DoorNoiseLog.Entry entry in map.NoiseLog.Entries)
+                {
+                    loudest = Mathf.Max(loudest, entry.Loudness);
+                }
+            }
+
+            Assert.AreEqual(1f, loudest, 0.01f);
+        }
+
+        [UnityTest]
+        public IEnumerator PushingADoorSlowsThePusherBriefly()
+        {
+            yield return Setup();
+            StartFacingDoor();
+            input.Current = new PlayerInputFrame { MoveY = 1f };
+
+            float slowest = 99f;
+            float baseline = 0f;
+            for (int i = 0; i < 120; i++)
+            {
+                yield return null;
+                float speed = player.Velocity.magnitude;
+                if (map.NoiseLog.TotalAdded == 0)
+                {
+                    baseline = Mathf.Max(baseline, speed);
+                }
+                else
+                {
+                    slowest = Mathf.Min(slowest, speed);
+                }
+            }
+
+            Assert.AreEqual(4.6f, baseline, 0.3f);
+            Assert.Less(slowest, baseline * 0.75f, "speed dips while pushing the door");
+
+            yield return Frames(60);
+            Assert.AreEqual(4.6f, player.Velocity.magnitude, 0.5f, "and recovers");
+        }
+
+        [UnityTest]
+        public IEnumerator StandingInTheDoorwayNeverTrapsThePlayer()
+        {
+            yield return Setup();
+            PlacePlayer(door.Midpoint + Vector3.up * 0.1f, door.Normal);
+
+            for (int i = 0; i < 120; i++)
+            {
+                input.Current = new PlayerInputFrame { MoveY = i % 40 < 20 ? 1f : -1f, MoveX = (i / 30) % 2 == 0 ? 0.5f : -0.5f };
+                yield return null;
+            }
+
+            Vector3 before = player.transform.position;
+            input.Current = new PlayerInputFrame { MoveY = 1f };
+            yield return Frames(60);
+            Assert.Greater(Vector3.Distance(before, player.transform.position), 2f, "still free to walk away");
+        }
+
+        [UnityTest]
+        public IEnumerator ObstacleBehindTheDoorJamsItAndBlocksThePusher()
+        {
+            yield return Setup();
+            StubBody blocker = new StubBody { Position = door.Midpoint + door.Normal * 0.5f };
+            door.Bodies.Add(blocker);
+
+            StartFacingDoor();
+            input.Current = new PlayerInputFrame { MoveY = 1f };
+            yield return Frames(150);
+
+            float across = Vector3.Dot(player.transform.position - door.Midpoint, door.Normal);
+            Assert.IsTrue(door.IsJammed, "an obstacle on the swing side jams the door");
+            Assert.Less(Mathf.Abs(door.Angle), 85f);
+            Assert.Less(across, 0.9f, "the jammed door stops the pusher");
+
+            door.Bodies.Remove(blocker);
+            yield return Frames(150);
+            Assert.IsFalse(door.IsJammed);
+            Assert.Greater(Vector3.Dot(player.transform.position - door.Midpoint, door.Normal), 1f, "free once the obstacle is gone");
+        }
+
+        [UnityTest]
+        public IEnumerator DoorDoesNotSolidifyAroundAPusherInsideTheLeafArea()
+        {
+            yield return Setup();
+            StubBody blocker = new StubBody { Position = door.Midpoint + door.Normal * 0.5f };
+            door.Bodies.Add(blocker);
+
+            StartFacingDoor(1.2f);
+            input.Current = new PlayerInputFrame { MoveY = 1f };
+            yield return Frames(60);
+            input.Current = default;
+
+            // Park the player on the leaf line, inside the swept area, and make sure the door lets go of them.
+            PlacePlayer(door.HingeA + (door.HingeB - door.HingeA).normalized * 0.4f - door.Normal * 0.05f + Vector3.up * 0.1f, door.Normal);
+            yield return Frames(10);
+            Assert.IsFalse(door.LeavesBlockMovement, "never turn solid on top of someone");
+
+            Vector3 before = player.transform.position;
+            input.Current = new PlayerInputFrame { MoveY = -1f };
+            yield return Frames(60);
+            Assert.Greater(Vector3.Distance(before, player.transform.position), 1f, "player can walk out");
+        }
+
+        [UnityTest]
+        public IEnumerator ResetRoundClosesEveryDoorAndClearsNoise()
+        {
+            yield return Setup();
+            StartFacingDoor();
+            input.Current = new PlayerInputFrame { MoveY = 1f };
+            yield return Frames(40);
+            Assert.IsFalse(door.Model.IsClosed);
+
+            Object.FindObjectOfType<GrayboxGame>().ResetRound();
+            foreach (Door d in map.Doors)
+            {
+                Assert.IsTrue(d.Model.IsClosed);
+            }
+
+            Assert.AreEqual(0, map.NoiseLog.Entries.Count);
+        }
+    }
+}

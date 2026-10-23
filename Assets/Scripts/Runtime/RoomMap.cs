@@ -10,6 +10,8 @@ namespace HideNSeek
         private readonly Dictionary<RoomId, Room> byId = new Dictionary<RoomId, Room>();
 
         public IMapLayout Layout { get; }
+        public List<Door> Doors { get; } = new List<Door>();
+        public DoorNoiseLog NoiseLog { get; } = new DoorNoiseLog();
 
         public RoomMap(IMapLayout layout, IEnumerable<Room> rooms)
         {
