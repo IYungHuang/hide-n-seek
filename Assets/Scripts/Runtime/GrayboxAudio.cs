@@ -10,6 +10,9 @@ namespace HideNSeek
 
         public bool Muted { get; private set; }
 
+        /// <summary>A looping, heavy, rapid breath (about 1.6 breaths a second) used by an ambushing oni.</summary>
+        public AudioClip BreathClip { get; private set; }
+
         private const int SampleRate = 44100;
 
         private AudioSource source;
@@ -45,16 +48,25 @@ namespace HideNSeek
             alert = CreateAlert();
             win = CreateWin();
             lose = CreateLose();
+            BreathClip = CreateBreath();
 
-            Debug.Log("Graybox audio ready: 8 procedural clips.");
+            Debug.Log("Graybox audio ready: 9 procedural clips.");
         }
 
         private void Update()
         {
             if (Input.GetKeyDown(KeyCode.M))
             {
-                Muted = !Muted;
-                source.mute = Muted;
+                SetMuted(!Muted);
+            }
+        }
+
+        public void SetMuted(bool muted)
+        {
+            Muted = muted;
+            if (source != null)
+            {
+                source.mute = muted;
             }
         }
 
@@ -212,6 +224,36 @@ namespace HideNSeek
                 float frequency = Mathf.Lerp(260f, 70f, progress);
                 float envelope = Mathf.Exp(-time * 4f);
                 return Mathf.Sin(2f * Mathf.PI * frequency * time) * envelope * 0.55f;
+            });
+        }
+
+        /// <summary>
+        /// Four breaths of 0.625 s each: a short rasping inhale and a longer, heavier exhale, shaped noise over a low
+        /// rumble. Every envelope is zero at the breath boundaries so the loop has no click.
+        /// </summary>
+        private static AudioClip CreateBreath()
+        {
+            const float breathSeconds = 0.625f;
+            const float duration = breathSeconds * 4f;
+            System.Random rng = new System.Random(4242);
+            float filtered = 0f;
+            return CreateClip("Breath", duration, time =>
+            {
+                float phase = (time % breathSeconds) / breathSeconds;
+                float envelope = 0f;
+                if (phase < 0.40f)
+                {
+                    envelope = Mathf.Sin(Mathf.PI * phase / 0.40f) * 0.55f;
+                }
+                else if (phase > 0.45f && phase < 0.95f)
+                {
+                    envelope = Mathf.Sin(Mathf.PI * (phase - 0.45f) / 0.50f) * 0.9f;
+                }
+
+                float white = (float)(rng.NextDouble() * 2.0 - 1.0);
+                filtered += (white - filtered) * 0.18f;
+                float rumble = Mathf.Sin(2f * Mathf.PI * 85f * time) * 0.25f;
+                return (filtered * 1.6f + rumble) * envelope * 0.6f;
             });
         }
 

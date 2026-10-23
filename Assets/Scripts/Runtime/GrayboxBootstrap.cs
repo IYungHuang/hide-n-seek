@@ -418,6 +418,7 @@ namespace HideNSeek
                     player, health, pressure, roomMap, startRoom, SeededRandom.Derive(runSeed, (ulong)i),
                     director != null ? director.Intel : null, i);
                 AddOniFace(oni);
+                oni.AddComponent<OniBreath>();
                 oni.AddComponent<OniVisionFan>().Setup(controller, visionFanMaterial);
 
                 if (game != null)
