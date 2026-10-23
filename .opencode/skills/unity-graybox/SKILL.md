@@ -13,7 +13,7 @@ description: Work on the Hide-n-Seek Unity graybox: procedural 4x4 hexagonal hon
 - Runtime: `Assets/Scripts/Runtime/`
   - `GrayboxBootstrap.cs`: procedural 4x4 hexagonal honeycomb rooms, player, oni, exit, lighting
   - `PlayerController.cs`: first-person movement, sprint, jump, landing noise
-  - `OniController.cs`: route/patrol, sight, hearing, catch
+  - `OniController.cs`: proactive patrol, sight/hearing, last-known memory, search, route prediction, catch
   - `PlayerPressure.cs`: 5-second room limit and spike damage
   - `GrayboxGame.cs`: round state, pause, cursor lock, quit, reset
   - `GrayboxHUD.cs`: HUD, pause overlay, controls text
