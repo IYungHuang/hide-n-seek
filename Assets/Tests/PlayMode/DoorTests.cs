@@ -16,7 +16,7 @@ namespace HideNSeek.Tests
             public Vector3 Velocity { get; set; }
             public float PushLoudness { get; set; }
             public float Radius => 0.3f;
-            public void ApplyPushDrag(float speedMultiplier, float seconds) { }
+            public void TakeDoorImpulse(float newtonSeconds) { }
         }
 
         private PlayerController player;
@@ -145,10 +145,10 @@ namespace HideNSeek.Tests
         public IEnumerator SprintingThroughIsLoud()
         {
             yield return Setup();
-            StartFacingDoor();
+            StartFacingDoor(8f); // room to get up to a sprint
             input.Current = new PlayerInputFrame { MoveY = 1f, Sprint = true };
             float loudest = 0f;
-            for (int i = 0; i < 90; i++)
+            for (int i = 0; i < 150; i++)
             {
                 yield return null;
                 foreach (DoorNoiseLog.Entry entry in map.NoiseLog.Entries)
@@ -161,33 +161,59 @@ namespace HideNSeek.Tests
         }
 
         [UnityTest]
-        public IEnumerator PushingADoorFeelsHeavyForAsLongAsYouAreShovingIt()
+        public IEnumerator PushingADoorCostsSomeMomentum()
         {
             yield return Setup();
-            StartFacingDoor();
+            StartFacingDoor(6f);
             input.Current = new PlayerInputFrame { MoveY = 1f };
 
-            float slowest = 99f;
-            float baseline = 0f;
-            for (int i = 0; i < 120; i++)
+            float beforeImpact = 0f;
+            float lowest = 99f;
+            int impactFrame = -1;
+            for (int i = 0; i < 150; i++)
             {
                 yield return null;
-                float speed = player.Velocity.magnitude;
-                if (map.NoiseLog.TotalAdded == 0)
+                float speed = player.PlanarVelocity.magnitude;
+                if (map.NoiseLog.TotalAdded == 0 && impactFrame < 0 && door.Model.IsClosed)
                 {
-                    baseline = Mathf.Max(baseline, speed);
+                    beforeImpact = speed;
                 }
-                else
+                else if (impactFrame < 0)
                 {
-                    slowest = Mathf.Min(slowest, speed);
+                    impactFrame = i;
+                }
+
+                if (impactFrame >= 0 && i - impactFrame < 10)
+                {
+                    lowest = Mathf.Min(lowest, speed);
                 }
             }
 
-            Assert.AreEqual(4.6f, baseline, 0.3f);
-            Assert.Less(slowest, baseline * 0.55f, "a clear drag while shoving the door open");
+            Assert.AreEqual(4.6f, beforeImpact, 0.3f, "running into it");
+            Assert.AreEqual(1f, beforeImpact - lowest, 0.3f, "shouldering it open costs about 1 m/s");
 
-            yield return Frames(60);
-            Assert.AreEqual(4.6f, player.Velocity.magnitude, 0.5f, "and recovers");
+            yield return Frames(30);
+            Assert.AreEqual(4.6f, player.PlanarVelocity.magnitude, 0.5f, "and the run picks back up");
+        }
+
+        [UnityTest]
+        public IEnumerator WalkingThroughADoorIsStillQuiet()
+        {
+            yield return Setup();
+            StartFacingDoor();
+            input.Current = new PlayerInputFrame { MoveY = 1f, Walk = true };
+            float loudest = 0f;
+            for (int i = 0; i < 150; i++)
+            {
+                yield return null;
+                foreach (DoorNoiseLog.Entry entry in map.NoiseLog.Entries)
+                {
+                    loudest = Mathf.Max(loudest, entry.Loudness);
+                }
+            }
+
+            Assert.Greater(loudest, 0f, "it made a sound");
+            Assert.LessOrEqual(loudest, 0.15f);
         }
 
         [UnityTest]

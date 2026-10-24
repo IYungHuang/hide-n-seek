@@ -108,14 +108,14 @@ namespace HideNSeek.Tests
                 {
                     free = Mathf.Max(free, speed);
                 }
-                else if (toDoor < 0.8f && speed > 0.05f)
+                else if (toDoor < 1.1f && speed > 0.05f)
                 {
                     inDoor = Mathf.Min(inDoor, speed);
                 }
             }
 
             Assert.AreEqual(0, overlapFrames, "the oni's body never overlaps a door leaf while passing (worst depth " + worst + ")");
-            Assert.Less(inDoor, free * 0.75f, "the door is heavy for the oni too");
+            Assert.Less(inDoor, free - 0.3f, "shouldering the door open costs the oni some speed too");
         }
     }
 }

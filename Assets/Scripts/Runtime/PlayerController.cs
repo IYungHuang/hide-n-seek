@@ -69,21 +69,24 @@ namespace HideNSeek
 
         Vector3 IDoorBody.Position => transform.position;
         Vector3 IDoorBody.Velocity => pressing;
-        float IDoorBody.PushLoudness => NoiseLevel;
+        float IDoorBody.PushLoudness => DoorImpact.Loudness(Body.Mass * planar.Length);
         float IDoorBody.Radius => Body.Radius;
 
-        public void ApplyPushDrag(float speedMultiplier, float seconds)
+        public void TakeDoorImpulse(float newtonSeconds)
         {
-            pushDragMultiplier = speedMultiplier;
-            pushDragUntil = Time.time + seconds;
+            float speed = planar.Length;
+            float loss = DoorImpact.SpeedLoss(newtonSeconds, Body.Mass, speed);
+            if (speed > 0f && loss > 0f)
+            {
+                float scale = (speed - loss) / speed;
+                planar = new Planar(planar.X * scale, planar.Z * scale);
+            }
         }
 
         private CharacterController controller;
         private PlayerStamina stamina;
         private PlayerPeek peek;
         private Vector3 lastPosition;
-        private float pushDragMultiplier = 1f;
-        private float pushDragUntil;
         private GrayboxAudio audio;
         private float pitch;
         private float verticalVelocity;
@@ -273,10 +276,9 @@ namespace HideNSeek
             float baseSpeed = CurrentGait == Gait.Sprint
                 ? SprintSpeed
                 : (CurrentGait == Gait.Walk ? WalkSpeed : RunSpeed);
-            float drag = Time.time < pushDragUntil ? pushDragMultiplier : 1f;
             bool winded = CurrentGait == Gait.Run || CurrentGait == Gait.Sprint;
             float effort = winded ? pool.Effort : 1f;
-            float speed = Effort.TopSpeed(WalkSpeed, baseSpeed, effort) * stamina.Modifiers.Multiplier(StatId.MoveSpeed) * drag;
+            float speed = Effort.TopSpeed(WalkSpeed, baseSpeed, effort) * stamina.Modifiers.Multiplier(StatId.MoveSpeed);
             Vector3 wanted = (transform.right * input.x + transform.forward * input.z) * speed;
             pressing = wanted;
             planar = BodyMotion.Step(

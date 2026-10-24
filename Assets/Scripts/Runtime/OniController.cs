@@ -58,13 +58,18 @@ namespace HideNSeek
 
         Vector3 IDoorBody.Position => transform.position;
         Vector3 IDoorBody.Velocity => Velocity;
-        float IDoorBody.PushLoudness => State == OniState.Chase ? 1f : 0.35f;
+        float IDoorBody.PushLoudness => DoorImpact.Loudness(Body.Mass * planar.Length);
         float IDoorBody.Radius => Body.Radius;
 
-        public void ApplyPushDrag(float speedMultiplier, float seconds)
+        public void TakeDoorImpulse(float newtonSeconds)
         {
-            pushDragMultiplier = speedMultiplier;
-            pushDragUntil = Time.time + seconds;
+            float speed = planar.Length;
+            float loss = DoorImpact.SpeedLoss(newtonSeconds, Body.Mass, speed);
+            if (speed > 0f && loss > 0f)
+            {
+                float scale = (speed - loss) / speed;
+                planar = new Planar(planar.X * scale, planar.Z * scale);
+            }
         }
 
         private readonly List<PlayerObservation> observations = new List<PlayerObservation>(2);
@@ -82,8 +87,6 @@ namespace HideNSeek
         private float nextVisionAt;
         private bool canSeePlayer;
         private Vector3 lastPosition;
-        private float pushDragMultiplier = 1f;
-        private float pushDragUntil;
         private ICharacterView[] views;
         private float lastYaw;
         private Planar planar;
@@ -439,7 +442,7 @@ namespace HideNSeek
 
         private float SpeedFactor()
         {
-            float factor = Time.time < pushDragUntil ? pushDragMultiplier : 1f;
+            float factor = 1f;
             foreach (Door door in map.Doors)
             {
                 if (!door.IsJammed)

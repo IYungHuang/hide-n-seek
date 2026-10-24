@@ -15,7 +15,7 @@ namespace HideNSeek.Tests
             public Vector3 Velocity { get; set; }
             public float PushLoudness => 0.35f;
             public float Radius => 0.3f;
-            public void ApplyPushDrag(float speedMultiplier, float seconds) { }
+            public void TakeDoorImpulse(float newtonSeconds) { }
         }
 
         private PlayerController player;

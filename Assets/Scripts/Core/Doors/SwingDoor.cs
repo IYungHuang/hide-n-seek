@@ -13,8 +13,9 @@ namespace HideNSeek.Core
         public float PeekAngle = 20f;
         public float PeekNoise = 0.05f;
         public float NoiseThresholdAngle = 25f;
-        public float PushDragMultiplier = 0.4f;
-        public float PushDragSeconds = 0.25f;
+
+        /// <summary>Newton-seconds it takes to shoulder the door open: a 70 kg body loses 1 m/s, a 150 kg one under half that.</summary>
+        public float OpenImpulse = 70f;
     }
 
     /// <summary>Someone pushing the door. <see cref="Side"/> is the side they stand on (-1, 1); 0 means nobody.</summary>

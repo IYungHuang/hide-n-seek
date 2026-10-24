@@ -41,6 +41,8 @@ namespace HideNSeek
         private DoorPush heldPush;
         private IDoorBody heldPusher;
         private float heldUntil;
+        private IDoorBody impacted;
+        private float impactLoudness;
         private float appliedAngle;
 
         public RoomId RoomA { get; private set; }
@@ -168,6 +170,7 @@ namespace HideNSeek
 
             Model.Reset();
             heldUntil = 0f;
+            impacted = null;
             heldPusher = null;
             peeker = null;
             peekSide = 0;
@@ -223,11 +226,24 @@ namespace HideNSeek
             int swingToward = push.Side != 0 ? -push.Side : (peekSide != 0 ? -peekSide : System.Math.Sign(Model.Angle));
             float maxOpen = MaxOpenAngle(swingToward, pusher);
 
-            // A swing door has some weight: whoever is shoving it, from first contact until they are through, is slowed.
-            // The seconds value only has to outlast a frame; the drag is renewed every frame while shoving.
-            shoving?.ApplyPushDrag(Definition.PushDragMultiplier, Definition.PushDragSeconds);
+            // Shouldering the door open costs a fixed kick, once per push, and bangs as loud as the body was moving.
+            if (shoving != null && shoving != impacted)
+            {
+                impacted = shoving;
+                impactLoudness = shoving.PushLoudness;
+                shoving.TakeDoorImpulse(Definition.OpenImpulse);
+            }
+
+            if (pusher != null && pusher == impacted)
+            {
+                push.Loudness = Mathf.Max(push.Loudness, impactLoudness);
+            }
 
             Model.Tick(Time.deltaTime, push, peekSide, maxOpen, AnyBodyInDoorway());
+            if (Model.IsClosed && push.Side == 0)
+            {
+                impacted = null;
+            }
 
             if (Model.TryTakeNoise(out float loudness))
             {

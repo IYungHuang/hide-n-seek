@@ -18,7 +18,7 @@ namespace HideNSeek
 
         float Radius { get; }
 
-        /// <summary>Briefly slows the body; doors call this when it pushes them open.</summary>
-        void ApplyPushDrag(float speedMultiplier, float seconds);
+        /// <summary>The door's kick when this body shoulders it open; the body loses speed by its own mass.</summary>
+        void TakeDoorImpulse(float newtonSeconds);
     }
 }
