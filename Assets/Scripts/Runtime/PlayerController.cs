@@ -40,7 +40,8 @@ namespace HideNSeek
         public float CurrentHeight => PostureState.Height;
 
         /// <summary>The point others aim at to see this player: it drops with the body.</summary>
-        public Vector3 SightPoint => transform.position + Vector3.up * (Body.SightTargetHeight * Body.Scale(CurrentHeight));
+        public Vector3 SightPoint =>
+            transform.position + Vector3.up * (Body.SightTargetHeight * Body.Scale(CurrentHeight)) + (lean != null ? lean.HeadOffset : Vector3.zero);
 
         /// <summary>The point used to check whether a wall stands between someone and this player's body.</summary>
         public Vector3 ChestPoint => transform.position + Vector3.up * (Body.ChestHeight * Body.Scale(CurrentHeight));
@@ -112,6 +113,7 @@ namespace HideNSeek
         private CharacterController controller;
         private PlayerStamina stamina;
         private PlayerPeek peek;
+        private PlayerLean lean;
         private Vector3 lastPosition;
         private GrayboxAudio audio;
         private float pitch;
@@ -140,6 +142,7 @@ namespace HideNSeek
             controller = GetComponent<CharacterController>();
             stamina = GetComponent<PlayerStamina>();
             peek = GetComponent<PlayerPeek>();
+            lean = GetComponent<PlayerLean>();
             audio = GetComponent<GrayboxAudio>();
             if (Cam == null)
             {
@@ -268,13 +271,25 @@ namespace HideNSeek
 
             transform.Rotate(Vector3.up * mouseX);
             pitch = Mathf.Clamp(pitch - mouseY, -80f, 80f);
-            Cam.transform.localEulerAngles = new Vector3(pitch, 0f, 0f);
+            Cam.transform.localEulerAngles = new Vector3(pitch, 0f, lean != null ? -lean.Amount * lean.RollDegrees : 0f);
         }
 
         private void HandleMove(PlayerInputFrame frame)
         {
-            float x = frame.MoveX;
-            float z = frame.MoveY;
+            // Holding a door ajar is slow and quiet work: no running or sprinting while peeking. A door in reach takes E
+            // as the peek, so it does not lean too.
+            bool peeking = peek != null && peek.Tick(frame.Peek);
+            bool leaning = false;
+            if (lean != null)
+            {
+                Vector3 head = transform.position + Vector3.up * (Body.CameraHeight * Body.Scale(CurrentHeight));
+                lean.Tick(frame.LeanLeft, frame.LeanRight && !peeking, head, Time.deltaTime);
+                leaning = lean.IsLeaning;
+            }
+
+            // Leaning out is standing still and looking: the feet stay put (inertia still brakes the body).
+            float x = leaning ? 0f : frame.MoveX;
+            float z = leaning ? 0f : frame.MoveY;
 
             Vector3 input = new Vector3(x, 0f, z);
             if (input.sqrMagnitude > 1f)
@@ -304,8 +319,6 @@ namespace HideNSeek
                 return;
             }
 
-            // Holding a door ajar is slow and quiet work: no running or sprinting while peeking.
-            bool peeking = peek != null && peek.Tick(frame.Peek);
             bool crouched = Posture != Posture.Stand || PostureState.IsLow;
             CurrentGait = GaitRules.Resolve(IsMoving, frame.Walk || peeking, z > 0.1f && frame.Sprint, pool.CanSprint, crouched);
             IsSprinting = CurrentGait == Gait.Sprint;
@@ -466,7 +479,8 @@ namespace HideNSeek
             if (Cam != null)
             {
                 Vector3 local = Cam.transform.localPosition;
-                Cam.transform.localPosition = new Vector3(local.x, Body.CameraHeight * Body.Scale(height), local.z);
+                float sideways = lean != null ? lean.Sideways : 0f;
+                Cam.transform.localPosition = new Vector3(sideways, Body.CameraHeight * Body.Scale(height), local.z);
             }
         }
 
@@ -508,6 +522,11 @@ namespace HideNSeek
             pitch = 0f;
             IsSliding = false;
             lastSlideTime = -10f;
+            if (lean != null)
+            {
+                lean.ResetLean();
+            }
+
             PostureState.Snap(Posture.Stand);
             ApplyHeight(controller);
             if (Cam != null)

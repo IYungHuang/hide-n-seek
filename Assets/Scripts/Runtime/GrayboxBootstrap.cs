@@ -413,6 +413,7 @@ namespace HideNSeek
 
             PlayerPeek peek = player.AddComponent<PlayerPeek>();
             peek.Map = roomMap;
+            player.AddComponent<PlayerLean>();
             PlayerRig rig = player.AddComponent<PlayerRig>();
             PlayerController controller = player.AddComponent<PlayerController>();
             PlayerHealth health = player.AddComponent<PlayerHealth>();
