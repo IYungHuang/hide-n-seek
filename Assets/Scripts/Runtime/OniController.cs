@@ -292,7 +292,7 @@ namespace HideNSeek
         private bool IsWalledOff(PlayerRig target)
         {
             Vector3 eye = EyePosition;
-            Vector3 chest = target.transform.position + Vector3.up * target.Controller.Body.ChestHeight;
+            Vector3 chest = target.Controller.ChestPoint;
             return Physics.Linecast(eye, chest, out RaycastHit hit, ~0, QueryTriggerInteraction.Ignore) &&
                    hit.collider.GetComponentInParent<PlayerRig>() != target;
         }
@@ -315,7 +315,7 @@ namespace HideNSeek
         public bool EvaluateSight(PlayerRig target)
         {
             Vector3 eye = EyePosition;
-            Vector3 head = target.transform.position + Vector3.up * target.Controller.Body.SightTargetHeight;
+            Vector3 head = target.Controller.SightPoint;
             Vector3 facing = transform.forward;
 
             if (!VisionCone.Contains(

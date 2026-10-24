@@ -10,6 +10,7 @@ namespace HideNSeek
         public float WalkSpeed = 2.8f;
         public float RunSpeed = 4.6f;
         public float SprintSpeed = 7.2f;
+        public float CrouchSpeed = 1.4f;
         public float MouseSensitivity = 2f;
         public float Gravity = -20f;
         public float JumpHeight = 0.9f;
@@ -30,6 +31,18 @@ namespace HideNSeek
 
         /// <summary>An out or escaped player stands still: no input, no movement, no noise.</summary>
         public bool Frozen { get; set; }
+
+        /// <summary>How tall the body is right now; it follows the posture over time and never rises into a roof.</summary>
+        public PostureState PostureState => posture ?? (posture = new PostureState(Body));
+
+        public Posture Posture => PostureState.Target;
+        public float CurrentHeight => PostureState.Height;
+
+        /// <summary>The point others aim at to see this player: it drops with the body.</summary>
+        public Vector3 SightPoint => transform.position + Vector3.up * (Body.SightTargetHeight * Body.Scale(CurrentHeight));
+
+        /// <summary>The point used to check whether a wall stands between someone and this player's body.</summary>
+        public Vector3 ChestPoint => transform.position + Vector3.up * (Body.ChestHeight * Body.Scale(CurrentHeight));
 
         public bool IsSprinting { get; private set; }
         public Gait CurrentGait { get; private set; }
@@ -52,6 +65,11 @@ namespace HideNSeek
                 }
 
                 if (!IsMoving)
+                {
+                    return 0.05f;
+                }
+
+                if (CurrentGait == Gait.Crouch)
                 {
                     return 0.05f;
                 }
@@ -100,6 +118,8 @@ namespace HideNSeek
         private float lastYaw;
         private Planar planar;
         private Vector3 pressing;
+        private PostureState posture;
+        private readonly RaycastHit[] roofHits = new RaycastHit[8];
 
         private void Awake()
         {
@@ -185,6 +205,7 @@ namespace HideNSeek
                 case Gait.Walk: return WalkSpeed;
                 case Gait.Run: return RunSpeed;
                 case Gait.Sprint: return SprintSpeed;
+                case Gait.Crouch: return CrouchSpeed;
                 default: return 0f;
             }
         }
@@ -253,10 +274,18 @@ namespace HideNSeek
 
             IsMoving = input.sqrMagnitude > 0.01f;
 
+            if (frame.Crouch)
+            {
+                PostureState.Set(Posture == Posture.Stand ? Posture.Crouch : Posture.Stand);
+            }
+
+            UpdatePosture();
+
             Stamina pool = stamina.EnsurePool();
             // Holding a door ajar is slow and quiet work: no running or sprinting while peeking.
             bool peeking = peek != null && peek.Tick(frame.Peek);
-            CurrentGait = GaitRules.Resolve(IsMoving, frame.Walk || peeking, z > 0.1f && frame.Sprint, pool.CanSprint);
+            bool crouched = Posture != Posture.Stand || PostureState.IsLow;
+            CurrentGait = GaitRules.Resolve(IsMoving, frame.Walk || peeking, z > 0.1f && frame.Sprint, pool.CanSprint, crouched);
             IsSprinting = CurrentGait == Gait.Sprint;
             if (CurrentGait == Gait.Run || CurrentGait == Gait.Sprint)
             {
@@ -274,9 +303,7 @@ namespace HideNSeek
                 }
             }
 
-            float baseSpeed = CurrentGait == Gait.Sprint
-                ? SprintSpeed
-                : (CurrentGait == Gait.Walk ? WalkSpeed : RunSpeed);
+            float baseSpeed = GaitTopSpeed(CurrentGait == Gait.Idle ? Gait.Run : CurrentGait);
             bool winded = CurrentGait == Gait.Run || CurrentGait == Gait.Sprint;
             float effort = winded ? pool.Effort : 1f;
             float speed = Effort.TopSpeed(WalkSpeed, baseSpeed, effort) * stamina.Modifiers.Multiplier(StatId.MoveSpeed);
@@ -326,17 +353,61 @@ namespace HideNSeek
         /// <summary>Applies <see cref="Body"/> to the character controller and the camera.</summary>
         public void ApplyBody()
         {
+            posture = new PostureState(Body);
             CharacterController character = GetComponent<CharacterController>();
-            character.height = Body.Height;
             character.radius = Body.Radius;
-            character.center = new Vector3(0f, Body.Height * 0.5f, 0f);
             // Inertia starts from a crawl: a tired body's first frame moves under a millimetre, which the default
             // minimum would throw away (and with it all the speed it had built up).
             character.minMoveDistance = 0f;
+            ApplyHeight(character);
+        }
+
+        /// <summary>Moves the height toward the posture, held down by whatever is overhead, and resizes body and camera.</summary>
+        private void UpdatePosture()
+        {
+            PostureState.Tick(Time.deltaTime, Headroom());
+            ApplyHeight(controller);
+        }
+
+        /// <summary>Sizes the capsule and camera to the current height. The pivot is at the feet, so they stay planted.</summary>
+        private void ApplyHeight(CharacterController character)
+        {
+            float height = CurrentHeight;
+            if (character != null && Mathf.Abs(character.height - height) > 0.0001f)
+            {
+                character.height = height;
+                character.center = new Vector3(0f, height * 0.5f, 0f);
+            }
+
             if (Cam != null)
             {
-                Cam.transform.localPosition = new Vector3(0f, Body.CameraHeight, 0f);
+                Vector3 local = Cam.transform.localPosition;
+                Cam.transform.localPosition = new Vector3(local.x, Body.CameraHeight * Body.Scale(height), local.z);
             }
+        }
+
+        /// <summary>Free height above the feet, up to the standing height: a roof or table top holds a low body down.</summary>
+        public float Headroom()
+        {
+            float radius = Body.Radius * 0.9f;
+            float start = radius + 0.05f;
+            Vector3 origin = transform.position + Vector3.up * start;
+            float reach = Body.Height - start - radius;
+            float free = Body.Height;
+            int count = Physics.SphereCastNonAlloc(origin, radius, Vector3.up, roofHits, Mathf.Max(0f, reach), ~0, QueryTriggerInteraction.Ignore);
+            for (int i = 0; i < count; i++)
+            {
+                RaycastHit hit = roofHits[i];
+                // A cast that starts inside a collider reports distance 0: that is the body itself (or the floor), not a roof.
+                if (hit.distance <= 0f || hit.collider.transform.IsChildOf(transform))
+                {
+                    continue;
+                }
+
+                free = Mathf.Min(free, start + hit.distance + radius);
+            }
+
+            return free;
         }
 
         public void Teleport(Vector3 position)
@@ -351,6 +422,8 @@ namespace HideNSeek
             lastPosition = position;
             Velocity = Vector3.zero;
             pitch = 0f;
+            PostureState.Snap(Posture.Stand);
+            ApplyHeight(controller);
             if (Cam != null)
             {
                 Cam.transform.localEulerAngles = Vector3.zero;
