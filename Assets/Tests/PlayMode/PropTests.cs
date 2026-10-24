@@ -64,7 +64,24 @@ namespace HideNSeek.Tests
 
             Assert.Greater(colliders, 0);
             Assert.AreEqual(colliders, RegisteredBoxes(), "every block is registered with its room");
-            Assert.AreEqual(0, map.PropsIn(new RoomId(0, 0)).Count, "the spawn room stays empty");
+            Assert.IsNotNull(GameObject.Find("Prop_CoolingTower"), "the cooling tower stands in the spawn room");
+        }
+
+        [UnityTest]
+        public IEnumerator SpawnRoomPropsKeepOutOfTheCoolingTower()
+        {
+            GrayboxBootstrap.PropsEnabled = true;
+            yield return Load();
+
+            BoxCollider tower = GameObject.Find("Prop_CoolingTower").GetComponent<BoxCollider>();
+            Bounds towerBounds = tower.bounds;
+            foreach (BoxCollider box in Object.FindObjectsOfType<BoxCollider>())
+            {
+                if (box != tower && box.name.StartsWith("Prop_"))
+                {
+                    Assert.IsFalse(box.bounds.Intersects(towerBounds), box.name + " at " + box.transform.position);
+                }
+            }
         }
 
         [UnityTest]

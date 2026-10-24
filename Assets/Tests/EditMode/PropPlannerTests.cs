@@ -44,6 +44,33 @@ namespace HideNSeek.Tests
         }
 
         [Test]
+        public void TakenCornersGetNoProps()
+        {
+            RoomId spawn = new RoomId(0, 0);
+            (RoomId, int)[] taken = { (spawn, 1) };
+            float cornerX = 0f;
+            float cornerZ = PropPlanner.DefaultSpotRadius;
+            bool spawnGotProps = false;
+            for (ulong seed = 1; seed <= 40; seed++)
+            {
+                foreach (PlannedProp prop in PropPlanner.Plan(layout, new RoomId[0], new SeededRandom(seed),
+                             PropPlanner.DefaultSpotRadius, taken))
+                {
+                    if (!prop.Room.Equals(spawn))
+                    {
+                        continue;
+                    }
+
+                    spawnGotProps = true;
+                    // Corner 1 sits straight along +Z; a passage there would be at a slightly wider radius.
+                    Assert.IsFalse(Math.Abs(prop.OffsetX - cornerX) < 0.01f && prop.OffsetZ > cornerZ - 0.01f, "seed " + seed);
+                }
+            }
+
+            Assert.IsTrue(spawnGotProps, "the room still takes props in its other corners");
+        }
+
+        [Test]
         public void PlanHasAPassageAndACrate()
         {
             for (ulong seed = 1; seed <= 20; seed++)

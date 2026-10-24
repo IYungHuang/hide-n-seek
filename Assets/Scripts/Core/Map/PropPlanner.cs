@@ -29,9 +29,14 @@ namespace HideNSeek.Core
         // Room corners lie at 30 + 60k degrees (x = cos, z = sin); doors sit between them.
         private const int CornerCount = 6;
 
-        public static List<PlannedProp> Plan(IMapLayout layout, IEnumerable<RoomId> keepEmpty, IRandom random, float spotRadius)
+        /// <param name="takenCorners">Corners something else already stands in (such as the cooling tower); no prop goes there.</param>
+        public static List<PlannedProp> Plan(IMapLayout layout, IEnumerable<RoomId> keepEmpty, IRandom random, float spotRadius,
+            IEnumerable<(RoomId Room, int Corner)> takenCorners = null)
         {
             HashSet<RoomId> empty = new HashSet<RoomId>(keepEmpty);
+            HashSet<(RoomId, int)> taken = takenCorners == null
+                ? new HashSet<(RoomId, int)>()
+                : new HashSet<(RoomId, int)>(takenCorners);
             List<RoomId> rooms = new List<RoomId>();
             foreach (RoomId room in layout.Rooms)
             {
@@ -49,10 +54,13 @@ namespace HideNSeek.Core
                 corners.Clear();
                 for (int i = 0; i < CornerCount; i++)
                 {
-                    corners.Add(i);
+                    if (!taken.Contains((room, i)))
+                    {
+                        corners.Add(i);
+                    }
                 }
 
-                for (int n = 0; n < count; n++)
+                for (int n = 0; n < count && corners.Count > 0; n++)
                 {
                     int pick = random.NextInt(corners.Count);
                     int corner = corners[pick];
@@ -67,8 +75,8 @@ namespace HideNSeek.Core
                 }
             }
 
-            Ensure(plan, rooms, PropKind.LowPassage, spotRadius, random);
-            Ensure(plan, rooms, PropKind.Crate, spotRadius, random);
+            Ensure(plan, rooms, taken, PropKind.LowPassage, spotRadius, random);
+            Ensure(plan, rooms, taken, PropKind.Crate, spotRadius, random);
             return plan;
         }
 
@@ -91,7 +99,8 @@ namespace HideNSeek.Core
         }
 
         /// <summary>Every run gets at least one of <paramref name="kind"/>, in a free corner of some room.</summary>
-        private static void Ensure(List<PlannedProp> plan, List<RoomId> rooms, PropKind kind, float spotRadius, IRandom random)
+        private static void Ensure(List<PlannedProp> plan, List<RoomId> rooms, HashSet<(RoomId, int)> taken, PropKind kind,
+            float spotRadius, IRandom random)
         {
             if (rooms.Count == 0 || plan.Exists(p => p.Kind == kind))
             {
@@ -104,7 +113,7 @@ namespace HideNSeek.Core
                 RoomId room = rooms[(start + i) % rooms.Count];
                 for (int corner = 0; corner < CornerCount; corner++)
                 {
-                    if (kind == PropKind.LowPassage && !TakesPassage(corner))
+                    if (taken.Contains((room, corner)) || (kind == PropKind.LowPassage && !TakesPassage(corner)))
                     {
                         continue;
                     }

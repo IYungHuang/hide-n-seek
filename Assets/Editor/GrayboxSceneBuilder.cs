@@ -9,6 +9,7 @@ namespace HideNSeek.EditorTools
     {
         private const string SceneFolder = "Assets/Scenes";
         private const string ScenePath = SceneFolder + "/Graybox.unity";
+        private const string CoolingTowerPath = "Assets/Art/Props/CoolingTower.fbx";
 
         [MenuItem("Hide-N-Seek/Build Graybox Scene")]
         public static void Build()
@@ -16,7 +17,12 @@ namespace HideNSeek.EditorTools
             Scene scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
 
             GameObject bootstrap = new GameObject("GrayboxBootstrap");
-            bootstrap.AddComponent<GrayboxBootstrap>();
+            GrayboxBootstrap graybox = bootstrap.AddComponent<GrayboxBootstrap>();
+            graybox.CoolingTowerModel = AssetDatabase.LoadAssetAtPath<GameObject>(CoolingTowerPath);
+            if (graybox.CoolingTowerModel == null)
+            {
+                Debug.LogWarning("No cooling tower model at " + CoolingTowerPath + "; the spawn room stays empty.");
+            }
 
             if (!AssetDatabase.IsValidFolder(SceneFolder))
             {
