@@ -66,9 +66,9 @@ namespace HideNSeek.Tests
             }
 
             oni.enabled = true;
-            for (int i = 0; i < 6; i++)
+            for (int i = 0; i < 90; i++)
             {
-                yield return null; // notice and start moving
+                yield return null; // notice and get up to speed (a 150 kg oni needs about 1.3 s)
             }
 
             Vector3 start = oni.transform.position;

@@ -127,5 +127,108 @@ namespace HideNSeek.Tests
             Assert.Less(Vector3.Distance(before, player.transform.position), 0.1f, "no bounce once the key is released");
             Object.Destroy(wall);
         }
+
+        private OniController WakeOneOni()
+        {
+            OniController[] onis = Object.FindObjectsOfType<OniController>();
+            return onis[0];
+        }
+
+        /// <summary>Player stands still in plain view 4.5 m to the right; the oni starts from rest facing it.</summary>
+        private IEnumerator StartAChase(OniController oni, bool tired)
+        {
+            player.Teleport(c + Vector3.right * 4.5f + Vector3.up * 0.1f);
+            player.transform.rotation = Quaternion.LookRotation(Vector3.left, Vector3.up);
+            yield return Frames(90); // let the landing noise from the teleport fade
+            oni.ResetOni();
+            oni.transform.position = c - Vector3.right * 4.5f + Vector3.up;
+            oni.transform.rotation = Quaternion.LookRotation(Vector3.right, Vector3.up);
+            Physics.SyncTransforms();
+            oni.Stamina.Reset();
+            if (tired)
+            {
+                oni.Stamina.Tick(9f, true);
+            }
+
+            oni.enabled = true;
+        }
+
+        private static float Flat(Vector3 v) => new Vector3(v.x, 0f, v.z).magnitude;
+
+        [UnityTest]
+        public IEnumerator TheOniTakesTimeToGetUpToAChase()
+        {
+            yield return Setup();
+            OniController oni = WakeOneOni();
+            yield return StartAChase(oni, false);
+            yield return Frames(6);
+            Assert.Less(Flat(oni.Velocity), 1.0f, "a tenth of a second in");
+
+            float fastest = 0f;
+            for (int i = 0; i < 100 && oni.State == OniState.Chase; i++)
+            {
+                yield return null;
+                fastest = Mathf.Max(fastest, Flat(oni.Velocity));
+            }
+
+            Assert.AreEqual(4.59f, fastest, 0.25f, "up to a chase within two seconds");
+        }
+
+        [UnityTest]
+        public IEnumerator ATiredOniStillOnlyReachesItsWalk()
+        {
+            yield return Setup();
+            OniController oni = WakeOneOni();
+            yield return StartAChase(oni, true);
+            yield return Frames(3); // skip the frame the test moved it
+            float fastest = 0f;
+            for (int i = 0; i < 120; i++)
+            {
+                yield return null;
+                fastest = Mathf.Max(fastest, Flat(oni.Velocity));
+            }
+
+            Assert.LessOrEqual(fastest, 2.52f * 1.05f);
+            Assert.Greater(fastest, 2f, "but it does get to its walk");
+        }
+
+        [UnityTest]
+        public IEnumerator TheOniSlidesToAStopWhenItStopsWanting()
+        {
+            yield return Setup();
+            OniController oni = WakeOneOni();
+            yield return StartAChase(oni, false);
+            yield return Frames(45);
+            float before = Flat(oni.Velocity);
+            Assert.Greater(before, 2.5f, "running");
+
+            oni.ChaseSpeed = 0f;
+            oni.InvestigateSpeed = 0f;
+            oni.PatrolSpeed = 0f;
+            yield return null;
+            Assert.Greater(Flat(oni.Velocity), before * 0.7f, "still moving right after");
+
+            yield return Frames(90);
+            Assert.Less(Flat(oni.Velocity), 0.05f, "stopped within a second and a half");
+        }
+
+        [UnityTest]
+        public IEnumerator PushedOffAWallTheOniKeepsNoStoredSpeed()
+        {
+            yield return Setup();
+            OniController oni = WakeOneOni();
+            // A knee-high wall between them: the oni sees over it and runs straight into it.
+            GameObject wall = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            wall.name = "WallTest";
+            wall.transform.position = c + Vector3.up * 0.5f;
+            wall.transform.localScale = new Vector3(0.4f, 1f, 8f);
+            Physics.SyncTransforms();
+            yield return StartAChase(oni, false);
+            yield return Frames(150);
+
+            Assert.Less(oni.PlanarVelocity.magnitude, 0.5f, "pressed against the wall, nothing stored");
+            Assert.Less(oni.transform.position.x, c.x, "and it did not go through");
+            Object.Destroy(wall);
+        }
     }
 }

@@ -42,10 +42,16 @@ namespace HideNSeek
         /// <summary>The oni's wind: a long chase leaves it spent and slow.</summary>
         public OniStamina Stamina { get; } = new OniStamina();
 
+        /// <summary>How much the oni can still give: a spent oni has nothing left (it drops to its walk).</summary>
+        public float CurrentEffort => Stamina.IsExhausted ? 0f : 1f;
+
         /// <summary>Chase speed right now: a spent oni only manages a patrol walk.</summary>
-        public float CurrentChaseSpeed => Stamina.IsExhausted ? PatrolSpeed : ChaseSpeed;
+        public float CurrentChaseSpeed => Effort.TopSpeed(PatrolSpeed, ChaseSpeed, CurrentEffort);
 
         public Vector3 Velocity { get; private set; }
+
+        /// <summary>The horizontal speed the body is carrying (y is 0); inertia changes it a little each frame.</summary>
+        public Vector3 PlanarVelocity => new Vector3(planar.X, 0f, planar.Z);
 
         /// <summary>What the views were last told this oni is doing.</summary>
         public CharacterPose Pose { get; private set; }
@@ -80,6 +86,8 @@ namespace HideNSeek
         private float pushDragUntil;
         private ICharacterView[] views;
         private float lastYaw;
+        private Planar planar;
+        private Vector3 pressing;
 
         public void Setup(
             IReadOnlyList<PlayerRig> playerRigs,
@@ -124,6 +132,8 @@ namespace HideNSeek
 
             lastPosition = transform.position;
             Velocity = Vector3.zero;
+            planar = default;
+            pressing = Vector3.zero;
         }
 
         private void Update()
@@ -157,6 +167,7 @@ namespace HideNSeek
                 IsAtAmbushSpot = false;
             }
 
+            pressing = Vector3.zero;
             bool wasScanning = IsScanning;
             IsScanning = intent.Scan;
             IsHolding = intent.Hold;
@@ -173,7 +184,10 @@ namespace HideNSeek
                 Move(intent);
             }
 
+            Drive();
+            Vector3 beforeScenery = transform.position;
             ResolveScenery();
+            KeepOnlyWhatMoved(beforeScenery);
             TryCatch();
 
             if (Time.deltaTime > 0f)
@@ -407,7 +421,8 @@ namespace HideNSeek
             if (toSpot.magnitude > 0.25f)
             {
                 IsAtAmbushSpot = false;
-                MoveToward(spot, PatrolSpeed * SpeedFactor());
+                float arrive = BodyMotion.ApproachSpeed(PatrolSpeed * SpeedFactor(), toSpot.magnitude - 0.2f, 180f, Body.BrakeForce / Body.Mass);
+                MoveToward(spot, arrive);
                 return;
             }
 
@@ -476,10 +491,22 @@ namespace HideNSeek
 
             float speed = intent.State == OniState.Chase
                 ? CurrentChaseSpeed
-                : (intent.State == OniState.Investigate ? InvestigateSpeed : PatrolSpeed);
-            MoveToward(target, speed * SpeedFactor());
+                : Effort.TopSpeed(PatrolSpeed, intent.State == OniState.Investigate ? InvestigateSpeed : PatrolSpeed, CurrentEffort);
+            speed *= SpeedFactor();
+            if (target != next.Center)
+            {
+                // Heading for a doorway: arrive no faster than the turn into the next room allows.
+                Vector3 toDoor = target - transform.position;
+                Vector3 onward = next.Center - target;
+                toDoor.y = 0f;
+                onward.y = 0f;
+                speed = BodyMotion.ApproachSpeed(speed, toDoor.magnitude, Vector3.Angle(toDoor, onward), Body.BrakeForce / Body.Mass);
+            }
+
+            MoveToward(target, speed);
         }
 
+        /// <summary>Wants to head for <paramref name="target"/> at <paramref name="speed"/>; <see cref="Drive"/> does the moving.</summary>
         private void MoveToward(Vector3 target, float speed)
         {
             if (speed <= 0f)
@@ -487,20 +514,50 @@ namespace HideNSeek
                 return;
             }
 
-            Vector3 flatTarget = new Vector3(target.x, transform.position.y, target.z);
-            Vector3 direction = flatTarget - transform.position;
+            Vector3 direction = target - transform.position;
             direction.y = 0f;
             if (direction.sqrMagnitude < 0.001f)
             {
                 return;
             }
 
-            transform.position = Vector3.MoveTowards(transform.position, flatTarget, speed * Time.deltaTime);
+            pressing = direction.normalized * speed;
+
             transform.rotation = Quaternion.Slerp(
                 transform.rotation,
                 Quaternion.LookRotation(direction.normalized),
                 12f * Time.deltaTime
             );
+        }
+
+        /// <summary>Inertia: the carried speed chases what the oni wants, and the oni moves by what it carries.</summary>
+        private void Drive()
+        {
+            planar = BodyMotion.Step(
+                planar, new Planar(pressing.x, pressing.z), Body.Mass,
+                Effort.DriveForce(Body.DriveForce, CurrentEffort), Body.BrakeForce, Time.deltaTime);
+            transform.position += PlanarVelocity * Time.deltaTime;
+        }
+
+        /// <summary>A wall that pushed the oni back also took the speed it was carrying into it.</summary>
+        private void KeepOnlyWhatMoved(Vector3 beforeScenery)
+        {
+            if (Time.deltaTime <= 0f || (transform.position - beforeScenery).sqrMagnitude < 1e-8f)
+            {
+                return;
+            }
+
+            Vector3 start = beforeScenery - PlanarVelocity * Time.deltaTime;
+            Vector3 moved = (transform.position - start) / Time.deltaTime;
+            Planar actual = new Planar(moved.x, moved.z);
+            float carried = planar.Length;
+            if (actual.Length > carried && actual.Length > 0f)
+            {
+                float scale = carried / actual.Length;
+                actual = new Planar(actual.X * scale, actual.Z * scale);
+            }
+
+            planar = actual;
         }
 
         /// <summary>The brain's target if it is still in the maze, otherwise the nearest player that is.</summary>
