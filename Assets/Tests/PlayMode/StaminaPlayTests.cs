@@ -121,7 +121,7 @@ namespace HideNSeek.Tests
             GrayboxGame game = Object.FindObjectOfType<GrayboxGame>();
 
             float waited = 0f;
-            while (stamina.InjuryCount == 0 && waited < 15f)
+            while (stamina.InjuryCount == 0 && waited < 25f) // 16 s stay limit (D-041) plus the spike tick
             {
                 yield return null;
                 waited += Time.deltaTime;

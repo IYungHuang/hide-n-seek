@@ -5,7 +5,7 @@ namespace HideNSeek
 {
     public class PlayerPressure : MonoBehaviour
     {
-        public float SafeSeconds = 8f;
+        public float SafeSeconds = 16f;
         public float RaisedSeconds = 2f;
         public float DamageInterval = 1.5f;
         public int DamagePerTick = 1;

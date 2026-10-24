@@ -33,22 +33,22 @@ namespace HideNSeek.Tests
             player.InputSource = new ScriptedPlayerInput();
             Time.captureFramerate = 60;
 
-            Assert.AreEqual(8f, pressure.SafeSeconds);
+            Assert.AreEqual(16f, pressure.SafeSeconds, "each room allows 16 s (D-041)");
 
-            for (int i = 0; i < 60 * 7 + 30; i++)
+            for (int i = 0; i < 60 * 15 + 30; i++)
             {
                 yield return null;
             }
 
-            Assert.IsFalse(pressure.IsOverstay, "7.5 s in: still safe");
-            Assert.Greater(pressure.CurrentRoomTime, 7f);
+            Assert.IsFalse(pressure.IsOverstay, "15.5 s in: still safe");
+            Assert.Greater(pressure.CurrentRoomTime, 15f);
 
             for (int i = 0; i < 60 * 1; i++)
             {
                 yield return null;
             }
 
-            Assert.IsTrue(pressure.IsOverstay, "8.5 s in: the spikes are up");
+            Assert.IsTrue(pressure.IsOverstay, "16.5 s in: the spikes are up");
         }
     }
 }
