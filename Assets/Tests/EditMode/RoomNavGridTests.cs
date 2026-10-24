@@ -1,0 +1,153 @@
+using System;
+using System.Collections.Generic;
+using HideNSeek.Core;
+using NUnit.Framework;
+
+namespace HideNSeek.Tests
+{
+    public class RoomNavGridTests
+    {
+        private const float OniRadius = 0.45f;
+        private const float OniStand = 2.2f;
+        private const float OniCrouch = 1.1f;
+
+        private static RoomNavGrid Grid(IReadOnlyList<PropBox> props, float radius = OniRadius, float crouch = OniCrouch) =>
+            new RoomNavGrid(0f, 0f, 8.5f, props, radius, OniStand, crouch);
+
+        private static List<PropBox> Props(PropKind kind, float x, float z, bool alongX = false) =>
+            new List<PropBox>(PropShapes.Boxes(kind, x, z, alongX));
+
+        /// <summary>A round body of radius <paramref name="inflate"/> at (x, z) touches the box.</summary>
+        private static bool Inside(float x, float z, PropBox box, float inflate)
+        {
+            float dx = Math.Max(0f, Math.Abs(x - box.CenterX) - box.HalfX);
+            float dz = Math.Max(0f, Math.Abs(z - box.CenterZ) - box.HalfZ);
+            return dx * dx + dz * dz < inflate * inflate;
+        }
+
+        [Test]
+        public void EmptyRoomGoesStraight()
+        {
+            RoomNavGrid grid = Grid(new List<PropBox>());
+            Assert.IsTrue(grid.NextWaypoint(-3f, -2f, 4f, 5f, out float wx, out float wz));
+            Assert.AreEqual(4f, wx, 1e-4f);
+            Assert.AreEqual(5f, wz, 1e-4f);
+        }
+
+        [Test]
+        public void RoutesAroundCrate()
+        {
+            List<PropBox> crate = Props(PropKind.Crate, 0f, 0f);
+            RoomNavGrid grid = Grid(crate);
+            Assert.IsFalse(grid.StraightClear(-4f, 0f, 4f, 0f));
+            Assert.IsTrue(grid.NextWaypoint(-4f, 0f, 4f, 0f, out float wx, out float wz));
+
+            Assert.IsFalse(wx == 4f && wz == 0f, "the crate is in the way, so the first waypoint is not the target");
+            Assert.IsTrue(grid.StraightClear(-4f, 0f, wx, wz), "the first leg is clear");
+            Assert.IsFalse(Inside(wx, wz, crate[0], OniRadius), "the waypoint keeps the body off the crate");
+        }
+
+        [Test]
+        public void FollowingWaypointsReachesTheTarget()
+        {
+            List<PropBox> crate = Props(PropKind.Crate, 0f, 0f);
+            RoomNavGrid grid = Grid(crate);
+            float x = -4f;
+            float z = 0.2f;
+            for (int i = 0; i < 400 && (Math.Abs(x - 4f) > 0.05f || Math.Abs(z) > 0.05f); i++)
+            {
+                Assert.IsTrue(grid.NextWaypoint(x, z, 4f, 0f, out float wx, out float wz));
+                float dx = wx - x;
+                float dz = wz - z;
+                float length = (float)Math.Sqrt(dx * dx + dz * dz);
+                float step = Math.Min(0.1f, length);
+                x += dx / length * step;
+                z += dz / length * step;
+                Assert.IsFalse(Inside(x, z, crate[0], OniRadius - 0.05f), $"walked into the crate at ({x},{z})");
+            }
+
+            Assert.AreEqual(4f, x, 0.06f);
+            Assert.AreEqual(0f, z, 0.06f);
+        }
+
+        [Test]
+        public void PassageNeedsCrouchAndTheOniFits()
+        {
+            // A passage along Z, walled in by two long blocks (to past the grid edge) so the only way north is through it.
+            List<PropBox> props = Props(PropKind.LowPassage, 0f, 0f);
+            props.Add(new PropBox(-5.5f, 0f, 4.5f, 1.2f, 0f, 1.5f));
+            props.Add(new PropBox(5.5f, 0f, 4.5f, 1.2f, 0f, 1.5f));
+            RoomNavGrid grid = Grid(props);
+
+            Assert.IsTrue(grid.NeedsCrouch(0f, 0f, 0.1f), "under the roof");
+            Assert.IsFalse(grid.NeedsCrouch(0f, -4f, 0.5f), "well outside");
+            Assert.IsTrue(grid.StraightClear(0f, -4f, 0f, 4f), "crouch cells do not block a body that fits");
+            Assert.IsTrue(grid.NextWaypoint(0f, -4f, 0f, 4f, out float wx, out float wz));
+            Assert.AreEqual(0f, wx, 0.3f, "heads for the passage, the only way through");
+            Assert.Greater(wz, -4f);
+
+            Assert.IsTrue(grid.NextWaypoint(-2f, -4f, 0f, 4f, out wx, out wz));
+            Assert.AreEqual(0f, wx, 0.3f, "from off to the side it still lines up with the passage");
+        }
+
+        [Test]
+        public void TooBigBodyRoutesAround()
+        {
+            List<PropBox> props = Props(PropKind.LowPassage, 0f, 0f);
+            RoomNavGrid grid = Grid(props, radius: 0.7f);
+            Assert.IsTrue(grid.NextWaypoint(0f, -4f, 0f, 4f, out float wx, out float wz));
+            Assert.IsFalse(grid.StraightClear(0f, -4f, 0f, 4f), "the passage is blocked for this body");
+            Assert.Greater(Math.Abs(wx), 0.9f, "goes around the passage, not into it");
+        }
+
+        [Test]
+        public void TooBigBodyStopsOutsideWhenTheTargetIsInside()
+        {
+            List<PropBox> props = Props(PropKind.LowPassage, 0f, 0f);
+            RoomNavGrid grid = Grid(props, radius: 0.7f);
+            float x = 0f;
+            float z = -4f;
+            for (int i = 0; i < 300; i++)
+            {
+                Assert.IsTrue(grid.NextWaypoint(x, z, 0f, 0f, out float wx, out float wz));
+                float dx = wx - x;
+                float dz = wz - z;
+                float length = (float)Math.Sqrt(dx * dx + dz * dz);
+                if (length < 0.01f)
+                {
+                    break;
+                }
+
+                float step = Math.Min(0.1f, length);
+                x += dx / length * step;
+                z += dz / length * step;
+            }
+
+            float distance = (float)Math.Sqrt(x * x + z * z);
+            Assert.Greater(distance, 1.2f, "waits outside the passage");
+            Assert.Less(distance, 2.5f, "but as close as it fits");
+            foreach (PropBox box in props)
+            {
+                Assert.IsFalse(Inside(x, z, box, 0.6f), "never squeezed into the passage");
+            }
+        }
+
+        [Test]
+        public void TooTallCrouchCannotEnter()
+        {
+            List<PropBox> props = Props(PropKind.LowPassage, 0f, 0f);
+            RoomNavGrid grid = Grid(props, crouch: 1.3f);
+            Assert.IsFalse(grid.StraightClear(0f, -4f, 0f, 4f));
+            Assert.AreEqual(1.2f, grid.ClearanceAt(0f, 0f), 1e-4f);
+        }
+
+        [Test]
+        public void TargetOutsideGridIsFree()
+        {
+            RoomNavGrid grid = Grid(Props(PropKind.Crate, 3f, 3f));
+            Assert.IsTrue(grid.NextWaypoint(0f, 0f, 20f, 0f, out float wx, out float wz));
+            Assert.AreEqual(20f, wx, 1e-4f);
+            Assert.AreEqual(0f, wz, 1e-4f);
+        }
+    }
+}

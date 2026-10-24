@@ -1,0 +1,420 @@
+using System;
+using System.Collections.Generic;
+
+namespace HideNSeek.Core
+{
+    /// <summary>
+    /// Where one body can go inside one room, around its props. Each cell knows the clearance overhead: a solid block
+    /// leaves none, a roof leaves the gap under it. A cell is blocked when the body cannot fit even crouched, and needs
+    /// a crouch when it cannot stand. Blocks are inflated by the body's radius, so a body that is too wide for a gap
+    /// finds it closed. Points outside the grid count as free (walls and doors are handled elsewhere).
+    /// </summary>
+    public sealed class RoomNavGrid
+    {
+        /// <summary>A block whose underside is this low is solid to the floor: nothing passes under it.</summary>
+        public const float SolidBelow = 0.3f;
+
+        private const float Diagonal = 1.41421356f;
+        private const float CrouchCost = 2f;
+
+        private readonly float originX;
+        private readonly float originZ;
+        private readonly float cell;
+        private readonly int size;
+        private readonly float standHeight;
+        private readonly float crouchHeight;
+        private readonly float[] clearance;
+
+        // A* scratch, reused between searches.
+        private readonly float[] cost;
+        private readonly int[] parent;
+        private readonly bool[] closed;
+        private readonly List<(float Priority, int Index)> heap = new List<(float Priority, int Index)>();
+        private readonly List<int> path = new List<int>();
+
+        public RoomNavGrid(
+            float centerX, float centerZ, float halfExtent, IReadOnlyList<PropBox> props,
+            float bodyRadius, float standHeight, float crouchHeight, float cellSize = 0.25f)
+        {
+            cell = cellSize;
+            size = Math.Max(1, (int)Math.Ceiling(halfExtent * 2f / cellSize));
+            originX = centerX - size * cellSize * 0.5f;
+            originZ = centerZ - size * cellSize * 0.5f;
+            this.standHeight = standHeight;
+            this.crouchHeight = crouchHeight;
+
+            int count = size * size;
+            clearance = new float[count];
+            cost = new float[count];
+            parent = new int[count];
+            closed = new bool[count];
+            for (int i = 0; i < count; i++)
+            {
+                clearance[i] = float.MaxValue;
+            }
+
+            foreach (PropBox box in props)
+            {
+                float overhead = box.Bottom <= SolidBelow ? 0f : box.Bottom;
+                int minX = Math.Max(0, (int)Math.Floor((box.CenterX - box.HalfX - bodyRadius - originX) / cell));
+                int maxX = Math.Min(size - 1, (int)Math.Floor((box.CenterX + box.HalfX + bodyRadius - originX) / cell));
+                int minZ = Math.Max(0, (int)Math.Floor((box.CenterZ - box.HalfZ - bodyRadius - originZ) / cell));
+                int maxZ = Math.Min(size - 1, (int)Math.Floor((box.CenterZ + box.HalfZ + bodyRadius - originZ) / cell));
+                for (int z = minZ; z <= maxZ; z++)
+                {
+                    for (int x = minX; x <= maxX; x++)
+                    {
+                        float cx = CenterX(x);
+                        float cz = CenterZ(z);
+                        if (Math.Abs(cx - box.CenterX) <= box.HalfX + bodyRadius &&
+                            Math.Abs(cz - box.CenterZ) <= box.HalfZ + bodyRadius)
+                        {
+                            int index = z * size + x;
+                            clearance[index] = Math.Min(clearance[index], overhead);
+                        }
+                    }
+                }
+            }
+        }
+
+        /// <summary>Free height over this point (positive infinity-like when nothing is overhead).</summary>
+        public float ClearanceAt(float x, float z)
+        {
+            int index = IndexOf(x, z);
+            return index < 0 ? float.MaxValue : clearance[index];
+        }
+
+        /// <summary>Nothing on the segment stops this body (a low roof it can crouch under does not).</summary>
+        public bool StraightClear(float ax, float az, float bx, float bz)
+        {
+            float dx = bx - ax;
+            float dz = bz - az;
+            float length = (float)Math.Sqrt(dx * dx + dz * dz);
+            int steps = Math.Max(1, (int)Math.Ceiling(length / (cell * 0.5f)));
+            for (int i = 0; i <= steps; i++)
+            {
+                float t = i / (float)steps;
+                int index = IndexOf(ax + dx * t, az + dz * t);
+                if (index >= 0 && Blocked(index))
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
+        /// <summary>Some cell within <paramref name="lookAhead"/> of the point is too low to stand in.</summary>
+        public bool NeedsCrouch(float x, float z, float lookAhead)
+        {
+            int reach = (int)Math.Ceiling(lookAhead / cell);
+            int cx = (int)Math.Floor((x - originX) / cell);
+            int cz = (int)Math.Floor((z - originZ) / cell);
+            for (int dz = -reach; dz <= reach; dz++)
+            {
+                for (int dx = -reach; dx <= reach; dx++)
+                {
+                    int gx = cx + dx;
+                    int gz = cz + dz;
+                    if (gx < 0 || gz < 0 || gx >= size || gz >= size)
+                    {
+                        continue;
+                    }
+
+                    float ox = CenterX(gx) - x;
+                    float oz = CenterZ(gz) - z;
+                    if (ox * ox + oz * oz > lookAhead * lookAhead + cell * cell)
+                    {
+                        continue;
+                    }
+
+                    float c = clearance[gz * size + gx];
+                    if (c < standHeight && c >= crouchHeight)
+                    {
+                        return true;
+                    }
+                }
+            }
+
+            return false;
+        }
+
+        /// <summary>
+        /// Where to head next on the way from one point to another: the target itself when the way is clear, otherwise
+        /// the furthest point of the shortest route that can be walked to in a straight line. When the target cannot be
+        /// reached (it is inside something this body does not fit), the route ends at the reachable point nearest to it.
+        /// False only when the body stands somewhere it cannot be and there is no free cell next to it.
+        /// </summary>
+        public bool NextWaypoint(float fromX, float fromZ, float toX, float toZ, out float waypointX, out float waypointZ)
+        {
+            waypointX = toX;
+            waypointZ = toZ;
+            if (StraightClear(fromX, fromZ, toX, toZ))
+            {
+                return true;
+            }
+
+            int start = IndexOf(fromX, fromZ);
+            if (start < 0)
+            {
+                return true;
+            }
+
+            if (Blocked(start))
+            {
+                int free = NearestFree(start, 4);
+                if (free < 0)
+                {
+                    waypointX = fromX;
+                    waypointZ = fromZ;
+                    return false;
+                }
+
+                waypointX = CenterX(free % size);
+                waypointZ = CenterZ(free / size);
+                return true;
+            }
+
+            int goal = IndexOf(Clamp(toX, originX), Clamp(toZ, originZ));
+            int end = Search(start, goal);
+            BuildPath(end);
+
+            for (int i = path.Count - 1; i >= 1; i--)
+            {
+                int index = path[i];
+                bool exact = index == goal && !Blocked(goal);
+                float x = exact ? toX : CenterX(index % size);
+                float z = exact ? toZ : CenterZ(index / size);
+                if (StraightClear(fromX, fromZ, x, z))
+                {
+                    waypointX = x;
+                    waypointZ = z;
+                    return true;
+                }
+            }
+
+            if (path.Count >= 2)
+            {
+                waypointX = CenterX(path[1] % size);
+                waypointZ = CenterZ(path[1] / size);
+            }
+            else
+            {
+                // Already as close as this body gets.
+                waypointX = fromX;
+                waypointZ = fromZ;
+            }
+
+            return true;
+        }
+
+        private bool Blocked(int index) => clearance[index] < crouchHeight;
+
+        private float CenterX(int x) => originX + (x + 0.5f) * cell;
+        private float CenterZ(int z) => originZ + (z + 0.5f) * cell;
+
+        private float Clamp(float value, float origin) =>
+            Math.Min(origin + size * cell - cell * 0.5f, Math.Max(origin + cell * 0.5f, value));
+
+        private int IndexOf(float x, float z)
+        {
+            int gx = (int)Math.Floor((x - originX) / cell);
+            int gz = (int)Math.Floor((z - originZ) / cell);
+            if (gx < 0 || gz < 0 || gx >= size || gz >= size)
+            {
+                return -1;
+            }
+
+            return gz * size + gx;
+        }
+
+        private int NearestFree(int from, int rings)
+        {
+            int fx = from % size;
+            int fz = from / size;
+            int best = -1;
+            int bestDistance = int.MaxValue;
+            for (int dz = -rings; dz <= rings; dz++)
+            {
+                for (int dx = -rings; dx <= rings; dx++)
+                {
+                    int x = fx + dx;
+                    int z = fz + dz;
+                    if (x < 0 || z < 0 || x >= size || z >= size || Blocked(z * size + x))
+                    {
+                        continue;
+                    }
+
+                    int distance = dx * dx + dz * dz;
+                    if (distance < bestDistance)
+                    {
+                        bestDistance = distance;
+                        best = z * size + x;
+                    }
+                }
+            }
+
+            return best;
+        }
+
+        /// <summary>A* from start toward goal. Returns the goal, or the reached cell nearest to it when it cannot be reached.</summary>
+        private int Search(int start, int goal)
+        {
+            for (int i = 0; i < cost.Length; i++)
+            {
+                cost[i] = float.MaxValue;
+                parent[i] = -1;
+                closed[i] = false;
+            }
+
+            heap.Clear();
+            cost[start] = 0f;
+            Push(start, goal);
+            int nearest = start;
+            float nearestDistance = Heuristic(start, goal);
+            while (heap.Count > 0)
+            {
+                int current = Pop();
+                if (closed[current])
+                {
+                    continue;
+                }
+
+                closed[current] = true;
+                float distance = Heuristic(current, goal);
+                if (distance < nearestDistance)
+                {
+                    nearestDistance = distance;
+                    nearest = current;
+                }
+
+                if (current == goal)
+                {
+                    return goal;
+                }
+
+                int cx = current % size;
+                int cz = current / size;
+                for (int dz = -1; dz <= 1; dz++)
+                {
+                    for (int dx = -1; dx <= 1; dx++)
+                    {
+                        if (dx == 0 && dz == 0)
+                        {
+                            continue;
+                        }
+
+                        int x = cx + dx;
+                        int z = cz + dz;
+                        if (x < 0 || z < 0 || x >= size || z >= size)
+                        {
+                            continue;
+                        }
+
+                        int next = z * size + x;
+                        if (closed[next] || Blocked(next))
+                        {
+                            continue;
+                        }
+
+                        // No cutting corners past a blocked cell.
+                        if (dx != 0 && dz != 0 && (Blocked(cz * size + x) || Blocked(z * size + cx)))
+                        {
+                            continue;
+                        }
+
+                        float step = dx != 0 && dz != 0 ? Diagonal : 1f;
+                        if (clearance[next] < standHeight)
+                        {
+                            step *= CrouchCost;
+                        }
+
+                        float total = cost[current] + step;
+                        if (total < cost[next])
+                        {
+                            cost[next] = total;
+                            parent[next] = current;
+                            Push(next, goal);
+                        }
+                    }
+                }
+            }
+
+            return nearest;
+        }
+
+        private void BuildPath(int end)
+        {
+            path.Clear();
+            for (int index = end; index >= 0; index = parent[index])
+            {
+                path.Add(index);
+            }
+
+            path.Reverse();
+        }
+
+        private float Heuristic(int index, int goal)
+        {
+            float dx = index % size - goal % size;
+            float dz = index / size - goal / size;
+            return (float)Math.Sqrt(dx * dx + dz * dz);
+        }
+
+        // Entries keep the priority they were pushed with; a cheaper route pushes the cell again and the stale entry is
+        // skipped when popped (it is already closed).
+        private void Push(int index, int goal)
+        {
+            float priority = cost[index] + Heuristic(index, goal);
+            heap.Add((priority, index));
+            int child = heap.Count - 1;
+            while (child > 0)
+            {
+                int up = (child - 1) / 2;
+                if (heap[up].Priority <= priority)
+                {
+                    break;
+                }
+
+                heap[child] = heap[up];
+                child = up;
+            }
+
+            heap[child] = (priority, index);
+        }
+
+        private int Pop()
+        {
+            int top = heap[0].Index;
+            (float Priority, int Index) last = heap[heap.Count - 1];
+            heap.RemoveAt(heap.Count - 1);
+            if (heap.Count == 0)
+            {
+                return top;
+            }
+
+            int at = 0;
+            while (true)
+            {
+                int left = at * 2 + 1;
+                if (left >= heap.Count)
+                {
+                    break;
+                }
+
+                int right = left + 1;
+                int smaller = right < heap.Count && heap[right].Priority < heap[left].Priority ? right : left;
+                if (heap[smaller].Priority >= last.Priority)
+                {
+                    break;
+                }
+
+                heap[at] = heap[smaller];
+                at = smaller;
+            }
+
+            heap[at] = last;
+            return top;
+        }
+    }
+}
