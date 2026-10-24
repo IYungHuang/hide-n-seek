@@ -9,11 +9,15 @@ namespace HideNSeek
     {
         private readonly Dictionary<RoomId, Room> byId = new Dictionary<RoomId, Room>();
         private readonly Dictionary<RoomId, List<PropBox>> props = new Dictionary<RoomId, List<PropBox>>();
+        private readonly List<PassageInfo> passages = new List<PassageInfo>();
         private static readonly List<PropBox> NoProps = new List<PropBox>();
 
         public IMapLayout Layout { get; }
         public List<Door> Doors { get; } = new List<Door>();
         public DoorNoiseLog NoiseLog { get; } = new DoorNoiseLog();
+
+        /// <summary>Every low passage built this run, as plain terrain data for the oni's passage game.</summary>
+        public IReadOnlyList<PassageInfo> Passages => passages;
 
         /// <summary>Goes up whenever a prop is added, so anything built from the props (navigation) knows to rebuild.</summary>
         public int PropVersion { get; private set; }
@@ -57,6 +61,26 @@ namespace HideNSeek
 
             list.Add(box);
             PropVersion++;
+        }
+
+        public void AddPassage(PassageInfo info)
+        {
+            passages.Add(info);
+            PropVersion++;
+        }
+
+        /// <summary>The index of the passage whose zone (footprint plus <paramref name="margin"/> past the mouths) holds the point, or -1.</summary>
+        public int PassageAt(float x, float z, float margin)
+        {
+            for (int i = 0; i < passages.Count; i++)
+            {
+                if (passages[i].InZone(x, z, margin))
+                {
+                    return i;
+                }
+            }
+
+            return -1;
         }
 
         public static RoomId ToId(Room room) => new RoomId(room.Coord.x, room.Coord.y);

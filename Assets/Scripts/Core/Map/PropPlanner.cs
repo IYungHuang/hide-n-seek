@@ -20,6 +20,10 @@ namespace HideNSeek.Core
     public static class PropPlanner
     {
         public const float DefaultSpotRadius = 4.2f;
+
+        /// <summary>Passages sit a little further out and lie along X, so both mouths open into the open room.</summary>
+        public const float PassageSpotRadius = 4.4f;
+
         public const int MaxPerRoom = 2;
 
         // Room corners lie at 30 + 60k degrees (x = cos, z = sin); doors sit between them.
@@ -68,19 +72,21 @@ namespace HideNSeek.Core
             return plan;
         }
 
-        /// <summary>A passage runs along Z, so it only fits the two corners straight north and south of the centre.</summary>
+        /// <summary>A passage is laid along X, so it only fits the two corners straight north and south of the centre.</summary>
         private static bool TakesPassage(int corner) => corner == 1 || corner == 4;
 
         private static PlannedProp At(RoomId room, PropKind kind, int corner, float spotRadius)
         {
+            bool passage = kind == PropKind.LowPassage;
+            float radius = passage ? PassageSpotRadius : spotRadius;
             double angle = Math.PI / 180.0 * (30.0 + 60.0 * corner);
             return new PlannedProp
             {
                 Room = room,
                 Kind = kind,
-                OffsetX = (float)(Math.Cos(angle) * spotRadius),
-                OffsetZ = (float)(Math.Sin(angle) * spotRadius),
-                AlongX = false
+                OffsetX = (float)(Math.Cos(angle) * radius),
+                OffsetZ = (float)(Math.Sin(angle) * radius),
+                AlongX = passage
             };
         }
 

@@ -69,13 +69,19 @@ namespace HideNSeek.Tests
             Assert.IsTrue(onis.All(o => !o.GetComponent<OniBreath>().IsBreathing), "quiet while searching");
 
             // 24 s of finding nothing, without waiting 24 s.
-            Object.FindObjectOfType<GrayboxGame>().Director.Intel.Advance(30f);
+            foreach (OniController oni in onis)
+            {
+                oni.Intel.Advance(30f);
+            }
+
             yield return Frames(10);
 
             OniController ambusher = onis.FirstOrDefault(o => o.State == OniState.Ambush);
             Assert.NotNull(ambusher, "an oni starts ambushing");
             Assert.IsTrue(ambusher.GetComponent<OniBreath>().IsBreathing);
-            Assert.AreEqual(1, onis.Count(o => o.GetComponent<OniBreath>().IsBreathing), "only the ambusher breathes");
+            Assert.IsTrue(
+                onis.All(o => (o.State == OniState.Ambush) == o.GetComponent<OniBreath>().IsBreathing),
+                "every ambusher breathes, and nobody else does");
 
             // A sighting breaks the ambush; the breathing stops with it.
             PlayerController player = Object.FindObjectOfType<PlayerController>();
@@ -90,7 +96,11 @@ namespace HideNSeek.Tests
         public IEnumerator BreathIsSilentWhenMuted()
         {
             yield return Setup();
-            Object.FindObjectOfType<GrayboxGame>().Director.Intel.Advance(30f);
+            foreach (OniController oni in onis)
+            {
+                oni.Intel.Advance(30f);
+            }
+
             yield return Frames(10);
             OniController ambusher = onis.First(o => o.State == OniState.Ambush);
             OniBreath breath = ambusher.GetComponent<OniBreath>();
@@ -102,6 +112,49 @@ namespace HideNSeek.Tests
             GrayboxAudio.Instance.SetMuted(false);
             yield return Frames(3);
             Assert.IsFalse(breath.Source.mute);
+        }
+
+        [UnityTest]
+        public IEnumerator BreathSplitsInTwoPlayer()
+        {
+            GrayboxBootstrap.PlayerCount = 2;
+            try
+            {
+                EditorSceneManager.LoadSceneInPlayMode(
+                    "Assets/Scenes/Graybox.unity",
+                    new UnityEngine.SceneManagement.LoadSceneParameters(UnityEngine.SceneManagement.LoadSceneMode.Single));
+                yield return null;
+                yield return null;
+
+                onis = Object.FindObjectsOfType<OniController>();
+                PlayerController[] players = Object.FindObjectsOfType<PlayerController>();
+                Assert.AreEqual(2, players.Length, "two player mode builds two players");
+                for (int i = 0; i < players.Length; i++)
+                {
+                    players[i].InputSource = new ScriptedPlayerInput();
+                    players[i].Teleport(new Vector3(1000f + i * 3f, 0.1f, 1000f));
+                    players[i].GetComponent<PlayerPressure>().SafeSeconds = 1000000f;
+                }
+
+                Physics.SyncTransforms();
+                foreach (OniController oni in onis)
+                {
+                    oni.Intel.Advance(30f);
+                }
+
+                yield return Frames(10);
+                OniController ambusher = onis.First(o => o.State == OniState.Ambush);
+                OniBreath breath = ambusher.GetComponent<OniBreath>();
+                Assert.NotNull(breath.Ears, "two players get their own ears");
+                Assert.AreEqual(2, breath.Ears.Sources.Count);
+                Assert.IsTrue(breath.Ears.Sources.All(source => source.loop), "the breath loops in each ear");
+                Assert.LessOrEqual(breath.Ears.Sources[0].panStereo, 0f, "player one hears the left half");
+                Assert.GreaterOrEqual(breath.Ears.Sources[1].panStereo, 0f, "player two hears the right half");
+            }
+            finally
+            {
+                GrayboxBootstrap.PlayerCount = 1;
+            }
         }
 
         [UnityTest]

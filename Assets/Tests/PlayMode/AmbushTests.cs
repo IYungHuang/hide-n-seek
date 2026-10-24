@@ -58,7 +58,7 @@ namespace HideNSeek.Tests
             float start = Time.time;
             while (Holder() == null && Time.time - start < maxSeconds)
             {
-                Assert.LessOrEqual(onis.Count(o => o.State == OniState.Ambush), 1, "only one oni ambushes at a time");
+                // Each oni keeps its own no-evidence clock, so two may stand at doors at once (D-043).
                 yield return null;
             }
         }
@@ -152,7 +152,7 @@ namespace HideNSeek.Tests
             yield return WaitForHold(60f);
             Assert.NotNull(Holder());
 
-            OniIntel intel = game.Director.Intel;
+            OniIntel intel = onis[0].Intel;
             intel.ReportSeen(new RoomId(2, 2));
             intel.ReportSeen(new RoomId(2, 1));
             Assert.Greater(intel.Belief[new RoomId(2, 1)], 0.5f);

@@ -17,6 +17,11 @@ namespace HideNSeek
             GameObject root = new GameObject("Prop_" + kind);
             root.transform.position = position;
             RoomId room = RoomMap.ToId(map.Nearest(position));
+            if (kind == PropKind.LowPassage)
+            {
+                map.AddPassage(new PassageInfo(position.x, position.z, alongX));
+            }
+
             foreach (PropBox box in PropShapes.Boxes(kind, position.x, position.z, alongX))
             {
                 float height = box.Top - box.Bottom;

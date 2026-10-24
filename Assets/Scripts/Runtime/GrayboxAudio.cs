@@ -13,6 +13,12 @@ namespace HideNSeek
         /// <summary>A looping, heavy, rapid breath (about 1.6 breaths a second) used by an ambushing oni.</summary>
         public AudioClip BreathClip { get; private set; }
 
+        /// <summary>A heavy foot landing; a walking oni plays this once per stride.</summary>
+        public AudioClip OniStepClip { get; private set; }
+
+        /// <summary>Boots and a knee dragging: what an oni sounds like while it is down low.</summary>
+        public AudioClip OniScrapeClip { get; private set; }
+
         private const int SampleRate = 44100;
 
         private AudioSource source;
@@ -51,8 +57,10 @@ namespace HideNSeek
             win = CreateWin();
             lose = CreateLose();
             BreathClip = CreateBreath();
+            OniStepClip = CreateOniStep();
+            OniScrapeClip = CreateOniScrape();
 
-            Debug.Log("Graybox audio ready: 10 procedural clips.");
+            Debug.Log("Graybox audio ready: 12 procedural clips.");
         }
 
         private void Update()
@@ -87,6 +95,9 @@ namespace HideNSeek
             DestroyClip(alert);
             DestroyClip(win);
             DestroyClip(lose);
+            DestroyClip(BreathClip);
+            DestroyClip(OniStepClip);
+            DestroyClip(OniScrapeClip);
         }
 
         public void PlayFootstep(bool sprinting)
@@ -276,6 +287,35 @@ namespace HideNSeek
                 filtered += (white - filtered) * 0.18f;
                 float rumble = Mathf.Sin(2f * Mathf.PI * 85f * time) * 0.25f;
                 return (filtered * 1.6f + rumble) * envelope * 0.6f;
+            });
+        }
+
+        /// <summary>A big body's weight coming down: a low thud with a short scuff of noise on top.</summary>
+        private static AudioClip CreateOniStep()
+        {
+            const float duration = 0.18f;
+            System.Random random = new System.Random(313);
+            return CreateClip("OniStep", duration, time =>
+            {
+                float envelope = Mathf.Exp(-time * 22f);
+                float noise = (float)(random.NextDouble() * 2.0 - 1.0);
+                float body = Mathf.Sin(2f * Mathf.PI * 58f * time);
+                return (body * 0.75f + noise * 0.3f) * envelope;
+            });
+        }
+
+        /// <summary>A knee and boot dragged along the floor: low-passed noise that swells and fades.</summary>
+        private static AudioClip CreateOniScrape()
+        {
+            const float duration = 0.45f;
+            System.Random random = new System.Random(617);
+            float smoothed = 0f;
+            return CreateClip("OniScrape", duration, time =>
+            {
+                float envelope = Mathf.Min(1f, time * 30f) * Mathf.Exp(-time * 5.5f);
+                float noise = (float)(random.NextDouble() * 2.0 - 1.0);
+                smoothed += (noise - smoothed) * 0.22f;
+                return smoothed * envelope * 1.4f;
             });
         }
 

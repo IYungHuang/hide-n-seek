@@ -514,14 +514,6 @@ namespace HideNSeek
             GrayboxGame game = FindObjectOfType<GrayboxGame>();
             int count = Mathf.Min(OniCount, OniStartCoords.Length);
 
-            OniDirector director = null;
-            if (game != null)
-            {
-                director = game.gameObject.AddComponent<OniDirector>();
-                director.Setup(layout, new BeliefTuning(), SeededRandom.Derive(runSeed, 99UL));
-                game.Director = director;
-            }
-
             for (int i = 0; i < count; i++)
             {
                 Room startRoom = rooms[OniStartCoords[i]];
@@ -532,11 +524,12 @@ namespace HideNSeek
                 OniController controller = oni.AddComponent<OniController>();
                 controller.Setup(
                     game.Players, roomMap, startRoom, SeededRandom.Derive(runSeed, (ulong)i),
-                    director != null ? director.Intel : null, i);
+                    null, i);
                 oni.AddComponent<GrayboxCharacterView>().Build(
                     GrayboxCharacterView.Kind.Oni, controller.Body,
                     i % 2 == 0 ? oniMaterial : oniMaterialAlt, oniEyeMaterial, GrayboxLayers.Oni);
                 oni.AddComponent<OniBreath>();
+                oni.AddComponent<OniFootsteps>();
                 oni.AddComponent<OniVisionFan>().Setup(controller, visionFanMaterial);
                 foreach (Transform part in oni.GetComponentsInChildren<Transform>())
                 {

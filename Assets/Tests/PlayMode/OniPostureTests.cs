@@ -174,6 +174,36 @@ namespace HideNSeek.Tests
         }
 
         [UnityTest]
+        public IEnumerator CrouchedOniCreepsSlowerThanACrouchedPlayer()
+        {
+            yield return Setup();
+            yield return Crouch();
+            GrayboxProps.Spawn(PropKind.LowPassage, room.Center, false, map, null);
+            player.Teleport(room.Center + new Vector3(0f, 0.1f, 0.9f));
+            Physics.SyncTransforms();
+            yield return Frames(5);
+            PlaceOni(new Vector3(0f, 0f, -6f));
+            int before = health.CurrentHealth;
+
+            float fastest = 0f;
+            bool measured = false;
+            for (int i = 0; i < 480 && health.CurrentHealth == before; i++)
+            {
+                yield return null;
+                if (oni.CurrentHeight <= 1.15f)
+                {
+                    measured = true;
+                    Vector3 planar = oni.PlanarVelocity;
+                    fastest = Mathf.Max(fastest, new Vector2(planar.x, planar.z).magnitude);
+                }
+            }
+
+            Assert.IsTrue(measured, "it crouched for the passage");
+            Assert.LessOrEqual(fastest, 1.05f, "a crouched oni creeps at no more than 1 m/s");
+            Assert.Less(fastest, player.CrouchSpeed, "slower than a crouching player");
+        }
+
+        [UnityTest]
         public IEnumerator OniCrouchesIntoPassageAndCatches()
         {
             yield return Setup();

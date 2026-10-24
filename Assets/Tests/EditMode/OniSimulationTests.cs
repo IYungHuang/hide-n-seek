@@ -158,6 +158,97 @@ namespace HideNSeek.Tests
             Assert.LessOrEqual(belief, baseline * 0.85f, "belief " + belief.ToString("F1") + " vs baseline " + baseline.ToString("F1"));
         }
 
+        /// <summary>Two onis on the same abstract map, each with the same simple ears. Reports how long until either finds the walker.</summary>
+        private static float FindTimeTwo(bool shared, ulong seed, float maxSeconds)
+        {
+            SeededRandom world = new SeededRandom(seed * 7919 + 13);
+            OniIntel sharedIntel = shared ? new OniIntel(Layout, new BeliefTuning(), new SeededRandom(seed + 3)) : null;
+            OniBrain[] brains = new OniBrain[2];
+            RoomId[] oni = new RoomId[2];
+            for (int i = 0; i < 2; i++)
+            {
+                brains[i] = new OniBrain(Layout, new SeededRandom(seed + 1 + (ulong)i), new OniTuning(), sharedIntel, i);
+                oni[i] = Layout.Rooms[world.NextInt(Layout.Rooms.Count)];
+                brains[i].Reset(oni[i]);
+            }
+
+            RoomId player;
+            do
+            {
+                player = Layout.Rooms[world.NextInt(Layout.Rooms.Count)];
+            }
+            while (player == oni[0] || player == oni[1]);
+
+            int movingUntil = 0;
+            int ticks = (int)(maxSeconds / Dt);
+            for (int t = 0; t < ticks; t++)
+            {
+                if (t > 0 && t % 25 == 0)
+                {
+                    IReadOnlyList<RoomId> options = Layout.Neighbors(player);
+                    player = options[world.NextInt(options.Count)];
+                    movingUntil = t + 10;
+                }
+
+                bool moving = t < movingUntil;
+                for (int i = 0; i < 2; i++)
+                {
+                    if (oni[i] == player)
+                    {
+                        return t * Dt;
+                    }
+                }
+
+                if (shared)
+                {
+                    sharedIntel.Advance(Dt);
+                }
+
+                for (int i = 0; i < 2; i++)
+                {
+                    bool adjacent = Layout.Neighbors(oni[i]).Contains(player);
+                    PlayerObservation p = new PlayerObservation { PlayerId = 0, Room = player, Distance = 60f, NoiseLevel = 0.05f };
+                    if (adjacent && moving && world.NextFloat() < 0.05f)
+                    {
+                        p.Distance = 10f;
+                        p.Moving = true;
+                        p.MovingRecently = true;
+                        p.NoiseLevel = 0.35f;
+                    }
+
+                    OniIntent intent = brains[i].Tick(Dt, oni[i], new List<PlayerObservation> { p });
+                    if (t % OniStepTicks == 0 && !intent.Scan && !intent.Hold && !intent.PursueDirect)
+                    {
+                        oni[i] = intent.NextRoom;
+                    }
+                }
+            }
+
+            return maxSeconds;
+        }
+
+        [Test]
+        public void TwoOnisFindTimeSharedVersusOwn()
+        {
+            float shared = 0f;
+            float own = 0f;
+            const int games = 300;
+            for (int i = 0; i < games; i++)
+            {
+                ulong seed = (ulong)i + 1;
+                shared += FindTimeTwo(true, seed, 300f);
+                own += FindTimeTwo(false, seed, 300f);
+            }
+
+            shared /= games;
+            own /= games;
+            TestContext.WriteLine(
+                "SIM two onis: shared " + shared.ToString("F1") + " s, own " + own.ToString("F1") + " s, ratio " +
+                (own / shared).ToString("F2"));
+            Assert.Less(shared, 300f, "the shared pair finds the walker");
+            Assert.Less(own, 300f, "the two own-mind onis find the walker");
+        }
+
         /// <summary>Onis that never find anyone: ambush share of time (travel included) and how many ambushes there were.</summary>
         private static void BlindRun(int onis, float seconds, out float share, out int ambushes, out int[] perOni, out bool overlap)
         {

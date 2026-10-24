@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using HideNSeek.Core;
 using UnityEngine;
 
@@ -8,10 +9,15 @@ namespace HideNSeek
     public class OniBreath : MonoBehaviour
     {
         public const float AudibleDistance = 10f;
+        private const float BreathVolume = 0.9f;
 
         private OniController oni;
 
+        /// <summary>The single-player 3D source.</summary>
         public AudioSource Source { get; private set; }
+
+        /// <summary>The per-player sources, or null unless exactly two players are in the match.</summary>
+        public SplitEars Ears { get; private set; }
 
         /// <summary>The oni is ambushing, so it should be breathing (true even when the machine has no audio device).</summary>
         public bool IsBreathing { get; private set; }
@@ -27,7 +33,7 @@ namespace HideNSeek
             Source.minDistance = 2f;
             Source.maxDistance = AudibleDistance;
             Source.dopplerLevel = 0f;
-            Source.volume = 0.9f;
+            Source.volume = BreathVolume;
         }
 
         private void Update()
@@ -35,6 +41,31 @@ namespace HideNSeek
             GrayboxAudio audio = GrayboxAudio.Instance;
             IsBreathing = oni != null && (oni.State == OniState.Ambush || oni.Stamina.IsExhausted) && audio != null && audio.BreathClip != null;
             Source.mute = audio != null && audio.Muted;
+
+            IReadOnlyList<PlayerRig> rigs = GrayboxGame.Instance != null ? GrayboxGame.Instance.Players : null;
+            if (rigs != null && rigs.Count == 2)
+            {
+                // Two players each hear the breath panned into their own half; the shared 3D source stays quiet.
+                if (Ears == null)
+                {
+                    Ears = new SplitEars();
+                }
+
+                Ears.Setup(transform, 2);
+                if (Source.isPlaying)
+                {
+                    Source.Stop();
+                }
+
+                Ears.Loop(audio != null ? audio.BreathClip : null, IsBreathing, rigs, AudibleDistance, BreathVolume);
+                return;
+            }
+
+            if (Ears != null)
+            {
+                Ears.Dispose();
+                Ears = null;
+            }
 
             if (IsBreathing && !Source.isPlaying)
             {

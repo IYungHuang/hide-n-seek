@@ -93,6 +93,67 @@ namespace HideNSeek.Tests
         }
 
         [Test]
+        public void PassagesLieAlongX()
+        {
+            for (ulong seed = 1; seed <= 20; seed++)
+            {
+                foreach (PlannedProp prop in Plan(seed))
+                {
+                    if (prop.Kind != PropKind.LowPassage)
+                    {
+                        continue;
+                    }
+
+                    Assert.IsTrue(prop.AlongX, "seed " + seed + ": a passage lies along X");
+                    Assert.AreEqual(4.4f, Math.Abs(prop.OffsetZ), 1e-3f, "seed " + seed + ": in a north or south corner");
+                }
+            }
+        }
+
+        [Test]
+        public void PassageMouthsStayInsideTheRoom()
+        {
+            const float inflate = 0.45f;
+            const float radius = 7.5f - 0.25f;
+            for (ulong seed = 1; seed <= 20; seed++)
+            {
+                foreach (PlannedProp prop in Plan(seed))
+                {
+                    if (prop.Kind != PropKind.LowPassage)
+                    {
+                        continue;
+                    }
+
+                    PassageInfo passage = new PassageInfo(prop.OffsetX, prop.OffsetZ, prop.AlongX);
+                    for (int end = 0; end < 2; end++)
+                    {
+                        passage.Mouth(end, 1f, out float x, out float z);
+                        foreach (float dx in new[] { -inflate, inflate })
+                        {
+                            foreach (float dz in new[] { -inflate, inflate })
+                            {
+                                Assert.IsTrue(
+                                    IsInsideHex(x + dx, z + dz, radius),
+                                    $"seed {seed}: mouth {end} at ({x},{z}) leaves the room");
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        private static bool IsInsideHex(float x, float z, float radius)
+        {
+            double apothem = radius * Math.Sqrt(3.0) * 0.5;
+            if (Math.Abs(x) > apothem)
+            {
+                return false;
+            }
+
+            return Math.Abs(z) <= radius - Math.Abs(x) / Math.Sqrt(3.0);
+        }
+
+        [Test]
         public void LowPassageShape()
         {
             IReadOnlyList<PropBox> boxes = PropShapes.Boxes(PropKind.LowPassage, 0f, 0f, false);

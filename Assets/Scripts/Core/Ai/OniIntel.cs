@@ -39,6 +39,10 @@ namespace HideNSeek.Core
         public BeliefTuning Tuning => tuning;
         public BeliefMap Belief { get; }
         public RouteHabits Habits { get; } = new RouteHabits();
+
+        /// <summary>How this oni has seen each player use low passages (through or turn back).</summary>
+        public PassageHabits Passages { get; } = new PassageHabits();
+
         public float SecondsSinceEvidence { get; private set; }
 
         public OniIntel(IMapLayout layout, BeliefTuning tuning, IRandom random = null)
@@ -53,6 +57,7 @@ namespace HideNSeek.Core
         {
             Belief.Reset();
             Habits.Reset();
+            Passages.Reset();
             claims.Clear();
             knownOnis.Clear();
             lastEvidenceRoom = null;

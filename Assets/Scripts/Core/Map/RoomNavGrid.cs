@@ -85,7 +85,11 @@ namespace HideNSeek.Core
         }
 
         /// <summary>Nothing on the segment stops this body (a low roof it can crouch under does not).</summary>
-        public bool StraightClear(float ax, float az, float bx, float bz)
+        public bool StraightClear(float ax, float az, float bx, float bz) =>
+            StraightClear(ax, az, bx, bz, true);
+
+        /// <summary>As above; with <paramref name="allowCrouch"/> false a low cell is as solid as a wall.</summary>
+        public bool StraightClear(float ax, float az, float bx, float bz, bool allowCrouch)
         {
             float dx = bx - ax;
             float dz = bz - az;
@@ -95,7 +99,7 @@ namespace HideNSeek.Core
             {
                 float t = i / (float)steps;
                 int index = IndexOf(ax + dx * t, az + dz * t);
-                if (index >= 0 && Blocked(index))
+                if (index >= 0 && BlockedAt(index, allowCrouch))
                 {
                     return false;
                 }
@@ -145,11 +149,16 @@ namespace HideNSeek.Core
         /// reached (it is inside something this body does not fit), the route ends at the reachable point nearest to it.
         /// False only when the body stands somewhere it cannot be and there is no free cell next to it.
         /// </summary>
-        public bool NextWaypoint(float fromX, float fromZ, float toX, float toZ, out float waypointX, out float waypointZ)
+        public bool NextWaypoint(float fromX, float fromZ, float toX, float toZ, out float waypointX, out float waypointZ) =>
+            NextWaypoint(fromX, fromZ, toX, toZ, true, out waypointX, out waypointZ);
+
+        /// <summary>As above; with <paramref name="allowCrouch"/> false the route only uses cells this body can stand in.</summary>
+        public bool NextWaypoint(
+            float fromX, float fromZ, float toX, float toZ, bool allowCrouch, out float waypointX, out float waypointZ)
         {
             waypointX = toX;
             waypointZ = toZ;
-            if (StraightClear(fromX, fromZ, toX, toZ))
+            if (StraightClear(fromX, fromZ, toX, toZ, allowCrouch))
             {
                 return true;
             }
@@ -160,9 +169,9 @@ namespace HideNSeek.Core
                 return true;
             }
 
-            if (Blocked(start))
+            if (BlockedAt(start, allowCrouch))
             {
-                int free = NearestFree(start, 4);
+                int free = NearestFree(start, 4, allowCrouch);
                 if (free < 0)
                 {
                     waypointX = fromX;
@@ -176,16 +185,16 @@ namespace HideNSeek.Core
             }
 
             int goal = IndexOf(Clamp(toX, originX), Clamp(toZ, originZ));
-            int end = Search(start, goal);
+            int end = Search(start, goal, allowCrouch);
             BuildPath(end);
 
             for (int i = path.Count - 1; i >= 1; i--)
             {
                 int index = path[i];
-                bool exact = index == goal && !Blocked(goal);
+                bool exact = index == goal && !BlockedAt(goal, allowCrouch);
                 float x = exact ? toX : CenterX(index % size);
                 float z = exact ? toZ : CenterZ(index / size);
-                if (StraightClear(fromX, fromZ, x, z))
+                if (StraightClear(fromX, fromZ, x, z, allowCrouch))
                 {
                     waypointX = x;
                     waypointZ = z;
@@ -208,7 +217,7 @@ namespace HideNSeek.Core
             return true;
         }
 
-        private bool Blocked(int index) => clearance[index] < crouchHeight;
+        private bool BlockedAt(int index, bool allowCrouch) => clearance[index] < (allowCrouch ? crouchHeight : standHeight);
 
         private float CenterX(int x) => originX + (x + 0.5f) * cell;
         private float CenterZ(int z) => originZ + (z + 0.5f) * cell;
@@ -228,7 +237,7 @@ namespace HideNSeek.Core
             return gz * size + gx;
         }
 
-        private int NearestFree(int from, int rings)
+        private int NearestFree(int from, int rings, bool allowCrouch)
         {
             int fx = from % size;
             int fz = from / size;
@@ -240,7 +249,7 @@ namespace HideNSeek.Core
                 {
                     int x = fx + dx;
                     int z = fz + dz;
-                    if (x < 0 || z < 0 || x >= size || z >= size || Blocked(z * size + x))
+                    if (x < 0 || z < 0 || x >= size || z >= size || BlockedAt(z * size + x, allowCrouch))
                     {
                         continue;
                     }
@@ -258,7 +267,7 @@ namespace HideNSeek.Core
         }
 
         /// <summary>A* from start toward goal. Returns the goal, or the reached cell nearest to it when it cannot be reached.</summary>
-        private int Search(int start, int goal)
+        private int Search(int start, int goal, bool allowCrouch)
         {
             for (int i = 0; i < cost.Length; i++)
             {
@@ -312,19 +321,20 @@ namespace HideNSeek.Core
                         }
 
                         int next = z * size + x;
-                        if (closed[next] || Blocked(next))
+                        if (closed[next] || BlockedAt(next, allowCrouch))
                         {
                             continue;
                         }
 
                         // No cutting corners past a blocked cell.
-                        if (dx != 0 && dz != 0 && (Blocked(cz * size + x) || Blocked(z * size + cx)))
+                        if (dx != 0 && dz != 0 &&
+                            (BlockedAt(cz * size + x, allowCrouch) || BlockedAt(z * size + cx, allowCrouch)))
                         {
                             continue;
                         }
 
                         float step = dx != 0 && dz != 0 ? Diagonal : 1f;
-                        if (clearance[next] < standHeight)
+                        if (allowCrouch && clearance[next] < standHeight)
                         {
                             step *= CrouchCost;
                         }

@@ -21,6 +21,12 @@ namespace HideNSeek
         /// <summary>Sight, hearing and scan numbers. Public so tests and tuning can adjust them per oni.</summary>
         public OniTuning Tuning = new OniTuning();
 
+        /// <summary>The numbers of the low-passage game: how long to wait at a far mouth, how far outside it to stand.</summary>
+        public PassageTuning Passage = new PassageTuning();
+
+        /// <summary>This oni's own passage plan for the player it last found in a crawl; null until setup.</summary>
+        public PassageGame PassagePlay { get; private set; }
+
         /// <summary>The numbers the rules use for this character. A model swap changes these, not the code.</summary>
         public BodySpec Body = BodySpec.Oni();
 
@@ -34,6 +40,10 @@ namespace HideNSeek
             transform.position + Vector3.up * (Body.EyeHeight * Body.Scale(CurrentHeight)) + transform.forward * Body.EyeForward;
 
         public Room CurrentRoom { get; private set; }
+
+        /// <summary>This oni's own memory of the run (belief, habits, passage habits); never shared with another oni.</summary>
+        public OniIntel Intel => brain?.Intel;
+
         public OniState State => brain != null ? brain.State : OniState.Patrol;
         public bool IsChasing => State == OniState.Chase;
         /// <summary>The oni currently sees at least one player.</summary>
@@ -120,6 +130,9 @@ namespace HideNSeek
         /// <summary>Crouched, the oni creeps at this share of the speed it wants.</summary>
         public float CrouchSpeedFactor = 0.4f;
 
+        /// <summary>Crouched, it never creeps faster than this; a crawling player (1.4) can get away along a passage.</summary>
+        public float CrouchTopSpeed = 1.0f;
+
         /// <summary>How far ahead (beyond its radius) the oni starts ducking for a low way: a full bend at chase speed covers about 2.3 m.</summary>
         public float CrouchLookAhead = 3f;
 
@@ -131,6 +144,9 @@ namespace HideNSeek
 
         private float appliedHeight = -1f;
         private Vector3 steerPoint;
+        private readonly Dictionary<int, Vector3> lastPerceived = new Dictionary<int, Vector3>();
+        private IRandom passageRandom;
+        private bool standingOnly;
 
         public void Setup(
             IReadOnlyList<PlayerRig> playerRigs,
@@ -145,6 +161,9 @@ namespace HideNSeek
             map = roomMap;
             startingRoom = startRoom;
             brain = new OniBrain(roomMap.Layout, random, Tuning, intel, oniId);
+            PassagePlay = new PassageGame(Passage);
+            ulong passageSeed = (ulong)(uint)random.NextInt(int.MaxValue) * 0x9E3779B97F4A7C15UL ^ (ulong)(oniId + 1);
+            passageRandom = new SeededRandom(passageSeed);
 
             // A trigger shape used only to measure and undo overlap with walls; it never blocks the player or rays.
             bodyShape = gameObject.AddComponent<CapsuleCollider>();
@@ -168,6 +187,9 @@ namespace HideNSeek
             appliedHeight = CurrentHeight;
             Stamina.Reset();
             System.Array.Clear(seen, 0, seen.Length);
+            PassagePlay?.Clear();
+            lastPerceived.Clear();
+            standingOnly = false;
 
             if (startingRoom != null)
             {
@@ -216,7 +238,19 @@ namespace HideNSeek
             bool wasScanning = IsScanning;
             IsScanning = intent.Scan;
             IsHolding = intent.Hold;
-            if (intent.Scan)
+
+            UpdatePassageGame(intent, Time.deltaTime);
+            bool passageDriving = PassagePlay.Active && !(intent.PursueDirect && canSeePlayer);
+            standingOnly = passageDriving && PassagePlay.Plan == PassagePlan.Flank;
+
+            if (passageDriving)
+            {
+                // The crawl game is its own deliberate move: no scanning or ambush hold on top of it.
+                IsScanning = false;
+                IsHolding = false;
+                MoveInPassage();
+            }
+            else if (intent.Scan)
             {
                 Sweep(wasScanning);
             }
@@ -302,7 +336,7 @@ namespace HideNSeek
                 }
 
                 PlayerController player = rig.Controller;
-                observations.Add(new PlayerObservation
+                PlayerObservation observation = new PlayerObservation
                 {
                     PlayerId = rig.Id,
                     Room = RoomMap.ToId(map.Nearest(rig.transform.position)),
@@ -315,9 +349,23 @@ namespace HideNSeek
                     LandingNoisy = IsLoudMoment(player),
                     Overstay = rig.Pressure.IsOverstay,
                     NoiseLevel = player.NoiseLevel
-                });
+                };
+                observations.Add(observation);
+
+                // The crawl game may only use this oni's own evidence: remember where it last noticed each player.
+                if (Perceives(observation, player))
+                {
+                    lastPerceived[rig.Id] = rig.transform.position;
+                }
             }
         }
+
+        /// <summary>One rule for noticing a player: sight, a clear close sense, a heard move, or a loud moment at its range.</summary>
+        private bool Perceives(PlayerObservation observation, PlayerController player) =>
+            observation.Visible ||
+            (!observation.Walled && observation.Distance <= Tuning.CloseSenseRange) ||
+            (MovesAudibly(player) && observation.Distance <= Tuning.NoisyHearingRange) ||
+            (IsLoudMoment(player) && observation.Distance <= Tuning.LoudHearingRange);
 
         /// <summary>
         /// Moving in a way the oni can hear nearby. Walking and creeping crouched are silent: they must not trigger the
@@ -495,6 +543,193 @@ namespace HideNSeek
             }
         }
 
+        /// <summary>
+        /// Starts, advances and ends this oni's passage game from its own evidence. Nothing here reads the player's real
+        /// position or another oni's memory; an ally only counts through this oni's own eyes.
+        /// </summary>
+        private void UpdatePassageGame(OniIntent intent, float deltaTime)
+        {
+            IReadOnlyList<PassageInfo> passages = map.Passages;
+            if (passages.Count == 0)
+            {
+                if (PassagePlay.Active)
+                {
+                    PassagePlay.Clear();
+                }
+
+                return;
+            }
+
+            if (PassagePlay.Active)
+            {
+                if (PassagePlay.Passage < 0 || PassagePlay.Passage >= passages.Count)
+                {
+                    PassagePlay.Clear();
+                    return;
+                }
+
+                int target = PassagePlay.PlayerId;
+                if (lastPerceived.TryGetValue(target, out Vector3 point) &&
+                    map.PassageAt(point.x, point.z, Passage.ZoneMargin) < 0)
+                {
+                    // Seen or heard outside every crawl: the game is over and the way out is evidence of a habit.
+                    PassageInfo inPlay = passages[PassagePlay.Passage];
+                    PassagePlay.SeenOutside(target, inPlay.NearerMouth(point.x, point.z), Intel.Passages);
+                    return;
+                }
+
+                bool atFarMouth = PassagePlay.Plan == PassagePlan.Flank &&
+                                  AtMouth(passages[PassagePlay.Passage], PassagePlay.FarMouth);
+                PassagePlay.Tick(deltaTime, atFarMouth);
+                return;
+            }
+
+            if (intent.State != OniState.Chase ||
+                intent.TargetPlayerId < 0 ||
+                !lastPerceived.TryGetValue(intent.TargetPlayerId, out Vector3 seenAt))
+            {
+                return;
+            }
+
+            int index = map.PassageAt(seenAt.x, seenAt.z, Passage.ZoneMargin);
+            if (index < 0)
+            {
+                return;
+            }
+
+            PassageInfo passage = passages[index];
+            int entry = passage.NearerMouth(transform.position.x, transform.position.z);
+            PassagePlay.Begin(
+                index, intent.TargetPlayerId, entry, JudgeAlly(passage, entry), Intel.Passages, passageRandom);
+        }
+
+        /// <summary>Is this oni standing at the waiting spot outside one mouth?</summary>
+        private bool AtMouth(PassageInfo passage, int end)
+        {
+            passage.Mouth(end, Passage.StandOff, out float x, out float z);
+            float dx = x - transform.position.x;
+            float dz = z - transform.position.z;
+            return dx * dx + dz * dz <= 0.4f * 0.4f;
+        }
+
+        /// <summary>What this oni itself can see of its allies around this passage.</summary>
+        private AllySeen JudgeAlly(PassageInfo passage, int entry)
+        {
+            GrayboxGame game = GrayboxGame.Instance;
+            if (game == null || game.Onis == null)
+            {
+                return AllySeen.None;
+            }
+
+            passage.Mouth(1 - entry, Passage.StandOff, out float fx, out float fz);
+            AllySeen atFarMouth = AllySeen.None;
+            foreach (OniController ally in game.Onis)
+            {
+                // A body still in the scene counts, even if its own thinking is switched off (tests do that).
+                if (ally == null || ally == this || !ally.gameObject.activeInHierarchy || !CanSeeAlly(ally))
+                {
+                    continue;
+                }
+
+                Vector3 at = ally.transform.position;
+                if (passage.InZone(at.x, at.z, Passage.ZoneMargin))
+                {
+                    return AllySeen.InPassage;
+                }
+
+                float dx = at.x - fx;
+                float dz = at.z - fz;
+                if (dx * dx + dz * dz <= 1.5f * 1.5f)
+                {
+                    atFarMouth = AllySeen.AtFarMouth;
+                }
+            }
+
+            return atFarMouth;
+        }
+
+        /// <summary>This oni's own sight of an ally: inside its cone and no wall in between.</summary>
+        private bool CanSeeAlly(OniController ally)
+        {
+            Vector3 eye = EyePosition;
+            Vector3 at = ally.transform.position;
+            Vector3 facing = transform.forward;
+            if (!VisionCone.Contains(
+                    eye.x, eye.z, facing.x, facing.z, at.x, at.z,
+                    Tuning.VisionHalfAngleDegrees, Tuning.VisionRange))
+            {
+                return false;
+            }
+
+            // The crawl opening is low (1.2 m): a line to the ally's centre would graze the roof at the mouth, so aim
+            // at the part of the body that would actually be seen through the opening.
+            Vector3 seen = at - Vector3.up * (0.4f * ally.Body.Scale(ally.CurrentHeight));
+            if (Physics.Linecast(eye, seen, out RaycastHit hit, ~0, QueryTriggerInteraction.Ignore))
+            {
+                return hit.collider.GetComponentInParent<OniController>() == ally;
+            }
+
+            return true;
+        }
+
+        /// <summary>The passage game's own movement: crawl in after the player, or stand off the far mouth and wait.</summary>
+        private void MoveInPassage()
+        {
+            IReadOnlyList<PassageInfo> passages = map.Passages;
+            if (PassagePlay.Passage < 0 || PassagePlay.Passage >= passages.Count)
+            {
+                PassagePlay.Clear();
+                return;
+            }
+
+            PassageInfo passage = passages[PassagePlay.Passage];
+            float speed = CurrentChaseSpeed * SpeedFactor();
+
+            if (PassagePlay.Plan == PassagePlan.Flank)
+            {
+                passage.Mouth(PassagePlay.FarMouth, Passage.StandOff, out float x, out float z);
+                Vector3 spot = new Vector3(x, transform.position.y, z);
+                float distance = FlatDistance(spot);
+                if (distance > 0.4f)
+                {
+                    // A 150 kg body needs metres to stop: come in no faster than it can brake into the waiting spot,
+                    // or it circles the mouth instead of ever standing still there.
+                    float brake = Body.BrakeForce / Body.Mass;
+                    float arrive = Mathf.Sqrt(2f * brake * Mathf.Max(0f, distance - 0.4f));
+                    MoveToward(spot, Mathf.Clamp(arrive, 0.8f, speed));
+                    return;
+                }
+
+                // In place: watch the mouth. Turning keeps it alive even while it presses nothing.
+                passage.Mouth(PassagePlay.FarMouth, 0f, out float mx, out float mz);
+                Vector3 face = new Vector3(mx - transform.position.x, 0f, mz - transform.position.z);
+                if (face.sqrMagnitude > 0.0001f)
+                {
+                    transform.rotation = Quaternion.Slerp(
+                        transform.rotation, Quaternion.LookRotation(face.normalized, Vector3.up), TurnSharpness * Time.deltaTime);
+                }
+
+                return;
+            }
+
+            passage.Mouth(PassagePlay.EntryMouth, 0f, out float ex, out float ez);
+            passage.Mouth(PassagePlay.FarMouth, 0f, out float fx, out float fz);
+            Vector3 entry = new Vector3(ex, transform.position.y, ez);
+            Vector3 far = new Vector3(fx, transform.position.y, fz);
+            bool inCrawl = passage.InZone(transform.position.x, transform.position.z, 0f);
+
+            // On the way in, use the room route around props; inside the crawl, go straight down its axis.
+            MoveToward(inCrawl ? far : entry, speed, !inCrawl);
+
+            if (FlatDistance(far) <= 0.5f && !canSeePlayer)
+            {
+                // Came out the far side with nothing in sight: the brain takes over from here.
+                int player = PassagePlay.PlayerId;
+                PassagePlay.Clear();
+                lastPerceived.Remove(player);
+            }
+        }
+
         private float SpeedFactor()
         {
             float factor = 1f;
@@ -565,9 +800,16 @@ namespace HideNSeek
         }
 
         /// <summary>Wants to head for <paramref name="target"/> at <paramref name="speed"/>; <see cref="Drive"/> does the moving.</summary>
-        private void MoveToward(Vector3 target, float speed)
+        private void MoveToward(Vector3 target, float speed) => MoveToward(target, speed, true);
+
+        /// <summary>As above; with <paramref name="steer"/> false it heads straight there (inside a crawl, which has no props).</summary>
+        private void MoveToward(Vector3 target, float speed, bool steer)
         {
-            target = Steer(target);
+            if (steer)
+            {
+                target = Steer(target);
+            }
+
             Vector3 direction = target - transform.position;
             direction.y = 0f;
             if (direction.sqrMagnitude < 0.001f)
@@ -607,12 +849,14 @@ namespace HideNSeek
                 waypointRoom = CurrentRoom;
                 waypointFor = flatTarget;
                 nextReplanAt = Time.time + ReplanInterval;
-                grid.NextWaypoint(transform.position.x, transform.position.z, target.x, target.z, out float wx, out float wz);
+                grid.NextWaypoint(
+                    transform.position.x, transform.position.z, target.x, target.z, !standingOnly,
+                    out float wx, out float wz);
                 waypoint = new Vector3(wx, 0f, wz);
             }
 
             // Passing the waypoint before the next replan: aim straight once the way is clear.
-            steerPoint = grid.StraightClear(transform.position.x, transform.position.z, target.x, target.z)
+            steerPoint = grid.StraightClear(transform.position.x, transform.position.z, target.x, target.z, !standingOnly)
                 ? target
                 : new Vector3(waypoint.x, target.y, waypoint.z);
             return steerPoint;
@@ -632,13 +876,20 @@ namespace HideNSeek
             if (intent.PursueDirect)
             {
                 PlayerRig pursued = PursuedPlayer(intent.TargetPlayerId);
+                // Duck only once the low body is actually in reach: bending takes half a second, and starting any
+                // earlier would let a standing oni finish the duck in time to grab a well-timed fast slide.
                 lowTarget = pursued != null &&
-                            FlatDistance(pursued.transform.position) <= Body.CatchReach + 0.5f &&
+                            FlatDistance(pursued.transform.position) <= Body.CatchReach &&
                             !IsWalledOff(pursued) &&
                             pursued.Controller.CurrentHeight < Body.GrabLow;
             }
 
-            if (lowAhead || lowTarget || overhead < Body.Height)
+            if (standingOnly)
+            {
+                // A flank runs around the crawl on its feet; it never ducks through it.
+                PostureState.Set(Posture.Stand);
+            }
+            else if (lowAhead || lowTarget || overhead < Body.Height)
             {
                 PostureState.Set(Posture.Crouch);
             }
@@ -652,7 +903,16 @@ namespace HideNSeek
 
             if (PostureState.IsLow)
             {
-                pressing *= CrouchSpeedFactor;
+                float wanted = Mathf.Min(pressing.magnitude * CrouchSpeedFactor, CrouchTopSpeed);
+                pressing = pressing.sqrMagnitude > 0f ? pressing.normalized * wanted : Vector3.zero;
+
+                // A crouched body creeps: it cannot carry its running speed into a crawl.
+                float carried = planar.Length;
+                if (carried > CrouchTopSpeed)
+                {
+                    float scale = CrouchTopSpeed / carried;
+                    planar = new Planar(planar.X * scale, planar.Z * scale);
+                }
             }
 
             if (grid != null && CurrentHeight > Body.CrouchHeight + 0.05f && LowAhead(grid, Body.Radius + CrouchBrakeDistance))

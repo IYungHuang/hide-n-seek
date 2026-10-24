@@ -45,6 +45,9 @@ namespace HideNSeek.Core
 
         public OniState State { get; private set; }
 
+        /// <summary>What this brain knows: shared when one was given, otherwise this oni's own.</summary>
+        public OniIntel Intel => intel;
+
         /// <summary>
         /// Set by the engine layer: is the oni standing at its exact ambush spot? The hold timer only runs while true.
         /// Defaults to true so a brain with no engine layer holds as soon as it is in the right room.

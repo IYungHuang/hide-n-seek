@@ -16,7 +16,6 @@ namespace HideNSeek
         public PlayerPressure Pressure;
         public PlayerStamina Stamina;
         public RoomMap Map;
-        public OniDirector Director;
         public OniController Oni;
         public List<OniController> Onis = new List<OniController>();
         public Vector3 SpawnPosition;
@@ -268,11 +267,6 @@ namespace HideNSeek
                 }
             }
 
-            if (Director != null)
-            {
-                Destroy(Director);
-            }
-
             Players.Clear();
             Onis.Clear();
             Oni = null;
@@ -280,7 +274,6 @@ namespace HideNSeek
             Health = null;
             Pressure = null;
             Stamina = null;
-            Director = null;
             round = null;
             RoundOver = false;
             IsPaused = false;
@@ -369,11 +362,6 @@ namespace HideNSeek
             Message = "";
 
             round = null;
-
-            if (Director != null)
-            {
-                Director.ResetRun();
-            }
 
             if (Map != null)
             {

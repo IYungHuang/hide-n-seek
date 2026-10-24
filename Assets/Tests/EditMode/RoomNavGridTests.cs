@@ -26,6 +26,19 @@ namespace HideNSeek.Tests
         }
 
         [Test]
+        public void StandingOnlyRouteGoesAroundThePassage()
+        {
+            List<PropBox> props = Props(PropKind.LowPassage, 0f, 0f, true);
+            RoomNavGrid grid = Grid(props);
+
+            Assert.IsFalse(grid.StraightClear(-4f, 0f, 4f, 0f, false), "a standing body cannot crawl through");
+            Assert.IsTrue(grid.NextWaypoint(-4f, 0f, 4f, 0f, false, out float wx, out float wz));
+            Assert.Greater(Math.Abs(wz), 0.9f, "the standing route steps around the passage");
+
+            Assert.IsTrue(grid.StraightClear(-4f, 0f, 4f, 0f), "crawling is allowed by default");
+        }
+
+        [Test]
         public void EmptyRoomGoesStraight()
         {
             RoomNavGrid grid = Grid(new List<PropBox>());

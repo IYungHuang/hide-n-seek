@@ -83,6 +83,17 @@ namespace HideNSeek.Tests
         }
 
         [UnityTest]
+        public IEnumerator SpawningAPassageRegistersIt()
+        {
+            yield return Load();
+            Room room = map.Get(new RoomId(1, 1));
+            GrayboxProps.Spawn(PropKind.LowPassage, room.Center, true, map, null);
+
+            Assert.AreEqual(1, map.Passages.Count);
+            Assert.AreEqual(0, map.PassageAt(room.Center.x, room.Center.z, 0f));
+        }
+
+        [UnityTest]
         public IEnumerator OniIsPushedOutOfCrate()
         {
             yield return Load();
