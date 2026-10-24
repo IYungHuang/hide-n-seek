@@ -15,6 +15,7 @@ namespace HideNSeek
         public float Gravity = -20f;
         public float JumpHeight = 0.9f;
         public float LandingNoiseSeconds = 0.45f;
+        public SlideTuning Slide = new SlideTuning();
         public Camera Cam;
 
         /// <summary>The numbers the rules use for this character. A model swap changes these, not the code.</summary>
@@ -47,6 +48,12 @@ namespace HideNSeek
         public bool IsSprinting { get; private set; }
         public Gait CurrentGait { get; private set; }
         public bool IsLandingNoisy => Time.time - lastLandingTime <= LandingNoiseSeconds;
+
+        /// <summary>Dropped out of a sprint into a slide: low, fast, no steering, slowing down.</summary>
+        public bool IsSliding { get; private set; }
+
+        /// <summary>The start of a slide is loud, like a landing.</summary>
+        public bool IsSlideNoisy => Time.time - lastSlideTime <= Slide.NoiseSeconds;
         /// <summary>Moved at an audible gait (run or sprint) within the last 0.8 s. Walking is silent.</summary>
         public bool WasMovingRecently => Time.time - lastMoveTime <= 0.8f;
 
@@ -54,7 +61,7 @@ namespace HideNSeek
         {
             get
             {
-                if (IsSprinting || IsLandingNoisy)
+                if (IsSprinting || IsLandingNoisy || IsSlideNoisy)
                 {
                     return 1f;
                 }
@@ -119,6 +126,8 @@ namespace HideNSeek
         private Planar planar;
         private Vector3 pressing;
         private PostureState posture;
+        private float lastSlideTime = -10f;
+        private float slideElapsed;
         private readonly RaycastHit[] roofHits = new RaycastHit[8];
 
         private void Awake()
@@ -152,6 +161,7 @@ namespace HideNSeek
                 IsMoving = false;
                 IsSprinting = false;
                 CurrentGait = Gait.Idle;
+                StopSlide();
                 Velocity = Vector3.zero;
                 planar = default;
                 pressing = Vector3.zero;
@@ -274,14 +284,26 @@ namespace HideNSeek
 
             IsMoving = input.sqrMagnitude > 0.01f;
 
-            if (frame.Crouch)
+            Stamina pool = stamina.EnsurePool();
+            if (frame.Crouch && !IsSliding)
             {
-                PostureState.Set(Posture == Posture.Stand ? Posture.Crouch : Posture.Stand);
+                if (Posture == Posture.Stand && SlideRules.CanStart(planar.Length, CurrentGait, Slide) && pool.TrySpendSlide())
+                {
+                    StartSlide();
+                }
+                else
+                {
+                    PostureState.Set(Posture == Posture.Stand ? Posture.Crouch : Posture.Stand);
+                }
             }
 
             UpdatePosture();
+            if (IsSliding)
+            {
+                SlideMove(pool);
+                return;
+            }
 
-            Stamina pool = stamina.EnsurePool();
             // Holding a door ajar is slow and quiet work: no running or sprinting while peeking.
             bool peeking = peek != null && peek.Tick(frame.Peek);
             bool crouched = Posture != Posture.Stand || PostureState.IsLow;
@@ -341,6 +363,68 @@ namespace HideNSeek
             }
 
             wasGrounded = groundedAfterMove;
+
+            if (Time.deltaTime > 0f)
+            {
+                Velocity = (transform.position - lastPosition) / Time.deltaTime;
+            }
+
+            lastPosition = transform.position;
+        }
+
+        private void StartSlide()
+        {
+            IsSliding = true;
+            slideElapsed = 0f;
+            lastSlideTime = Time.time;
+            planar = SlideRules.Start(planar, Slide);
+            PostureState.Set(Posture.Slide);
+            if (audio != null)
+            {
+                audio.PlaySlide();
+            }
+        }
+
+        /// <summary>Ends a slide where it is: the body is left crouched (and stays low under a roof).</summary>
+        private void StopSlide()
+        {
+            if (!IsSliding)
+            {
+                return;
+            }
+
+            IsSliding = false;
+            PostureState.Set(Posture.Crouch);
+        }
+
+        /// <summary>A slide only carries and loses the speed it started with: no drive, no steering. Walls still take it.</summary>
+        private void SlideMove(Stamina pool)
+        {
+            IsMoving = true;
+            IsSprinting = false;
+            CurrentGait = Gait.Crouch;
+            lastMoveTime = Time.time;
+            pool.Tick(Time.deltaTime, CurrentGait, stamina.Modifiers);
+
+            slideElapsed += Time.deltaTime;
+            planar = SlideRules.Step(planar, Time.deltaTime, Slide);
+            pressing = PlanarVelocity;
+            Vector3 beforeMove = transform.position;
+            controller.Move(PlanarVelocity * Time.deltaTime);
+            KeepOnlyWhatMoved(beforeMove);
+            if (SlideRules.Ended(planar, slideElapsed, Slide))
+            {
+                StopSlide();
+            }
+
+            if (controller.isGrounded && verticalVelocity < 0f)
+            {
+                verticalVelocity = -2f;
+            }
+
+            verticalVelocity += Gravity * Time.deltaTime;
+            controller.Move(Vector3.up * (verticalVelocity * Time.deltaTime));
+            wasGrounded = controller.isGrounded;
 
             if (Time.deltaTime > 0f)
             {
@@ -422,6 +506,8 @@ namespace HideNSeek
             lastPosition = position;
             Velocity = Vector3.zero;
             pitch = 0f;
+            IsSliding = false;
+            lastSlideTime = -10f;
             PostureState.Snap(Posture.Stand);
             ApplyHeight(controller);
             if (Cam != null)

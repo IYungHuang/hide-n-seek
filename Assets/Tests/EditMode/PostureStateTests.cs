@@ -46,6 +46,16 @@ namespace HideNSeek.Tests
         }
 
         [Test]
+        public void DroppingIntoASlideIsFast()
+        {
+            BodySpec body = BodySpec.Player();
+            PostureState state = new PostureState(body);
+            state.Set(Posture.Slide);
+            state.Tick(body.SlideDropSeconds, 10f);
+            Assert.AreEqual(0.6f, state.Height, 1e-3f);
+        }
+
+        [Test]
         public void PosedHeightsScaleWithHeight()
         {
             BodySpec body = BodySpec.Player();

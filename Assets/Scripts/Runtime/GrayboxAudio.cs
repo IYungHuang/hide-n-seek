@@ -20,6 +20,7 @@ namespace HideNSeek
         private AudioClip footstepSprint;
         private AudioClip jump;
         private AudioClip land;
+        private AudioClip slide;
         private AudioClip damage;
         private AudioClip alert;
         private AudioClip win;
@@ -44,13 +45,14 @@ namespace HideNSeek
             footstepSprint = CreateFootstep("FootstepSprint", true);
             jump = CreateJump();
             land = CreateLand();
+            slide = CreateSlide();
             damage = CreateDamage();
             alert = CreateAlert();
             win = CreateWin();
             lose = CreateLose();
             BreathClip = CreateBreath();
 
-            Debug.Log("Graybox audio ready: 9 procedural clips.");
+            Debug.Log("Graybox audio ready: 10 procedural clips.");
         }
 
         private void Update()
@@ -108,6 +110,11 @@ namespace HideNSeek
             Play(land, 0.58f);
         }
 
+        public void PlaySlide()
+        {
+            Play(slide, 0.5f);
+        }
+
         public void PlayDamage()
         {
             Play(damage, 0.42f);
@@ -163,6 +170,21 @@ namespace HideNSeek
                 float frequency = Mathf.Lerp(310f, 720f, progress);
                 float envelope = Mathf.Sin(Mathf.PI * progress);
                 return Mathf.Sin(2f * Mathf.PI * frequency * time) * envelope * 0.55f;
+            });
+        }
+
+        /// <summary>A long scrape: filtered noise that fades over most of a second.</summary>
+        private static AudioClip CreateSlide()
+        {
+            const float duration = 0.7f;
+            System.Random random = new System.Random(83);
+            float smoothed = 0f;
+            return CreateClip("Slide", duration, time =>
+            {
+                float envelope = Mathf.Min(1f, time * 40f) * Mathf.Exp(-time * 3.5f);
+                float noise = (float)(random.NextDouble() * 2.0 - 1.0);
+                smoothed += (noise - smoothed) * 0.35f;
+                return smoothed * envelope;
             });
         }
 

@@ -34,8 +34,10 @@ namespace HideNSeek.Core
                 goal = maxHeight < Height ? Height : maxHeight;
             }
 
-            float span = body.Height - body.CrouchHeight;
-            float rate = body.PostureSeconds > 0f && span > 0f ? span / body.PostureSeconds : float.MaxValue;
+            bool dropping = Target == Posture.Slide && goal < Height;
+            float span = dropping ? body.Height - body.SlideHeight : body.Height - body.CrouchHeight;
+            float seconds = dropping ? body.SlideDropSeconds : body.PostureSeconds;
+            float rate = seconds > 0f && span > 0f ? span / seconds : float.MaxValue;
             float step = rate * deltaTime;
             Height = Height < goal ? (Height + step > goal ? goal : Height + step) : (Height - step < goal ? goal : Height - step);
         }

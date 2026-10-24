@@ -54,6 +54,9 @@ namespace HideNSeek.Core
         /// <summary>Seconds for a full change between standing and crouching.</summary>
         public float PostureSeconds = 0.25f;
 
+        /// <summary>Seconds to drop from standing into a slide: much quicker than crouching.</summary>
+        public float SlideDropSeconds = 0.1f;
+
         public float HeightOf(Posture posture)
         {
             switch (posture)
