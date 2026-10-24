@@ -384,7 +384,7 @@ namespace HideNSeek
                     // An already swung-open leaf is a plank sticking out of the doorway: the oni slides along it. A closed one it still has to push.
                     bool solidLeaf = other.name.StartsWith("Leaf") &&
                                      (other.gameObject.layer != Door.LeafLayer || OpenedWide(other));
-                    if (!other.name.StartsWith("Wall") && !other.name.StartsWith("DoorPost") && !solidLeaf)
+                    if (!other.name.StartsWith("Wall") && !other.name.StartsWith("DoorPost") && !other.name.StartsWith("Prop") && !solidLeaf)
                     {
                         continue;
                     }

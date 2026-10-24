@@ -1,0 +1,118 @@
+using System;
+using System.Collections.Generic;
+
+namespace HideNSeek.Core
+{
+    /// <summary>A prop to place: its room and where in the room (offset from the room's centre).</summary>
+    public struct PlannedProp
+    {
+        public RoomId Room;
+        public PropKind Kind;
+        public float OffsetX;
+        public float OffsetZ;
+        public bool AlongX;
+    }
+
+    /// <summary>
+    /// Decides which rooms get which props for one run, from the run's random source. Props stand toward the room's
+    /// corners, so the straight lines from the centre to every door stay clear.
+    /// </summary>
+    public static class PropPlanner
+    {
+        public const float DefaultSpotRadius = 4.2f;
+        public const int MaxPerRoom = 2;
+
+        // Room corners lie at 30 + 60k degrees (x = cos, z = sin); doors sit between them.
+        private const int CornerCount = 6;
+
+        public static List<PlannedProp> Plan(IMapLayout layout, IEnumerable<RoomId> keepEmpty, IRandom random, float spotRadius)
+        {
+            HashSet<RoomId> empty = new HashSet<RoomId>(keepEmpty);
+            List<RoomId> rooms = new List<RoomId>();
+            foreach (RoomId room in layout.Rooms)
+            {
+                if (!empty.Contains(room))
+                {
+                    rooms.Add(room);
+                }
+            }
+
+            List<PlannedProp> plan = new List<PlannedProp>();
+            List<int> corners = new List<int>(CornerCount);
+            foreach (RoomId room in rooms)
+            {
+                int count = random.NextInt(MaxPerRoom + 1);
+                corners.Clear();
+                for (int i = 0; i < CornerCount; i++)
+                {
+                    corners.Add(i);
+                }
+
+                for (int n = 0; n < count; n++)
+                {
+                    int pick = random.NextInt(corners.Count);
+                    int corner = corners[pick];
+                    corners.RemoveAt(pick);
+                    PropKind kind = (PropKind)random.NextInt(3);
+                    if (kind == PropKind.LowPassage && !TakesPassage(corner))
+                    {
+                        kind = PropKind.Crate;
+                    }
+
+                    plan.Add(At(room, kind, corner, spotRadius));
+                }
+            }
+
+            Ensure(plan, rooms, PropKind.LowPassage, spotRadius, random);
+            Ensure(plan, rooms, PropKind.Crate, spotRadius, random);
+            return plan;
+        }
+
+        /// <summary>A passage runs along Z, so it only fits the two corners straight north and south of the centre.</summary>
+        private static bool TakesPassage(int corner) => corner == 1 || corner == 4;
+
+        private static PlannedProp At(RoomId room, PropKind kind, int corner, float spotRadius)
+        {
+            double angle = Math.PI / 180.0 * (30.0 + 60.0 * corner);
+            return new PlannedProp
+            {
+                Room = room,
+                Kind = kind,
+                OffsetX = (float)(Math.Cos(angle) * spotRadius),
+                OffsetZ = (float)(Math.Sin(angle) * spotRadius),
+                AlongX = false
+            };
+        }
+
+        /// <summary>Every run gets at least one of <paramref name="kind"/>, in a free corner of some room.</summary>
+        private static void Ensure(List<PlannedProp> plan, List<RoomId> rooms, PropKind kind, float spotRadius, IRandom random)
+        {
+            if (rooms.Count == 0 || plan.Exists(p => p.Kind == kind))
+            {
+                return;
+            }
+
+            int start = random.NextInt(rooms.Count);
+            for (int i = 0; i < rooms.Count; i++)
+            {
+                RoomId room = rooms[(start + i) % rooms.Count];
+                for (int corner = 0; corner < CornerCount; corner++)
+                {
+                    if (kind == PropKind.LowPassage && !TakesPassage(corner))
+                    {
+                        continue;
+                    }
+
+                    PlannedProp candidate = At(room, kind, corner, spotRadius);
+                    if (!plan.Exists(p => p.Room.Equals(room) &&
+                                          Math.Abs(p.OffsetX - candidate.OffsetX) < 0.01f &&
+                                          Math.Abs(p.OffsetZ - candidate.OffsetZ) < 0.01f))
+                    {
+                        plan.Add(candidate);
+                        return;
+                    }
+                }
+            }
+        }
+    }
+}

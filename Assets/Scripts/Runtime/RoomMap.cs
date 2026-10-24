@@ -8,10 +8,15 @@ namespace HideNSeek
     public sealed class RoomMap
     {
         private readonly Dictionary<RoomId, Room> byId = new Dictionary<RoomId, Room>();
+        private readonly Dictionary<RoomId, List<PropBox>> props = new Dictionary<RoomId, List<PropBox>>();
+        private static readonly List<PropBox> NoProps = new List<PropBox>();
 
         public IMapLayout Layout { get; }
         public List<Door> Doors { get; } = new List<Door>();
         public DoorNoiseLog NoiseLog { get; } = new DoorNoiseLog();
+
+        /// <summary>Goes up whenever a prop is added, so anything built from the props (navigation) knows to rebuild.</summary>
+        public int PropVersion { get; private set; }
 
         public RoomMap(IMapLayout layout, IEnumerable<Room> rooms)
         {
@@ -36,6 +41,22 @@ namespace HideNSeek
             {
                 door.RemoveBody(body);
             }
+        }
+
+        /// <summary>The prop blocks standing in a room, in world x/z with heights above the floor.</summary>
+        public IReadOnlyList<PropBox> PropsIn(RoomId room) =>
+            props.TryGetValue(room, out List<PropBox> list) ? list : NoProps;
+
+        public void AddProp(RoomId room, PropBox box)
+        {
+            if (!props.TryGetValue(room, out List<PropBox> list))
+            {
+                list = new List<PropBox>();
+                props[room] = list;
+            }
+
+            list.Add(box);
+            PropVersion++;
         }
 
         public static RoomId ToId(Room room) => new RoomId(room.Coord.x, room.Coord.y);

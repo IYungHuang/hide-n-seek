@@ -23,6 +23,20 @@ namespace HideNSeek
         /// <summary>Skip the start menu and map preview and begin at once. Tests set this.</summary>
         public static bool SkipMenu;
 
+        /// <summary>Put crates, pillars and low passages in the rooms. PlayMode tests turn this off and spawn their own.</summary>
+        public static bool PropsEnabled = true;
+
+        private static readonly Vector2Int[] OniStartCoords =
+        {
+            new Vector2Int(GridWidth - 1, 0),
+            new Vector2Int(0, GridHeight - 1),
+            new Vector2Int(GridWidth - 1, 1),
+            new Vector2Int(1, GridHeight - 1)
+        };
+
+        private static readonly Vector2Int SpawnCoord = new Vector2Int(0, 0);
+        private static readonly Vector2Int ExitCoord = new Vector2Int(GridWidth - 1, GridHeight - 1);
+
         private readonly HoneycombLayout layout = new HoneycombLayout(GridWidth, GridHeight);
         private readonly Dictionary<Vector2Int, Room> rooms = new Dictionary<Vector2Int, Room>();
         private RoomMap roomMap;
@@ -32,6 +46,8 @@ namespace HideNSeek
         private Mesh hexFloorMesh;
         private Mesh hexTriggerMesh;
         private Material floorMaterial;
+        private Material propMaterial;
+        private ulong runSeed;
         private Material wallMaterial;
         private Material doorMaterial;
         private Material spikeMaterial;
@@ -50,6 +66,8 @@ namespace HideNSeek
         private void Build()
         {
             Application.targetFrameRate = 60;
+            runSeed = (ulong)System.DateTime.UtcNow.Ticks;
+            Debug.Log("Run seed: " + runSeed);
             RenderSettings.ambientLight = new Color(0.22f, 0.24f, 0.3f);
             RenderSettings.fog = true;
             RenderSettings.fogColor = new Color(0.02f, 0.02f, 0.04f);
@@ -57,6 +75,7 @@ namespace HideNSeek
 
             floorMaterial = MakeMaterial("Floor", new Color(0.13f, 0.14f, 0.17f));
             wallMaterial = MakeMaterial("Wall", new Color(0.42f, 0.44f, 0.5f));
+            propMaterial = MakeMaterial("Prop", new Color(0.33f, 0.3f, 0.27f));
             doorMaterial = MakeMaterial("DoorFrame", new Color(0.95f, 0.72f, 0.15f));
             spikeMaterial = MakeMaterial("Spike", new Color(0.75f, 0.1f, 0.08f));
             oniMaterial = MakeMaterial("Oni", new Color(0.85f, 0.08f, 0.06f));
@@ -80,6 +99,11 @@ namespace HideNSeek
             }
 
             BuildWalls();
+            if (PropsEnabled)
+            {
+                CreateProps();
+            }
+
             GrayboxGame game = CreateGame();
             CreateExit();
             CreateLighting();
@@ -365,7 +389,7 @@ namespace HideNSeek
             GameObject gameObject = new GameObject("Game");
             GrayboxGame game = gameObject.AddComponent<GrayboxGame>();
             game.Map = roomMap;
-            game.SpawnPosition = rooms[new Vector2Int(0, 0)].Center + Vector3.up * 0.1f;
+            game.SpawnPosition = rooms[SpawnCoord].Center + Vector3.up * 0.1f;
             game.Preview = MapView.Create("PreviewMap", new Rect(0f, 0f, 1f, 1f), mazeBounds, false);
             game.BuildMatch = CreateMatch;
 
@@ -487,18 +511,8 @@ namespace HideNSeek
 
         private void CreateOnis()
         {
-            Vector2Int[] startCoords =
-            {
-                new Vector2Int(GridWidth - 1, 0),
-                new Vector2Int(0, GridHeight - 1),
-                new Vector2Int(GridWidth - 1, 1),
-                new Vector2Int(1, GridHeight - 1)
-            };
-
             GrayboxGame game = FindObjectOfType<GrayboxGame>();
-            int count = Mathf.Min(OniCount, startCoords.Length);
-            ulong runSeed = (ulong)System.DateTime.UtcNow.Ticks;
-            Debug.Log("Oni run seed: " + runSeed);
+            int count = Mathf.Min(OniCount, OniStartCoords.Length);
 
             OniDirector director = null;
             if (game != null)
@@ -510,7 +524,7 @@ namespace HideNSeek
 
             for (int i = 0; i < count; i++)
             {
-                Room startRoom = rooms[startCoords[i]];
+                Room startRoom = rooms[OniStartCoords[i]];
 
                 GameObject oni = new GameObject("Oni_" + (i + 1));
                 oni.transform.position = startRoom.Center + Vector3.up * 1f;
@@ -539,9 +553,31 @@ namespace HideNSeek
             }
         }
 
+        /// <summary>Crates, pillars and low passages from this run's seed; the spawn, exit and oni start rooms stay empty.</summary>
+        private void CreateProps()
+        {
+            List<RoomId> keepEmpty = new List<RoomId> { ToRoomId(SpawnCoord), ToRoomId(ExitCoord) };
+            for (int i = 0; i < Mathf.Min(OniCount, OniStartCoords.Length); i++)
+            {
+                keepEmpty.Add(ToRoomId(OniStartCoords[i]));
+            }
+
+            List<PlannedProp> plan = PropPlanner.Plan(layout, keepEmpty, SeededRandom.Derive(runSeed, 77UL), PropPlanner.DefaultSpotRadius);
+            Transform propRoot = new GameObject("Props").transform;
+            propRoot.SetParent(mazeRoot, false);
+            foreach (PlannedProp prop in plan)
+            {
+                Room room = rooms[new Vector2Int(prop.Room.Q, prop.Room.R)];
+                Vector3 position = room.Center + new Vector3(prop.OffsetX, 0f, prop.OffsetZ);
+                GrayboxProps.Spawn(prop.Kind, position, prop.AlongX, roomMap, propMaterial).transform.SetParent(propRoot, true);
+            }
+        }
+
+        private static RoomId ToRoomId(Vector2Int coord) => new RoomId(coord.x, coord.y);
+
         private void CreateExit()
         {
-            Room exitRoom = rooms[new Vector2Int(GridWidth - 1, GridHeight - 1)];
+            Room exitRoom = rooms[ExitCoord];
 
             GameObject exitRoot = new GameObject("Exit");
             exitRoot.transform.position = exitRoom.Center;

@@ -2,7 +2,10 @@ using NUnit.Framework;
 
 namespace HideNSeek.Tests
 {
-    /// <summary>PlayMode tests drive the maze directly, so the start menu and map preview are skipped for the whole run.</summary>
+    /// <summary>
+    /// PlayMode tests drive the maze directly, so the start menu and map preview are skipped for the whole run. Rooms
+    /// are built empty; a test that wants props turns them on or spawns its own.
+    /// </summary>
     [SetUpFixture]
     public class PlayModeSetUp
     {
@@ -10,12 +13,14 @@ namespace HideNSeek.Tests
         public void SkipTheMenu()
         {
             GrayboxBootstrap.SkipMenu = true;
+            GrayboxBootstrap.PropsEnabled = false;
         }
 
         [OneTimeTearDown]
         public void RestoreTheMenu()
         {
             GrayboxBootstrap.SkipMenu = false;
+            GrayboxBootstrap.PropsEnabled = true;
         }
     }
 }
