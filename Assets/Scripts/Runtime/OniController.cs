@@ -24,6 +24,11 @@ namespace HideNSeek
         /// <summary>The numbers the rules use for this character. A model swap changes these, not the code.</summary>
         public BodySpec Body = BodySpec.Oni();
 
+        /// <summary>How tall the body is right now; it crouches to get under low things.</summary>
+        public PostureState PostureState => posture ?? (posture = new PostureState(Body));
+
+        public float CurrentHeight => PostureState.Height;
+
         /// <summary>Where the oni looks from.</summary>
         public Vector3 EyePosition => transform.position + Vector3.up * Body.EyeHeight + transform.forward * Body.EyeForward;
 
@@ -97,6 +102,19 @@ namespace HideNSeek
         private float lastYaw;
         private Planar planar;
         private Vector3 pressing;
+        private PostureState posture;
+        private readonly Dictionary<Room, RoomNavGrid> grids = new Dictionary<Room, RoomNavGrid>();
+        private int gridVersion = -1;
+        private float gridRadius;
+        private float gridStand;
+        private float gridCrouch;
+        private Vector3 waypoint;
+        private Vector3 waypointFor;
+        private Room waypointRoom;
+        private float nextReplanAt;
+
+        /// <summary>Seconds between route updates while props are in the way.</summary>
+        public float ReplanInterval = 0.2f;
 
         public void Setup(
             IReadOnlyList<PlayerRig> playerRigs,
@@ -518,6 +536,7 @@ namespace HideNSeek
         /// <summary>Wants to head for <paramref name="target"/> at <paramref name="speed"/>; <see cref="Drive"/> does the moving.</summary>
         private void MoveToward(Vector3 target, float speed)
         {
+            target = Steer(target);
             Vector3 direction = target - transform.position;
             direction.y = 0f;
             if (direction.sqrMagnitude < 0.001f)
@@ -536,6 +555,68 @@ namespace HideNSeek
                 Quaternion.LookRotation(direction.normalized),
                 TurnSharpness * Time.deltaTime
             );
+        }
+
+        /// <summary>
+        /// The point to head for on the way to <paramref name="target"/>: the target itself unless props in this room are
+        /// in the way. An empty room never builds a grid, so it moves exactly as it always has.
+        /// </summary>
+        private Vector3 Steer(Vector3 target)
+        {
+            RoomNavGrid grid = GridFor(CurrentRoom);
+            if (grid == null)
+            {
+                return target;
+            }
+
+            Vector3 flatTarget = new Vector3(target.x, 0f, target.z);
+            if (CurrentRoom != waypointRoom || Time.time >= nextReplanAt || (flatTarget - waypointFor).sqrMagnitude > 0.25f)
+            {
+                waypointRoom = CurrentRoom;
+                waypointFor = flatTarget;
+                nextReplanAt = Time.time + ReplanInterval;
+                grid.NextWaypoint(transform.position.x, transform.position.z, target.x, target.z, out float wx, out float wz);
+                waypoint = new Vector3(wx, 0f, wz);
+            }
+
+            // Passing the waypoint before the next replan: aim straight once the way is clear.
+            if (grid.StraightClear(transform.position.x, transform.position.z, target.x, target.z))
+            {
+                return target;
+            }
+
+            return new Vector3(waypoint.x, target.y, waypoint.z);
+        }
+
+        /// <summary>This body's grid for a room with props, rebuilt when props or the body change; null for an empty room.</summary>
+        private RoomNavGrid GridFor(Room room)
+        {
+            if (room == null || map == null)
+            {
+                return null;
+            }
+
+            if (gridVersion != map.PropVersion || gridRadius != Body.Radius || gridStand != Body.Height || gridCrouch != Body.CrouchHeight)
+            {
+                grids.Clear();
+                gridVersion = map.PropVersion;
+                gridRadius = Body.Radius;
+                gridStand = Body.Height;
+                gridCrouch = Body.CrouchHeight;
+                waypointRoom = null;
+            }
+
+            if (grids.TryGetValue(room, out RoomNavGrid grid))
+            {
+                return grid;
+            }
+
+            IReadOnlyList<PropBox> props = map.PropsIn(RoomMap.ToId(room));
+            grid = props.Count == 0
+                ? null
+                : new RoomNavGrid(room.Center.x, room.Center.z, room.Size + 1f, props, Body.Radius, Body.Height, Body.CrouchHeight);
+            grids[room] = grid;
+            return grid;
         }
 
         /// <summary>Inertia: the carried speed chases what the oni wants, and the oni moves by what it carries.</summary>
