@@ -17,6 +17,20 @@ namespace HideNSeek.Tests
         }
 
         [Test]
+        public void MassAndForcesStartAsDesigned()
+        {
+            BodySpec player = BodySpec.Player();
+            BodySpec oni = BodySpec.Oni();
+            Assert.AreEqual(70f, player.Mass);
+            Assert.AreEqual(420f, player.DriveForce);
+            Assert.AreEqual(630f, player.BrakeForce);
+            Assert.AreEqual(150f, oni.Mass);
+            Assert.AreEqual(525f, oni.DriveForce);
+            Assert.AreEqual(750f, oni.BrakeForce);
+            Assert.Greater(player.DriveForce / player.Mass, oni.DriveForce / oni.Mass, "the big oni gets going slower");
+        }
+
+        [Test]
         public void TheOniStartsAsTodaysNumbers()
         {
             BodySpec body = BodySpec.Oni();

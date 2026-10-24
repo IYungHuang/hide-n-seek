@@ -30,6 +30,15 @@ namespace HideNSeek.Core
         /// <summary>Where a first-person camera sits, above the pivot.</summary>
         public float CameraHeight = 1.65f;
 
+        /// <summary>Kilograms. Heavier bodies start, stop and turn more slowly for the same force.</summary>
+        public float Mass = 70f;
+
+        /// <summary>Newtons the legs push with to speed up. 420 N on 70 kg is 6 m/s2: about 0.8 s from standing to a run, like a person.</summary>
+        public float DriveForce = 420f;
+
+        /// <summary>Newtons the feet dig in with to slow down or turn. 630 N on 70 kg is 9 m/s2: a run stops in about 1.2 m.</summary>
+        public float BrakeForce = 630f;
+
         public static BodySpec Player() => new BodySpec
         {
             Radius = 0.35f,
@@ -37,7 +46,10 @@ namespace HideNSeek.Core
             EyeHeight = 1.65f,
             SightTargetHeight = 1.5f,
             ChestHeight = 1.0f,
-            CameraHeight = 1.65f
+            CameraHeight = 1.65f,
+            Mass = 70f,
+            DriveForce = 420f,
+            BrakeForce = 630f
         };
 
         public static BodySpec Oni() => new BodySpec
@@ -49,7 +61,11 @@ namespace HideNSeek.Core
             SightTargetHeight = 1.5f,
             ChestHeight = 1.0f,
             CatchReach = 1.4f,
-            CameraHeight = 1.65f
+            CameraHeight = 1.65f,
+            // A big 150 kg brute: 3.5 m/s2 to get going and 5 m/s2 to stop or turn, so it is slow off the mark and wide in corners.
+            Mass = 150f,
+            DriveForce = 525f,
+            BrakeForce = 750f
         };
     }
 }
