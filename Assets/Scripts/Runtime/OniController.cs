@@ -30,7 +30,8 @@ namespace HideNSeek
         public float CurrentHeight => PostureState.Height;
 
         /// <summary>Where the oni looks from.</summary>
-        public Vector3 EyePosition => transform.position + Vector3.up * Body.EyeHeight + transform.forward * Body.EyeForward;
+        public Vector3 EyePosition =>
+            transform.position + Vector3.up * (Body.EyeHeight * Body.Scale(CurrentHeight)) + transform.forward * Body.EyeForward;
 
         public Room CurrentRoom { get; private set; }
         public OniState State => brain != null ? brain.State : OniState.Patrol;
@@ -116,6 +117,21 @@ namespace HideNSeek
         /// <summary>Seconds between route updates while props are in the way.</summary>
         public float ReplanInterval = 0.2f;
 
+        /// <summary>Crouched, the oni creeps at this share of the speed it wants.</summary>
+        public float CrouchSpeedFactor = 0.4f;
+
+        /// <summary>How far ahead (beyond its radius) the oni starts ducking for a low way: a full bend at chase speed covers about 2.3 m.</summary>
+        public float CrouchLookAhead = 3f;
+
+        /// <summary>Still too tall this close (beyond its radius) to a low way, the oni stops pushing and waits for its bend.</summary>
+        public float CrouchBrakeDistance = 1f;
+
+        /// <summary>The oni only straightens up with this much spare headroom, so it does not bob at a passage mouth.</summary>
+        public float StandMargin = 0.3f;
+
+        private float appliedHeight = -1f;
+        private Vector3 steerPoint;
+
         public void Setup(
             IReadOnlyList<PlayerRig> playerRigs,
             RoomMap roomMap,
@@ -148,6 +164,8 @@ namespace HideNSeek
             nextCatchAt = 0f;
             nextVisionAt = 0f;
             canSeePlayer = false;
+            PostureState.Snap(Posture.Stand);
+            appliedHeight = CurrentHeight;
             Stamina.Reset();
             System.Array.Clear(seen, 0, seen.Length);
 
@@ -211,6 +229,7 @@ namespace HideNSeek
                 Move(intent);
             }
 
+            UpdatePosture(intent);
             Drive();
             Vector3 beforeScenery = transform.position;
             ResolveScenery();
@@ -382,16 +401,16 @@ namespace HideNSeek
                 return;
             }
 
-            if (bodyShape.radius != Body.Radius || bodyShape.height != Body.Height)
+            if (bodyShape.radius != Body.Radius || bodyShape.height != CurrentHeight)
             {
                 bodyShape.radius = Body.Radius;
-                bodyShape.height = Body.Height;
+                bodyShape.height = CurrentHeight;
             }
 
             for (int pass = 0; pass < 2; pass++)
             {
                 Vector3 position = transform.position;
-                float half = Mathf.Max(0f, Body.Height * 0.5f - Body.Radius);
+                float half = Mathf.Max(0f, CurrentHeight * 0.5f - Body.Radius);
                 int count = Physics.OverlapCapsuleNonAlloc(
                     position + Vector3.up * -half, position + Vector3.up * half, Body.Radius, sceneryHits, ~0, QueryTriggerInteraction.Ignore);
                 bool moved = false;
@@ -564,6 +583,7 @@ namespace HideNSeek
         private Vector3 Steer(Vector3 target)
         {
             RoomNavGrid grid = GridFor(CurrentRoom);
+            steerPoint = target;
             if (grid == null)
             {
                 return target;
@@ -580,12 +600,89 @@ namespace HideNSeek
             }
 
             // Passing the waypoint before the next replan: aim straight once the way is clear.
-            if (grid.StraightClear(transform.position.x, transform.position.z, target.x, target.z))
+            steerPoint = grid.StraightClear(transform.position.x, transform.position.z, target.x, target.z)
+                ? target
+                : new Vector3(waypoint.x, target.y, waypoint.z);
+            return steerPoint;
+        }
+
+        /// <summary>
+        /// Ducks for low ways ahead and for a target below its standing grab, straightens up only with spare headroom, and
+        /// keeps its feet where they are while the height changes. A body still too tall at a low way stops pushing.
+        /// </summary>
+        private void UpdatePosture(OniIntent intent)
+        {
+            RoomNavGrid grid = GridFor(CurrentRoom);
+            Vector3 position = transform.position;
+            float overhead = grid != null ? grid.ClearanceAt(position.x, position.z) : float.MaxValue;
+            bool lowAhead = grid != null && LowAhead(grid, Body.Radius + CrouchLookAhead);
+            bool lowTarget = false;
+            if (intent.PursueDirect)
             {
-                return target;
+                PlayerRig pursued = PursuedPlayer(intent.TargetPlayerId);
+                lowTarget = pursued != null &&
+                            FlatDistance(pursued.transform.position) <= Body.CatchReach + 0.5f &&
+                            !IsWalledOff(pursued) &&
+                            pursued.Controller.CurrentHeight < Body.GrabLow;
             }
 
-            return new Vector3(waypoint.x, target.y, waypoint.z);
+            if (lowAhead || lowTarget || overhead < Body.Height)
+            {
+                PostureState.Set(Posture.Crouch);
+            }
+            else if (overhead >= Body.Height + StandMargin && (grid == null || !grid.NeedsCrouch(position.x, position.z, Body.Radius + StandMargin)))
+            {
+                PostureState.Set(Posture.Stand);
+            }
+
+            PostureState.Tick(Time.deltaTime, overhead);
+            ApplyHeight();
+
+            if (PostureState.IsLow)
+            {
+                pressing *= CrouchSpeedFactor;
+            }
+
+            if (grid != null && CurrentHeight > Body.CrouchHeight + 0.05f && LowAhead(grid, Body.Radius + CrouchBrakeDistance))
+            {
+                pressing = Vector3.zero;
+            }
+        }
+
+        /// <summary>A cell too low to stand in lies on the way to where the oni is heading, within <paramref name="distance"/>.</summary>
+        private bool LowAhead(RoomNavGrid grid, float distance)
+        {
+            Vector3 position = transform.position;
+            Vector3 way = steerPoint - position;
+            way.y = 0f;
+            float length = Mathf.Min(distance, way.magnitude);
+            Vector3 direction = way.sqrMagnitude > 0.0001f ? way.normalized : transform.forward;
+            for (float along = 0f; along <= length; along += 0.25f)
+            {
+                Vector3 point = position + direction * along;
+                if (grid.NeedsCrouch(point.x, point.z, Body.Radius))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        /// <summary>The pivot is the body's centre: moving it with the height keeps the feet where they were.</summary>
+        private void ApplyHeight()
+        {
+            float height = CurrentHeight;
+            if (appliedHeight < 0f)
+            {
+                appliedHeight = height;
+            }
+
+            if (Mathf.Abs(height - appliedHeight) > 0.0001f)
+            {
+                transform.position += Vector3.up * ((height - appliedHeight) * 0.5f);
+                appliedHeight = height;
+            }
         }
 
         /// <summary>This body's grid for a room with props, rebuilt when props or the body change; null for an empty room.</summary>
@@ -677,6 +774,21 @@ namespace HideNSeek
             return nearest;
         }
 
+        /// <summary>
+        /// Whether a grab would land on this player: within reach, and the body overlaps the heights the grab sweeps.
+        /// Both are measured from the floor. The grab only drops once the oni has (nearly) finished crouching, so a fast
+        /// slide gets under an oni that has only started to bend.
+        /// </summary>
+        private bool GrabReaches(PlayerRig rig)
+        {
+            bool crouched = CurrentHeight <= Body.CrouchHeight + 0.1f;
+            float scale = crouched ? Body.Scale(CurrentHeight) : 1f;
+            return CatchRules.InReach(
+                FlatDistance(rig.transform.position), Body.CatchReach,
+                Body.GrabLow * scale, Body.GrabHigh * scale,
+                0f, rig.Controller.CurrentHeight);
+        }
+
         private void TryCatch()
         {
             if (Time.time < nextCatchAt)
@@ -686,7 +798,7 @@ namespace HideNSeek
 
             foreach (PlayerRig rig in players)
             {
-                if (!rig.IsActive || FlatDistance(rig.transform.position) > Body.CatchReach || IsWalledOff(rig))
+                if (!rig.IsActive || !GrabReaches(rig) || IsWalledOff(rig))
                 {
                     continue;
                 }
