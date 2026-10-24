@@ -3,7 +3,7 @@ using NUnit.Framework;
 
 namespace HideNSeek.Tests
 {
-    public class MotionTests
+    public class BodyMotionTests
     {
         private const float Dt = 0.02f;
 
@@ -12,7 +12,7 @@ namespace HideNSeek.Tests
             int steps = (int)System.Math.Round(seconds / Dt);
             for (int i = 0; i < steps; i++)
             {
-                velocity = Motion.Step(velocity, desired, mass, drive, brake, Dt);
+                velocity = BodyMotion.Step(velocity, desired, mass, drive, brake, Dt);
             }
 
             return velocity;
@@ -40,7 +40,7 @@ namespace HideNSeek.Tests
             float slid = 0f;
             for (int i = 0; i < 200; i++)
             {
-                v = Motion.Step(v, none, 70f, 420f, 630f, Dt);
+                v = BodyMotion.Step(v, none, 70f, 420f, 630f, Dt);
                 slid += v.Length * Dt;
                 if (i == 11)
                 {
@@ -66,7 +66,7 @@ namespace HideNSeek.Tests
         public void ATurnAtSpeedIsAnArc()
         {
             Planar right = new Planar(4.6f, 0f);
-            Planar v = Motion.Step(new Planar(0f, 4.6f), right, 70f, 420f, 630f, Dt);
+            Planar v = BodyMotion.Step(new Planar(0f, 4.6f), right, 70f, 420f, 630f, Dt);
             Assert.Greater(v.Z, 3f, "one frame is not enough to turn");
 
             v = Run(new Planar(0f, 4.6f), right, 70f, 420f, 630f, 0.2f);
@@ -84,15 +84,15 @@ namespace HideNSeek.Tests
         [Test]
         public void ApproachSpeedSlowsForSharpCorners()
         {
-            Assert.AreEqual(4.59f, Motion.ApproachSpeed(4.59f, 0f, 0f, 5f), 1e-4f);
-            Assert.AreEqual(2.295f, Motion.ApproachSpeed(4.59f, 0f, 90f, 5f), 1e-3f);
-            Assert.AreEqual(0f, Motion.ApproachSpeed(4.59f, 0f, 180f, 5f), 1e-3f);
-            Assert.AreEqual(4.59f, Motion.ApproachSpeed(4.59f, 10f, 90f, 5f), 1e-4f);
+            Assert.AreEqual(4.59f, BodyMotion.ApproachSpeed(4.59f, 0f, 0f, 5f), 1e-4f);
+            Assert.AreEqual(2.295f, BodyMotion.ApproachSpeed(4.59f, 0f, 90f, 5f), 1e-3f);
+            Assert.AreEqual(0f, BodyMotion.ApproachSpeed(4.59f, 0f, 180f, 5f), 1e-3f);
+            Assert.AreEqual(4.59f, BodyMotion.ApproachSpeed(4.59f, 10f, 90f, 5f), 1e-4f);
 
             float last = 0f;
             for (float d = 0f; d <= 3f; d += 0.25f)
             {
-                float s = Motion.ApproachSpeed(4.59f, d, 90f, 5f);
+                float s = BodyMotion.ApproachSpeed(4.59f, d, 90f, 5f);
                 Assert.GreaterOrEqual(s, last);
                 last = s;
             }

@@ -51,12 +51,12 @@ namespace HideNSeek.Tests
             yield return Setup();
             Vector3 start = player.transform.position;
             input.Current = new PlayerInputFrame { MoveY = 1f };
-            yield return Frames(30);
+            yield return Frames(60);
 
             Assert.IsTrue(player.IsMoving);
             Assert.IsFalse(player.IsSprinting);
             float walked = Vector3.Distance(start, player.transform.position);
-            Assert.That(walked, Is.InRange(2f, 2.8f), "about 0.5 s at 4.6 m/s");
+            Assert.That(walked, Is.InRange(2.4f, 3.1f), "1 s from standing: about 0.8 s to get up to 4.6 m/s");
         }
 
         [UnityTest]

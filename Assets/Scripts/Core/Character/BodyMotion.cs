@@ -21,7 +21,7 @@ namespace HideNSeek.Core
     /// Inertia for every character: velocity chases the wanted velocity, limited by how hard the body can push
     /// (force / mass). Nobody starts, stops or turns instantly; heavy bodies do all three more slowly.
     /// </summary>
-    public static class Motion
+    public static class BodyMotion
     {
         /// <summary>
         /// One step toward <paramref name="desired"/>. A change that works against the current motion (slowing, stopping,

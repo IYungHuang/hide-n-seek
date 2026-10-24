@@ -259,7 +259,7 @@ namespace HideNSeek.Tests
             yield return Setup();
             StartFacingDoor();
             input.Current = new PlayerInputFrame { MoveY = 1f };
-            yield return Frames(40);
+            yield return Frames(70); // about 1 s to get up to speed and reach the door
             Assert.IsFalse(door.Model.IsClosed);
 
             Object.FindObjectOfType<GrayboxGame>().ResetRound();

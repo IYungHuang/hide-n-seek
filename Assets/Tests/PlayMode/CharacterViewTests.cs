@@ -130,7 +130,7 @@ namespace HideNSeek.Tests
             Assert.AreEqual(0f, view.Last.Speed01, 0.001f);
 
             input.Current = new PlayerInputFrame { MoveY = 1f };
-            yield return Frames(10);
+            yield return Frames(40); // up to speed
             Assert.AreEqual(PoseMode.Run, view.Last.Mode);
             Assert.Greater(view.Last.Speed01, 0.5f);
 

@@ -64,8 +64,11 @@ namespace HideNSeek
 
         public Vector3 Velocity { get; private set; }
 
+        /// <summary>The horizontal speed the body is carrying (y is 0); inertia changes it a little each frame.</summary>
+        public Vector3 PlanarVelocity => new Vector3(planar.X, 0f, planar.Z);
+
         Vector3 IDoorBody.Position => transform.position;
-        Vector3 IDoorBody.Velocity => Velocity;
+        Vector3 IDoorBody.Velocity => pressing;
         float IDoorBody.PushLoudness => NoiseLevel;
         float IDoorBody.Radius => Body.Radius;
 
@@ -91,6 +94,8 @@ namespace HideNSeek
         private PlayerRig rig;
         private PlayerHealth health;
         private float lastYaw;
+        private Planar planar;
+        private Vector3 pressing;
 
         private void Awake()
         {
@@ -124,6 +129,8 @@ namespace HideNSeek
                 IsSprinting = false;
                 CurrentGait = Gait.Idle;
                 Velocity = Vector3.zero;
+                planar = default;
+                pressing = Vector3.zero;
                 lastPosition = transform.position;
                 SendPose(0f);
                 return;
@@ -139,6 +146,26 @@ namespace HideNSeek
             HandleLook(frame);
             HandleMove(frame);
             SendPose(GaitTopSpeed(CurrentGait));
+        }
+
+        /// <summary>A wall or post that stopped the body also took the speed it was carrying into it.</summary>
+        private void KeepOnlyWhatMoved(Vector3 before)
+        {
+            if (Time.deltaTime <= 0f)
+            {
+                return;
+            }
+
+            Vector3 moved = (transform.position - before) / Time.deltaTime;
+            Planar actual = new Planar(moved.x, moved.z);
+            float carried = planar.Length;
+            if (actual.Length > carried && actual.Length > 0f)
+            {
+                float scale = carried / actual.Length;
+                actual = new Planar(actual.X * scale, actual.Z * scale);
+            }
+
+            planar = actual;
         }
 
         /// <summary>Finds the views under this player again, e.g. after one was added or removed.</summary>
@@ -247,9 +274,18 @@ namespace HideNSeek
                 ? SprintSpeed
                 : (CurrentGait == Gait.Walk ? WalkSpeed : RunSpeed);
             float drag = Time.time < pushDragUntil ? pushDragMultiplier : 1f;
-            float speed = Effort.TopSpeed(WalkSpeed, baseSpeed, pool.Effort) * stamina.Modifiers.Multiplier(StatId.MoveSpeed) * drag;
-            Vector3 move = (transform.right * input.x + transform.forward * input.z) * speed;
-            controller.Move(move * Time.deltaTime);
+            bool winded = CurrentGait == Gait.Run || CurrentGait == Gait.Sprint;
+            float effort = winded ? pool.Effort : 1f;
+            float speed = Effort.TopSpeed(WalkSpeed, baseSpeed, effort) * stamina.Modifiers.Multiplier(StatId.MoveSpeed) * drag;
+            Vector3 wanted = (transform.right * input.x + transform.forward * input.z) * speed;
+            pressing = wanted;
+            planar = BodyMotion.Step(
+                planar, new Planar(wanted.x, wanted.z), Body.Mass,
+                Effort.DriveForce(Body.DriveForce, effort), Body.BrakeForce, Time.deltaTime);
+
+            Vector3 beforeMove = transform.position;
+            controller.Move(PlanarVelocity * Time.deltaTime);
+            KeepOnlyWhatMoved(beforeMove);
 
             if (controller.isGrounded && verticalVelocity < 0f)
             {
@@ -291,6 +327,9 @@ namespace HideNSeek
             character.height = Body.Height;
             character.radius = Body.Radius;
             character.center = new Vector3(0f, Body.Height * 0.5f, 0f);
+            // Inertia starts from a crawl: a tired body's first frame moves under a millimetre, which the default
+            // minimum would throw away (and with it all the speed it had built up).
+            character.minMoveDistance = 0f;
             if (Cam != null)
             {
                 Cam.transform.localPosition = new Vector3(0f, Body.CameraHeight, 0f);
@@ -303,6 +342,7 @@ namespace HideNSeek
             transform.position = position;
             controller.enabled = true;
             verticalVelocity = 0f;
+            planar = default;
             lastMoveTime = -10f;
             wasGrounded = true;
             lastPosition = position;

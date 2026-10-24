@@ -69,7 +69,7 @@ namespace HideNSeek.Tests
 
             float walked = Vector3.Distance(start, player.transform.position);
             Assert.AreEqual(Gait.Walk, player.CurrentGait);
-            Assert.That(walked, Is.InRange(2.4f, 3.1f), "about 2.8 m/s for 1 s");
+            Assert.That(walked, Is.InRange(1.9f, 2.5f), "1 s from standing: about 0.5 s to get up to 2.8 m/s");
             Assert.Less(player.NoiseLevel, 0.2f);
             Assert.IsFalse(player.WasMovingRecently, "walking is silent to the oni");
             Assert.AreEqual(100f, stamina.Pool.Current, 0.01f);
@@ -84,7 +84,7 @@ namespace HideNSeek.Tests
             Assert.AreEqual(0f, stamina.Pool.Current, 0.01f);
 
             input.Current = new PlayerInputFrame { MoveY = 1f, Sprint = true };
-            yield return Frames(2);
+            yield return Frames(90); // tired legs take about 1 s to get going
 
             Vector3 before = player.transform.position;
             yield return Frames(30);
