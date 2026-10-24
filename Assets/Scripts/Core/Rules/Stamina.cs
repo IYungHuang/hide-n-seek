@@ -7,17 +7,27 @@ namespace HideNSeek.Core
         Idle,
         Walk,
         Run,
-        Sprint
+        Sprint,
+        Crouch
     }
 
     public static class GaitRules
     {
         /// <summary>Walk (held) beats sprint; sprint needs forward input and stamina, otherwise it falls back to run.</summary>
-        public static Gait Resolve(bool moving, bool walkHeld, bool sprintHeldForward, bool canSprint)
+        public static Gait Resolve(bool moving, bool walkHeld, bool sprintHeldForward, bool canSprint) =>
+            Resolve(moving, walkHeld, sprintHeldForward, canSprint, false);
+
+        /// <summary>A crouched body only creeps: it ignores walk and sprint.</summary>
+        public static Gait Resolve(bool moving, bool walkHeld, bool sprintHeldForward, bool canSprint, bool crouched)
         {
             if (!moving)
             {
                 return Gait.Idle;
+            }
+
+            if (crouched)
+            {
+                return Gait.Crouch;
             }
 
             if (walkHeld)
@@ -39,6 +49,7 @@ namespace HideNSeek.Core
         public float RunDrainPerSecond = 5f;
         public float SprintDrainPerSecond = 20f;
         public float JumpCost = 15f;
+        public float SlideCost = 20f;
 
         /// <summary>Larger k keeps speed high longer, then drops sharply near empty.</summary>
         public float CurveK = 6f;
@@ -72,6 +83,7 @@ namespace HideNSeek.Core
                     delta = tuning.IdleRegenPerSecond * regen;
                     break;
                 case Gait.Walk:
+                case Gait.Crouch:
                     delta = tuning.WalkRegenPerSecond * regen;
                     break;
                 case Gait.Run:
@@ -86,14 +98,19 @@ namespace HideNSeek.Core
         }
 
         /// <summary>Jumping needs some stamina left; the cost is clamped at zero.</summary>
-        public bool TrySpendJump()
+        public bool TrySpendJump() => TrySpend(tuning.JumpCost);
+
+        /// <summary>Starting a slide needs some stamina left; the cost is clamped at zero.</summary>
+        public bool TrySpendSlide() => TrySpend(tuning.SlideCost);
+
+        private bool TrySpend(float cost)
         {
             if (Current <= 0f)
             {
                 return false;
             }
 
-            Current = Math.Max(0f, Current - tuning.JumpCost);
+            Current = Math.Max(0f, Current - cost);
             return true;
         }
 

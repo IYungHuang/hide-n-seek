@@ -198,5 +198,42 @@ namespace HideNSeek.Tests
             mods.Clear();
             Assert.AreEqual(0, mods.Count);
         }
+
+        [Test]
+        public void CrouchedMovingResolvesToCrouch()
+        {
+            Assert.AreEqual(Gait.Crouch, GaitRules.Resolve(true, false, true, true, true));
+            Assert.AreEqual(Gait.Idle, GaitRules.Resolve(false, false, false, true, true));
+            Assert.AreEqual(Gait.Sprint, GaitRules.Resolve(true, false, true, true, false));
+        }
+
+        [Test]
+        public void CrouchRegensLikeWalk()
+        {
+            Stamina walk = new Stamina(new StaminaTuning());
+            Stamina crouch = new Stamina(new StaminaTuning());
+            Run(walk, Gait.Sprint, 2f, none);
+            Run(crouch, Gait.Sprint, 2f, none);
+            Run(walk, Gait.Walk, 1f, none);
+            Run(crouch, Gait.Crouch, 1f, none);
+            Assert.AreEqual(walk.Current, crouch.Current, 1e-4f);
+        }
+
+        [Test]
+        public void SlideCostsTwenty()
+        {
+            Stamina stamina = new Stamina(new StaminaTuning());
+            Assert.IsTrue(stamina.TrySpendSlide());
+            Assert.AreEqual(80f, stamina.Current, 1e-4f);
+        }
+
+        [Test]
+        public void SlideRefusedWhenEmpty()
+        {
+            Stamina stamina = new Stamina(new StaminaTuning());
+            Run(stamina, Gait.Sprint, 10f, none);
+            Assert.AreEqual(0f, stamina.Current, 1e-4f);
+            Assert.IsFalse(stamina.TrySpendSlide());
+        }
     }
 }
