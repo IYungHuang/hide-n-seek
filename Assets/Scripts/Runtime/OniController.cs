@@ -15,6 +15,9 @@ namespace HideNSeek
         public float DetectionInterval = 0.1f;
         public float JammedDoorSpeedFactor = 0.25f;
 
+        /// <summary>How quickly the oni turns toward where it wants to go, moving or not (per second; 0 freezes its facing).</summary>
+        public float TurnSharpness = 12f;
+
         /// <summary>Sight, hearing and scan numbers. Public so tests and tuning can adjust them per oni.</summary>
         public OniTuning Tuning = new OniTuning();
 
@@ -512,11 +515,6 @@ namespace HideNSeek
         /// <summary>Wants to head for <paramref name="target"/> at <paramref name="speed"/>; <see cref="Drive"/> does the moving.</summary>
         private void MoveToward(Vector3 target, float speed)
         {
-            if (speed <= 0f)
-            {
-                return;
-            }
-
             Vector3 direction = target - transform.position;
             direction.y = 0f;
             if (direction.sqrMagnitude < 0.001f)
@@ -524,12 +522,16 @@ namespace HideNSeek
                 return;
             }
 
-            pressing = direction.normalized * speed;
+            // A body that cannot (or need not) move still turns to face where it wants to go.
+            if (speed > 0f)
+            {
+                pressing = direction.normalized * speed;
+            }
 
             transform.rotation = Quaternion.Slerp(
                 transform.rotation,
                 Quaternion.LookRotation(direction.normalized),
-                12f * Time.deltaTime
+                TurnSharpness * Time.deltaTime
             );
         }
 

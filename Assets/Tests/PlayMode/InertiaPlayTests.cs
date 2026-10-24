@@ -230,5 +230,31 @@ namespace HideNSeek.Tests
             Assert.Less(oni.transform.position.x, c.x, "and it did not go through");
             Object.Destroy(wall);
         }
+
+        [UnityTest]
+        public IEnumerator AStoppedOniStillTurnsTowardWhereItWantsToGo()
+        {
+            yield return Setup();
+            OniController oni = WakeOneOni();
+            oni.PatrolSpeed = 0f;
+            oni.InvestigateSpeed = 0f;
+            oni.ChaseSpeed = 0f;
+
+            // The player stands in view 45 degrees off the oni's nose; the oni cannot move but should face them.
+            player.Teleport(c + new Vector3(3f, 0.1f, 3f));
+            yield return Frames(90);
+            oni.ResetOni();
+            oni.transform.position = c + Vector3.up;
+            oni.transform.rotation = Quaternion.LookRotation(Vector3.forward, Vector3.up);
+            Physics.SyncTransforms();
+            oni.enabled = true;
+            yield return Frames(60);
+
+            Vector3 toPlayer = player.transform.position - oni.transform.position;
+            toPlayer.y = 0f;
+            Assert.AreEqual(OniState.Chase, oni.State);
+            Assert.Less(Vector3.Angle(oni.transform.forward, toPlayer), 10f, "turned to face the player without moving");
+            Assert.Less(Flat(oni.transform.position - (c + Vector3.up)), 0.05f, "and did not move");
+        }
     }
 }

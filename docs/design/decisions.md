@@ -291,6 +291,7 @@
 - 體力改為影響出力（`Effort`）：沒力時極速退回走路速度（玩家 2.8、魔王 2.52），出力剩一半；不再有「走比跑快」或「沒力的玩家比累了的魔王慢」。魔王的 8 秒氣、喘息與視野變淡不變。
 - 推門（`DoorImpact`）：每次推門吃一次固定 70 N·s 的衝量：70 kg 損失 1 m/s（走路 36%、衝刺 14%），魔王不到 0.5 m/s；聲音依撞門當下的動量，維持原本大小（走 0.1、跑 0.35、6 m/s 以上的衝刺 1.0）。取代固定 0.4 倍的拖慢。
 - 魔王走向門口時依煞車距離與轉角限速（`BodyMotion.ApproachSpeed`），走向埋伏點時會停在定點；牆會吃掉撞進去的速度。
+- 魔王停著（想要的速度為 0）時仍會轉向想去的方向（`OniController.TurnSharpness`，預設 12）；使用者確認這是正確行為。
 - 驗證：自動追逐模擬（`ChaseSimulation`，PlayMode `[Explicit]`）只做報告，不回寫數值；沒有勝率旋鈕或橡皮筋。首次結果（2026-10-24）：起始距離 6.9 公尺，40 場中甩掉 3、被抓 33、未定 4。
 - 原因：試玩回饋「被發現後基本上逃不掉」；量測發現原本是瞬間到速與體力倍率造成的直線比拼。使用者要求逃跑仍靠移動，移動要符合慣性；50% 的緊張感是方向而非這次的驗收門檻，道具、藥水、卡片加入後再看。
 - 改過的既有測試（本意是舊規則：瞬間到速、固定拖慢、體力下限 0.45）：`StaminaTests` 三個速度曲線測試改測 `Effort`；`StaminaPlayTests` 兩個；`PlayerInputTests.ScriptedForwardInputMovesPlayerWithoutSprint`；`DoorTests` 的推門拖慢（改為 `PushingADoorCostsSomeMomentum`）、衝刺聲音（助跑 8 公尺）、回合重置（等 70 幀）；`OniDoorDragTests`；`OniStaminaPlayTests` 熱身；`CharacterViewTests` 玩家姿態。

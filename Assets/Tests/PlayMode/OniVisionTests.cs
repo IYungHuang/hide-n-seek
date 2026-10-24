@@ -60,6 +60,7 @@ namespace HideNSeek.Tests
             oni.PatrolSpeed = 0f;
             oni.InvestigateSpeed = 0f;
             oni.ChaseSpeed = 0f;
+            oni.TurnSharpness = 0f; // a stopped oni still turns toward its goal; these checks need a fixed facing
         }
 
         private void PlaceOni(Vector3 position, Vector3 facing)
