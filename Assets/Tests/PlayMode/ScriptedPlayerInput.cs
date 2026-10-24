@@ -2,7 +2,7 @@ using HideNSeek.Core;
 
 namespace HideNSeek.Tests
 {
-    /// <summary>Test input: set <see cref="Current"/>; the jump edge is consumed after one read.</summary>
+    /// <summary>Test input: set <see cref="Current"/>; the jump and crouch edges are consumed after one read.</summary>
     public sealed class ScriptedPlayerInput : IPlayerInput
     {
         public PlayerInputFrame Current;
@@ -11,6 +11,7 @@ namespace HideNSeek.Tests
         {
             PlayerInputFrame frame = Current;
             Current.Jump = false;
+            Current.Crouch = false;
             return frame;
         }
     }

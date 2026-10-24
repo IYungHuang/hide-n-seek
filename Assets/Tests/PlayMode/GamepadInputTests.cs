@@ -93,6 +93,32 @@ namespace HideNSeek.Tests
         }
 
         [Test]
+        public void CircleTogglesCrouchOnlyOnThePressFrame()
+        {
+            GamepadInput input = new GamepadInput(pad);
+            Push(pad, new GamepadState().WithButton(GamepadButton.East));
+            Assert.IsTrue(input.Read().Crouch);
+
+            Push(pad, new GamepadState().WithButton(GamepadButton.East));
+            Assert.IsFalse(input.Read().Crouch, "held, not pressed again");
+        }
+
+        [Test]
+        public void DpadLeansWhileHeld()
+        {
+            GamepadInput input = new GamepadInput(pad);
+            Push(pad, new GamepadState().WithButton(GamepadButton.DpadRight));
+            PlayerInputFrame frame = input.Read();
+            Assert.IsTrue(frame.LeanRight);
+            Assert.IsFalse(frame.LeanLeft);
+
+            Push(pad, new GamepadState().WithButton(GamepadButton.DpadLeft));
+            frame = input.Read();
+            Assert.IsTrue(frame.LeanLeft);
+            Assert.IsFalse(frame.LeanRight);
+        }
+
+        [Test]
         public void SquarePeeksWhileHeld()
         {
             GamepadInput input = new GamepadInput(pad);

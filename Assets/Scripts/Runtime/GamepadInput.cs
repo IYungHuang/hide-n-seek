@@ -4,7 +4,7 @@ using UnityEngine.InputSystem;
 
 namespace HideNSeek
 {
-    /// <summary>A gamepad (built for the PS DualSense): left stick move, right stick look, R1 sprint, L1 walk, cross jump, square peek.</summary>
+    /// <summary>A gamepad (built for the PS DualSense): left stick move, right stick look, R1 sprint, L1 walk, cross jump, square peek, circle crouch (slide while sprinting), d-pad lean.</summary>
     public sealed class GamepadInput : IPlayerInput
     {
         // Raw look units per second at full stick; the mouse path multiplies by MouseSensitivity afterwards.
@@ -45,7 +45,10 @@ namespace HideNSeek
                 Walk = walk,
                 Peek = pad.buttonWest.isPressed,
                 Sprint = pad.rightShoulder.isPressed && !walk,
-                Jump = pad.buttonSouth.wasPressedThisFrame
+                Jump = pad.buttonSouth.wasPressedThisFrame,
+                Crouch = pad.buttonEast.wasPressedThisFrame,
+                LeanLeft = pad.dpad.left.isPressed,
+                LeanRight = pad.dpad.right.isPressed
             };
         }
 

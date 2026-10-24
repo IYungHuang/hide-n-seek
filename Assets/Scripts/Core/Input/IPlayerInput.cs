@@ -26,6 +26,15 @@ namespace HideNSeek.Core
 
         /// <summary>Jump was pressed this frame (edge, not held).</summary>
         public bool Jump;
+
+        /// <summary>Crouch was pressed this frame (edge): toggles crouching, or starts a slide out of a sprint.</summary>
+        public bool Crouch;
+
+        /// <summary>Lean left around a corner is held.</summary>
+        public bool LeanLeft;
+
+        /// <summary>Lean right is held. On the keyboard it shares E with the door peek; a door in reach wins.</summary>
+        public bool LeanRight;
     }
 
     /// <summary>Source of player intent. <see cref="Read"/> is called once per frame by the owning controller.</summary>
