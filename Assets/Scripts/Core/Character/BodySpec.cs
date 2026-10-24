@@ -39,6 +39,34 @@ namespace HideNSeek.Core
         /// <summary>Newtons the feet dig in with to slow down or turn. 630 N on 70 kg is 9 m/s2: a run stops in about 1.2 m.</summary>
         public float BrakeForce = 630f;
 
+        /// <summary>Height while crouched. Eyes, sight target, chest, camera and grab band scale with the height (<see cref="Scale"/>).</summary>
+        public float CrouchHeight = 1.1f;
+
+        /// <summary>Height while sliding.</summary>
+        public float SlideHeight = 0.6f;
+
+        /// <summary>Lowest point this character's grab reaches while standing, above its feet. Bodies that do not catch leave it 0.</summary>
+        public float GrabLow;
+
+        /// <summary>Highest point this character's grab reaches while standing, above its feet.</summary>
+        public float GrabHigh;
+
+        /// <summary>Seconds for a full change between standing and crouching.</summary>
+        public float PostureSeconds = 0.25f;
+
+        public float HeightOf(Posture posture)
+        {
+            switch (posture)
+            {
+                case Posture.Crouch: return CrouchHeight;
+                case Posture.Slide: return SlideHeight;
+                default: return Height;
+            }
+        }
+
+        /// <summary>How much of the standing body is left at <paramref name="height"/>; standing heights times this give the posed ones.</summary>
+        public float Scale(float height) => Height <= 0f ? 1f : height / Height;
+
         public static BodySpec Player() => new BodySpec
         {
             Radius = 0.35f,
@@ -49,7 +77,10 @@ namespace HideNSeek.Core
             CameraHeight = 1.65f,
             Mass = 70f,
             DriveForce = 420f,
-            BrakeForce = 630f
+            BrakeForce = 630f,
+            CrouchHeight = 1.1f,
+            SlideHeight = 0.6f,
+            PostureSeconds = 0.25f
         };
 
         public static BodySpec Oni() => new BodySpec
@@ -65,7 +96,13 @@ namespace HideNSeek.Core
             // A big 150 kg brute: 3.5 m/s2 to get going and 5 m/s2 to stop or turn, so it is slow off the mark and wide in corners.
             Mass = 150f,
             DriveForce = 525f,
-            BrakeForce = 750f
+            BrakeForce = 750f,
+            // Crouched it fits a 1.2 m gap; its grab drops with it.
+            CrouchHeight = 1.1f,
+            SlideHeight = 1.1f,
+            GrabLow = 0.8f,
+            GrabHigh = 2.0f,
+            PostureSeconds = 0.5f
         };
     }
 }
