@@ -304,7 +304,8 @@ namespace HideNSeek
             Stamina pool = stamina.EnsurePool();
             if (frame.Crouch && !IsSliding)
             {
-                if (Posture == Posture.Stand && SlideRules.CanStart(planar.Length, CurrentGait, Slide) && pool.TrySpendSlide())
+                // Only feet on the ground can drop into a slide; a mid-air slide would also skip the landing.
+                if (Posture == Posture.Stand && controller.isGrounded && SlideRules.CanStart(planar.Length, CurrentGait, Slide) && pool.TrySpendSlide())
                 {
                     StartSlide();
                 }

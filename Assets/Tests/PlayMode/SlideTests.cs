@@ -155,6 +155,72 @@ namespace HideNSeek.Tests
         }
 
         [UnityTest]
+        public IEnumerator CrouchWalkingIsQuietToTheOni()
+        {
+            yield return Setup();
+            input.Current.Crouch = true;
+            yield return Frames(30);
+            input.Current.MoveY = 1f;
+            yield return Frames(30);
+
+            Assert.AreEqual(Gait.Crouch, player.CurrentGait);
+            Assert.IsFalse(OniController.MovesAudibly(player), "creeping crouched is as quiet as walking");
+            Assert.IsFalse(OniController.IsLoudMoment(player));
+        }
+
+        [UnityTest]
+        public IEnumerator SlideIsLoudLikeALanding()
+        {
+            yield return Setup();
+            yield return SprintThenCrouchAt(3f);
+            yield return null;
+
+            Assert.IsTrue(player.IsSliding);
+            Assert.IsTrue(OniController.MovesAudibly(player));
+            Assert.IsTrue(OniController.IsLoudMoment(player), "the oni hears a slide as far as a landing");
+        }
+
+        [UnityTest]
+        public IEnumerator CannotSlideInTheAir()
+        {
+            yield return Setup();
+            input.Current.MoveY = 1f;
+            input.Current.Sprint = true;
+            for (int i = 0; i < 180 && Along < 3f; i++)
+            {
+                yield return null;
+            }
+
+            input.Current.Jump = true;
+            yield return Frames(6);
+            Assert.IsFalse(player.GetComponent<CharacterController>().isGrounded, "airborne");
+            input.Current.Crouch = true;
+            yield return null;
+            Assert.IsFalse(player.IsSliding);
+        }
+
+        [UnityTest]
+        public IEnumerator EndingASlideIsNotALanding()
+        {
+            yield return Setup();
+            yield return SprintThenCrouchAt(3f);
+            yield return Frames(3);
+            int frames = 0;
+            while (player.IsSliding && frames < 90)
+            {
+                frames++;
+                Assert.IsFalse(player.IsLandingNoisy, "frame " + frames + " of the slide: no landing");
+                yield return null;
+            }
+
+            for (int i = 0; i < 30; i++)
+            {
+                Assert.IsFalse(player.IsLandingNoisy, "frame " + i + " after the slide: no landing");
+                yield return null;
+            }
+        }
+
+        [UnityTest]
         public IEnumerator ResetMidSlideStandsUp()
         {
             yield return Setup();

@@ -310,15 +310,25 @@ namespace HideNSeek
                     Visible = seen[i],
                     Walled = IsWalledOff(rig),
                     Moving = player.IsMoving,
-                    // Walking is silent: it must not trigger the moving-nearby senses that running does.
-                    MovingRecently = (player.IsMoving && player.CurrentGait != Gait.Walk) || player.WasMovingRecently,
+                    MovingRecently = MovesAudibly(player),
                     Sprinting = player.IsSprinting,
-                    LandingNoisy = player.IsLandingNoisy,
+                    LandingNoisy = IsLoudMoment(player),
                     Overstay = rig.Pressure.IsOverstay,
                     NoiseLevel = player.NoiseLevel
                 });
             }
         }
+
+        /// <summary>
+        /// Moving in a way the oni can hear nearby. Walking and creeping crouched are silent: they must not trigger the
+        /// senses running does. A slide is heard.
+        /// </summary>
+        public static bool MovesAudibly(PlayerController player) =>
+            (player.IsMoving && player.CurrentGait != Gait.Walk && player.CurrentGait != Gait.Crouch) ||
+            player.IsSliding || player.WasMovingRecently;
+
+        /// <summary>A sudden loud moment that carries far: a landing, or the start of a slide.</summary>
+        public static bool IsLoudMoment(PlayerController player) => player.IsLandingNoisy || player.IsSlideNoisy;
 
         private float FlatDistance(Vector3 other)
         {
