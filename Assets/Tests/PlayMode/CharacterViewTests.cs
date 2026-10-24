@@ -163,6 +163,52 @@ namespace HideNSeek.Tests
         }
 
         [UnityTest]
+        public IEnumerator ViewsGetPostureAndHeight()
+        {
+            yield return Setup();
+            RecordingView playerView = AddView<RecordingView>(player);
+            RecordingView oniView = AddView<RecordingView>(oni);
+            player.RefreshViews();
+            oni.RefreshViews();
+
+            input.Current.Crouch = true;
+            yield return Frames(30);
+            Assert.AreEqual(Posture.Crouch, playerView.Last.Posture);
+            Assert.AreEqual(1.1f, playerView.Last.Height, 0.02f);
+            Assert.AreEqual(Posture.Stand, oniView.Last.Posture);
+            Assert.AreEqual(2.2f, oniView.Last.Height, 0.02f);
+        }
+
+        [UnityTest]
+        public IEnumerator SecondPlayerCrouchesAndOnlyItsMarkerShrinks()
+        {
+            GrayboxBootstrap.PlayerCount = 2;
+            try
+            {
+                yield return Setup();
+                PlayerRig first = game.Players[0];
+                PlayerRig second = game.Players[1];
+                ScriptedPlayerInput pad = new ScriptedPlayerInput();
+                second.Controller.InputSource = pad;
+                first.Controller.InputSource = new ScriptedPlayerInput();
+
+                pad.Current.Crouch = true;
+                yield return Frames(30);
+
+                Assert.AreEqual(1.8f, first.Controller.CurrentHeight, 0.02f);
+                Assert.AreEqual(1.1f, second.Controller.CurrentHeight, 0.02f);
+                Renderer marker = second.Body.GetComponent<Renderer>();
+                Assert.AreEqual(1.1f, marker.bounds.size.y, 0.05f, "the marker others see is crouched too");
+                Assert.AreEqual(GrayboxLayers.FirstBody + 1, second.Body.layer, "still hidden from its own camera");
+                Assert.AreEqual(1.8f, first.Body.GetComponent<Renderer>().bounds.size.y, 0.05f);
+            }
+            finally
+            {
+                GrayboxBootstrap.PlayerCount = 1;
+            }
+        }
+
+        [UnityTest]
         public IEnumerator NothingBreaksWithoutAnyView()
         {
             yield return Setup();

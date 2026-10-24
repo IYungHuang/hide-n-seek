@@ -265,7 +265,9 @@ namespace HideNSeek
             {
                 Mode = CharacterPoses.ForOni(State, Stamina.IsExhausted),
                 Speed01 = CharacterPoses.Speed01(flat.magnitude, ChaseSpeed),
-                TurnRate = dt > 0f ? Mathf.DeltaAngle(lastYaw, yaw) / dt : 0f
+                TurnRate = dt > 0f ? Mathf.DeltaAngle(lastYaw, yaw) / dt : 0f,
+                Posture = PostureState.Target,
+                Height = CurrentHeight
             };
             lastYaw = yaw;
 

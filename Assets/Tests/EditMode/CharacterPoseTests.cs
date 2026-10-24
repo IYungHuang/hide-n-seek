@@ -15,6 +15,15 @@ namespace HideNSeek.Tests
         }
 
         [Test]
+        public void ACrouchingPlayerWalksLow()
+        {
+            Assert.AreEqual(PoseMode.Walk, CharacterPoses.ForPlayer(Gait.Crouch, PlayerStatus.Alive));
+            CharacterPose pose = new CharacterPose { Posture = Posture.Crouch, Height = 1.1f };
+            Assert.AreEqual(Posture.Crouch, pose.Posture);
+            Assert.AreEqual(1.1f, pose.Height);
+        }
+
+        [Test]
         public void OutAndEscapedBeatTheGait()
         {
             Assert.AreEqual(PoseMode.Out, CharacterPoses.ForPlayer(Gait.Sprint, PlayerStatus.Out));

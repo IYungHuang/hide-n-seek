@@ -18,9 +18,15 @@ namespace HideNSeek
         public Transform Eyes { get; private set; }
 
         private Vector3 eyeScale;
+        private Kind kind;
+        private float builtHeight;
+        private float radius;
 
         public void Build(Kind kind, BodySpec body, Material bodyMaterial, Material eyeMaterial, int layer)
         {
+            this.kind = kind;
+            builtHeight = body.Height;
+            radius = body.Radius;
             Shape = Part(PrimitiveType.Capsule, "Shape", bodyMaterial, layer);
             Shape.transform.localScale = new Vector3(body.Radius * 2f, body.Height * 0.5f, body.Radius * 2f);
 
@@ -41,6 +47,17 @@ namespace HideNSeek
 
         public void Apply(in CharacterPose pose, float deltaTime)
         {
+            float height = pose.Height > 0f ? pose.Height : builtHeight;
+            Shape.transform.localScale = new Vector3(radius * 2f, height * 0.5f, radius * 2f);
+            if (kind == Kind.PlayerMarker)
+            {
+                Shape.transform.localPosition = new Vector3(0f, height * 0.5f, 0f);
+            }
+            else if (Eyes != null)
+            {
+                Eyes.localPosition = new Vector3(0f, height * 0.25f, radius);
+            }
+
             if (Eyes != null)
             {
                 Eyes.localScale = pose.Mode == PoseMode.Exhausted ? eyeScale * ExhaustedEyeScale : eyeScale;

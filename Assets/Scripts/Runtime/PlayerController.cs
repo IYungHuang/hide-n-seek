@@ -248,7 +248,9 @@ namespace HideNSeek
                 Mode = CharacterPoses.ForPlayer(CurrentGait, rig != null ? rig.Status : PlayerStatus.Alive),
                 Speed01 = CharacterPoses.Speed01(flat.magnitude, topSpeed),
                 TurnRate = dt > 0f ? Mathf.DeltaAngle(lastYaw, yaw) / dt : 0f,
-                HurtPulse = health != null && Time.time - health.LastDamageTime < HurtPulseSeconds
+                HurtPulse = health != null && Time.time - health.LastDamageTime < HurtPulseSeconds,
+                Posture = Posture,
+                Height = CurrentHeight
             };
             lastYaw = yaw;
 

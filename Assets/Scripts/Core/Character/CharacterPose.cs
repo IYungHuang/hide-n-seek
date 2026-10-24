@@ -16,6 +16,12 @@ namespace HideNSeek.Core
 
         /// <summary>True for a moment after being hurt.</summary>
         public bool HurtPulse;
+
+        /// <summary>Standing, crouching or sliding.</summary>
+        public Posture Posture;
+
+        /// <summary>How tall the body is right now (metres); a look scales or blends to it. 0 means "not told".</summary>
+        public float Height;
     }
 
     public static class CharacterPoses
@@ -34,7 +40,9 @@ namespace HideNSeek.Core
 
             switch (gait)
             {
-                case Gait.Walk: return PoseMode.Walk;
+                case Gait.Walk:
+                case Gait.Crouch:
+                    return PoseMode.Walk;
                 case Gait.Run: return PoseMode.Run;
                 case Gait.Sprint: return PoseMode.Sprint;
                 default: return PoseMode.Idle;
