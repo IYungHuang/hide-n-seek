@@ -13,6 +13,7 @@ namespace HideNSeek.Tests
         {
             public Vector3 Position { get; set; }
             public Vector3 Velocity { get; set; }
+            public Vector3 Pressing => Velocity;
             public float PushLoudness => 0.35f;
             public float Radius => 0.3f;
             public void TakeDoorImpulse(float newtonSeconds) { }

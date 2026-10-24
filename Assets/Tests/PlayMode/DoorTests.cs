@@ -14,9 +14,11 @@ namespace HideNSeek.Tests
         {
             public Vector3 Position { get; set; }
             public Vector3 Velocity { get; set; }
+            public Vector3 Pressing => Velocity;
             public float PushLoudness { get; set; }
             public float Radius => 0.3f;
-            public void TakeDoorImpulse(float newtonSeconds) { }
+            public int Kicks;
+            public void TakeDoorImpulse(float newtonSeconds) { Kicks++; }
         }
 
         private PlayerController player;
@@ -362,6 +364,61 @@ namespace HideNSeek.Tests
             input.Current = new PlayerInputFrame { MoveY = -1f };
             yield return Frames(60);
             Assert.Greater(Vector3.Distance(before, player.transform.position), 1.5f, "the player can still walk out");
+        }
+
+        [UnityTest]
+        public IEnumerator CoastingIntoAClosedDoorStillOpensIt()
+        {
+            yield return Setup();
+            StartFacingDoor(4.5f);
+            input.Current = new PlayerInputFrame { MoveY = 1f };
+            // Run at it, then let go about a metre out and coast the rest of the way.
+            while (Vector3.Dot(player.transform.position - door.Midpoint, door.Normal) < -1.2f)
+            {
+                yield return null;
+            }
+
+            input.Current = default;
+            bool clipped = false;
+            for (int i = 0; i < 90; i++)
+            {
+                yield return null;
+                float across = Vector3.Dot(player.transform.position - door.Midpoint, door.Normal);
+                if (across > -0.1f && door.Model.IsClosed)
+                {
+                    clipped = true;
+                }
+            }
+
+            Assert.IsFalse(clipped, "a body sliding into a closed door shoves it open instead of passing through the leaf");
+            Assert.Greater(map.NoiseLog.TotalAdded, 0, "and the door makes its noise");
+        }
+
+        [UnityTest]
+        public IEnumerator EveryBodyShoulderingADoorTakesOneKick()
+        {
+            yield return Setup();
+            // Two bodies side by side push the same closed door at once.
+            StubBody left = new StubBody
+            {
+                Position = door.Midpoint - door.Normal * 0.6f - door.Direction * 0.4f,
+                Velocity = door.Normal * 4f,
+                PushLoudness = 0.35f
+            };
+            StubBody right = new StubBody
+            {
+                Position = door.Midpoint - door.Normal * 0.6f + door.Direction * 0.4f,
+                Velocity = door.Normal * 4f,
+                PushLoudness = 0.3f
+            };
+            door.Bodies.Add(left);
+            door.Bodies.Add(right);
+            yield return Frames(30);
+            door.Bodies.Remove(left);
+            door.Bodies.Remove(right);
+
+            Assert.AreEqual(1, left.Kicks, "each body pays for the door once");
+            Assert.AreEqual(1, right.Kicks, "including the one that was not the loudest");
         }
     }
 }

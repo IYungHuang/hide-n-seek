@@ -296,6 +296,8 @@
 - 原因：試玩回饋「被發現後基本上逃不掉」；量測發現原本是瞬間到速與體力倍率造成的直線比拼。使用者要求逃跑仍靠移動，移動要符合慣性；50% 的緊張感是方向而非這次的驗收門檻，道具、藥水、卡片加入後再看。
 - 改過的既有測試（本意是舊規則：瞬間到速、固定拖慢、體力下限 0.45）：`StaminaTests` 三個速度曲線測試改測 `Effort`；`StaminaPlayTests` 兩個；`PlayerInputTests.ScriptedForwardInputMovesPlayerWithoutSprint`；`DoorTests` 的推門拖慢（改為 `PushingADoorCostsSomeMomentum`）、衝刺聲音（助跑 8 公尺）、回合重置（等 70 幀）；`OniDoorDragTests`；`OniStaminaPlayTests` 熱身；`CharacterViewTests` 玩家姿態。
 
+## 暫緩
+
 ### P-001：房間效果型卡片
 
 - 日期：2026-10-23

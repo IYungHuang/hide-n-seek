@@ -68,7 +68,8 @@ namespace HideNSeek
         public Vector3 PlanarVelocity => new Vector3(planar.X, 0f, planar.Z);
 
         Vector3 IDoorBody.Position => transform.position;
-        Vector3 IDoorBody.Velocity => pressing;
+        Vector3 IDoorBody.Velocity => PlanarVelocity;
+        Vector3 IDoorBody.Pressing => pressing;
         float IDoorBody.PushLoudness => DoorImpact.Loudness(Body.Mass * planar.Length);
         float IDoorBody.Radius => Body.Radius;
 

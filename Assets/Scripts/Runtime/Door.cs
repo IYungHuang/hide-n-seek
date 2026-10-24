@@ -41,7 +41,8 @@ namespace HideNSeek
         private DoorPush heldPush;
         private IDoorBody heldPusher;
         private float heldUntil;
-        private IDoorBody impacted;
+        private readonly IDoorBody[] kicked = new IDoorBody[4];
+        private int kickedCount;
         private float impactLoudness;
         private float appliedAngle;
 
@@ -170,7 +171,7 @@ namespace HideNSeek
 
             Model.Reset();
             heldUntil = 0f;
-            impacted = null;
+            ForgetKicks();
             heldPusher = null;
             peeker = null;
             peekSide = 0;
@@ -192,7 +193,6 @@ namespace HideNSeek
             }
 
             DoorPush push = FindPush(out IDoorBody pusher);
-            IDoorBody shoving = pusher;
             if (pusher != null)
             {
                 if (Model.PreviewPushSide(push.Side) != push.Side)
@@ -226,15 +226,9 @@ namespace HideNSeek
             int swingToward = push.Side != 0 ? -push.Side : (peekSide != 0 ? -peekSide : System.Math.Sign(Model.Angle));
             float maxOpen = MaxOpenAngle(swingToward, pusher);
 
-            // Shouldering the door open costs a fixed kick, once per push, and bangs as loud as the body was moving.
-            if (shoving != null && shoving != impacted)
-            {
-                impacted = shoving;
-                impactLoudness = shoving.PushLoudness;
-                shoving.TakeDoorImpulse(Definition.OpenImpulse);
-            }
-
-            if (pusher != null && pusher == impacted)
+            // Shouldering the door open costs a fixed kick, once per body, and bangs as loud as the bodies were moving.
+            KickNewPushers();
+            if (pusher != null && System.Array.IndexOf(kicked, pusher, 0, kickedCount) >= 0)
             {
                 push.Loudness = Mathf.Max(push.Loudness, impactLoudness);
             }
@@ -242,7 +236,7 @@ namespace HideNSeek
             Model.Tick(Time.deltaTime, push, peekSide, maxOpen, AnyBodyInDoorway());
             if (Model.IsClosed && push.Side == 0)
             {
-                impacted = null;
+                ForgetKicks();
             }
 
             if (Model.TryTakeNoise(out float loudness))
@@ -261,6 +255,13 @@ namespace HideNSeek
             }
         }
 
+        private void ForgetKicks()
+        {
+            System.Array.Clear(kicked, 0, kicked.Length);
+            kickedCount = 0;
+            impactLoudness = 0f;
+        }
+
         private void Hold(DoorPush push, IDoorBody pusher)
         {
             heldPush = push;
@@ -274,16 +275,7 @@ namespace HideNSeek
             DoorPush best = default;
             foreach (IDoorBody body in bodies)
             {
-                Vector3 relative = body.Position - Midpoint;
-                relative.y = 0f;
-                if (relative.magnitude > PushRadius)
-                {
-                    continue;
-                }
-
-                float across = Vector3.Dot(relative, Normal);
-                float approach = Vector3.Dot(body.Velocity, Normal) * Mathf.Sign(across);
-                if (approach > -PushApproachSpeed)
+                if (!IsPushing(body, out int side))
                 {
                     continue;
                 }
@@ -291,11 +283,51 @@ namespace HideNSeek
                 if (pusher == null || body.PushLoudness > best.Loudness)
                 {
                     pusher = body;
-                    best = new DoorPush { Side = across >= 0f ? 1 : -1, Loudness = body.PushLoudness };
+                    best = new DoorPush { Side = side, Loudness = body.PushLoudness };
                 }
             }
 
             return best;
+        }
+
+        /// <summary>Close to the door and heading into it, by what it carries or what it presses with.</summary>
+        private bool IsPushing(IDoorBody body, out int side)
+        {
+            side = 0;
+            Vector3 relative = body.Position - Midpoint;
+            relative.y = 0f;
+            if (relative.magnitude > PushRadius)
+            {
+                return false;
+            }
+
+            float across = Vector3.Dot(relative, Normal);
+            float sign = Mathf.Sign(across);
+            float approach = Mathf.Min(Vector3.Dot(body.Velocity, Normal) * sign, Vector3.Dot(body.Pressing, Normal) * sign);
+            if (approach > -PushApproachSpeed)
+            {
+                return false;
+            }
+
+            side = across >= 0f ? 1 : -1;
+            return true;
+        }
+
+        /// <summary>Every body that starts shouldering the door pays its kick once, until the door has closed again.</summary>
+        private void KickNewPushers()
+        {
+            foreach (IDoorBody body in bodies)
+            {
+                if (kickedCount >= kicked.Length || System.Array.IndexOf(kicked, body, 0, kickedCount) >= 0 ||
+                    !IsPushing(body, out _))
+                {
+                    continue;
+                }
+
+                kicked[kickedCount++] = body;
+                impactLoudness = Mathf.Max(impactLoudness, body.PushLoudness);
+                body.TakeDoorImpulse(Definition.OpenImpulse);
+            }
         }
 
         /// <summary>Smallest opening any body on the swing side leaves; <see cref="DoorDefinition.MaxAngle"/> when clear.</summary>

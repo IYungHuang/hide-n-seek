@@ -61,6 +61,9 @@ namespace HideNSeek
 
         Vector3 IDoorBody.Position => transform.position;
         Vector3 IDoorBody.Velocity => Velocity;
+
+        // A wedged oni that only presses must let the door relax (see D-040), so it counts by what it achieves.
+        Vector3 IDoorBody.Pressing => Velocity;
         float IDoorBody.PushLoudness => DoorImpact.Loudness(Body.Mass * planar.Length);
         float IDoorBody.Radius => Body.Radius;
 
