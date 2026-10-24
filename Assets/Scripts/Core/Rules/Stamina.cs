@@ -40,14 +40,11 @@ namespace HideNSeek.Core
         public float SprintDrainPerSecond = 20f;
         public float JumpCost = 15f;
 
-        /// <summary>Speed multiplier at zero stamina.</summary>
-        public float CurveFloor = 0.45f;
-
         /// <summary>Larger k keeps speed high longer, then drops sharply near empty.</summary>
         public float CurveK = 6f;
     }
 
-    /// <summary>Stamina pool: gaits drain or refill it, and low stamina slows running and sprinting on a log curve.</summary>
+    /// <summary>Stamina pool: gaits drain or refill it, and low stamina lowers effort on a log curve.</summary>
     public sealed class Stamina
     {
         private readonly StaminaTuning tuning;
@@ -100,17 +97,17 @@ namespace HideNSeek.Core
             return true;
         }
 
-        /// <summary>Walking ignores the curve (it is the way to recover); run and sprint slow as stamina falls.</summary>
-        public float SpeedMultiplier(Gait gait)
+        /// <summary>
+        /// How much the body can still give (1 fresh, 0 spent), on a log curve that stays high for a while and drops
+        /// sharply near empty. See <see cref="HideNSeek.Core.Effort"/> for what it does to speed and drive.
+        /// </summary>
+        public float Effort
         {
-            if (gait == Gait.Walk || gait == Gait.Idle)
+            get
             {
-                return 1f;
+                double k = tuning.CurveK;
+                return (float)(Math.Log(1.0 + k * Ratio) / Math.Log(1.0 + k));
             }
-
-            double k = tuning.CurveK;
-            double shaped = Math.Log(1.0 + k * Ratio) / Math.Log(1.0 + k);
-            return tuning.CurveFloor + (1f - tuning.CurveFloor) * (float)shaped;
         }
     }
 }

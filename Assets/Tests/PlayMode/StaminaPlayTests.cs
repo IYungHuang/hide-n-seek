@@ -93,7 +93,7 @@ namespace HideNSeek.Tests
 
             Vector3 mid = player.transform.position;
             float speed = Vector3.Distance(before, mid) / 0.5f;
-            Assert.That(speed, Is.InRange(1.8f, 2.4f), "run x 0.45 floor, about 2.07 m/s");
+            Assert.That(speed, Is.InRange(2.5f, 3.1f), "a winded run drops to a walk (2.8 m/s), never slower");
         }
 
         [UnityTest]

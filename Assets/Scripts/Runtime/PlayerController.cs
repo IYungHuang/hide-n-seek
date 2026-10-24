@@ -247,7 +247,7 @@ namespace HideNSeek
                 ? SprintSpeed
                 : (CurrentGait == Gait.Walk ? WalkSpeed : RunSpeed);
             float drag = Time.time < pushDragUntil ? pushDragMultiplier : 1f;
-            float speed = baseSpeed * pool.SpeedMultiplier(CurrentGait) * stamina.Modifiers.Multiplier(StatId.MoveSpeed) * drag;
+            float speed = Effort.TopSpeed(WalkSpeed, baseSpeed, pool.Effort) * stamina.Modifiers.Multiplier(StatId.MoveSpeed) * drag;
             Vector3 move = (transform.right * input.x + transform.forward * input.z) * speed;
             controller.Move(move * Time.deltaTime);
 

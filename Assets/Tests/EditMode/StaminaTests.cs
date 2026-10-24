@@ -76,40 +76,40 @@ namespace HideNSeek.Tests
         }
 
         [Test]
-        public void SpeedCurveIsFullAtFullStaminaAndFlooredWhenEmpty()
+        public void EffortIsFullAtFullStaminaAndNoneWhenEmpty()
         {
             Stamina stamina = new Stamina(new StaminaTuning());
-            Assert.AreEqual(1f, stamina.SpeedMultiplier(Gait.Run), 0.001f);
+            Assert.AreEqual(1f, stamina.Effort, 0.001f);
 
             Run(stamina, Gait.Sprint, 6f, none);
-            Assert.AreEqual(0.45f, stamina.SpeedMultiplier(Gait.Run), 0.001f);
+            Assert.AreEqual(0f, stamina.Effort, 0.001f);
         }
 
         [Test]
-        public void SpeedCurveIsMonotonicAndStaysHighLonger()
+        public void EffortIsMonotonicAndStaysHighLonger()
         {
             Stamina stamina = new Stamina(new StaminaTuning());
             float previous = 2f;
             for (int i = 0; i < 100; i++)
             {
-                float speed = stamina.SpeedMultiplier(Gait.Run);
-                Assert.LessOrEqual(speed, previous + 1e-5f);
-                previous = speed;
+                float effort = stamina.Effort;
+                Assert.LessOrEqual(effort, previous + 1e-5f);
+                previous = effort;
                 stamina.Tick(0.1f, Gait.Sprint, none);
             }
 
             Stamina half = new Stamina(new StaminaTuning());
             Run(half, Gait.Sprint, 2.5f, none);
             Assert.AreEqual(50f, half.Current, 0.01f);
-            Assert.Greater(half.SpeedMultiplier(Gait.Run), 0.725f, "log curve beats a straight line at half stamina");
+            Assert.Greater(half.Effort, 0.5f, "log curve beats a straight line at half stamina");
         }
 
         [Test]
-        public void WalkingIgnoresTheCurveSoItIsTheWayToRecover()
+        public void WalkingIgnoresEffortSoItIsTheWayToRecover()
         {
             Stamina stamina = new Stamina(new StaminaTuning());
             Run(stamina, Gait.Sprint, 6f, none);
-            Assert.AreEqual(1f, stamina.SpeedMultiplier(Gait.Walk));
+            Assert.AreEqual(2.8f, Effort.TopSpeed(2.8f, 2.8f, stamina.Effort));
         }
 
         [Test]
