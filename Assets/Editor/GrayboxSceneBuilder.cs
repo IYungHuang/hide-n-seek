@@ -11,6 +11,8 @@ namespace HideNSeek.EditorTools
         private const string ScenePath = SceneFolder + "/Graybox.unity";
         private const string CoolingTowerPath = "Assets/Art/Props/CoolingTower.fbx";
         private const string GasCylinderPath = "Assets/Art/Props/GasCylinderArray.fbx";
+        private const string FloorTexturePath = "Assets/Art/Environment/Textures/Floor_Hex.png";
+        private const string HazardSpikePath = "Assets/Art/Props/HazardSpike.fbx";
 
         [MenuItem("Hide-N-Seek/Build Graybox Scene")]
         public static void Build()
@@ -29,6 +31,18 @@ namespace HideNSeek.EditorTools
             if (graybox.GasCylinderArrayModel == null)
             {
                 Debug.LogWarning("No gas cylinder array model at " + GasCylinderPath + "; gas cylinder props will stay graybox cubes.");
+            }
+
+            graybox.FloorTexture = AssetDatabase.LoadAssetAtPath<Texture2D>(FloorTexturePath);
+            if (graybox.FloorTexture == null)
+            {
+                Debug.LogWarning("No floor texture at " + FloorTexturePath + "; floor stays untextured.");
+            }
+
+            graybox.HazardSpikeModel = AssetDatabase.LoadAssetAtPath<GameObject>(HazardSpikePath);
+            if (graybox.HazardSpikeModel == null)
+            {
+                Debug.LogWarning("No hazard spike model at " + HazardSpikePath + "; hazard spikes stay graybox cubes.");
             }
 
             if (!AssetDatabase.IsValidFolder(SceneFolder))

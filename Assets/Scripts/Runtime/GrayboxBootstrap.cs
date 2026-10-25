@@ -40,6 +40,12 @@ namespace HideNSeek
         /// <summary>The gas cylinder array model the scene builder assigns for procedural prop banks.</summary>
         public GameObject GasCylinderArrayModel;
 
+        /// <summary>The hexagonal floor texture.</summary>
+        public Texture2D FloorTexture;
+
+        /// <summary>The hazard spike model the scene builder assigns.</summary>
+        public GameObject HazardSpikeModel;
+
         private static readonly Vector2Int[] OniStartCoords =
         {
             new Vector2Int(GridWidth - 1, 0),
@@ -87,7 +93,17 @@ namespace HideNSeek
             RenderSettings.fogColor = new Color(0.02f, 0.02f, 0.04f);
             RenderSettings.fogDensity = 0.012f;
 
-            floorMaterial = MakeMaterial("Floor", new Color(0.13f, 0.14f, 0.17f));
+            floorMaterial = MakeMaterial("Floor", Color.white);
+            if (FloorTexture != null)
+            {
+                floorMaterial.mainTexture = FloorTexture;
+                floorMaterial.SetFloat("_Glossiness", 0.35f);
+                floorMaterial.SetFloat("_Metallic", 0.5f);
+            }
+            else
+            {
+                floorMaterial.color = new Color(0.13f, 0.14f, 0.17f);
+            }
             wallMaterial = MakeMaterial("Wall", new Color(0.42f, 0.44f, 0.5f));
             propMaterial = MakeMaterial("Prop", new Color(0.33f, 0.3f, 0.27f));
             doorMaterial = MakeMaterial("DoorFrame", new Color(0.95f, 0.72f, 0.15f));
@@ -181,13 +197,26 @@ namespace HideNSeek
                             continue;
                         }
 
-                        GameObject spike = CreateCube(
-                            "Spike",
-                            center + new Vector3(x, -0.45f, z),
-                            new Vector3(0.35f, 0.8f, 0.35f),
-                            spikeMaterial,
-                            hazardObject.transform
-                        );
+                        GameObject spike;
+                        if (HazardSpikeModel != null)
+                        {
+                            spike = Instantiate(HazardSpikeModel, center + new Vector3(x, -0.45f, z), Quaternion.identity, hazardObject.transform);
+                            spike.name = "Spike";
+                            foreach (Transform part in spike.GetComponentsInChildren<Transform>())
+                            {
+                                part.gameObject.layer = GrayboxLayers.TallWall;
+                            }
+                        }
+                        else
+                        {
+                            spike = CreateCube(
+                                "Spike",
+                                center + new Vector3(x, -0.45f, z),
+                                new Vector3(0.35f, 0.8f, 0.35f),
+                                spikeMaterial,
+                                hazardObject.transform
+                            );
+                        }
 
                         Collider spikeCollider = spike.GetComponent<Collider>();
                         if (spikeCollider != null)
@@ -838,6 +867,10 @@ namespace HideNSeek
         private static Mesh BuildHexPrismMesh(float radius, float height)
         {
             Vector3[] vertices = new Vector3[14];
+            Vector2[] uvs = new Vector2[14];
+            float invWidth = 1f / (Mathf.Sqrt(3f) * radius);
+            float invHeight = 1f / (2f * radius);
+
             for (int i = 0; i < 6; i++)
             {
                 float angle = Mathf.Deg2Rad * (30f + i * 60f);
@@ -845,10 +878,16 @@ namespace HideNSeek
                 float z = Mathf.Sin(angle) * radius;
                 vertices[i] = new Vector3(x, 0f, z);
                 vertices[i + 6] = new Vector3(x, height, z);
+
+                Vector2 topUv = new Vector2(0.5f + x * invWidth, 0.5f + z * invHeight);
+                uvs[i] = topUv;
+                uvs[i + 6] = topUv;
             }
 
             vertices[12] = Vector3.zero;
             vertices[13] = new Vector3(0f, height, 0f);
+            uvs[12] = new Vector2(0.5f, 0.5f);
+            uvs[13] = new Vector2(0.5f, 0.5f);
 
             List<int> triangles = new List<int>(72);
             for (int i = 0; i < 6; i++)
@@ -874,6 +913,7 @@ namespace HideNSeek
 
             Mesh mesh = new Mesh { name = "HexPrism" };
             mesh.vertices = vertices;
+            mesh.uv = uvs;
             mesh.triangles = triangles.ToArray();
             mesh.RecalculateNormals();
             mesh.RecalculateBounds();
