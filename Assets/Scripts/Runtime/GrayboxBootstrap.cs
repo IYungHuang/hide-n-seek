@@ -19,9 +19,9 @@ namespace HideNSeek
         // Room corner 1 (90 degrees) is straight ahead of the spawn, along +Z.
         private const int CoolingTowerCorner = 1;
         private const float CoolingTowerDistance = 3.5f;
-        private const float CoolingTowerHalfX = 0.93f;
-        private const float CoolingTowerHalfZ = 0.92f;
-        private const float CoolingTowerHeight = 2.6f;
+        private const float CoolingTowerHalfX = PropShapes.CoolingTowerHalfX;
+        private const float CoolingTowerHalfZ = PropShapes.CoolingTowerHalfZ;
+        private const float CoolingTowerHeight = PropShapes.CoolingTowerHeight;
 
         /// <summary>How many players the next match builds (1 or 2). Set before the scene loads.</summary>
         public static int PlayerCount = 1;
@@ -34,6 +34,9 @@ namespace HideNSeek
 
         /// <summary>The cooling tower model the scene builder assigns; without it the spawn room has no centrepiece.</summary>
         public GameObject CoolingTowerModel;
+
+        /// <summary>The gas cylinder array model the scene builder assigns for procedural prop banks.</summary>
+        public GameObject GasCylinderArrayModel;
 
         private static readonly Vector2Int[] OniStartCoords =
         {
@@ -111,7 +114,7 @@ namespace HideNSeek
             if (PropsEnabled)
             {
                 CreateProps();
-                CreateCoolingTower();
+                CreateCoolingTowers();
             }
 
             GrayboxGame game = CreateGame();
@@ -556,9 +559,64 @@ namespace HideNSeek
             }
         }
 
+        private readonly List<(Vector2Int Room, int Corner, float Yaw)> plannedCoolingTowers = new List<(Vector2Int, int, float)>();
+
+        private void PlanCoolingTowers()
+        {
+            plannedCoolingTowers.Clear();
+            if (CoolingTowerModel == null)
+            {
+                return;
+            }
+
+            // Spawn room tower straight ahead
+            plannedCoolingTowers.Add((SpawnCoord, CoolingTowerCorner, 180f));
+
+            // Seeded random cooling towers in other rooms as heavy industrial props
+            IRandom random = SeededRandom.Derive(runSeed, 99UL);
+            List<Vector2Int> candidates = new List<Vector2Int>();
+            for (int x = 0; x < GridWidth; x++)
+            {
+                for (int y = 0; y < GridHeight; y++)
+                {
+                    Vector2Int coord = new Vector2Int(x, y);
+                    if (coord == SpawnCoord || coord == ExitCoord)
+                    {
+                        continue;
+                    }
+
+                    bool isStart = false;
+                    for (int i = 0; i < Mathf.Min(OniCount, OniStartCoords.Length); i++)
+                    {
+                        if (OniStartCoords[i] == coord)
+                        {
+                            isStart = true;
+                            break;
+                        }
+                    }
+
+                    if (!isStart)
+                    {
+                        candidates.Add(coord);
+                    }
+                }
+            }
+
+            int extraTowers = 1 + random.NextInt(2); // 1-2 extra cooling towers across the maze
+            for (int i = 0; i < extraTowers && candidates.Count > 0; i++)
+            {
+                int pick = random.NextInt(candidates.Count);
+                Vector2Int coord = candidates[pick];
+                candidates.RemoveAt(pick);
+                int corner = random.NextInt(6);
+                float yaw = corner * 60f + 180f;
+                plannedCoolingTowers.Add((coord, corner, yaw));
+            }
+        }
+
         /// <summary>
-        /// Crates, pillars and low passages from this run's seed; the exit and oni start rooms stay empty, and in the
-        /// spawn room they keep out of the cooling tower's corner.
+        /// Crates, pillars, low passages and gas cylinders from this run's seed; the exit and oni start rooms stay empty,
+        /// and in rooms with cooling towers they keep out of the tower's corner.
         /// </summary>
         private void CreateProps()
         {
@@ -568,10 +626,11 @@ namespace HideNSeek
                 keepEmpty.Add(ToRoomId(OniStartCoords[i]));
             }
 
+            PlanCoolingTowers();
             List<(RoomId, int)> taken = new List<(RoomId, int)>();
-            if (CoolingTowerModel != null)
+            foreach (var tower in plannedCoolingTowers)
             {
-                taken.Add((ToRoomId(SpawnCoord), CoolingTowerCorner));
+                taken.Add((ToRoomId(tower.Room), tower.Corner));
             }
 
             List<PlannedProp> plan = PropPlanner.Plan(layout, keepEmpty, SeededRandom.Derive(runSeed, 77UL),
@@ -582,43 +641,51 @@ namespace HideNSeek
             {
                 Room room = rooms[new Vector2Int(prop.Room.Q, prop.Room.R)];
                 Vector3 position = room.Center + new Vector3(prop.OffsetX, 0f, prop.OffsetZ);
-                GrayboxProps.Spawn(prop.Kind, position, prop.AlongX, roomMap, propMaterial).transform.SetParent(propRoot, true);
+                GrayboxProps.Spawn(prop.Kind, position, prop.AlongX, roomMap, propMaterial, GasCylinderArrayModel).transform.SetParent(propRoot, true);
             }
         }
 
         /// <summary>
-        /// The cooling tower stands in the spawn room straight ahead of the players, gauges towards them.
-        /// It is a prop to the rules: one solid block the onis steer around.
+        /// Creates the cooling towers: one in the spawn room plus procedural ones in the maze.
+        /// Scaled 2.0x (doubled in size) as heavy industrial cover.
         /// </summary>
-        private void CreateCoolingTower()
+        private void CreateCoolingTowers()
         {
             if (CoolingTowerModel == null)
             {
                 return;
             }
 
-            Vector3 position = rooms[SpawnCoord].Center + Vector3.forward * CoolingTowerDistance;
-            // The model's front faces +Z; turn it to face the spawn.
-            GameObject tower = Instantiate(CoolingTowerModel, position, Quaternion.Euler(0f, 180f, 0f), mazeRoot);
-            tower.name = "Prop_CoolingTower";
-            foreach (Transform part in tower.GetComponentsInChildren<Transform>())
+            foreach (var towerInfo in plannedCoolingTowers)
             {
-                part.gameObject.layer = GrayboxLayers.TallWall;
+                float angleRad = (30f + 60f * towerInfo.Corner) * Mathf.Deg2Rad;
+                Vector3 offset = new Vector3(Mathf.Cos(angleRad), 0f, Mathf.Sin(angleRad)) * CoolingTowerDistance;
+                Vector3 position = rooms[towerInfo.Room].Center + offset;
+
+                GameObject tower = Instantiate(CoolingTowerModel, position, Quaternion.Euler(0f, towerInfo.Yaw, 0f), mazeRoot);
+                tower.transform.localScale = new Vector3(2f, 2f, 2f); // Doubled in size as requested
+                tower.name = "Prop_CoolingTower";
+                foreach (Transform part in tower.GetComponentsInChildren<Transform>())
+                {
+                    part.gameObject.layer = GrayboxLayers.TallWall;
+                }
+
+                // The collider is in local space of tower (scaled by 2x), so local size is the unscaled mesh size
+                BoxCollider collider = tower.AddComponent<BoxCollider>();
+                collider.center = new Vector3(0f, 2.6f * 0.5f, 0f);
+                collider.size = new Vector3(0.93f * 2f, 2.6f, 0.92f * 2f);
+                roomMap.AddProp(ToRoomId(towerInfo.Room),
+                    new PropBox(position.x, position.z, CoolingTowerHalfX, CoolingTowerHalfZ, 0f, CoolingTowerHeight));
+
+                // The map camera does not draw tall walls; a knee-high copy shows the footprint from above.
+                GameObject low = CreateCube("MapProp",
+                    new Vector3(position.x, position.y + MapWallHeight * 0.5f, position.z),
+                    new Vector3(CoolingTowerHalfX * 2f, MapWallHeight, CoolingTowerHalfZ * 2f),
+                    propMaterial, mazeRoot);
+                Destroy(low.GetComponent<Collider>());
+                low.layer = GrayboxLayers.MapWall;
             }
 
-            BoxCollider collider = tower.AddComponent<BoxCollider>();
-            collider.center = new Vector3(0f, CoolingTowerHeight * 0.5f, 0f);
-            collider.size = new Vector3(CoolingTowerHalfX * 2f, CoolingTowerHeight, CoolingTowerHalfZ * 2f);
-            roomMap.AddProp(ToRoomId(SpawnCoord),
-                new PropBox(position.x, position.z, CoolingTowerHalfX, CoolingTowerHalfZ, 0f, CoolingTowerHeight));
-
-            // The map camera does not draw tall walls; a knee-high copy shows the footprint from above.
-            GameObject low = CreateCube("MapProp",
-                new Vector3(position.x, position.y + MapWallHeight * 0.5f, position.z),
-                new Vector3(CoolingTowerHalfX * 2f, MapWallHeight, CoolingTowerHalfZ * 2f),
-                propMaterial, tower.transform);
-            Destroy(low.GetComponent<Collider>());
-            low.layer = GrayboxLayers.MapWall;
             Physics.SyncTransforms();
         }
 

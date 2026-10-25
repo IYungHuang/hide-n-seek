@@ -10,6 +10,7 @@ namespace HideNSeek.EditorTools
         private const string SceneFolder = "Assets/Scenes";
         private const string ScenePath = SceneFolder + "/Graybox.unity";
         private const string CoolingTowerPath = "Assets/Art/Props/CoolingTower.fbx";
+        private const string GasCylinderPath = "Assets/Art/Props/GasCylinderArray.fbx";
 
         [MenuItem("Hide-N-Seek/Build Graybox Scene")]
         public static void Build()
@@ -22,6 +23,12 @@ namespace HideNSeek.EditorTools
             if (graybox.CoolingTowerModel == null)
             {
                 Debug.LogWarning("No cooling tower model at " + CoolingTowerPath + "; the spawn room stays empty.");
+            }
+
+            graybox.GasCylinderArrayModel = AssetDatabase.LoadAssetAtPath<GameObject>(GasCylinderPath);
+            if (graybox.GasCylinderArrayModel == null)
+            {
+                Debug.LogWarning("No gas cylinder array model at " + GasCylinderPath + "; gas cylinder props will stay graybox cubes.");
             }
 
             if (!AssetDatabase.IsValidFolder(SceneFolder))

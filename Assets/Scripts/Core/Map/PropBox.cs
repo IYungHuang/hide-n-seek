@@ -26,7 +26,7 @@ namespace HideNSeek.Core
         }
     }
 
-    public enum PropKind { Crate, Pillar, LowPassage }
+    public enum PropKind { Crate, Pillar, LowPassage, GasCylinder }
 
     /// <summary>The blocks each kind of prop is made of. Heights are what the rules care about, so they live here.</summary>
     public static class PropShapes
@@ -40,6 +40,15 @@ namespace HideNSeek.Core
         public const float PassageRoofBottom = 1.2f;
         public const float PassageRoofTop = 1.5f;
 
+        public const float GasCylinderHalfX = 0.55f;
+        public const float GasCylinderHalfZ = 0.30f;
+        public const float GasCylinderHeight = 1.90f;
+
+        // Doubled in size (scale 2.0: 3.72m x 3.68m footprint, 5.2m height)
+        public const float CoolingTowerHalfX = 1.86f;
+        public const float CoolingTowerHalfZ = 1.84f;
+        public const float CoolingTowerHeight = 5.20f;
+
         /// <summary>
         /// Boxes for one prop centred on (<paramref name="x"/>, <paramref name="z"/>). A low passage runs along X when
         /// <paramref name="alongX"/> is set, otherwise along Z.
@@ -52,6 +61,8 @@ namespace HideNSeek.Core
                     return new[] { new PropBox(x, z, CrateSize * 0.5f, CrateSize * 0.5f, 0f, CrateSize) };
                 case PropKind.Pillar:
                     return new[] { new PropBox(x, z, PillarSize * 0.5f, PillarSize * 0.5f, 0f, PillarHeight) };
+                case PropKind.GasCylinder:
+                    return new[] { new PropBox(x, z, GasCylinderHalfX, GasCylinderHalfZ, 0f, GasCylinderHeight) };
                 default:
                     float halfLength = PassageLength * 0.5f;
                     float halfWall = PassageWallThickness * 0.5f;

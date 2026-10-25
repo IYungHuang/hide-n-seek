@@ -3,7 +3,7 @@ using UnityEngine;
 
 namespace HideNSeek
 {
-    /// <summary>Builds graybox props (crates, pillars, low passages) as plain colliders and registers their blocks with the room.</summary>
+    /// <summary>Builds graybox props (crates, pillars, low passages, gas cylinders) as colliders and registers their blocks with the room.</summary>
     public static class GrayboxProps
     {
         private const float MapWallHeight = 0.4f;
@@ -13,6 +13,10 @@ namespace HideNSeek
         /// nearest to it. The blocks are named <c>Prop_&lt;Kind&gt;</c> and are as solid as walls.
         /// </summary>
         public static GameObject Spawn(PropKind kind, Vector3 position, bool alongX, RoomMap map, Material material)
+            => Spawn(kind, position, alongX, map, material, null);
+
+        public static GameObject Spawn(PropKind kind, Vector3 position, bool alongX, RoomMap map, Material material,
+            GameObject gasCylinderModel)
         {
             GameObject root = new GameObject("Prop_" + kind);
             root.transform.position = position;
@@ -22,16 +26,37 @@ namespace HideNSeek
                 map.AddPassage(new PassageInfo(position.x, position.z, alongX));
             }
 
+            GameObject modelPrefab = (kind == PropKind.GasCylinder) ? gasCylinderModel : null;
+
+            if (modelPrefab != null)
+            {
+                GameObject instance = Object.Instantiate(modelPrefab, position, Quaternion.identity, root.transform);
+                foreach (Transform part in instance.GetComponentsInChildren<Transform>())
+                {
+                    part.gameObject.layer = GrayboxLayers.TallWall;
+                }
+            }
+
             foreach (PropBox box in PropShapes.Boxes(kind, position.x, position.z, alongX))
             {
                 float height = box.Top - box.Bottom;
-                GameObject block = GameObject.CreatePrimitive(PrimitiveType.Cube);
-                block.name = "Prop_" + kind;
-                block.layer = GrayboxLayers.TallWall;
-                block.transform.SetParent(root.transform, true);
-                block.transform.position = new Vector3(box.CenterX, position.y + box.Bottom + height * 0.5f, box.CenterZ);
-                block.transform.localScale = new Vector3(box.HalfX * 2f, height, box.HalfZ * 2f);
-                SetMaterial(block, material);
+                if (modelPrefab == null)
+                {
+                    GameObject block = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                    block.name = "Prop_" + kind;
+                    block.layer = GrayboxLayers.TallWall;
+                    block.transform.SetParent(root.transform, true);
+                    block.transform.position = new Vector3(box.CenterX, position.y + box.Bottom + height * 0.5f, box.CenterZ);
+                    block.transform.localScale = new Vector3(box.HalfX * 2f, height, box.HalfZ * 2f);
+                    SetMaterial(block, material);
+                }
+                else
+                {
+                    BoxCollider collider = root.AddComponent<BoxCollider>();
+                    collider.center = new Vector3(box.CenterX - position.x, box.Bottom + height * 0.5f, box.CenterZ - position.z);
+                    collider.size = new Vector3(box.HalfX * 2f, height, box.HalfZ * 2f);
+                }
+
                 map.AddProp(room, box);
 
                 if (box.Bottom <= 0f)

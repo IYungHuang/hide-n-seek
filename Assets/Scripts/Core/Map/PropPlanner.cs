@@ -65,7 +65,7 @@ namespace HideNSeek.Core
                     int pick = random.NextInt(corners.Count);
                     int corner = corners[pick];
                     corners.RemoveAt(pick);
-                    PropKind kind = (PropKind)random.NextInt(3);
+                    PropKind kind = (PropKind)random.NextInt(4);
                     if (kind == PropKind.LowPassage && !TakesPassage(corner))
                     {
                         kind = PropKind.Crate;
