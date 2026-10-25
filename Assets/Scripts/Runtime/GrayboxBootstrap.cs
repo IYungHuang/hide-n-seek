@@ -44,6 +44,9 @@ namespace HideNSeek
         /// <summary>The hexagonal floor texture.</summary>
         public Texture2D FloorTexture;
 
+        /// <summary>The hexagonal floor texture for safe doorway and border tiles (no spikes).</summary>
+        public Texture2D FloorSafeTexture;
+
         /// <summary>The hazard spike model the scene builder assigns.</summary>
         public GameObject HazardSpikeModel;
 
@@ -68,6 +71,8 @@ namespace HideNSeek
         private Mesh hexTiledFloorMesh;
         private Mesh hexTriggerMesh;
         private Material floorMaterial;
+        private Material floorSafeMaterial;
+        private Material floorBaseMaterial;
         private Material propMaterial;
         private ulong runSeed;
         private Material wallMaterial;
@@ -95,7 +100,7 @@ namespace HideNSeek
             RenderSettings.fogColor = new Color(0.02f, 0.02f, 0.04f);
             RenderSettings.fogDensity = 0.012f;
 
-            floorMaterial = MakeMaterial("Floor", Color.white);
+            floorMaterial = MakeMaterial("FloorHazard", Color.white);
             if (FloorTexture != null)
             {
                 floorMaterial.mainTexture = FloorTexture;
@@ -106,6 +111,22 @@ namespace HideNSeek
             {
                 floorMaterial.color = new Color(0.13f, 0.14f, 0.17f);
             }
+
+            floorSafeMaterial = MakeMaterial("FloorSafe", Color.white);
+            if (FloorSafeTexture != null)
+            {
+                floorSafeMaterial.mainTexture = FloorSafeTexture;
+                floorSafeMaterial.SetFloat("_Glossiness", 0.35f);
+                floorSafeMaterial.SetFloat("_Metallic", 0.5f);
+            }
+            else
+            {
+                floorSafeMaterial.color = new Color(0.25f, 0.45f, 0.35f);
+            }
+
+            floorBaseMaterial = MakeMaterial("FloorBase", new Color(0.10f, 0.11f, 0.13f));
+            floorBaseMaterial.SetFloat("_Glossiness", 0.15f);
+            floorBaseMaterial.SetFloat("_Metallic", 0.6f);
             wallMaterial = MakeMaterial("Wall", new Color(0.42f, 0.44f, 0.5f));
             propMaterial = MakeMaterial("Prop", new Color(0.33f, 0.3f, 0.27f));
             doorMaterial = MakeMaterial("DoorFrame", new Color(0.95f, 0.72f, 0.15f));
@@ -194,6 +215,11 @@ namespace HideNSeek
                 List<Transform> spikes = new List<Transform>();
                 foreach (Vector2 tileCenter in tileCenters)
                 {
+                    if (IsSafeTile(tileCenter, HexRadius))
+                    {
+                        continue;
+                    }
+
                     Vector3 spikePos = center + new Vector3(tileCenter.x, hazard.HiddenY, tileCenter.y);
                     GameObject spike;
                     if (HazardSpikeModel != null)
@@ -231,19 +257,29 @@ namespace HideNSeek
 
         private void CreateHexFloor(Transform roomTransform)
         {
-            GameObject floor = new GameObject("Floor");
-            floor.transform.SetParent(roomTransform, false);
-            floor.transform.localPosition = new Vector3(0f, -0.5f, 0f);
+            GameObject floorBase = new GameObject("FloorBase");
+            floorBase.transform.SetParent(roomTransform, false);
+            floorBase.transform.localPosition = new Vector3(0f, -0.5f, 0f);
 
-            MeshFilter filter = floor.AddComponent<MeshFilter>();
-            filter.sharedMesh = hexTiledFloorMesh;
+            MeshFilter baseFilter = floorBase.AddComponent<MeshFilter>();
+            baseFilter.sharedMesh = hexFloorMesh;
 
-            MeshRenderer renderer = floor.AddComponent<MeshRenderer>();
-            renderer.sharedMaterial = floorMaterial;
+            MeshRenderer baseRenderer = floorBase.AddComponent<MeshRenderer>();
+            baseRenderer.sharedMaterial = floorBaseMaterial;
 
-            MeshCollider collider = floor.AddComponent<MeshCollider>();
+            MeshCollider collider = floorBase.AddComponent<MeshCollider>();
             collider.sharedMesh = hexFloorMesh;
             collider.convex = true;
+
+            GameObject floorTiles = new GameObject("FloorTiles");
+            floorTiles.transform.SetParent(roomTransform, false);
+            floorTiles.transform.localPosition = new Vector3(0f, -0.499f, 0f);
+
+            MeshFilter tileFilter = floorTiles.AddComponent<MeshFilter>();
+            tileFilter.sharedMesh = hexTiledFloorMesh;
+
+            MeshRenderer tileRenderer = floorTiles.AddComponent<MeshRenderer>();
+            tileRenderer.sharedMaterials = new Material[] { floorMaterial, floorSafeMaterial };
         }
 
         private void CreateHexTrigger(Transform roomTransform, Room room)
@@ -944,18 +980,46 @@ namespace HideNSeek
             return centers;
         }
 
+        private static bool IsSafeTile(Vector2 tileCenter, float roomRadius)
+        {
+            if (!IsInsideHex(tileCenter.x, tileCenter.y, roomRadius - 1.2f))
+            {
+                return true;
+            }
+
+            float apothem = roomRadius * Mathf.Sqrt(3f) * 0.5f;
+            for (int k = 0; k < 6; k++)
+            {
+                float angle = Mathf.Deg2Rad * (k * 60f);
+                float mx = apothem * Mathf.Cos(angle);
+                float mz = apothem * Mathf.Sin(angle);
+                float dx = tileCenter.x - mx;
+                float dz = tileCenter.y - mz;
+                if (dx * dx + dz * dz < 2.4f * 2.4f)
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
         private static Mesh BuildTiledHexFloorMesh(float roomRadius, float tileRadius, float floorHeight)
         {
             List<Vector2> tileCenters = GetHexTileCenters(roomRadius, tileRadius);
 
             List<Vector3> vertices = new List<Vector3>();
             List<Vector2> uvs = new List<Vector2>();
-            List<int> triangles = new List<int>();
+            List<int> hazardTriangles = new List<int>();
+            List<int> safeTriangles = new List<int>();
 
             float invSqrt3 = 1f / Mathf.Sqrt(3f);
 
             foreach (Vector2 center in tileCenters)
             {
+                bool isSafe = IsSafeTile(center, roomRadius);
+                List<int> targetTriangles = isSafe ? safeTriangles : hazardTriangles;
+
                 int baseIndex = vertices.Count;
 
                 for (int k = 0; k < 6; k++)
@@ -982,16 +1046,18 @@ namespace HideNSeek
                 for (int k = 0; k < 6; k++)
                 {
                     int next = (k + 1) % 6;
-                    triangles.Add(centerIndex);
-                    triangles.Add(baseIndex + next);
-                    triangles.Add(baseIndex + k);
+                    targetTriangles.Add(centerIndex);
+                    targetTriangles.Add(baseIndex + next);
+                    targetTriangles.Add(baseIndex + k);
                 }
             }
 
             Mesh mesh = new Mesh { name = "TiledHexFloor" };
             mesh.vertices = vertices.ToArray();
             mesh.uv = uvs.ToArray();
-            mesh.triangles = triangles.ToArray();
+            mesh.subMeshCount = 2;
+            mesh.SetTriangles(hazardTriangles.ToArray(), 0);
+            mesh.SetTriangles(safeTriangles.ToArray(), 1);
             mesh.RecalculateNormals();
             mesh.RecalculateBounds();
             return mesh;
