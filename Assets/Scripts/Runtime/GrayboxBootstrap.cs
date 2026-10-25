@@ -9,7 +9,7 @@ namespace HideNSeek
         private const int GridWidth = 4;
         private const int GridHeight = 4;
         private const float HexRadius = 7.5f;
-        private const float HexTileRadius = 1.15f;
+        private const float HexTileRadius = 1.25f;
         private const float WallHeight = 4f;
         private const float WallThickness = 0.5f;
         private const float DoorWidth = 1.8f;
@@ -68,7 +68,7 @@ namespace HideNSeek
         private Transform mazeRoot;
         private Bounds mazeBounds;
         private Mesh hexFloorMesh;
-        private Mesh hexTiledFloorMesh;
+        private Mesh globalTiledFloorMesh;
         private Mesh hexTriggerMesh;
         private Material floorMaterial;
         private Material floorSafeMaterial;
@@ -139,12 +139,12 @@ namespace HideNSeek
             visionFanMaterial = new Material(Shader.Find("Sprites/Default")) { name = "VisionFan" };
 
             hexFloorMesh = BuildHexPrismMesh(HexRadius, 0.5f);
-            hexTiledFloorMesh = BuildTiledHexFloorMesh(HexRadius, HexTileRadius, 0.5f);
             hexTriggerMesh = BuildHexPrismMesh(HexRadius + 0.35f, WallHeight);
 
             mazeRoot = new GameObject("Maze").transform;
             CreateRooms();
             ConnectRooms();
+            BuildGlobalTiledFloor();
             roomMap = new RoomMap(layout, rooms.Values);
             mazeBounds = new Bounds(rooms[new Vector2Int(0, 0)].Center, Vector3.zero);
             foreach (Room room in rooms.Values)
@@ -211,15 +211,10 @@ namespace HideNSeek
                 RoomHazard hazard = hazardObject.AddComponent<RoomHazard>();
                 room.Hazard = hazard;
 
-                List<Vector2> tileCenters = GetHexTileCenters(HexRadius, HexTileRadius);
+                List<Vector2> hazardOffsets = GetRoomHazardTileOffsets();
                 List<Transform> spikes = new List<Transform>();
-                foreach (Vector2 tileCenter in tileCenters)
+                foreach (Vector2 tileCenter in hazardOffsets)
                 {
-                    if (IsSafeTile(tileCenter, HexRadius))
-                    {
-                        continue;
-                    }
-
                     Vector3 spikePos = center + new Vector3(tileCenter.x, hazard.HiddenY, tileCenter.y);
                     GameObject spike;
                     if (HazardSpikeModel != null)
@@ -270,16 +265,6 @@ namespace HideNSeek
             MeshCollider collider = floorBase.AddComponent<MeshCollider>();
             collider.sharedMesh = hexFloorMesh;
             collider.convex = true;
-
-            GameObject floorTiles = new GameObject("FloorTiles");
-            floorTiles.transform.SetParent(roomTransform, false);
-            floorTiles.transform.localPosition = new Vector3(0f, -0.499f, 0f);
-
-            MeshFilter tileFilter = floorTiles.AddComponent<MeshFilter>();
-            tileFilter.sharedMesh = hexTiledFloorMesh;
-
-            MeshRenderer tileRenderer = floorTiles.AddComponent<MeshRenderer>();
-            tileRenderer.sharedMaterials = new Material[] { floorMaterial, floorSafeMaterial };
         }
 
         private void CreateHexTrigger(Transform roomTransform, Room room)
@@ -953,60 +938,144 @@ namespace HideNSeek
             return mesh;
         }
 
-        private static List<Vector2> GetHexTileCenters(float roomRadius, float tileRadius)
+        private static List<Vector2> GetRoomHazardTileOffsets()
         {
-            List<Vector2> centers = new List<Vector2>();
-            float w = Mathf.Sqrt(3f) * tileRadius;
-            float hStep = 1.5f * tileRadius;
+            List<Vector2> hazardOffsets = new List<Vector2>();
+            float w = HexTileRadius * Mathf.Sqrt(3f);
+            float hStep = HexTileRadius * 1.5f;
             float halfW = w * 0.5f;
+            float apothem = HexRadius * Mathf.Sqrt(3f) * 0.5f;
 
-            int jLimit = Mathf.CeilToInt(roomRadius / hStep) + 1;
-            int iLimit = Mathf.CeilToInt(roomRadius / w) + 1;
+            Vector2[] doorMidpoints = new Vector2[6];
+            for (int k = 0; k < 6; k++)
+            {
+                float angle = Mathf.Deg2Rad * (k * 60f);
+                doorMidpoints[k] = new Vector2(apothem * Mathf.Cos(angle), apothem * Mathf.Sin(angle));
+            }
 
-            for (int j = -jLimit; j <= jLimit; j++)
+            for (int j = -6; j <= 6; j++)
             {
                 float z = j * hStep;
-                float xOffset = (Mathf.Abs(j) % 2 == 1) ? halfW : 0f;
-                for (int i = -iLimit; i <= iLimit; i++)
+                float xOff = (Mathf.Abs(j) % 2 == 1) ? halfW : 0f;
+                for (int i = -6; i <= 6; i++)
                 {
-                    float x = i * w + xOffset;
-                    if (IsInsideHex(x, z, roomRadius - 0.4f))
+                    float x = i * w + xOff;
+                    if (!IsInsideHex(x, z, HexRadius))
                     {
-                        centers.Add(new Vector2(x, z));
+                        continue;
+                    }
+
+                    float absX = Mathf.Abs(x);
+                    float absZ = Mathf.Abs(z);
+                    float d1 = apothem - absX;
+                    float d2 = (HexRadius - (absZ + absX / Mathf.Sqrt(3f))) * (Mathf.Sqrt(3f) * 0.5f);
+                    float dBound = Mathf.Min(d1, d2);
+
+                    float minDoorDist = float.MaxValue;
+                    for (int k = 0; k < 6; k++)
+                    {
+                        float dx = x - doorMidpoints[k].x;
+                        float dz = z - doorMidpoints[k].y;
+                        float d = Mathf.Sqrt(dx * dx + dz * dz);
+                        if (d < minDoorDist) minDoorDist = d;
+                    }
+
+                    if (dBound >= 1.0f && minDoorDist >= 2.2f)
+                    {
+                        hazardOffsets.Add(new Vector2(x, z));
                     }
                 }
             }
 
-            return centers;
+            return hazardOffsets;
         }
 
-        private static bool IsSafeTile(Vector2 tileCenter, float roomRadius)
+        private void BuildGlobalTiledFloor()
         {
-            if (!IsInsideHex(tileCenter.x, tileCenter.y, roomRadius - 1.2f))
-            {
-                return true;
-            }
+            GameObject tiledFloor = new GameObject("TiledFloor");
+            tiledFloor.transform.SetParent(mazeRoot, false);
+            tiledFloor.transform.localPosition = new Vector3(0f, 0.002f, 0f);
 
-            float apothem = roomRadius * Mathf.Sqrt(3f) * 0.5f;
+            MeshFilter filter = tiledFloor.AddComponent<MeshFilter>();
+            globalTiledFloorMesh = BuildGlobalTiledFloorMesh();
+            filter.sharedMesh = globalTiledFloorMesh;
+
+            MeshRenderer renderer = tiledFloor.AddComponent<MeshRenderer>();
+            renderer.sharedMaterials = new Material[] { floorMaterial, floorSafeMaterial };
+        }
+
+        private Mesh BuildGlobalTiledFloorMesh()
+        {
+            Dictionary<Vector2Int, (Vector2 Center, bool IsSafe)> globalTiles =
+                new Dictionary<Vector2Int, (Vector2 Center, bool IsSafe)>();
+
+            float w = HexTileRadius * Mathf.Sqrt(3f);
+            float hStep = HexTileRadius * 1.5f;
+            float halfW = w * 0.5f;
+            float apothem = HexRadius * Mathf.Sqrt(3f) * 0.5f;
+
+            Vector2[] doorMidpoints = new Vector2[6];
             for (int k = 0; k < 6; k++)
             {
                 float angle = Mathf.Deg2Rad * (k * 60f);
-                float mx = apothem * Mathf.Cos(angle);
-                float mz = apothem * Mathf.Sin(angle);
-                float dx = tileCenter.x - mx;
-                float dz = tileCenter.y - mz;
-                if (dx * dx + dz * dz < 2.4f * 2.4f)
-                {
-                    return true;
-                }
+                doorMidpoints[k] = new Vector2(apothem * Mathf.Cos(angle), apothem * Mathf.Sin(angle));
             }
 
-            return false;
-        }
+            foreach (Room room in rooms.Values)
+            {
+                int q = room.Coord.x;
+                int r = room.Coord.y;
+                int roomI = 6 * q + 3 * r;
+                int roomJ = 6 * r;
 
-        private static Mesh BuildTiledHexFloorMesh(float roomRadius, float tileRadius, float floorHeight)
-        {
-            List<Vector2> tileCenters = GetHexTileCenters(roomRadius, tileRadius);
+                for (int j = -6; j <= 6; j++)
+                {
+                    float z = j * hStep;
+                    float xOff = (Mathf.Abs(j) % 2 == 1) ? halfW : 0f;
+                    for (int i = -6; i <= 6; i++)
+                    {
+                        float x = i * w + xOff;
+                        if (!IsInsideHex(x, z, HexRadius))
+                        {
+                            continue;
+                        }
+
+                        int gI = roomI + i;
+                        int gJ = roomJ + j;
+                        Vector2Int key = new Vector2Int(gI, gJ);
+                        Vector2 worldPos = new Vector2(room.Center.x + x, room.Center.z + z);
+
+                        float absX = Mathf.Abs(x);
+                        float absZ = Mathf.Abs(z);
+                        float d1 = apothem - absX;
+                        float d2 = (HexRadius - (absZ + absX / Mathf.Sqrt(3f))) * (Mathf.Sqrt(3f) * 0.5f);
+                        float dBound = Mathf.Min(d1, d2);
+
+                        float minDoorDist = float.MaxValue;
+                        for (int k = 0; k < 6; k++)
+                        {
+                            float dx = x - doorMidpoints[k].x;
+                            float dz = z - doorMidpoints[k].y;
+                            float d = Mathf.Sqrt(dx * dx + dz * dz);
+                            if (d < minDoorDist) minDoorDist = d;
+                        }
+
+                        bool isSafe = (dBound < 1.0f || minDoorDist < 2.2f);
+
+                        if (globalTiles.TryGetValue(key, out var existing))
+                        {
+                            if (isSafe && !existing.IsSafe)
+                            {
+                                globalTiles[key] = (worldPos, true);
+                            }
+                        }
+                        else
+                        {
+                            globalTiles.Add(key, (worldPos, isSafe));
+                        }
+                    }
+                }
+            }
 
             List<Vector3> vertices = new List<Vector3>();
             List<Vector2> uvs = new List<Vector2>();
@@ -1015,9 +1084,10 @@ namespace HideNSeek
 
             float invSqrt3 = 1f / Mathf.Sqrt(3f);
 
-            foreach (Vector2 center in tileCenters)
+            foreach (var kvp in globalTiles)
             {
-                bool isSafe = IsSafeTile(center, roomRadius);
+                Vector2 center = kvp.Value.Center;
+                bool isSafe = kvp.Value.IsSafe;
                 List<int> targetTriangles = isSafe ? safeTriangles : hazardTriangles;
 
                 int baseIndex = vertices.Count;
@@ -1028,9 +1098,9 @@ namespace HideNSeek
                     float cos = Mathf.Cos(angle);
                     float sin = Mathf.Sin(angle);
 
-                    float vx = center.x + cos * tileRadius;
-                    float vz = center.y + sin * tileRadius;
-                    vertices.Add(new Vector3(vx, floorHeight, vz));
+                    float vx = center.x + cos * HexTileRadius;
+                    float vz = center.y + sin * HexTileRadius;
+                    vertices.Add(new Vector3(vx, 0f, vz));
 
                     float u = 0.5f + cos * invSqrt3;
                     float v = 0.5f + sin * 0.5f;
@@ -1038,7 +1108,7 @@ namespace HideNSeek
                 }
 
                 // Center vertex of this tile (aligns with round vent/hole in texture)
-                vertices.Add(new Vector3(center.x, floorHeight, center.y));
+                vertices.Add(new Vector3(center.x, 0f, center.y));
                 uvs.Add(new Vector2(0.5f, 0.5f));
 
                 int centerIndex = baseIndex + 6;
@@ -1052,7 +1122,7 @@ namespace HideNSeek
                 }
             }
 
-            Mesh mesh = new Mesh { name = "TiledHexFloor" };
+            Mesh mesh = new Mesh { name = "GlobalTiledHexFloor" };
             mesh.vertices = vertices.ToArray();
             mesh.uv = uvs.ToArray();
             mesh.subMeshCount = 2;
