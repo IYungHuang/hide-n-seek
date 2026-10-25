@@ -77,6 +77,7 @@ namespace HideNSeek.Core
 
             Ensure(plan, rooms, taken, PropKind.LowPassage, spotRadius, random);
             Ensure(plan, rooms, taken, PropKind.Crate, spotRadius, random);
+            Ensure(plan, rooms, taken, PropKind.GasCylinder, spotRadius, random);
             return plan;
         }
 

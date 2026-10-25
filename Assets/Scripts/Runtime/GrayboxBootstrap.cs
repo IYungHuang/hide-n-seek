@@ -22,6 +22,8 @@ namespace HideNSeek
         private const float CoolingTowerHalfX = PropShapes.CoolingTowerHalfX;
         private const float CoolingTowerHalfZ = PropShapes.CoolingTowerHalfZ;
         private const float CoolingTowerHeight = PropShapes.CoolingTowerHeight;
+        // Room corner 0 (30 degrees) is to the right-front of the spawn.
+        private const int SpawnGasCylinderCorner = 0;
 
         /// <summary>How many players the next match builds (1 or 2). Set before the scene loads.</summary>
         public static int PlayerCount = 1;
@@ -115,6 +117,7 @@ namespace HideNSeek
             {
                 CreateProps();
                 CreateCoolingTowers();
+                CreateSpawnGasCylinder();
             }
 
             GrayboxGame game = CreateGame();
@@ -633,6 +636,11 @@ namespace HideNSeek
                 taken.Add((ToRoomId(tower.Room), tower.Corner));
             }
 
+            if (GasCylinderArrayModel != null)
+            {
+                taken.Add((ToRoomId(SpawnCoord), SpawnGasCylinderCorner));
+            }
+
             List<PlannedProp> plan = PropPlanner.Plan(layout, keepEmpty, SeededRandom.Derive(runSeed, 77UL),
                 PropPlanner.DefaultSpotRadius, taken);
             Transform propRoot = new GameObject("Props").transform;
@@ -685,6 +693,47 @@ namespace HideNSeek
                 Destroy(low.GetComponent<Collider>());
                 low.layer = GrayboxLayers.MapWall;
             }
+
+            Physics.SyncTransforms();
+        }
+
+        /// <summary>
+        /// Stands a showcase gas cylinder array in the spawn room's right-front corner (corner 0),
+        /// with its valves and gauges facing the player.
+        /// </summary>
+        private void CreateSpawnGasCylinder()
+        {
+            if (GasCylinderArrayModel == null)
+            {
+                return;
+            }
+
+            float angleRad = (30f + 60f * SpawnGasCylinderCorner) * Mathf.Deg2Rad;
+            Vector3 offset = new Vector3(Mathf.Cos(angleRad), 0f, Mathf.Sin(angleRad)) * PropPlanner.DefaultSpotRadius;
+            Vector3 position = rooms[SpawnCoord].Center + offset;
+
+            // Turn valves and gauges towards the center of the spawn room
+            float yaw = SpawnGasCylinderCorner * 60f + 30f + 180f;
+            GameObject prop = Instantiate(GasCylinderArrayModel, position, Quaternion.Euler(0f, yaw, 0f), mazeRoot);
+            prop.name = "Prop_GasCylinder";
+            foreach (Transform part in prop.GetComponentsInChildren<Transform>())
+            {
+                part.gameObject.layer = GrayboxLayers.TallWall;
+            }
+
+            BoxCollider collider = prop.AddComponent<BoxCollider>();
+            collider.center = new Vector3(0f, PropShapes.GasCylinderHeight * 0.5f, 0f);
+            collider.size = new Vector3(PropShapes.GasCylinderHalfX * 2f, PropShapes.GasCylinderHeight, PropShapes.GasCylinderHalfZ * 2f);
+
+            roomMap.AddProp(ToRoomId(SpawnCoord),
+                new PropBox(position.x, position.z, PropShapes.GasCylinderHalfX, PropShapes.GasCylinderHalfZ, 0f, PropShapes.GasCylinderHeight));
+
+            GameObject low = CreateCube("MapProp",
+                new Vector3(position.x, position.y + MapWallHeight * 0.5f, position.z),
+                new Vector3(PropShapes.GasCylinderHalfX * 2f, MapWallHeight, PropShapes.GasCylinderHalfZ * 2f),
+                propMaterial, mazeRoot);
+            Destroy(low.GetComponent<Collider>());
+            low.layer = GrayboxLayers.MapWall;
 
             Physics.SyncTransforms();
         }

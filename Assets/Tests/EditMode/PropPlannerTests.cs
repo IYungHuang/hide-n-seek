@@ -78,6 +78,7 @@ namespace HideNSeek.Tests
                 List<PlannedProp> plan = Plan(seed, new RoomId(0, 0));
                 Assert.IsTrue(plan.Exists(p => p.Kind == PropKind.LowPassage), "seed " + seed);
                 Assert.IsTrue(plan.Exists(p => p.Kind == PropKind.Crate), "seed " + seed);
+                Assert.IsTrue(plan.Exists(p => p.Kind == PropKind.GasCylinder), "seed " + seed);
             }
         }
 
