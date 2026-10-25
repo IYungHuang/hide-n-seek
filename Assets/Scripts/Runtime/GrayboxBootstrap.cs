@@ -194,7 +194,7 @@ namespace HideNSeek
                 List<Transform> spikes = new List<Transform>();
                 foreach (Vector2 tileCenter in tileCenters)
                 {
-                    Vector3 spikePos = center + new Vector3(tileCenter.x, -0.45f, tileCenter.y);
+                    Vector3 spikePos = center + new Vector3(tileCenter.x, hazard.HiddenY, tileCenter.y);
                     GameObject spike;
                     if (HazardSpikeModel != null)
                     {
