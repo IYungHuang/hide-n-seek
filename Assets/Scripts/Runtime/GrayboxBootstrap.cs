@@ -714,8 +714,15 @@ namespace HideNSeek
 
             // Turn valves and gauges towards the center of the spawn room
             float yaw = SpawnGasCylinderCorner * 60f + 30f + 180f;
-            GameObject prop = Instantiate(GasCylinderArrayModel, position, Quaternion.Euler(0f, yaw, 0f), mazeRoot);
-            prop.name = "Prop_GasCylinder";
+            GameObject prop = new GameObject("Prop_GasCylinder");
+            prop.transform.SetParent(mazeRoot, false);
+            prop.transform.position = position;
+            prop.transform.rotation = Quaternion.Euler(0f, yaw, 0f);
+
+            GameObject modelInstance = Instantiate(GasCylinderArrayModel, prop.transform);
+            modelInstance.transform.localPosition = Vector3.zero;
+            modelInstance.transform.localRotation = GasCylinderArrayModel.transform.localRotation;
+
             foreach (Transform part in prop.GetComponentsInChildren<Transform>())
             {
                 part.gameObject.layer = GrayboxLayers.TallWall;

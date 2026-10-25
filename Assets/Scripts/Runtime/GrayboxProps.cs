@@ -30,7 +30,9 @@ namespace HideNSeek
 
             if (modelPrefab != null)
             {
-                GameObject instance = Object.Instantiate(modelPrefab, position, Quaternion.identity, root.transform);
+                GameObject instance = Object.Instantiate(modelPrefab, root.transform);
+                instance.transform.localPosition = Vector3.zero;
+                instance.transform.localRotation = modelPrefab.transform.localRotation;
                 foreach (Transform part in instance.GetComponentsInChildren<Transform>())
                 {
                     part.gameObject.layer = GrayboxLayers.TallWall;

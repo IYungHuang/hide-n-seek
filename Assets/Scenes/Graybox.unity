@@ -119,7 +119,7 @@ NavMeshSettings:
     debug:
       m_Flags: 0
   m_NavMeshData: {fileID: 0}
---- !u!1 &356511556
+--- !u!1 &1230397181
 GameObject:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
@@ -127,8 +127,8 @@ GameObject:
   m_PrefabAsset: {fileID: 0}
   serializedVersion: 6
   m_Component:
-  - component: {fileID: 356511558}
-  - component: {fileID: 356511557}
+  - component: {fileID: 1230397183}
+  - component: {fileID: 1230397182}
   m_Layer: 0
   m_Name: GrayboxBootstrap
   m_TagString: Untagged
@@ -136,13 +136,13 @@ GameObject:
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
   m_IsActive: 1
---- !u!114 &356511557
+--- !u!114 &1230397182
 MonoBehaviour:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 356511556}
+  m_GameObject: {fileID: 1230397181}
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: deb3ac893701d40f28a0f489e71d79ef, type: 3}
@@ -150,13 +150,13 @@ MonoBehaviour:
   m_EditorClassIdentifier: HideNSeek.Runtime::HideNSeek.GrayboxBootstrap
   CoolingTowerModel: {fileID: 919132149155446097, guid: 3f510e84029bb4818be3a036893798b7, type: 3}
   GasCylinderArrayModel: {fileID: 919132149155446097, guid: b4a077171443c40a0baaa3a06df4967a, type: 3}
---- !u!4 &356511558
+--- !u!4 &1230397183
 Transform:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 356511556}
+  m_GameObject: {fileID: 1230397181}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
   m_LocalPosition: {x: 0, y: 0, z: 0}
@@ -169,4 +169,4 @@ Transform:
 SceneRoots:
   m_ObjectHideFlags: 0
   m_Roots:
-  - {fileID: 356511558}
+  - {fileID: 1230397183}
