@@ -9,6 +9,7 @@ namespace HideNSeek
         private const int GridWidth = 4;
         private const int GridHeight = 4;
         private const float HexRadius = 7.5f;
+        private const float HexTileRadius = 1.15f;
         private const float WallHeight = 4f;
         private const float WallThickness = 0.5f;
         private const float DoorWidth = 1.8f;
@@ -64,6 +65,7 @@ namespace HideNSeek
         private Transform mazeRoot;
         private Bounds mazeBounds;
         private Mesh hexFloorMesh;
+        private Mesh hexTiledFloorMesh;
         private Mesh hexTriggerMesh;
         private Material floorMaterial;
         private Material propMaterial;
@@ -116,6 +118,7 @@ namespace HideNSeek
             visionFanMaterial = new Material(Shader.Find("Sprites/Default")) { name = "VisionFan" };
 
             hexFloorMesh = BuildHexPrismMesh(HexRadius, 0.5f);
+            hexTiledFloorMesh = BuildTiledHexFloorMesh(HexRadius, HexTileRadius, 0.5f);
             hexTriggerMesh = BuildHexPrismMesh(HexRadius + 0.35f, WallHeight);
 
             mazeRoot = new GameObject("Maze").transform;
@@ -187,45 +190,39 @@ namespace HideNSeek
                 RoomHazard hazard = hazardObject.AddComponent<RoomHazard>();
                 room.Hazard = hazard;
 
+                List<Vector2> tileCenters = GetHexTileCenters(HexRadius, HexTileRadius);
                 List<Transform> spikes = new List<Transform>();
-                for (float x = -HexRadius + 1.5f; x <= HexRadius - 1.5f; x += 2f)
+                foreach (Vector2 tileCenter in tileCenters)
                 {
-                    for (float z = -HexRadius + 1.5f; z <= HexRadius - 1.5f; z += 2f)
+                    Vector3 spikePos = center + new Vector3(tileCenter.x, -0.45f, tileCenter.y);
+                    GameObject spike;
+                    if (HazardSpikeModel != null)
                     {
-                        if (!IsInsideHex(x, z, HexRadius - 1f))
+                        spike = Instantiate(HazardSpikeModel, spikePos, HazardSpikeModel.transform.localRotation, hazardObject.transform);
+                        spike.name = "Spike";
+                        foreach (Transform part in spike.GetComponentsInChildren<Transform>())
                         {
-                            continue;
+                            part.gameObject.layer = GrayboxLayers.TallWall;
                         }
-
-                        GameObject spike;
-                        if (HazardSpikeModel != null)
-                        {
-                            spike = Instantiate(HazardSpikeModel, center + new Vector3(x, -0.45f, z), Quaternion.identity, hazardObject.transform);
-                            spike.name = "Spike";
-                            foreach (Transform part in spike.GetComponentsInChildren<Transform>())
-                            {
-                                part.gameObject.layer = GrayboxLayers.TallWall;
-                            }
-                        }
-                        else
-                        {
-                            spike = CreateCube(
-                                "Spike",
-                                center + new Vector3(x, -0.45f, z),
-                                new Vector3(0.35f, 0.8f, 0.35f),
-                                spikeMaterial,
-                                hazardObject.transform
-                            );
-                        }
-
-                        Collider spikeCollider = spike.GetComponent<Collider>();
-                        if (spikeCollider != null)
-                        {
-                            Destroy(spikeCollider);
-                        }
-
-                        spikes.Add(spike.transform);
                     }
+                    else
+                    {
+                        spike = CreateCube(
+                            "Spike",
+                            spikePos,
+                            new Vector3(0.35f, 0.8f, 0.35f),
+                            spikeMaterial,
+                            hazardObject.transform
+                        );
+                    }
+
+                    Collider spikeCollider = spike.GetComponent<Collider>();
+                    if (spikeCollider != null)
+                    {
+                        Destroy(spikeCollider);
+                    }
+
+                    spikes.Add(spike.transform);
                 }
 
                 hazard.Setup(spikes.ToArray());
@@ -239,7 +236,7 @@ namespace HideNSeek
             floor.transform.localPosition = new Vector3(0f, -0.5f, 0f);
 
             MeshFilter filter = floor.AddComponent<MeshFilter>();
-            filter.sharedMesh = hexFloorMesh;
+            filter.sharedMesh = hexTiledFloorMesh;
 
             MeshRenderer renderer = floor.AddComponent<MeshRenderer>();
             renderer.sharedMaterial = floorMaterial;
@@ -914,6 +911,86 @@ namespace HideNSeek
             Mesh mesh = new Mesh { name = "HexPrism" };
             mesh.vertices = vertices;
             mesh.uv = uvs;
+            mesh.triangles = triangles.ToArray();
+            mesh.RecalculateNormals();
+            mesh.RecalculateBounds();
+            return mesh;
+        }
+
+        private static List<Vector2> GetHexTileCenters(float roomRadius, float tileRadius)
+        {
+            List<Vector2> centers = new List<Vector2>();
+            float w = Mathf.Sqrt(3f) * tileRadius;
+            float hStep = 1.5f * tileRadius;
+            float halfW = w * 0.5f;
+
+            int jLimit = Mathf.CeilToInt(roomRadius / hStep) + 1;
+            int iLimit = Mathf.CeilToInt(roomRadius / w) + 1;
+
+            for (int j = -jLimit; j <= jLimit; j++)
+            {
+                float z = j * hStep;
+                float xOffset = (Mathf.Abs(j) % 2 == 1) ? halfW : 0f;
+                for (int i = -iLimit; i <= iLimit; i++)
+                {
+                    float x = i * w + xOffset;
+                    if (IsInsideHex(x, z, roomRadius - 0.4f))
+                    {
+                        centers.Add(new Vector2(x, z));
+                    }
+                }
+            }
+
+            return centers;
+        }
+
+        private static Mesh BuildTiledHexFloorMesh(float roomRadius, float tileRadius, float floorHeight)
+        {
+            List<Vector2> tileCenters = GetHexTileCenters(roomRadius, tileRadius);
+
+            List<Vector3> vertices = new List<Vector3>();
+            List<Vector2> uvs = new List<Vector2>();
+            List<int> triangles = new List<int>();
+
+            float invSqrt3 = 1f / Mathf.Sqrt(3f);
+
+            foreach (Vector2 center in tileCenters)
+            {
+                int baseIndex = vertices.Count;
+
+                for (int k = 0; k < 6; k++)
+                {
+                    float angle = Mathf.Deg2Rad * (30f + k * 60f);
+                    float cos = Mathf.Cos(angle);
+                    float sin = Mathf.Sin(angle);
+
+                    float vx = center.x + cos * tileRadius;
+                    float vz = center.y + sin * tileRadius;
+                    vertices.Add(new Vector3(vx, floorHeight, vz));
+
+                    float u = 0.5f + cos * invSqrt3;
+                    float v = 0.5f + sin * 0.5f;
+                    uvs.Add(new Vector2(u, v));
+                }
+
+                // Center vertex of this tile (aligns with round vent/hole in texture)
+                vertices.Add(new Vector3(center.x, floorHeight, center.y));
+                uvs.Add(new Vector2(0.5f, 0.5f));
+
+                int centerIndex = baseIndex + 6;
+
+                for (int k = 0; k < 6; k++)
+                {
+                    int next = (k + 1) % 6;
+                    triangles.Add(centerIndex);
+                    triangles.Add(baseIndex + next);
+                    triangles.Add(baseIndex + k);
+                }
+            }
+
+            Mesh mesh = new Mesh { name = "TiledHexFloor" };
+            mesh.vertices = vertices.ToArray();
+            mesh.uv = uvs.ToArray();
             mesh.triangles = triangles.ToArray();
             mesh.RecalculateNormals();
             mesh.RecalculateBounds();
