@@ -371,6 +371,8 @@ namespace HideNSeek
                 if (GUI.Button(btnRect, "選擇此卡片 [" + (i + 1) + "]", cardButtonStyle))
                 {
                     Game.SelectPerkAndAdvance(i);
+                    GUIUtility.ExitGUI();
+                    return;
                 }
             }
 

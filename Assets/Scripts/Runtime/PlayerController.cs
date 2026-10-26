@@ -93,11 +93,11 @@ namespace HideNSeek
         /// <summary>The horizontal speed the body is carrying (y is 0); inertia changes it a little each frame.</summary>
         public Vector3 PlanarVelocity => new Vector3(planar.X, 0f, planar.Z);
 
-        Vector3 IDoorBody.Position => transform.position;
-        Vector3 IDoorBody.Velocity => PlanarVelocity;
-        Vector3 IDoorBody.Pressing => pressing;
-        float IDoorBody.PushLoudness => DoorImpact.Loudness(Body.Mass * planar.Length);
-        float IDoorBody.Radius => Body.Radius;
+        Vector3 IDoorBody.Position => this != null ? transform.position : Vector3.zero;
+        Vector3 IDoorBody.Velocity => this != null ? PlanarVelocity : Vector3.zero;
+        Vector3 IDoorBody.Pressing => this != null ? pressing : Vector3.zero;
+        float IDoorBody.PushLoudness => this != null && Body != null ? DoorImpact.Loudness(Body.Mass * planar.Length) : 0f;
+        float IDoorBody.Radius => this != null && Body != null ? Body.Radius : 0.3f;
 
         public void TakeDoorImpulse(float newtonSeconds)
         {

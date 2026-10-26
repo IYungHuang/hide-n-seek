@@ -372,13 +372,32 @@ namespace HideNSeek
             {
                 foreach (PlayerRig rig in current.Players)
                 {
-                    bodies.Add(rig.Controller);
+                    if (rig != null && rig.Controller != null)
+                    {
+                        bodies.Add(rig.Controller);
+                    }
                 }
-            }
 
-            foreach (OniController oni in FindObjectsOfType<OniController>())
-            {
-                bodies.Add(oni);
+                if (current.Onis != null && current.Onis.Count > 0)
+                {
+                    foreach (OniController oni in current.Onis)
+                    {
+                        if (oni != null)
+                        {
+                            bodies.Add(oni);
+                        }
+                    }
+                }
+                else
+                {
+                    foreach (OniController oni in FindObjectsOfType<OniController>())
+                    {
+                        if (oni != null)
+                        {
+                            bodies.Add(oni);
+                        }
+                    }
+                }
             }
 
             RegisterDoorBodies(bodies);

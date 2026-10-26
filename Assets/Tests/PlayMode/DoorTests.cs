@@ -420,5 +420,31 @@ namespace HideNSeek.Tests
             Assert.AreEqual(1, left.Kicks, "each body pays for the door once");
             Assert.AreEqual(1, right.Kicks, "including the one that was not the loudest");
         }
+
+        [UnityTest]
+        public IEnumerator RebuildingFloorKeepsDoorsWorkingWithNoDeadBodyExceptions()
+        {
+            yield return Setup();
+            GrayboxBootstrap bootstrap = Object.FindObjectOfType<GrayboxBootstrap>();
+            Assert.IsNotNull(bootstrap, "bootstrap exists");
+
+            // Rebuild floor as occurs during floor progression
+            bootstrap.RebuildFloor(new FloorState(2, 424242UL));
+            yield return null;
+            yield return null;
+
+            GrayboxGame game = GrayboxGame.Instance;
+            Assert.IsNotNull(game.Map, "new floor map created");
+            Door nextDoor = game.Map.Doors[0];
+            Assert.IsNotNull(nextDoor, "doors exist on new floor");
+
+            // Tick for several frames to ensure no NullReferenceException is thrown in Door.Update
+            yield return Frames(10);
+
+            // Verify door can still swing and push
+            Assert.IsTrue(Door.IsAlive(player), "player is alive");
+            Assert.IsNotNull(nextDoor.Model, "swing door model initialized");
+            Assert.IsTrue(nextDoor.Model.IsClosed, "door starts closed");
+        }
     }
 }

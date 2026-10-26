@@ -120,15 +120,62 @@ namespace HideNSeek
             };
         }
 
+        public static bool IsAlive(IDoorBody body)
+        {
+            if (body == null)
+            {
+                return false;
+            }
+
+            if (body is Object unityObj)
+            {
+                return unityObj != null;
+            }
+
+            return true;
+        }
+
+        private void PruneDeadBodies()
+        {
+            for (int i = bodies.Count - 1; i >= 0; i--)
+            {
+                if (!IsAlive(bodies[i]))
+                {
+                    bodies.RemoveAt(i);
+                }
+            }
+
+            if (!IsAlive(peeker))
+            {
+                peeker = null;
+                peekSide = 0;
+            }
+
+            if (!IsAlive(heldPusher))
+            {
+                heldPusher = null;
+                heldUntil = 0f;
+            }
+        }
+
         public void SetBodies(IEnumerable<IDoorBody> doorBodies)
         {
             bodies.Clear();
-            bodies.AddRange(doorBodies);
+            if (doorBodies != null)
+            {
+                foreach (IDoorBody b in doorBodies)
+                {
+                    if (IsAlive(b) && !bodies.Contains(b))
+                    {
+                        bodies.Add(b);
+                    }
+                }
+            }
         }
 
         public void AddBody(IDoorBody who)
         {
-            if (who != null && !bodies.Contains(who))
+            if (IsAlive(who) && !bodies.Contains(who))
             {
                 bodies.Add(who);
             }
@@ -191,6 +238,8 @@ namespace HideNSeek
             {
                 return;
             }
+
+            PruneDeadBodies();
 
             DoorPush push = FindPush(out IDoorBody pusher);
             if (pusher != null)
@@ -275,7 +324,7 @@ namespace HideNSeek
             DoorPush best = default;
             foreach (IDoorBody body in bodies)
             {
-                if (!IsPushing(body, out int side))
+                if (!IsAlive(body) || !IsPushing(body, out int side))
                 {
                     continue;
                 }
@@ -294,6 +343,11 @@ namespace HideNSeek
         private bool IsPushing(IDoorBody body, out int side)
         {
             side = 0;
+            if (!IsAlive(body))
+            {
+                return false;
+            }
+
             Vector3 relative = body.Position - Midpoint;
             relative.y = 0f;
             if (relative.magnitude > PushRadius)
@@ -316,9 +370,19 @@ namespace HideNSeek
         /// <summary>Every body that starts shouldering the door pays its kick once, until the door has closed again.</summary>
         private void KickNewPushers()
         {
+            for (int i = 0; i < kickedCount; i++)
+            {
+                if (!IsAlive(kicked[i]))
+                {
+                    kicked[i] = kicked[--kickedCount];
+                    kicked[kickedCount] = null;
+                    i--;
+                }
+            }
+
             foreach (IDoorBody body in bodies)
             {
-                if (kickedCount >= kicked.Length || System.Array.IndexOf(kicked, body, 0, kickedCount) >= 0 ||
+                if (!IsAlive(body) || kickedCount >= kicked.Length || System.Array.IndexOf(kicked, body, 0, kickedCount) >= 0 ||
                     !IsPushing(body, out _))
                 {
                     continue;
@@ -341,7 +405,7 @@ namespace HideNSeek
 
             foreach (IDoorBody body in bodies)
             {
-                if (body == pusher || body == peeker)
+                if (!IsAlive(body) || body == pusher || body == peeker)
                 {
                     continue;
                 }
@@ -363,6 +427,11 @@ namespace HideNSeek
         {
             foreach (IDoorBody who in bodies)
             {
+                if (!IsAlive(who))
+                {
+                    continue;
+                }
+
                 Vector3 relative = who.Position - Midpoint;
                 relative.y = 0f;
                 float across = Mathf.Abs(Vector3.Dot(relative, Normal));
@@ -381,6 +450,11 @@ namespace HideNSeek
         {
             foreach (IDoorBody who in bodies)
             {
+                if (!IsAlive(who))
+                {
+                    continue;
+                }
+
                 foreach (Leaf leaf in leaves)
                 {
                     Vector3 tip = leaf.Hinge + leaf.Pivot.rotation * leaf.ClosedDir * leafLength;

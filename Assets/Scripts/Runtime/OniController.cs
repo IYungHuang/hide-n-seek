@@ -75,13 +75,13 @@ namespace HideNSeek
         /// <summary>What the views were last told this oni is doing.</summary>
         public CharacterPose Pose { get; private set; }
 
-        Vector3 IDoorBody.Position => transform.position;
-        Vector3 IDoorBody.Velocity => Velocity;
+        Vector3 IDoorBody.Position => this != null ? transform.position : Vector3.zero;
+        Vector3 IDoorBody.Velocity => this != null ? Velocity : Vector3.zero;
 
         // A wedged oni that only presses must let the door relax (see D-040), so it counts by what it achieves.
-        Vector3 IDoorBody.Pressing => Velocity;
-        float IDoorBody.PushLoudness => DoorImpact.Loudness(Body.Mass * planar.Length);
-        float IDoorBody.Radius => Body.Radius;
+        Vector3 IDoorBody.Pressing => this != null ? Velocity : Vector3.zero;
+        float IDoorBody.PushLoudness => this != null && Body != null ? DoorImpact.Loudness(Body.Mass * planar.Length) : 0f;
+        float IDoorBody.Radius => this != null && Body != null ? Body.Radius : 0.3f;
 
         public void TakeDoorImpulse(float newtonSeconds)
         {
