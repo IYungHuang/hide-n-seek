@@ -94,6 +94,11 @@ namespace HideNSeek.EditorTools
             AssetDatabase.Refresh();
 
             Debug.Log("Built " + ScenePath + " and added it to build settings.");
+
+            if (Application.isBatchMode)
+            {
+                EditorApplication.Exit(0);
+            }
         }
     }
 }

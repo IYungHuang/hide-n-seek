@@ -28,6 +28,9 @@ namespace HideNSeek
         public Camera SpectateCamera;
 
         public PlayerInventory Inventory { get; } = new PlayerInventory();
+        public Core.PickupType LastAcquiredItem { get; set; } = Core.PickupType.None;
+        public float LastAcquiredTime { get; set; } = -999f;
+        public PickupItem NearbyPickup { get; set; }
 
         public PlayerView View { get; private set; }
 

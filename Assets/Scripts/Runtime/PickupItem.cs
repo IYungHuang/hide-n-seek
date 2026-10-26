@@ -170,12 +170,33 @@ namespace HideNSeek
 
         private void OnTriggerEnter(Collider other)
         {
+            PlayerRig rig = other.GetComponentInParent<PlayerRig>();
+            if (rig != null && rig.IsActive)
+            {
+                rig.NearbyPickup = this;
+            }
+
             HandleInteraction(other);
         }
 
         private void OnTriggerStay(Collider other)
         {
+            PlayerRig rig = other.GetComponentInParent<PlayerRig>();
+            if (rig != null && rig.IsActive)
+            {
+                rig.NearbyPickup = this;
+            }
+
             HandleInteraction(other);
+        }
+
+        private void OnTriggerExit(Collider other)
+        {
+            PlayerRig rig = other.GetComponentInParent<PlayerRig>();
+            if (rig != null && rig.NearbyPickup == this)
+            {
+                rig.NearbyPickup = null;
+            }
         }
 
         private void HandleInteraction(Collider other)
@@ -190,6 +211,13 @@ namespace HideNSeek
             if (!rig.Inventory.HasItem)
             {
                 rig.Inventory.TryEquip(Type);
+                rig.LastAcquiredItem = Type;
+                rig.LastAcquiredTime = Time.time;
+                if (rig.NearbyPickup == this)
+                {
+                    rig.NearbyPickup = null;
+                }
+
                 if (GrayboxAudio.Instance != null)
                 {
                     GrayboxAudio.Instance.PlayWin();
@@ -204,6 +232,8 @@ namespace HideNSeek
             {
                 PickupType oldType = rig.Inventory.Slot;
                 rig.Inventory.TryEquip(Type);
+                rig.LastAcquiredItem = Type;
+                rig.LastAcquiredTime = Time.time;
                 Type = oldType;
                 BuildVisuals();
                 if (GrayboxAudio.Instance != null)
