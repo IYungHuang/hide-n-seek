@@ -10,8 +10,18 @@ namespace HideNSeek
     {
         public GrayboxGame Game;
 
-        private GUIStyle labelStyle;
         private GUIStyle headerStyle;
+        private GUIStyle badgeStyle;
+        private GUIStyle labelStyle;
+        private GUIStyle hpValueStyle;
+        private GUIStyle staminaValueStyle;
+        private GUIStyle miniLabelStyle;
+        private GUIStyle miniValueStyle;
+        private GUIStyle miniKeyHintStyle;
+        private GUIStyle slotTagStyle;
+        private GUIStyle slotKeyStyle;
+        private GUIStyle slotActiveTextStyle;
+        private GUIStyle slotEmptyTextStyle;
         private GUIStyle smallStyle;
         private GUIStyle warningStyle;
         private GUIStyle messageStyle;
@@ -31,24 +41,107 @@ namespace HideNSeek
 
             headerStyle = new GUIStyle(GUI.skin.label)
             {
-                fontSize = 22,
+                fontSize = 17,
                 fontStyle = FontStyle.Bold,
+                clipping = TextClipping.Overflow,
+                normal = { textColor = TacticalUI.CyanAccent }
+            };
+
+            badgeStyle = new GUIStyle(GUI.skin.label)
+            {
+                fontSize = 11,
+                fontStyle = FontStyle.Bold,
+                alignment = TextAnchor.MiddleCenter,
                 clipping = TextClipping.Overflow,
                 normal = { textColor = TacticalUI.CyanAccent }
             };
 
             labelStyle = new GUIStyle(GUI.skin.label)
             {
-                fontSize = 19,
+                fontSize = 13,
                 fontStyle = FontStyle.Bold,
                 clipping = TextClipping.Overflow,
                 normal = { textColor = TacticalUI.TextWhite }
             };
 
+            hpValueStyle = new GUIStyle(GUI.skin.label)
+            {
+                fontSize = 14,
+                fontStyle = FontStyle.Bold,
+                alignment = TextAnchor.MiddleRight,
+                clipping = TextClipping.Overflow,
+                normal = { textColor = TacticalUI.GreenAccent }
+            };
+
+            staminaValueStyle = new GUIStyle(GUI.skin.label)
+            {
+                fontSize = 14,
+                fontStyle = FontStyle.Bold,
+                alignment = TextAnchor.MiddleRight,
+                clipping = TextClipping.Overflow,
+                normal = { textColor = TacticalUI.CyanAccent }
+            };
+
+            miniLabelStyle = new GUIStyle(GUI.skin.label)
+            {
+                fontSize = 11,
+                clipping = TextClipping.Overflow,
+                normal = { textColor = TacticalUI.TextMuted }
+            };
+
+            miniValueStyle = new GUIStyle(GUI.skin.label)
+            {
+                fontSize = 11,
+                fontStyle = FontStyle.Bold,
+                alignment = TextAnchor.MiddleRight,
+                clipping = TextClipping.Overflow,
+                normal = { textColor = TacticalUI.TextWhite }
+            };
+
+            miniKeyHintStyle = new GUIStyle(GUI.skin.label)
+            {
+                fontSize = 11,
+                alignment = TextAnchor.MiddleRight,
+                clipping = TextClipping.Overflow,
+                normal = { textColor = TacticalUI.TextMuted }
+            };
+
+            slotTagStyle = new GUIStyle(GUI.skin.label)
+            {
+                fontSize = 10,
+                fontStyle = FontStyle.Bold,
+                clipping = TextClipping.Overflow,
+                normal = { textColor = TacticalUI.CyanAccent }
+            };
+
+            slotKeyStyle = new GUIStyle(GUI.skin.label)
+            {
+                fontSize = 10,
+                alignment = TextAnchor.MiddleRight,
+                clipping = TextClipping.Overflow,
+                normal = { textColor = TacticalUI.TextMuted }
+            };
+
+            slotActiveTextStyle = new GUIStyle(GUI.skin.label)
+            {
+                fontSize = 12,
+                fontStyle = FontStyle.Bold,
+                clipping = TextClipping.Overflow,
+                normal = { textColor = TacticalUI.TextWhite }
+            };
+
+            slotEmptyTextStyle = new GUIStyle(GUI.skin.label)
+            {
+                fontSize = 11,
+                clipping = TextClipping.Overflow,
+                normal = { textColor = TacticalUI.TextMuted }
+            };
+
             smallStyle = new GUIStyle(GUI.skin.label)
             {
-                fontSize = 15,
+                fontSize = 12,
                 fontStyle = FontStyle.Bold,
+                alignment = TextAnchor.MiddleCenter,
                 clipping = TextClipping.Overflow,
                 normal = { textColor = TacticalUI.TextMuted }
             };
@@ -126,8 +219,8 @@ namespace HideNSeek
             };
         }
 
-        private const float PanelWidth = 460f;
-        private const float PanelHeight = 330f;
+        private const float PanelWidth = 470f;
+        private const float PanelHeight = 356f;
 
         /// <summary>A player's HUD panel, kept inside their half of the screen.</summary>
         public static Rect PanelRect(Rect half)
@@ -194,10 +287,11 @@ namespace HideNSeek
         {
             PlayerHealth health = rig.Health;
             PlayerPressure pressure = rig.Pressure;
+            PlayerStamina stamina = rig.Stamina;
             Rect panel = PanelRect(half);
-            float x = panel.x + 16f;
-            float y = panel.y;
-            float inner = panel.width - 32f;
+            float x = panel.x + 14f;
+            float y = panel.y + 12f;
+            float inner = panel.width - 28f;
 
             // Damage flash vignette
             if (Time.time - health.LastDamageTime < 0.25f)
@@ -211,59 +305,135 @@ namespace HideNSeek
             // High-Tech Semi-Transparent Glass Container
             TacticalUI.DrawGlassPanel(panel, TacticalUI.BgDark, TacticalUI.BorderSubtle, 1.5f);
 
-            // Header Tag: Player ID & Status
-            string pTitle = labelled ? (rig.Id == 0 ? "[ P1 COMMANDER ]" : "[ P2 OPERATIVE ]") : "[ TACTICAL OPERATIVE ]";
-            GUI.Label(new Rect(x, y + 12f, inner - 100f, 28f), pTitle, headerStyle);
+            // Row 1: Header Row
+            string titlePrefix = labelled ? (rig.Id == 0 ? "// P1 TACTICAL HUD" : "// P2 TACTICAL HUD") : "// TACTICAL HUD";
+            GUI.Label(new Rect(x, y, 150f, 22f), titlePrefix, headerStyle);
 
-            string statusTag = rig.IsActive ? "LIVE" : (rig.Status == Core.PlayerStatus.Escaped ? "ESCAPED" : "DOWN");
-            Color statusColor = rig.IsActive ? TacticalUI.GreenAccent : (rig.Status == Core.PlayerStatus.Escaped ? TacticalUI.CyanAccent : TacticalUI.RedAccent);
-            Rect statusBadge = new Rect(panel.xMax - 96f, y + 12f, 80f, 26f);
-            TacticalUI.DrawBadge(statusBadge, statusTag, statusColor, new Color(0.06f, 0.10f, 0.14f, 0.92f), statusColor, smallStyle);
+            string floorStr = "FLOOR " + (Game.Run != null ? Game.Run.CurrentFloor.ToString("00") : "01") + " / ESCAPE";
+            Rect floorBadgeRect = new Rect(x + 154f, y - 1f, 134f, 22f);
+            TacticalUI.DrawBadge(floorBadgeRect, floorStr, TacticalUI.CyanAccent, new Color(0.04f, 0.15f, 0.22f, 0.9f), TacticalUI.CyanAccent, badgeStyle);
 
-            // Segmented Health Bar
-            GUI.Label(new Rect(x, y + 48f, 90f, 26f), "HP " + health.CurrentHealth + "/" + health.MaxHealth, labelStyle);
-            Rect hpBarRect = new Rect(x + 95f, y + 48f, inner - 95f, 24f);
-            TacticalUI.DrawHealthPips(hpBarRect, health.CurrentHealth, health.MaxHealth);
-
-            // Sector Pressure & Stay Time
-            Room room = pressure.CurrentRoom;
-            string roomLabel = room != null ? "SECTOR [" + room.Coord.x + "," + room.Coord.y + "]" : "DOORWAY THRESHOLD";
-            float time = pressure.CurrentRoomTime;
-            float remaining = Mathf.Max(0f, pressure.SafeSeconds - time);
-            GUI.Label(new Rect(x, y + 84f, inner, 26f), roomLabel + "  (" + remaining.ToString("0.0") + "s 安全時間)", labelStyle);
-
-            float ratio = Mathf.Clamp01(time / Mathf.Max(0.01f, pressure.SafeSeconds));
-            Color barColor = ratio < 0.6f ? TacticalUI.GreenAccent : (ratio < 0.9f ? TacticalUI.AmberAccent : TacticalUI.RedAccent);
-            TacticalUI.DrawProgressBar(new Rect(x, y + 114f, inner, 16f), ratio, barColor);
-
-            // Stamina & Injury Indicator
-            DrawStamina(rig.Stamina, x, y + 138f, inner);
-
-            // Equipped Tactical Item Slot
-            string itemText = rig.Inventory != null && rig.Inventory.HasItem
-                ? "裝備道具: " + Core.TacticalItemInfo.GetName(rig.Inventory.Slot)
-                : "戰術道具: (空槽)";
-            Rect itemRect = new Rect(x, y + 192f, inner, 38f);
-            Color itemBorder = (rig.Inventory != null && rig.Inventory.HasItem) ? TacticalUI.CyanAccent : TacticalUI.BorderSubtle;
-            TacticalUI.DrawGlassPanel(itemRect, new Color(0.06f, 0.09f, 0.14f, 0.90f), itemBorder, 1.2f);
-            GUI.Label(new Rect(x + 10f, y + 198f, inner - 20f, 26f), "[F] " + itemText, labelStyle);
-
-            // Keycap Controls Guide
-            if (rig.Id == 0)
+            string gaitStr = "GAIT: WALK";
+            Color gaitColor = TacticalUI.GreenAccent;
+            Color gaitBg = new Color(0.04f, 0.20f, 0.10f, 0.9f);
+            if (rig.Controller.IsSliding)
             {
-                GUI.Label(new Rect(x, y + 242f, inner, 22f), "WASD 移動 · Shift 衝刺 · Ctrl 慢走 · Space 跳躍", smallStyle);
-                GUI.Label(new Rect(x, y + 268f, inner, 22f), "E 窺視門縫 (無噪音) · F 使用道具 · Esc 暫停 · R 重開", smallStyle);
-                int oniCount = Game.Onis != null ? Game.Onis.Count : (Game.Oni != null ? 1 : 0);
-                string soundLabel = "鬼怪巡邏: " + oniCount + " 隻 · " +
-                    (GrayboxAudio.Instance != null && GrayboxAudio.Instance.Muted ? "[M] 靜音中" : "[M] 音效開");
-                GUI.Label(new Rect(x, y + 294f, inner, 22f), soundLabel, smallStyle);
+                gaitStr = "GAIT: SLIDING";
+                gaitColor = TacticalUI.AmberAccent;
+                gaitBg = new Color(0.24f, 0.15f, 0.04f, 0.9f);
             }
-            else
+            else if (rig.Controller.CurrentGait == Core.Gait.Crouch)
             {
-                GUI.Label(new Rect(x, y + 242f, inner, 22f), "左搖桿 移動 · 右搖桿 視角 · R1 衝刺 · L1 慢走", smallStyle);
-                GUI.Label(new Rect(x, y + 268f, inner, 22f), "X 跳躍 · ▫ 窺視門扉 · F 道具 · Start 暫停", smallStyle);
-                GUI.Label(new Rect(x, y + 294f, inner, 22f), PadSlotConnected(rig) ? "手把已連線 (DualSense)" : "無手把 (請連線第2隻控制器)", smallStyle);
+                gaitStr = "GAIT: CROUCH";
+                gaitColor = TacticalUI.CyanAccent;
+                gaitBg = new Color(0.04f, 0.18f, 0.24f, 0.9f);
             }
+            else if (rig.Controller.CurrentGait == Core.Gait.Sprint)
+            {
+                gaitStr = "GAIT: SPRINT";
+                gaitColor = TacticalUI.GreenAccent;
+                gaitBg = new Color(0.04f, 0.22f, 0.12f, 0.9f);
+            }
+            else if (rig.Controller.CurrentGait == Core.Gait.Run)
+            {
+                gaitStr = "GAIT: RUN";
+                gaitColor = TacticalUI.GreenAccent;
+                gaitBg = new Color(0.04f, 0.20f, 0.10f, 0.9f);
+            }
+            Rect gaitBadgeRect = new Rect(panel.xMax - 14f - 110f, y - 1f, 110f, 22f);
+            TacticalUI.DrawBadge(gaitBadgeRect, gaitStr, gaitColor, gaitBg, gaitColor, badgeStyle);
+
+            // Row 2: Vital Integrity (Health)
+            y += 30f;
+            GUI.Label(new Rect(x, y, 240f, 20f), "生體完整度 // VITAL INTEGRITY", labelStyle);
+            GUI.Label(new Rect(x + inner - 90f, y, 90f, 20f), health.CurrentHealth + " / " + health.MaxHealth + " HP", hpValueStyle);
+            y += 22f;
+            Rect hpRect = new Rect(x, y, inner, 20f);
+            TacticalUI.DrawHealthPips(hpRect, health.CurrentHealth, health.MaxHealth, TacticalUI.GreenAccent);
+
+            // Row 3: Stamina
+            y += 28f;
+            int injuries = stamina != null ? stamina.InjuryCount : 0;
+            string staLabel = "心肺衝刺耐力 // STAMINA" + (injuries > 0 ? "  (⚠ 負傷 x" + injuries + ")" : "");
+            GUI.Label(new Rect(x, y, 260f, 20f), staLabel, labelStyle);
+            float staRatio = (stamina != null && stamina.Pool != null) ? Mathf.Clamp01(stamina.Pool.Ratio) : 1f;
+            int staminaPct = Mathf.RoundToInt(staRatio * 100f);
+            GUI.Label(new Rect(x + inner - 60f, y, 60f, 20f), staminaPct + "%", staminaValueStyle);
+            y += 22f;
+            Color staColor = injuries > 0 ? TacticalUI.AmberAccent : TacticalUI.CyanAccent;
+            TacticalUI.DrawProgressBar(new Rect(x, y, inner, 12f), staRatio, staColor);
+
+            // Row 4: Dual Gauges (Noise & Shadow Pressure)
+            y += 20f;
+            float colWidth = (inner - 10f) * 0.5f;
+            Rect noiseCol = new Rect(x, y, colWidth, 44f);
+            Rect pressureCol = new Rect(x + colWidth + 10f, y, colWidth, 44f);
+            TacticalUI.DrawGlassPanel(noiseCol, new Color(0.05f, 0.08f, 0.12f, 0.90f), TacticalUI.BorderSubtle, 1.0f);
+            TacticalUI.DrawGlassPanel(pressureCol, new Color(0.05f, 0.08f, 0.12f, 0.90f), TacticalUI.BorderSubtle, 1.0f);
+
+            // Noise gauge
+            float noise = rig.Controller.NoiseLevel;
+            string noiseDesc = noise < 0.25f ? "(靜音)" : (noise < 0.65f ? "(腳步)" : "(巨響)");
+            GUI.Label(new Rect(noiseCol.x + 8f, noiseCol.y + 4f, 80f, 18f), "噪音分貝指數", miniLabelStyle);
+            GUI.Label(new Rect(noiseCol.xMax - 95f, noiseCol.y + 4f, 90f, 18f), noise.ToString("0.00") + " " + noiseDesc, miniValueStyle);
+            Color noiseFill = noise < 0.3f ? TacticalUI.GreenAccent : (noise < 0.7f ? TacticalUI.AmberAccent : TacticalUI.RedAccent);
+            TacticalUI.DrawProgressBar(new Rect(noiseCol.x + 8f, noiseCol.y + 26f, colWidth - 16f, 8f), noise, noiseFill);
+
+            // Pressure gauge
+            float pTime = pressure.CurrentRoomTime;
+            float pSafe = pressure.SafeSeconds;
+            float pRatio = Mathf.Clamp01(pTime / Mathf.Max(0.01f, pSafe));
+            string pDesc = pressure.IsOverstay ? "(地刺啟動)" : (pRatio > 0.7f ? "(警戒)" : "(安全)");
+            GUI.Label(new Rect(pressureCol.x + 8f, pressureCol.y + 4f, 80f, 18f), "暗影壓力指數", miniLabelStyle);
+            GUI.Label(new Rect(pressureCol.xMax - 95f, pressureCol.y + 4f, 90f, 18f), pRatio.ToString("0.00") + " " + pDesc, miniValueStyle);
+            Color pFill = pRatio < 0.6f ? TacticalUI.CyanAccent : (pRatio < 0.9f ? TacticalUI.AmberAccent : TacticalUI.RedAccent);
+            TacticalUI.DrawProgressBar(new Rect(pressureCol.x + 8f, pressureCol.y + 26f, colWidth - 16f, 8f), pRatio, pFill);
+
+            // Row 5: Tactical Slots
+            y += 50f;
+            GUI.Label(new Rect(x, y, 260f, 20f), "戰術背包快捷裝備 // TACTICAL SLOTS", labelStyle);
+            GUI.Label(new Rect(x + inner - 110f, y, 110f, 20f), "[F] 鍵施放使用", miniKeyHintStyle);
+            y += 22f;
+            float slotGap = 8f;
+            float slotWidth = (inner - slotGap * 2f) / 3f;
+            float slotHeight = 44f;
+
+            // Slot 1: Active tactical item
+            Rect s1Rect = new Rect(x, y, slotWidth, slotHeight);
+            bool hasItem = rig.Inventory != null && rig.Inventory.HasItem;
+            Color s1Border = hasItem ? TacticalUI.CyanAccent : TacticalUI.BorderSubtle;
+            TacticalUI.DrawGlassPanel(s1Rect, new Color(0.06f, 0.09f, 0.14f, 0.92f), s1Border, hasItem ? 1.5f : 1.0f);
+            GUI.Label(new Rect(s1Rect.x + 6f, s1Rect.y + 3f, 50f, 16f), "SLOT 1", slotTagStyle);
+            GUI.Label(new Rect(s1Rect.xMax - 26f, s1Rect.y + 3f, 22f, 16f), "[F]", slotKeyStyle);
+            string s1Name = hasItem ? "⚡ " + Core.TacticalItemInfo.GetName(rig.Inventory.Slot) : "-- 空 --";
+            GUI.Label(new Rect(s1Rect.x + 6f, s1Rect.y + 20f, slotWidth - 12f, 20f), s1Name, hasItem ? slotActiveTextStyle : slotEmptyTextStyle);
+
+            // Slot 2: Active Perk 1 / Secondary
+            Rect s2Rect = new Rect(x + slotWidth + slotGap, y, slotWidth, slotHeight);
+            bool hasPerk1 = Game.Run != null && Game.Run.ActiveCards != null && Game.Run.ActiveCards.Count > 0;
+            Color s2Border = hasPerk1 ? TacticalUI.AmberAccent : TacticalUI.BorderSubtle;
+            TacticalUI.DrawGlassPanel(s2Rect, new Color(0.06f, 0.09f, 0.14f, 0.92f), s2Border, hasPerk1 ? 1.5f : 1.0f);
+            GUI.Label(new Rect(s2Rect.x + 6f, s2Rect.y + 3f, 50f, 16f), "SLOT 2", slotTagStyle);
+            GUI.Label(new Rect(s2Rect.xMax - 26f, s2Rect.y + 3f, 22f, 16f), "[2]", slotKeyStyle);
+            string s2Name = hasPerk1 ? "◈ " + Game.Run.ActiveCards[0].Name : "-- 空 --";
+            GUI.Label(new Rect(s2Rect.x + 6f, s2Rect.y + 20f, slotWidth - 12f, 20f), s2Name, hasPerk1 ? slotActiveTextStyle : slotEmptyTextStyle);
+
+            // Slot 3: Active Perk 2 / Keycard
+            Rect s3Rect = new Rect(x + (slotWidth + slotGap) * 2f, y, slotWidth, slotHeight);
+            bool hasPerk2 = Game.Run != null && Game.Run.ActiveCards != null && Game.Run.ActiveCards.Count > 1;
+            Color s3Border = hasPerk2 ? TacticalUI.GoldAccent : TacticalUI.BorderSubtle;
+            TacticalUI.DrawGlassPanel(s3Rect, new Color(0.06f, 0.09f, 0.14f, 0.92f), s3Border, hasPerk2 ? 1.5f : 1.0f);
+            GUI.Label(new Rect(s3Rect.x + 6f, s3Rect.y + 3f, 50f, 16f), "SLOT 3", slotTagStyle);
+            GUI.Label(new Rect(s3Rect.xMax - 26f, s3Rect.y + 3f, 22f, 16f), "[3]", slotKeyStyle);
+            string s3Name = hasPerk2 ? "◈ " + Game.Run.ActiveCards[1].Name : "-- 空 --";
+            GUI.Label(new Rect(s3Rect.x + 6f, s3Rect.y + 20f, slotWidth - 12f, 20f), s3Name, hasPerk2 ? slotActiveTextStyle : slotEmptyTextStyle);
+
+            // Row 6: Keycap guide
+            y += 50f;
+            string keyHint = rig.Id == 0
+                ? "WASD 移動 · Shift 衝刺 · Space 跳躍 · C 滑行 · E 窺門 · F 道具 · Esc 暫停"
+                : "左搖桿 移動 · 右搖桿 視角 · R1 衝刺 · X 跳躍 · F 道具 · Start 暫停";
+            GUI.Label(new Rect(x, y, inner, 18f), keyHint, smallStyle);
 
             if (!rig.IsActive)
             {

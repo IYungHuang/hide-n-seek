@@ -137,21 +137,24 @@ namespace HideNSeek
         /// <summary>
         /// Draws a high-contrast segmented health display.
         /// </summary>
-        public static void DrawHealthPips(Rect rect, int currentHp, int maxHp)
+        public static void DrawHealthPips(Rect rect, int currentHp, int maxHp, Color? filledColor = null, Color? filledBorder = null)
         {
             if (maxHp <= 0) return;
 
-            float spacing = 8f;
+            float spacing = 6f;
             float totalSpacing = spacing * (maxHp - 1);
             float pipWidth = (rect.width - totalSpacing) / maxHp;
+
+            Color activeFill = filledColor ?? GreenAccent;
+            Color activeBorder = filledBorder ?? new Color(0.4f, 1f, 0.6f, 0.95f);
 
             for (int i = 0; i < maxHp; i++)
             {
                 Rect pipRect = new Rect(rect.x + i * (pipWidth + spacing), rect.y, pipWidth, rect.height);
                 bool filled = i < currentHp;
 
-                Color fill = filled ? RedAccent : new Color(0.12f, 0.14f, 0.18f, 0.85f);
-                Color border = filled ? new Color(1f, 0.5f, 0.4f, 0.95f) : new Color(0.28f, 0.32f, 0.40f, 0.65f);
+                Color fill = filled ? activeFill : new Color(0.10f, 0.12f, 0.16f, 0.85f);
+                Color border = filled ? activeBorder : new Color(0.24f, 0.28f, 0.36f, 0.65f);
 
                 DrawGlassPanel(pipRect, fill, border, 1.5f);
             }
