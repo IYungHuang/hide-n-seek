@@ -410,6 +410,12 @@ namespace HideNSeek
                     continue;
                 }
 
+                // If an oni is pushing the door, another ally oni should not jam the door
+                if (pusher is OniController && body is OniController)
+                {
+                    continue;
+                }
+
                 foreach (Leaf leaf in leaves)
                 {
                     limit = Mathf.Min(limit, DoorGeometry.MaxClearAngle(

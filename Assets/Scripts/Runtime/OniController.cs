@@ -48,6 +48,7 @@ namespace HideNSeek
         public bool IsChasing => State == OniState.Chase;
         /// <summary>The oni currently sees at least one player.</summary>
         public bool CanSeePlayer => canSeePlayer;
+        public int OniId { get; private set; }
         public bool IsScanning { get; private set; }
 
         /// <summary>Standing still on purpose at an ambush spot.</summary>
@@ -123,6 +124,9 @@ namespace HideNSeek
         private Vector3 waypointFor;
         private Room waypointRoom;
         private float nextReplanAt;
+        private float stuckSeconds;
+        private float unstickTimer;
+        private Vector3 unstickDir;
 
         /// <summary>Seconds between route updates while props are in the way.</summary>
         public float ReplanInterval = 0.2f;
@@ -156,6 +160,7 @@ namespace HideNSeek
             OniIntel intel,
             int oniId)
         {
+            OniId = oniId;
             players = playerRigs;
             seen = new bool[playerRigs.Count];
             map = roomMap;
@@ -201,6 +206,9 @@ namespace HideNSeek
             Velocity = Vector3.zero;
             planar = default;
             pressing = Vector3.zero;
+            stuckSeconds = 0f;
+            unstickTimer = 0f;
+            unstickDir = Vector3.zero;
         }
 
         private void Update()
@@ -239,34 +247,66 @@ namespace HideNSeek
             IsScanning = intent.Scan;
             IsHolding = intent.Hold;
 
-            UpdatePassageGame(intent, Time.deltaTime);
-            bool passageDriving = PassagePlay.Active && !(intent.PursueDirect && canSeePlayer);
-            standingOnly = passageDriving && PassagePlay.Plan == PassagePlan.Flank;
-
-            if (passageDriving)
+            if (unstickTimer > 0f)
             {
-                // The crawl game is its own deliberate move: no scanning or ambush hold on top of it.
-                IsScanning = false;
-                IsHolding = false;
-                MoveInPassage();
-            }
-            else if (intent.Scan)
-            {
-                Sweep(wasScanning);
-            }
-            else if (intent.Hold)
-            {
-                Ambush(intent);
+                unstickTimer -= Time.deltaTime;
+                pressing = unstickDir * (PatrolSpeed * 0.9f);
+                if (pressing.sqrMagnitude > 0.001f)
+                {
+                    transform.rotation = Quaternion.Slerp(
+                        transform.rotation,
+                        Quaternion.LookRotation(pressing.normalized),
+                        TurnSharpness * Time.deltaTime);
+                }
             }
             else
             {
-                Move(intent);
+                UpdatePassageGame(intent, Time.deltaTime);
+                bool passageDriving = PassagePlay.Active && !(intent.PursueDirect && canSeePlayer);
+                standingOnly = passageDriving && PassagePlan.Flank == PassagePlay.Plan;
+
+                if (passageDriving)
+                {
+                    // The crawl game is its own deliberate move: no scanning or ambush hold on top of it.
+                    IsScanning = false;
+                    IsHolding = false;
+                    MoveInPassage();
+                }
+                else if (intent.Scan)
+                {
+                    Sweep(wasScanning);
+                }
+                else if (intent.Hold)
+                {
+                    Ambush(intent);
+                }
+                else
+                {
+                    Move(intent);
+                }
+
+                if (pressing.sqrMagnitude > 0.1f && Velocity.sqrMagnitude < 0.04f && !IsHolding && !IsScanning && HasAllyBlocking())
+                {
+                    stuckSeconds += Time.deltaTime;
+                    if (stuckSeconds > 0.35f)
+                    {
+                        stuckSeconds = 0f;
+                        unstickTimer = 0.45f;
+                        Vector3 side = (OniId % 2 == 0) ? transform.right : -transform.right;
+                        unstickDir = (-transform.forward * 0.8f + side * 1.0f).normalized;
+                    }
+                }
+                else
+                {
+                    stuckSeconds = Mathf.Max(0f, stuckSeconds - Time.deltaTime * 2f);
+                }
             }
 
             UpdatePosture(intent);
             Drive();
             Vector3 beforeScenery = transform.position;
             ResolveScenery();
+            ResolveAllies();
             KeepOnlyWhatMoved(beforeScenery);
             TryCatch();
 
@@ -503,6 +543,101 @@ namespace HideNSeek
                 if (!moved)
                 {
                     break;
+                }
+            }
+        }
+
+        private bool HasAllyBlocking()
+        {
+            GrayboxGame game = GrayboxGame.Instance;
+            if (game == null || game.Onis == null || game.Onis.Count <= 1)
+            {
+                return false;
+            }
+
+            Vector3 pos = transform.position;
+            for (int i = 0; i < game.Onis.Count; i++)
+            {
+                OniController ally = game.Onis[i];
+                if (ally == null || ally == this || !ally.isActiveAndEnabled)
+                {
+                    continue;
+                }
+
+                Vector3 diff = ally.transform.position - pos;
+                diff.y = 0f;
+                float dist = diff.magnitude;
+                if (dist < 1.8f && Vector3.Dot(transform.forward, diff.normalized) > 0.1f)
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        private Vector3 ComputeAllyAvoidance()
+        {
+            GrayboxGame game = GrayboxGame.Instance;
+            if (game == null || game.Onis == null || game.Onis.Count <= 1)
+            {
+                return Vector3.zero;
+            }
+
+            Vector3 avoidance = Vector3.zero;
+            Vector3 pos = transform.position;
+
+            for (int i = 0; i < game.Onis.Count; i++)
+            {
+                OniController ally = game.Onis[i];
+                if (ally == null || ally == this || !ally.isActiveAndEnabled)
+                {
+                    continue;
+                }
+
+                Vector3 diff = pos - ally.transform.position;
+                diff.y = 0f;
+                float dist = diff.magnitude;
+                float alertDist = (Body.Radius + ally.Body.Radius) * 2.2f;
+                if (dist < alertDist)
+                {
+                    float strength = (alertDist - Mathf.Max(dist, 0.01f)) / alertDist;
+                    Vector3 away = dist > 0.05f ? (diff / dist) : transform.right;
+                    Vector3 side = (OniId % 2 == 0) ? transform.right : -transform.right;
+                    away = (away + side * 0.7f).normalized;
+                    avoidance += away * strength;
+                }
+            }
+
+            return avoidance;
+        }
+
+        private void ResolveAllies()
+        {
+            GrayboxGame game = GrayboxGame.Instance;
+            if (game == null || game.Onis == null || game.Onis.Count <= 1)
+            {
+                return;
+            }
+
+            Vector3 pos = transform.position;
+            for (int i = 0; i < game.Onis.Count; i++)
+            {
+                OniController ally = game.Onis[i];
+                if (ally == null || ally == this || !ally.isActiveAndEnabled)
+                {
+                    continue;
+                }
+
+                Vector3 diff = pos - ally.transform.position;
+                diff.y = 0f;
+                float dist = diff.magnitude;
+                float minDist = Body.Radius + ally.Body.Radius + 0.05f;
+                if (dist < minDist)
+                {
+                    Vector3 pushDir = dist > 0.05f ? (diff / dist) : ((OniId % 2 == 0) ? transform.right : -transform.right);
+                    float overlap = minDist - dist;
+                    transform.position += pushDir * (overlap * 0.5f);
                 }
             }
         }
@@ -815,6 +950,15 @@ namespace HideNSeek
             if (direction.sqrMagnitude < 0.001f)
             {
                 return;
+            }
+
+            if (steer)
+            {
+                Vector3 allyAvoidance = ComputeAllyAvoidance();
+                if (allyAvoidance.sqrMagnitude > 0.001f)
+                {
+                    direction = (direction.normalized + allyAvoidance * 0.8f).normalized;
+                }
             }
 
             // A body that cannot (or need not) move still turns to face where it wants to go.

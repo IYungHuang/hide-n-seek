@@ -239,5 +239,38 @@ namespace HideNSeek.Tests
             Assert.AreEqual(before, a.Health.CurrentHealth, "not caught through a closed door");
             Assert.AreNotEqual(OniState.Chase, oni.State, "not noticed through a closed door");
         }
+
+        [UnityTest]
+        public IEnumerator TwoOnisFacingEachOtherInDoorwayResolveAndDoNotDeadlock()
+        {
+            yield return Setup();
+            OniController[] onis = Object.FindObjectsOfType<OniController>();
+            Assert.GreaterOrEqual(onis.Length, 2, "need at least 2 onis for coop test");
+            OniController oni0 = onis[0];
+            OniController oni1 = onis[1];
+            oni0.enabled = true;
+            oni1.enabled = true;
+
+            Door door = map.Doors[0];
+            // Place players far away so onis don't chase players
+            Place(a, map.Get(new RoomId(3, 3)).Center, Vector3.forward);
+            Place(b, map.Get(new RoomId(3, 3)).Center, Vector3.forward);
+
+            // Place onis head to head facing each other right at the door
+            oni0.ResetOni();
+            oni1.ResetOni();
+            oni0.transform.position = door.Midpoint - door.Normal * 0.7f + Vector3.up;
+            oni0.transform.rotation = Quaternion.LookRotation(door.Normal, Vector3.up);
+            oni1.transform.position = door.Midpoint + door.Normal * 0.7f + Vector3.up;
+            oni1.transform.rotation = Quaternion.LookRotation(-door.Normal, Vector3.up);
+            Physics.SyncTransforms();
+
+            yield return Frames(120);
+
+            // Physical capsule separation keeps them from occupying the exact same spot
+            float dist = Vector3.Distance(oni0.transform.position, oni1.transform.position);
+            Assert.GreaterOrEqual(dist, 0.4f, "onis maintain physical separation");
+            Assert.IsFalse(door.LeavesBlockMovement, "door leaves do not jam into solid wall");
+        }
     }
 }
