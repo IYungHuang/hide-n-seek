@@ -11,6 +11,7 @@ namespace HideNSeek.EditorTools
         private const string ScenePath = SceneFolder + "/Graybox.unity";
         private const string CoolingTowerPath = "Assets/Art/Props/CoolingTower.fbx";
         private const string GasCylinderPath = "Assets/Art/Props/GasCylinderArray.fbx";
+        private const string RoboticArmPath = "Assets/Art/Props/RoboticArm.fbx";
         private const string FloorTexturePath = "Assets/Art/Environment/Textures/Floor_Hex.png";
         private const string FloorSafeTexturePath = "Assets/Art/Environment/Textures/Floor_Safe_Hex.png";
         private const string HazardSpikePath = "Assets/Art/Props/HazardSpike.fbx";
@@ -32,6 +33,12 @@ namespace HideNSeek.EditorTools
             if (graybox.GasCylinderArrayModel == null)
             {
                 Debug.LogWarning("No gas cylinder array model at " + GasCylinderPath + "; gas cylinder props will stay graybox cubes.");
+            }
+
+            graybox.RoboticArmModel = AssetDatabase.LoadAssetAtPath<GameObject>(RoboticArmPath);
+            if (graybox.RoboticArmModel == null)
+            {
+                Debug.LogWarning("No robotic arm model at " + RoboticArmPath + "; robotic arm props will stay graybox cubes.");
             }
 
             graybox.FloorTexture = AssetDatabase.LoadAssetAtPath<Texture2D>(FloorTexturePath);

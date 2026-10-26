@@ -41,6 +41,9 @@ namespace HideNSeek
         /// <summary>The gas cylinder array model the scene builder assigns for procedural prop banks.</summary>
         public GameObject GasCylinderArrayModel;
 
+        /// <summary>The robotic arm model the scene builder assigns for procedural props.</summary>
+        public GameObject RoboticArmModel;
+
         /// <summary>The hexagonal floor texture.</summary>
         public Texture2D FloorTexture;
 
@@ -696,7 +699,7 @@ namespace HideNSeek
             {
                 Room room = rooms[new Vector2Int(prop.Room.Q, prop.Room.R)];
                 Vector3 position = room.Center + new Vector3(prop.OffsetX, 0f, prop.OffsetZ);
-                GrayboxProps.Spawn(prop.Kind, position, prop.AlongX, roomMap, propMaterial, GasCylinderArrayModel).transform.SetParent(propRoot, true);
+                GrayboxProps.Spawn(prop.Kind, position, prop.AlongX, roomMap, propMaterial, GasCylinderArrayModel, RoboticArmModel).transform.SetParent(propRoot, true);
             }
         }
 

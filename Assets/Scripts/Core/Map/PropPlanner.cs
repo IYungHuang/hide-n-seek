@@ -65,7 +65,7 @@ namespace HideNSeek.Core
                     int pick = random.NextInt(corners.Count);
                     int corner = corners[pick];
                     corners.RemoveAt(pick);
-                    PropKind kind = (PropKind)random.NextInt(4);
+                    PropKind kind = (PropKind)random.NextInt(5);
                     if (kind == PropKind.LowPassage && !TakesPassage(corner))
                     {
                         kind = PropKind.Crate;
@@ -78,6 +78,7 @@ namespace HideNSeek.Core
             Ensure(plan, rooms, taken, PropKind.LowPassage, spotRadius, random);
             Ensure(plan, rooms, taken, PropKind.Crate, spotRadius, random);
             Ensure(plan, rooms, taken, PropKind.GasCylinder, spotRadius, random);
+            Ensure(plan, rooms, taken, PropKind.RoboticArm, spotRadius, random);
             return plan;
         }
 

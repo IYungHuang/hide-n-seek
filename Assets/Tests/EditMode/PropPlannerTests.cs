@@ -79,6 +79,7 @@ namespace HideNSeek.Tests
                 Assert.IsTrue(plan.Exists(p => p.Kind == PropKind.LowPassage), "seed " + seed);
                 Assert.IsTrue(plan.Exists(p => p.Kind == PropKind.Crate), "seed " + seed);
                 Assert.IsTrue(plan.Exists(p => p.Kind == PropKind.GasCylinder), "seed " + seed);
+                Assert.IsTrue(plan.Exists(p => p.Kind == PropKind.RoboticArm), "seed " + seed);
             }
         }
 

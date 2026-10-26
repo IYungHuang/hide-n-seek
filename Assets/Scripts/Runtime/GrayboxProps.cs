@@ -13,10 +13,14 @@ namespace HideNSeek
         /// nearest to it. The blocks are named <c>Prop_&lt;Kind&gt;</c> and are as solid as walls.
         /// </summary>
         public static GameObject Spawn(PropKind kind, Vector3 position, bool alongX, RoomMap map, Material material)
-            => Spawn(kind, position, alongX, map, material, null);
+            => Spawn(kind, position, alongX, map, material, null, null);
 
         public static GameObject Spawn(PropKind kind, Vector3 position, bool alongX, RoomMap map, Material material,
             GameObject gasCylinderModel)
+            => Spawn(kind, position, alongX, map, material, gasCylinderModel, null);
+
+        public static GameObject Spawn(PropKind kind, Vector3 position, bool alongX, RoomMap map, Material material,
+            GameObject gasCylinderModel, GameObject roboticArmModel)
         {
             GameObject root = new GameObject("Prop_" + kind);
             root.transform.position = position;
@@ -26,7 +30,15 @@ namespace HideNSeek
                 map.AddPassage(new PassageInfo(position.x, position.z, alongX));
             }
 
-            GameObject modelPrefab = (kind == PropKind.GasCylinder) ? gasCylinderModel : null;
+            GameObject modelPrefab = null;
+            if (kind == PropKind.GasCylinder)
+            {
+                modelPrefab = gasCylinderModel;
+            }
+            else if (kind == PropKind.RoboticArm)
+            {
+                modelPrefab = roboticArmModel;
+            }
 
             if (modelPrefab != null)
             {
