@@ -66,6 +66,12 @@ namespace HideNSeek
             ReleaseCurrentRoom();
         }
 
+        public void SetSafeSeconds(float seconds)
+        {
+            SafeSeconds = seconds;
+            cycle = new SpikeCycle(SafeSeconds, RaisedSeconds);
+        }
+
         private void ReleaseCurrentRoom()
         {
             if (CurrentRoom != null)

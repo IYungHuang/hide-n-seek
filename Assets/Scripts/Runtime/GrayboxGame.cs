@@ -23,6 +23,9 @@ namespace HideNSeek
         public bool RoundOver { get; private set; }
         public bool IsPaused { get; private set; }
 
+        public RunState Run { get; set; }
+        public GrayboxBootstrap Bootstrap { get; set; }
+
         /// <summary>Mode select, map preview, play, result. Nothing in the maze moves unless this is <see cref="MatchPhase.Playing"/>.</summary>
         public MatchFlow Flow { get; } = new MatchFlow();
 
@@ -85,6 +88,23 @@ namespace HideNSeek
                 TogglePause();
             }
 
+            if (Run != null && Run.InCardDraft)
+            {
+                if (Input.GetKeyDown(KeyCode.Alpha1) || Input.GetKeyDown(KeyCode.Keypad1))
+                {
+                    SelectPerkAndAdvance(0);
+                }
+                else if (Input.GetKeyDown(KeyCode.Alpha2) || Input.GetKeyDown(KeyCode.Keypad2))
+                {
+                    SelectPerkAndAdvance(1);
+                }
+                else if (Input.GetKeyDown(KeyCode.Alpha3) || Input.GetKeyDown(KeyCode.Keypad3))
+                {
+                    SelectPerkAndAdvance(2);
+                }
+                return;
+            }
+
             if (IsPaused)
             {
                 if (Input.GetKeyDown(KeyCode.Q))
@@ -143,7 +163,15 @@ namespace HideNSeek
             Round.MarkOut(rig.Id);
             if (Players.Count <= 1)
             {
-                EndRound("CAUGHT by " + source + " — resetting...", false, 2f);
+                if (Run != null)
+                {
+                    Run.MarkDefeat();
+                    EndRound("CAUGHT by " + source + " (Floor " + Run.CurrentFloor + ") — press R to restart", false, 0f);
+                }
+                else
+                {
+                    EndRound("CAUGHT by " + source + " — resetting...", false, 2f);
+                }
             }
             else if (Round.IsOver)
             {
@@ -170,7 +198,7 @@ namespace HideNSeek
             Round.MarkEscaped(rig.Id);
             if (Players.Count <= 1)
             {
-                EndRound("ESCAPED — press R to restart", true, 4f);
+                TriggerFloorClear();
             }
             else if (Round.IsOver)
             {
@@ -178,18 +206,95 @@ namespace HideNSeek
             }
         }
 
+        private void TriggerFloorClear()
+        {
+            RoundOver = true;
+            if (Run != null)
+            {
+                Run.TriggerFloorClear(new SeededRandom((ulong)System.DateTime.UtcNow.Ticks));
+                Message = "FLOOR " + Run.CurrentFloor + " CLEARED! SELECT A PERK";
+                Cursor.lockState = CursorLockMode.None;
+                Cursor.visible = true;
+            }
+            else
+            {
+                EndRound("ESCAPED — press R to restart", true, 4f);
+            }
+
+            if (GrayboxAudio.Instance != null)
+            {
+                GrayboxAudio.Instance.PlayWin();
+            }
+        }
+
+        public void SelectPerkAndAdvance(int index)
+        {
+            if (Run == null || !Run.InCardDraft || index < 0 || index >= Run.CurrentDraft.Count)
+            {
+                return;
+            }
+
+            CardDefinition card = Run.CurrentDraft[index];
+            Run.SelectDraftCard(index);
+
+            foreach (PlayerRig rig in Players)
+            {
+                card.ApplyToModifiers(rig.Stamina.Modifiers);
+            }
+
+            if (Bootstrap != null)
+            {
+                Bootstrap.RebuildFloor(Run.CurrentFloorState);
+            }
+        }
+
+        public void ResetRoundForNextFloor()
+        {
+            if (resetRoutine != null)
+            {
+                StopCoroutine(resetRoutine);
+                resetRoutine = null;
+            }
+
+            IsPaused = false;
+            Time.timeScale = 1f;
+            Cursor.lockState = CursorLockMode.Locked;
+            Cursor.visible = false;
+
+            RoundOver = false;
+            Message = "";
+            round = null;
+
+            if (Map != null)
+            {
+                foreach (Door door in Map.Doors)
+                {
+                    door.ForceClose();
+                }
+                Map.NoiseLog.Clear();
+            }
+
+            BeginPlay();
+        }
+
         private void FinishCoopRound()
         {
             switch (Round.Outcome)
             {
                 case CoopOutcome.Perfect:
-                    EndRound("PERFECT — both escaped", true, 0f);
-                    break;
                 case CoopOutcome.Success:
-                    EndRound("ONE ESCAPED — the team made it out", true, 0f);
+                    TriggerFloorClear();
                     break;
                 default:
-                    EndRound("BOTH CAUGHT — resetting...", false, 0f);
+                    if (Run != null)
+                    {
+                        Run.MarkDefeat();
+                        EndRound("BOTH CAUGHT (Floor " + Run.CurrentFloor + ") — resetting...", false, 0f);
+                    }
+                    else
+                    {
+                        EndRound("BOTH CAUGHT — resetting...", false, 0f);
+                    }
                     break;
             }
         }
@@ -345,6 +450,16 @@ namespace HideNSeek
             {
                 StopCoroutine(resetRoutine);
                 resetRoutine = null;
+            }
+
+            if (Run != null && Run.IsRunOver)
+            {
+                Run.Reset((ulong)System.DateTime.UtcNow.Ticks);
+                if (Bootstrap != null)
+                {
+                    Bootstrap.RebuildFloor(Run.CurrentFloorState);
+                    return;
+                }
             }
 
             bool restartedFromResult = Flow.Phase == MatchPhase.Over;

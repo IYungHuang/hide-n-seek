@@ -183,6 +183,11 @@ namespace HideNSeek
             HandleLook(frame);
             HandleMove(frame);
             SendPose(GaitTopSpeed(CurrentGait));
+
+            if (Input.GetKeyDown(KeyCode.F))
+            {
+                GetComponent<PlayerRig>()?.UseTacticalItem();
+            }
         }
 
         /// <summary>A wall or post that stopped the body also took the speed it was carrying into it.</summary>

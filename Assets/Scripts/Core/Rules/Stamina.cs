@@ -73,6 +73,14 @@ namespace HideNSeek.Core
 
         public void Reset() => Current = tuning.Max;
 
+        public void Restore(float amount)
+        {
+            if (amount > 0f)
+            {
+                Current = Math.Min(tuning.Max, Current + amount);
+            }
+        }
+
         public void Tick(float deltaTime, Gait gait, StatModifiers modifiers)
         {
             float regen = modifiers.Multiplier(StatId.StaminaRegen);

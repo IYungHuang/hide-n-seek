@@ -65,7 +65,7 @@ namespace HideNSeek
         }
 
         private const float PanelWidth = 360f;
-        private const float PanelHeight = 214f;
+        private const float PanelHeight = 238f;
 
         /// <summary>A player's HUD panel, kept inside their half of the screen.</summary>
         public static Rect PanelRect(Rect half)
@@ -82,6 +82,18 @@ namespace HideNSeek
             }
 
             EnsureStyles();
+
+            if (Game.Run != null && Game.Run.InCardDraft)
+            {
+                DrawCardDraft();
+                return;
+            }
+
+            if (Game.Run != null)
+            {
+                string floorText = "FLOOR " + Game.Run.CurrentFloor + (Game.Run.HighestFloor > 1 ? "  (Best: " + Game.Run.HighestFloor + ")" : "");
+                GUI.Label(new Rect(Screen.width * 0.5f - 200f, 10f, 400f, 32f), floorText, messageStyle);
+            }
 
             int count = Game.Players.Count;
             for (int i = 0; i < count; i++)
@@ -164,10 +176,15 @@ namespace HideNSeek
 
             DrawStamina(rig.Stamina, x, y + 98f, inner - 8f);
 
+            string itemText = rig.Inventory != null && rig.Inventory.HasItem
+                ? "[F] " + Core.TacticalItemInfo.GetName(rig.Inventory.Slot)
+                : "[F] 戰術道具 (空)";
+            GUI.Label(new Rect(x, y + 138f, inner, 20f), itemText, smallStyle);
+
             if (rig.Id == 0)
             {
-                GUI.Label(new Rect(x, y + 140f, inner, 22f), "WASD run · Ctrl walk · Shift sprint · Space jump", smallStyle);
-                GUI.Label(new Rect(x, y + 158f, inner, 22f), "E peek at door · Esc pause · R reset", smallStyle);
+                GUI.Label(new Rect(x, y + 160f, inner, 22f), "WASD run · Ctrl walk · Shift sprint · Space jump", smallStyle);
+                GUI.Label(new Rect(x, y + 178f, inner, 22f), "E peek at door · F use item · Esc pause · R reset", smallStyle);
                 int oniCount = Game.Onis != null ? Game.Onis.Count : 0;
                 if (oniCount == 0 && Game.Oni != null)
                 {
@@ -178,13 +195,13 @@ namespace HideNSeek
                     (GrayboxAudio.Instance != null && GrayboxAudio.Instance.Muted
                         ? "M sound OFF"
                         : "M sound ON");
-                GUI.Label(new Rect(x, y + 176f, inner, 22f), soundLabel, smallStyle);
+                GUI.Label(new Rect(x, y + 196f, inner, 22f), soundLabel, smallStyle);
             }
             else
             {
-                GUI.Label(new Rect(x, y + 140f, inner, 22f), "L-stick move · R-stick look · R1 sprint", smallStyle);
-                GUI.Label(new Rect(x, y + 158f, inner, 22f), "L1 walk · X jump · Square peek", smallStyle);
-                GUI.Label(new Rect(x, y + 176f, inner, 22f), PadSlotConnected(rig) ? "Gamepad connected" : "No gamepad — connect one", smallStyle);
+                GUI.Label(new Rect(x, y + 160f, inner, 22f), "L-stick move · R-stick look · R1 sprint", smallStyle);
+                GUI.Label(new Rect(x, y + 178f, inner, 22f), "L1 walk · X jump · Square peek · F item", smallStyle);
+                GUI.Label(new Rect(x, y + 196f, inner, 22f), PadSlotConnected(rig) ? "Gamepad connected" : "No gamepad — connect one", smallStyle);
             }
 
             if (!rig.IsActive)
@@ -277,6 +294,54 @@ namespace HideNSeek
                 "Esc resume · Q quit · R restart",
                 pauseTextStyle
             );
+        }
+
+        private void DrawCardDraft()
+        {
+            if (Game == null || Game.Run == null || !Game.Run.InCardDraft)
+            {
+                return;
+            }
+
+            Color old = GUI.color;
+            GUI.color = new Color(0.02f, 0.03f, 0.06f, 0.94f);
+            GUI.DrawTexture(new Rect(0f, 0f, Screen.width, Screen.height), Texture2D.whiteTexture);
+            GUI.color = old;
+
+            float centerX = Screen.width * 0.5f;
+            float topY = Screen.height * 0.16f;
+
+            GUI.Label(new Rect(0f, topY, Screen.width, 50f), "FLOOR " + Game.Run.CurrentFloor + " 逃脫成功！", pauseTitleStyle);
+            GUI.Label(new Rect(0f, topY + 55f, Screen.width, 30f), "請選擇 1 項被動卡片獎勵，即刻降落第 " + (Game.Run.CurrentFloor + 1) + " 層迷宮：", pauseTextStyle);
+
+            var draft = Game.Run.CurrentDraft;
+            int count = draft.Count;
+            float cardWidth = 260f;
+            float cardHeight = 220f;
+            float gap = 24f;
+            float totalWidth = count * cardWidth + (count - 1) * gap;
+            float startX = centerX - totalWidth * 0.5f;
+            float cardY = topY + 115f;
+
+            for (int i = 0; i < count; i++)
+            {
+                Core.CardDefinition card = draft[i];
+                Rect cardRect = new Rect(startX + i * (cardWidth + gap), cardY, cardWidth, cardHeight);
+
+                GUI.Box(cardRect, GUIContent.none);
+
+                GUI.Label(new Rect(cardRect.x + 12f, cardRect.y + 12f, cardRect.width - 24f, 28f), "[" + (i + 1) + "] 獎勵卡片", smallStyle);
+                GUI.Label(new Rect(cardRect.x + 12f, cardRect.y + 45f, cardRect.width - 24f, 32f), card.Name, messageStyle);
+                GUI.Label(new Rect(cardRect.x + 16f, cardRect.y + 90f, cardRect.width - 32f, 65f), card.Description, pauseTextStyle);
+
+                Rect btnRect = new Rect(cardRect.x + 20f, cardRect.y + 165f, cardRect.width - 40f, 36f);
+                if (GUI.Button(btnRect, "選擇此卡片 [" + (i + 1) + "]"))
+                {
+                    Game.SelectPerkAndAdvance(i);
+                }
+            }
+
+            GUI.Label(new Rect(0f, cardY + cardHeight + 25f, Screen.width, 30f), "按鍵盤數字鍵 [1] / [2] / [3] 或點選卡片按鈕以確認選擇", smallStyle);
         }
     }
 }

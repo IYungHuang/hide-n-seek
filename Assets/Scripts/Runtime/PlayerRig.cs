@@ -27,6 +27,8 @@ namespace HideNSeek
         /// <summary>Looks through the teammate's eyes while spectating.</summary>
         public Camera SpectateCamera;
 
+        public PlayerInventory Inventory { get; } = new PlayerInventory();
+
         public PlayerView View { get; private set; }
 
         public PlayerStatus Status { get; private set; }
@@ -227,6 +229,65 @@ namespace HideNSeek
             Controller.Teleport(Spawn);
             transform.rotation = Quaternion.identity;
             ExitToFirstPerson();
+        }
+
+        public void UseTacticalItem()
+        {
+            if (!IsActive || Inventory == null || !Inventory.HasItem)
+            {
+                return;
+            }
+
+            PickupType item = Inventory.Use();
+            switch (item)
+            {
+                case PickupType.MedicalInjector:
+                    if (Stamina != null)
+                    {
+                        Stamina.Modifiers.RemoveByTag(Injuries.Tag);
+                        Stamina.Pool?.Restore(50f);
+                    }
+                    if (Health != null)
+                    {
+                        Health.Heal(1);
+                    }
+                    break;
+
+                case PickupType.AdrenalineShot:
+                    if (Stamina != null)
+                    {
+                        Stamina.Modifiers.Add(new Modifier
+                        {
+                            Stat = StatId.MoveSpeed,
+                            Multiplier = 1.25f,
+                            Source = "Adrenaline",
+                            Tag = "Adrenaline"
+                        });
+                        if (Stamina.Pool != null)
+                        {
+                            Stamina.Pool.Restore(Stamina.Pool.Max);
+                        }
+                        StartCoroutine(ExpireAdrenaline(8f));
+                    }
+                    break;
+
+                case PickupType.DecoyBeacon:
+                    if (Pressure != null && Pressure.CurrentRoom != null && Map != null)
+                    {
+                        RoomId roomId = RoomMap.ToId(Pressure.CurrentRoom);
+                        Map.NoiseLog.Add(roomId, roomId, 35f, Pressure.CurrentRoom.Center, Controller);
+                    }
+                    break;
+            }
+        }
+
+        private System.Collections.IEnumerator ExpireAdrenaline(float duration)
+        {
+            yield return new WaitForSeconds(duration);
+            if (Stamina != null)
+            {
+                Stamina.Modifiers.RemoveByTag("Adrenaline");
+            }
         }
     }
 }
