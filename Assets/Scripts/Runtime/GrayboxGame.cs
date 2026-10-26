@@ -105,6 +105,16 @@ namespace HideNSeek
                 return;
             }
 
+            if (Preview != null && Preview.Camera != null && Preview.Camera.enabled)
+            {
+                if (Input.GetKeyDown(KeyCode.Space) || Input.GetKeyDown(KeyCode.Return) || Input.GetMouseButtonDown(0))
+                {
+                    Message = "";
+                    BeginPlay();
+                    return;
+                }
+            }
+
             if (IsPaused)
             {
                 if (Input.GetKeyDown(KeyCode.Q))
@@ -248,7 +258,7 @@ namespace HideNSeek
             }
         }
 
-        public void ResetRoundForNextFloor()
+        public void PrepareFloorPreview()
         {
             if (resetRoutine != null)
             {
@@ -258,11 +268,7 @@ namespace HideNSeek
 
             IsPaused = false;
             Time.timeScale = 1f;
-            Cursor.lockState = CursorLockMode.Locked;
-            Cursor.visible = false;
-
             RoundOver = false;
-            Message = "";
             round = null;
 
             if (Map != null)
@@ -274,7 +280,8 @@ namespace HideNSeek
                 Map.NoiseLog.Clear();
             }
 
-            BeginPlay();
+            Message = "第 " + (Run != null ? Run.CurrentFloor : 1) + " 層迷宮已就緒 — 按 [Space] 或點選畫面出發！";
+            ShowPreview();
         }
 
         private void FinishCoopRound()

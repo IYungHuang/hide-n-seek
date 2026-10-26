@@ -30,9 +30,28 @@ namespace HideNSeek
         {
             basePosition = transform.position;
 
-            // Trigger collider
-            SphereCollider trigger = gameObject.AddComponent<SphereCollider>();
-            trigger.radius = 1.4f;
+            if (visualRoot != null)
+            {
+                Destroy(visualRoot.gameObject);
+                visualRoot = null;
+            }
+
+            // Ensure Kinematic Rigidbody exists so CharacterController reliably triggers PhysX events
+            Rigidbody rb = GetComponent<Rigidbody>();
+            if (rb == null)
+            {
+                rb = gameObject.AddComponent<Rigidbody>();
+                rb.isKinematic = true;
+                rb.useGravity = false;
+            }
+
+            // Trigger collider with comfortable reach radius
+            SphereCollider trigger = GetComponent<SphereCollider>();
+            if (trigger == null)
+            {
+                trigger = gameObject.AddComponent<SphereCollider>();
+            }
+            trigger.radius = 1.8f;
             trigger.isTrigger = true;
 
             GameObject visual = new GameObject("Visual");
@@ -137,16 +156,26 @@ namespace HideNSeek
             transform.position = basePosition + Vector3.up * bob;
         }
 
+        private void OnTriggerEnter(Collider other)
+        {
+            HandleInteraction(other);
+        }
+
         private void OnTriggerStay(Collider other)
         {
+            HandleInteraction(other);
+        }
+
+        private void HandleInteraction(Collider other)
+        {
             PlayerRig rig = other.GetComponentInParent<PlayerRig>();
-            if (rig == null || !rig.IsActive)
+            if (rig == null || !rig.IsActive || rig.Inventory == null)
             {
                 return;
             }
 
-            // If player's inventory slot is empty, auto-pickup or hint
-            if (rig.Inventory != null && !rig.Inventory.HasItem)
+            // If player's inventory slot is empty, auto-pickup immediately
+            if (!rig.Inventory.HasItem)
             {
                 rig.Inventory.TryEquip(Type);
                 if (GrayboxAudio.Instance != null)
@@ -155,6 +184,20 @@ namespace HideNSeek
                 }
 
                 Destroy(gameObject);
+                return;
+            }
+
+            // If player already has an item, allow pressing E to swap!
+            if (Input.GetKeyDown(KeyCode.E))
+            {
+                PickupType oldType = rig.Inventory.Slot;
+                rig.Inventory.TryEquip(Type);
+                Type = oldType;
+                BuildVisuals();
+                if (GrayboxAudio.Instance != null)
+                {
+                    GrayboxAudio.Instance.PlayWin();
+                }
             }
         }
     }

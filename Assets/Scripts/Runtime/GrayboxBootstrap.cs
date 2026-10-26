@@ -844,6 +844,7 @@ namespace HideNSeek
 
             GameObject exitRoot = new GameObject("Exit");
             exitRoot.transform.position = exitRoom.Center;
+            exitRoot.transform.SetParent(mazeRoot, true);
 
             GameObject visual = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
             visual.name = "ExitMarker";
@@ -868,6 +869,7 @@ namespace HideNSeek
         private void CreateLighting()
         {
             GameObject lightObject = new GameObject("Directional Light");
+            lightObject.transform.SetParent(mazeRoot, false);
             Light light = lightObject.AddComponent<Light>();
             light.type = LightType.Directional;
             light.intensity = 1.15f;
@@ -1343,7 +1345,7 @@ namespace HideNSeek
                     rig.ResetForRound();
                 }
 
-                game.ResetRoundForNextFloor();
+                game.PrepareFloorPreview();
             }
         }
 

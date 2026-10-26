@@ -12,6 +12,9 @@ namespace HideNSeek
         private GUIStyle messageStyle;
         private GUIStyle pauseTitleStyle;
         private GUIStyle pauseTextStyle;
+        private GUIStyle cardTitleStyle;
+        private GUIStyle cardDescStyle;
+        private GUIStyle cardButtonStyle;
 
         private void EnsureStyles()
         {
@@ -61,6 +64,29 @@ namespace HideNSeek
                 fontSize = 18,
                 alignment = TextAnchor.MiddleCenter,
                 normal = { textColor = new Color(0.8f, 0.85f, 0.95f) }
+            };
+
+            cardTitleStyle = new GUIStyle(GUI.skin.label)
+            {
+                fontSize = 24,
+                fontStyle = FontStyle.Bold,
+                alignment = TextAnchor.MiddleCenter,
+                normal = { textColor = new Color(1f, 0.88f, 0.35f) }
+            };
+
+            cardDescStyle = new GUIStyle(GUI.skin.label)
+            {
+                fontSize = 17,
+                wordWrap = true,
+                alignment = TextAnchor.UpperCenter,
+                normal = { textColor = new Color(0.92f, 0.94f, 0.98f) }
+            };
+
+            cardButtonStyle = new GUIStyle(GUI.skin.button)
+            {
+                fontSize = 18,
+                fontStyle = FontStyle.Bold,
+                alignment = TextAnchor.MiddleCenter
             };
         }
 
@@ -304,21 +330,21 @@ namespace HideNSeek
             }
 
             Color old = GUI.color;
-            GUI.color = new Color(0.02f, 0.03f, 0.06f, 0.94f);
+            GUI.color = new Color(0.015f, 0.02f, 0.04f, 0.96f);
             GUI.DrawTexture(new Rect(0f, 0f, Screen.width, Screen.height), Texture2D.whiteTexture);
             GUI.color = old;
 
             float centerX = Screen.width * 0.5f;
-            float topY = Screen.height * 0.16f;
+            float topY = Screen.height * 0.12f;
 
-            GUI.Label(new Rect(0f, topY, Screen.width, 50f), "FLOOR " + Game.Run.CurrentFloor + " 逃脫成功！", pauseTitleStyle);
-            GUI.Label(new Rect(0f, topY + 55f, Screen.width, 30f), "請選擇 1 項被動卡片獎勵，即刻降落第 " + (Game.Run.CurrentFloor + 1) + " 層迷宮：", pauseTextStyle);
+            GUI.Label(new Rect(0f, topY, Screen.width, 56f), "FLOOR " + Game.Run.CurrentFloor + " 逃脫成功！", pauseTitleStyle);
+            GUI.Label(new Rect(0f, topY + 62f, Screen.width, 32f), "請選擇 1 項被動卡片獎勵，即刻降落第 " + (Game.Run.CurrentFloor + 1) + " 層迷宮：", pauseTextStyle);
 
             var draft = Game.Run.CurrentDraft;
             int count = draft.Count;
-            float cardWidth = 260f;
-            float cardHeight = 220f;
-            float gap = 24f;
+            float cardWidth = 320f;
+            float cardHeight = 290f;
+            float gap = 32f;
             float totalWidth = count * cardWidth + (count - 1) * gap;
             float startX = centerX - totalWidth * 0.5f;
             float cardY = topY + 115f;
@@ -328,20 +354,27 @@ namespace HideNSeek
                 Core.CardDefinition card = draft[i];
                 Rect cardRect = new Rect(startX + i * (cardWidth + gap), cardY, cardWidth, cardHeight);
 
+                // Dark framed card box
                 GUI.Box(cardRect, GUIContent.none);
 
-                GUI.Label(new Rect(cardRect.x + 12f, cardRect.y + 12f, cardRect.width - 24f, 28f), "[" + (i + 1) + "] 獎勵卡片", smallStyle);
-                GUI.Label(new Rect(cardRect.x + 12f, cardRect.y + 45f, cardRect.width - 24f, 32f), card.Name, messageStyle);
-                GUI.Label(new Rect(cardRect.x + 16f, cardRect.y + 90f, cardRect.width - 32f, 65f), card.Description, pauseTextStyle);
+                // Slot tag
+                GUI.Label(new Rect(cardRect.x + 12f, cardRect.y + 14f, cardRect.width - 24f, 26f), "—— 卡片 [" + (i + 1) + "] ——", smallStyle);
 
-                Rect btnRect = new Rect(cardRect.x + 20f, cardRect.y + 165f, cardRect.width - 40f, 36f);
-                if (GUI.Button(btnRect, "選擇此卡片 [" + (i + 1) + "]"))
+                // Card Name (Large & Golden)
+                GUI.Label(new Rect(cardRect.x + 12f, cardRect.y + 44f, cardRect.width - 24f, 36f), card.Name, cardTitleStyle);
+
+                // Card Description
+                GUI.Label(new Rect(cardRect.x + 16f, cardRect.y + 95f, cardRect.width - 32f, 85f), card.Description, cardDescStyle);
+
+                // Big prominent select button
+                Rect btnRect = new Rect(cardRect.x + 24f, cardRect.y + 205f, cardRect.width - 48f, 54f);
+                if (GUI.Button(btnRect, "選擇此卡片 [" + (i + 1) + "]", cardButtonStyle))
                 {
                     Game.SelectPerkAndAdvance(i);
                 }
             }
 
-            GUI.Label(new Rect(0f, cardY + cardHeight + 25f, Screen.width, 30f), "按鍵盤數字鍵 [1] / [2] / [3] 或點選卡片按鈕以確認選擇", smallStyle);
+            GUI.Label(new Rect(0f, cardY + cardHeight + 35f, Screen.width, 32f), "點選卡片按鈕，或按鍵盤數字鍵 [1] / [2] / [3] 進行確認", messageStyle);
         }
     }
 }
