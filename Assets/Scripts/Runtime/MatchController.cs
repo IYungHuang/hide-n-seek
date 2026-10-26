@@ -3,7 +3,10 @@ using UnityEngine;
 
 namespace HideNSeek
 {
-    /// <summary>The screens around a match: choose one or two players, look over the map and ready up, and the coop result. Rules live in <see cref="MatchFlow"/>.</summary>
+    /// <summary>
+    /// The screens around a match: choose one or two players, look over the map and ready up, and the coop result.
+    /// Modern tactical survival UI styling with high-contrast buttons and readable fonts.
+    /// </summary>
     public class MatchController : MonoBehaviour
     {
         public GrayboxGame Game;
@@ -12,7 +15,11 @@ namespace HideNSeek
         public string Hint { get; private set; } = "";
 
         private GUIStyle titleStyle;
+        private GUIStyle subTitleStyle;
         private GUIStyle textStyle;
+        private GUIStyle buttonStyle;
+        private GUIStyle readyButtonStyle;
+        private GUIStyle badgeStyle;
         private GUIStyle intelStyle;
 
         private void Update()
@@ -47,17 +54,17 @@ namespace HideNSeek
                     {
                         Game.SelectPlayers(2);
                     }
-
                     break;
+
                 case MatchPhase.MapPreview:
                     UpdatePreview();
                     break;
+
                 case MatchPhase.Over:
-                    if (Input.GetKeyDown(KeyCode.Return) || Input.GetKeyDown(KeyCode.KeypadEnter) || PadPressedReady())
+                    if (Input.GetKeyDown(KeyCode.Return) || Input.GetKeyDown(KeyCode.KeypadEnter) || Input.GetKeyDown(KeyCode.Space) || PadPressedReady())
                     {
                         Game.ResetRound();
                     }
-
                     break;
             }
         }
@@ -90,7 +97,7 @@ namespace HideNSeek
                 map.Zoom(look.LookY * 0.02f);
             }
 
-            if (Input.GetKeyDown(KeyCode.Return) || Input.GetKeyDown(KeyCode.KeypadEnter))
+            if (Input.GetKeyDown(KeyCode.Return) || Input.GetKeyDown(KeyCode.KeypadEnter) || Input.GetKeyDown(KeyCode.Space))
             {
                 Game.SetReady(0, !Game.Flow.ReadyOf(0));
             }
@@ -118,18 +125,55 @@ namespace HideNSeek
 
             titleStyle = new GUIStyle(GUI.skin.label)
             {
-                fontSize = 32,
+                fontSize = 42,
                 fontStyle = FontStyle.Bold,
                 alignment = TextAnchor.MiddleCenter,
                 wordWrap = false,
                 clipping = TextClipping.Overflow,
-                normal = { textColor = Color.white }
+                normal = { textColor = TacticalUI.TextWhite }
             };
-            textStyle = new GUIStyle(GUI.skin.label)
+
+            subTitleStyle = new GUIStyle(GUI.skin.label)
             {
                 fontSize = 18,
+                fontStyle = FontStyle.Bold,
                 alignment = TextAnchor.MiddleCenter,
-                normal = { textColor = new Color(0.85f, 0.9f, 1f) }
+                normal = { textColor = TacticalUI.CyanAccent }
+            };
+
+            textStyle = new GUIStyle(GUI.skin.label)
+            {
+                fontSize = 16,
+                alignment = TextAnchor.MiddleCenter,
+                normal = { textColor = TacticalUI.TextMuted }
+            };
+
+            buttonStyle = new GUIStyle(GUI.skin.button)
+            {
+                fontSize = 20,
+                fontStyle = FontStyle.Bold,
+                alignment = TextAnchor.MiddleCenter,
+                normal = { textColor = TacticalUI.TextWhite, background = TacticalUI.ButtonNormalTex },
+                hover = { textColor = TacticalUI.CyanAccent, background = TacticalUI.ButtonHoverTex },
+                active = { textColor = TacticalUI.GreenAccent, background = TacticalUI.ButtonActiveTex }
+            };
+
+            readyButtonStyle = new GUIStyle(GUI.skin.button)
+            {
+                fontSize = 22,
+                fontStyle = FontStyle.Bold,
+                alignment = TextAnchor.MiddleCenter,
+                normal = { textColor = TacticalUI.TextWhite, background = TacticalUI.ButtonNormalTex },
+                hover = { textColor = TacticalUI.GreenAccent, background = TacticalUI.ButtonHoverTex },
+                active = { textColor = TacticalUI.GoldAccent, background = TacticalUI.ButtonActiveTex }
+            };
+
+            badgeStyle = new GUIStyle(GUI.skin.label)
+            {
+                fontSize = 15,
+                fontStyle = FontStyle.Bold,
+                alignment = TextAnchor.MiddleCenter,
+                normal = { textColor = TacticalUI.TextWhite }
             };
 
             intelStyle = new GUIStyle(GUI.skin.label)
@@ -137,7 +181,7 @@ namespace HideNSeek
                 fontSize = 16,
                 fontStyle = FontStyle.Bold,
                 alignment = TextAnchor.MiddleCenter,
-                normal = { textColor = new Color(0.35f, 0.85f, 0.95f) },
+                normal = { textColor = TacticalUI.CyanAccent },
                 richText = true
             };
         }
@@ -156,64 +200,206 @@ namespace HideNSeek
             switch (Game.Flow.Phase)
             {
                 case MatchPhase.ModeSelect:
-                    GUI.Label(new Rect(cx - 300f, 24f, 600f, 60f), "HIDE-N-SEEK", titleStyle);
-
-                    // The menu sits in a strip along the bottom so the maze behind it stays visible.
-                    float strip = Screen.height - 150f;
-                    GUI.Box(new Rect(0f, strip, Screen.width, 150f), GUIContent.none);
-                    if (GUI.Button(new Rect(cx - 180f, strip + 20f, 170f, 56f), "1 Player (1)"))
-                    {
-                        Game.SelectPlayers(1);
-                    }
-
-                    if (GUI.Button(new Rect(cx + 10f, strip + 20f, 170f, 56f), "2 Players (2)"))
-                    {
-                        Game.SelectPlayers(2);
-                    }
-
-                    GUI.Label(new Rect(cx - 300f, strip + 90f, 600f, 30f), "2 players: keyboard + mouse, and a gamepad", textStyle);
+                    DrawModeSelect(cx);
                     break;
                 case MatchPhase.MapPreview:
                     DrawPreview(cx);
                     break;
                 case MatchPhase.Over:
-                    GUI.Label(new Rect(cx - 360f, cy - 40f, 720f, 60f), Game.Message, titleStyle);
-                    if (GUI.Button(new Rect(cx - 100f, cy + 40f, 200f, 44f), "Play again (Enter / X)"))
-                    {
-                        Game.ResetRound();
-                    }
-
+                    DrawGameOver(cx, cy);
                     break;
             }
         }
 
-        private void DrawPreview(float cx)
+        private void DrawModeSelect(float cx)
         {
-            GUI.Label(new Rect(cx - 400f, 16f, 800f, 50f), "The maze — look around, then get ready", titleStyle);
-            GUI.Label(new Rect(cx - 400f, 65f, 800f, 26f), "Drag mouse: turn · scroll: zoom · Esc: back", textStyle);
+            // Title Header Banner
+            float topY = 28f;
+            GUI.Label(new Rect(cx - 400f, topY, 800f, 52f), "HIDE - N - SEEK", titleStyle);
+            GUI.Label(new Rect(cx - 400f, topY + 52f, 800f, 28f), "// 蜂巢維生迷宮 · 生存撤離戰 // HONEYCOMB PROTOCOL", subTitleStyle);
 
-            var intel = Game.Run?.Intel;
-            string exitTag = (intel != null && intel.RevealExit) ? "<color=#55ff88>[出口: 已定位]</color>" : "<color=#888888>[出口: 未知]</color>";
-            string pickupTag = (intel != null && intel.RevealPickups) ? "<color=#ffdd44>[物資: 已標記]</color>" : "<color=#888888>[物資: 未知]</color>";
-            string oniTag = (intel != null && intel.RevealOnis) ? "<color=#ff5555>[魔王熱源: 已掌握]</color>" : "<color=#888888>[魔王熱源: 未知]</color>";
-            GUI.Label(new Rect(cx - 450f, 95f, 900f, 26f), $"戰術情報 (Tactical Recon):  {exitTag}    {pickupTag}    {oniTag}", intelStyle);
+            // Bottom Mode Select Deck
+            float deckWidth = Mathf.Min(780f, Screen.width - 40f);
+            float deckHeight = 175f;
+            float deckX = cx - deckWidth * 0.5f;
+            float deckY = Screen.height - deckHeight - 24f;
 
-            float y = Screen.height - 150f;
-            for (int i = 0; i < Game.Flow.PlayerCount; i++)
+            TacticalUI.DrawGlassPanel(new Rect(deckX, deckY, deckWidth, deckHeight), TacticalUI.BgDark, TacticalUI.BorderSubtle, 1.5f);
+
+            float btnWidth = (deckWidth - 60f) * 0.5f;
+            float btnHeight = 76f;
+            float btnY = deckY + 22f;
+
+            // 1 Player Button
+            Rect p1Rect = new Rect(deckX + 20f, btnY, btnWidth, btnHeight);
+            if (GUI.Button(p1Rect, "【 1 】 單人潛入行動 (1)", buttonStyle))
             {
-                bool ready = Game.Flow.ReadyOf(i);
-                string label = "P" + (i + 1) + (ready ? "  READY" : "  not ready") + (i == 0 ? "  (Enter)" : "  (X)");
-                GUI.Label(new Rect(cx - 400f, y + i * 30f, 800f, 28f), label, textStyle);
+                Game.SelectPlayers(1);
             }
 
-            if (GUI.Button(new Rect(cx - 100f, Screen.height - 80f, 200f, 44f), Game.Flow.ReadyOf(0) ? "Not ready" : "Ready (Enter)"))
+            // 2 Players Button
+            Rect p2Rect = new Rect(deckX + 40f + btnWidth, btnY, btnWidth, btnHeight);
+            if (GUI.Button(p2Rect, "【 2 】 雙人協力作戰 (2)", buttonStyle))
             {
-                Game.SetReady(0, !Game.Flow.ReadyOf(0));
+                Game.SelectPlayers(2);
+            }
+
+            // Explanatory Tips
+            float tipY = btnY + btnHeight + 14f;
+            GUI.Label(
+                new Rect(deckX, tipY, deckWidth, 26f),
+                "單人模式: 鍵盤 + 滑鼠 獨自脫逃  |  雙人模式: 分割畫面 (P1 鍵鼠 + P2 遊戲手把)",
+                textStyle
+            );
+            GUI.Label(
+                new Rect(deckX, tipY + 24f, deckWidth, 24f),
+                "快捷鍵: 點選按鈕或按鍵盤數字鍵 [1] / [2] 立即出發",
+                textStyle
+            );
+        }
+
+        private void DrawPreview(float cx)
+        {
+            // Top Briefing Header
+            float topY = 16f;
+            GUI.Label(new Rect(cx - 450f, topY, 900f, 44f), "迷宮戰術偵察與撤離準備 // TACTICAL RECON", titleStyle);
+            GUI.Label(new Rect(cx - 450f, topY + 46f, 900f, 24f), "滑鼠左鍵拖曳旋轉 · 滾輪縮放視角 · [Esc] 返回主選單", textStyle);
+
+            // Tactical Recon Deck (4 Badges)
+            var intel = Game.Run?.Intel;
+            float badgeY = topY + 76f;
+            float badgeWidth = 200f;
+            float badgeHeight = 34f;
+            float badgeGap = 16f;
+            float totalBadgesWidth = 4 * badgeWidth + 3 * badgeGap;
+            float badgeStartX = cx - totalBadgesWidth * 0.5f;
+
+            // Exit Badge
+            bool exitUnlocked = intel != null && intel.RevealExit;
+            Rect exitRect = new Rect(badgeStartX, badgeY, badgeWidth, badgeHeight);
+            TacticalUI.DrawBadge(
+                exitRect,
+                exitUnlocked ? "◎ 撤離點: 已定位" : "◎ 撤離點: 未探知",
+                exitUnlocked ? TacticalUI.GreenAccent : TacticalUI.TextMuted,
+                exitUnlocked ? new Color(0.05f, 0.22f, 0.12f, 0.9f) : TacticalUI.BgCard,
+                exitUnlocked ? TacticalUI.GreenAccent : TacticalUI.BorderSubtle,
+                badgeStyle
+            );
+
+            // Pickup Badge
+            bool pickupUnlocked = intel != null && intel.RevealPickups;
+            Rect pickupRect = new Rect(badgeStartX + badgeWidth + badgeGap, badgeY, badgeWidth, badgeHeight);
+            TacticalUI.DrawBadge(
+                pickupRect,
+                pickupUnlocked ? "◈ 補給品: 標記完畢" : "◈ 補給品: 盲區",
+                pickupUnlocked ? TacticalUI.GoldAccent : TacticalUI.TextMuted,
+                pickupUnlocked ? new Color(0.22f, 0.18f, 0.05f, 0.9f) : TacticalUI.BgCard,
+                pickupUnlocked ? TacticalUI.GoldAccent : TacticalUI.BorderSubtle,
+                badgeStyle
+            );
+
+            // Oni Badge
+            bool oniUnlocked = intel != null && intel.RevealOnis;
+            Rect oniRect = new Rect(badgeStartX + 2 * (badgeWidth + badgeGap), badgeY, badgeWidth, badgeHeight);
+            TacticalUI.DrawBadge(
+                oniRect,
+                oniUnlocked ? "☣ 鬼怪熱源: 追蹤中" : "☣ 鬼怪熱源: 未掌握",
+                oniUnlocked ? TacticalUI.RedAccent : TacticalUI.TextMuted,
+                oniUnlocked ? new Color(0.24f, 0.06f, 0.06f, 0.9f) : TacticalUI.BgCard,
+                oniUnlocked ? TacticalUI.RedAccent : TacticalUI.BorderSubtle,
+                badgeStyle
+            );
+
+            // Hazard Badge
+            bool hazardUnlocked = intel != null && intel.RevealHazards;
+            Rect hazardRect = new Rect(badgeStartX + 3 * (badgeWidth + badgeGap), badgeY, badgeWidth, badgeHeight);
+            TacticalUI.DrawBadge(
+                hazardRect,
+                hazardUnlocked ? "⚠ 尖刺陷阱: 測繪完成" : "⚠ 尖刺區域: 未知",
+                hazardUnlocked ? TacticalUI.AmberAccent : TacticalUI.TextMuted,
+                hazardUnlocked ? new Color(0.22f, 0.14f, 0.04f, 0.9f) : TacticalUI.BgCard,
+                hazardUnlocked ? TacticalUI.AmberAccent : TacticalUI.BorderSubtle,
+                badgeStyle
+            );
+
+            // Bottom Readiness Deck
+            float bottomDeckWidth = Mathf.Min(680f, Screen.width - 40f);
+            float bottomDeckHeight = 150f;
+            float bottomDeckX = cx - bottomDeckWidth * 0.5f;
+            float bottomDeckY = Screen.height - bottomDeckHeight - 20f;
+
+            TacticalUI.DrawGlassPanel(new Rect(bottomDeckX, bottomDeckY, bottomDeckWidth, bottomDeckHeight), TacticalUI.BgDark, TacticalUI.BorderSubtle, 1.5f);
+
+            // Player Ready Statuses
+            int playerCount = Game.Flow.PlayerCount;
+            float statusY = bottomDeckY + 16f;
+            for (int i = 0; i < playerCount; i++)
+            {
+                bool isReady = Game.Flow.ReadyOf(i);
+                string pTag = i == 0 ? "P1 COMMANDER (鍵鼠 [Enter])" : "P2 OPERATIVE (手把 [X])";
+                string statusText = pTag + " : " + (isReady ? "【 ✔ 已就緒 READY 】" : "【 等待準備 NOT READY 】");
+                Color statusColor = isReady ? TacticalUI.GreenAccent : new Color(0.9f, 0.75f, 0.3f);
+
+                Color old = textStyle.normal.textColor;
+                textStyle.normal.textColor = statusColor;
+                GUI.Label(new Rect(bottomDeckX, statusY + i * 26f, bottomDeckWidth, 24f), statusText, textStyle);
+                textStyle.normal.textColor = old;
             }
 
             if (!string.IsNullOrEmpty(Hint))
             {
-                GUI.Label(new Rect(cx - 400f, Screen.height - 110f, 800f, 28f), Hint, textStyle);
+                Color old = textStyle.normal.textColor;
+                textStyle.normal.textColor = TacticalUI.AmberAccent;
+                GUI.Label(new Rect(bottomDeckX, statusY + 54f, bottomDeckWidth, 24f), "⚠ " + Hint, textStyle);
+                textStyle.normal.textColor = old;
+            }
+
+            // Big Prominent Ready / Deploy Action Button
+            bool p1Ready = Game.Flow.ReadyOf(0);
+            string btnText = p1Ready ? "✔ 已就緒 (點選取消準備)" : "⚡ 出發準備 (Space / Enter)";
+            Rect readyBtnRect = new Rect(cx - 160f, bottomDeckY + 78f, 320f, 56f);
+
+            if (GUI.Button(readyBtnRect, btnText, readyButtonStyle))
+            {
+                Game.SetReady(0, !Game.Flow.ReadyOf(0));
+            }
+        }
+
+        private void DrawGameOver(float cx, float cy)
+        {
+            // Dark Overlay
+            Color old = GUI.color;
+            GUI.color = new Color(0.02f, 0.04f, 0.07f, 0.88f);
+            GUI.DrawTexture(new Rect(0f, 0f, Screen.width, Screen.height), TacticalUI.WhiteTexture);
+            GUI.color = old;
+
+            // Result Title
+            bool won = Game.Message.Contains("PERFECT") || Game.Message.Contains("ESCAPED") || Game.Message.Contains("CLEARED");
+            Color titleColor = won ? TacticalUI.GreenAccent : TacticalUI.RedAccent;
+
+            Color oldTitleColor = titleStyle.normal.textColor;
+            titleStyle.normal.textColor = titleColor;
+            GUI.Label(new Rect(cx - 450f, cy - 110f, 900f, 64f), Game.Message, titleStyle);
+            titleStyle.normal.textColor = oldTitleColor;
+
+            if (Game.Run != null)
+            {
+                string floorSummary = "當前進度: 第 " + Game.Run.CurrentFloor + " 層  |  最高生存紀錄: 第 " + Game.Run.HighestFloor + " 層";
+                GUI.Label(new Rect(cx - 400f, cy - 42f, 800f, 30f), floorSummary, subTitleStyle);
+            }
+
+            // Big Restart Action Button
+            Rect restartBtnRect = new Rect(cx - 170f, cy + 20f, 340f, 62f);
+            if (GUI.Button(restartBtnRect, "⚡ 再次出發 (Enter / Space)", readyButtonStyle))
+            {
+                Game.ResetRound();
+            }
+
+            // Return to Menu Button
+            Rect menuBtnRect = new Rect(cx - 130f, cy + 96f, 260f, 48f);
+            if (GUI.Button(menuBtnRect, "返回主選單 (Esc)", buttonStyle))
+            {
+                Game.BackToMenu();
             }
         }
     }
