@@ -272,5 +272,30 @@ namespace HideNSeek.Tests
             Assert.GreaterOrEqual(dist, 0.4f, "onis maintain physical separation");
             Assert.IsFalse(door.LeavesBlockMovement, "door leaves do not jam into solid wall");
         }
+
+        [UnityTest]
+        public IEnumerator PlayerAndOniDoNotPenetrateEachOther()
+        {
+            yield return Setup();
+            oni.enabled = true;
+            oni.ResetOni();
+
+            Vector3 spot = map.Get(new RoomId(1, 1)).Center;
+            Place(a, spot, Vector3.forward);
+            oni.transform.position = spot + Vector3.forward * 0.4f + Vector3.up;
+            Physics.SyncTransforms();
+
+            // Run player forward directly into the oni
+            ScriptedPlayerInput input = a.Controller.InputSource as ScriptedPlayerInput;
+            input.Current.MoveY = 1f;
+
+            yield return Frames(30);
+
+            float flatDist = Vector2.Distance(
+                new Vector2(a.transform.position.x, a.transform.position.z),
+                new Vector2(oni.transform.position.x, oni.transform.position.z));
+
+            Assert.GreaterOrEqual(flatDist, 0.65f, "player and oni maintain solid physical separation and do not penetrate");
+        }
     }
 }

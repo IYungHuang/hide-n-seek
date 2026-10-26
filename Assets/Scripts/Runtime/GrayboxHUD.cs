@@ -465,11 +465,23 @@ namespace HideNSeek
 
             if (pressure.IsOverstay)
             {
-                GUI.Label(
-                    new Rect(half.center.x - 280f, half.yMax - 140f, 560f, 50f),
-                    "⚠ 停留過久 · 地刺啟動 ⚠",
-                    warningStyle
-                );
+                if (pressure.IsStandingOnSpikeFloor)
+                {
+                    GUI.Label(
+                        new Rect(half.center.x - 280f, half.yMax - 140f, 560f, 50f),
+                        "⚠ 停留過久 · 地刺啟動 ⚠",
+                        warningStyle
+                    );
+                }
+                else
+                {
+                    GUIStyle safeStyle = new GUIStyle(warningStyle) { normal = { textColor = TacticalUI.CyanAccent } };
+                    GUI.Label(
+                        new Rect(half.center.x - 280f, half.yMax - 140f, 560f, 50f),
+                        "🛡 避難於高處 · 地刺傷害無效 🛡",
+                        safeStyle
+                    );
+                }
             }
 
             if (!Game.IsPaused)

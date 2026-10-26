@@ -359,6 +359,7 @@ namespace HideNSeek
             Vector3 beforeMove = transform.position;
             controller.Move(PlanarVelocity * Time.deltaTime);
             KeepOnlyWhatMoved(beforeMove);
+            ResolveOniCollisions();
 
             if (controller.isGrounded && verticalVelocity < 0f)
             {
@@ -433,6 +434,7 @@ namespace HideNSeek
             Vector3 beforeMove = transform.position;
             controller.Move(PlanarVelocity * Time.deltaTime);
             KeepOnlyWhatMoved(beforeMove);
+            ResolveOniCollisions();
             if (SlideRules.Ended(planar, slideElapsed, Slide))
             {
                 StopSlide();
@@ -540,6 +542,58 @@ namespace HideNSeek
             if (Cam != null)
             {
                 Cam.transform.localEulerAngles = Vector3.zero;
+            }
+        }
+
+        private void ResolveOniCollisions()
+        {
+            GrayboxGame game = GrayboxGame.Instance;
+            if (game == null)
+            {
+                return;
+            }
+
+            var onis = game.Onis;
+            if (onis != null && onis.Count > 0)
+            {
+                for (int i = 0; i < onis.Count; i++)
+                {
+                    OniController oni = onis[i];
+                    if (oni != null && oni.isActiveAndEnabled)
+                    {
+                        ResolveWithOni(oni);
+                    }
+                }
+            }
+            else if (game.Oni != null && game.Oni.isActiveAndEnabled)
+            {
+                ResolveWithOni(game.Oni);
+            }
+        }
+
+        private void ResolveWithOni(OniController oni)
+        {
+            if (IsSliding || Posture == Posture.Crouch)
+            {
+                return;
+            }
+
+            Vector3 diff = transform.position - oni.transform.position;
+            diff.y = 0f;
+            float dist = diff.magnitude;
+            float minDist = Body.Radius + oni.Body.Radius; // 0.35 + 0.45 = 0.80m
+            if (dist < minDist)
+            {
+                Vector3 pushDir = dist > 0.001f ? (diff / dist) : transform.forward;
+                float overlap = minDist - dist;
+                controller.Move(pushDir * overlap);
+
+                // Stop momentum moving directly into oni
+                float dot = planar.X * -pushDir.x + planar.Z * -pushDir.z;
+                if (dot > 0f)
+                {
+                    planar = new Planar(planar.X + pushDir.x * dot, planar.Z + pushDir.z * dot);
+                }
             }
         }
     }

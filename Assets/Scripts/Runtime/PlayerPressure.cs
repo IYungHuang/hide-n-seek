@@ -17,6 +17,45 @@ namespace HideNSeek
         /// <summary>True while the spikes under the player are raised; the oni can hear it.</summary>
         public bool IsOverstay => CurrentRoom != null && Cycle.Raised;
 
+        /// <summary>True if the player's feet are actually touching the ground floor where the spikes hit.</summary>
+        public bool IsStandingOnSpikeFloor => IsTouchingFloorSpikes();
+
+        public bool IsTouchingFloorSpikes()
+        {
+            CharacterController character = GetComponent<CharacterController>();
+            if (character != null && !character.isGrounded)
+            {
+                // In air (jumped / airborne): feet left the ground, immune to floor spikes
+                return false;
+            }
+
+            float roomFloorY = CurrentRoom != null ? CurrentRoom.Center.y : 0f;
+            float feetY = character != null ? character.bounds.min.y : transform.position.y;
+
+            // If feet are elevated above floor level (standing on a prop / crate / obstacle)
+            if (feetY > roomFloorY + 0.25f)
+            {
+                return false;
+            }
+
+            // Raycast down to verify whether standing on a prop vs floor
+            Vector3 origin = transform.position + Vector3.up * 0.2f;
+            if (Physics.Raycast(origin, Vector3.down, out RaycastHit hit, 0.6f, ~0, QueryTriggerInteraction.Ignore))
+            {
+                if (hit.collider.name.StartsWith("Prop") || hit.collider.gameObject.layer == GrayboxLayers.TallWall)
+                {
+                    return false;
+                }
+
+                if (hit.point.y > roomFloorY + 0.25f)
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
         private SpikeCycle cycle;
         private PlayerHealth health;
         private PlayerStamina stamina;
@@ -108,6 +147,12 @@ namespace HideNSeek
             SetHazard(CurrentRoom, Cycle.Raised);
 
             if (!Cycle.Raised || Time.time < nextDamageAt || health == null)
+            {
+                return;
+            }
+
+            // Spikes come from the floor: if player jumped or climbed onto an elevated object, no spike damage
+            if (!IsTouchingFloorSpikes())
             {
                 return;
             }

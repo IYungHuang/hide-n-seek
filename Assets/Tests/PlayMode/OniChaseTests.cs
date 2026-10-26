@@ -39,7 +39,7 @@ namespace HideNSeek.Tests
             // In front of the oni, so it can see the player (it no longer notices a silent player just for being in the room).
             Teleport(player, oni.transform.position + oni.transform.forward * 3f + new Vector3(0f, -0.9f, 0f));
             float start = Time.time;
-            while (Time.time - start < 4f)
+            while (Time.time - start < 4f && health.CurrentHealth == health.MaxHealth)
             {
                 yield return null;
                 Debug.Log("t=" + (Time.time - start).ToString("F1") +

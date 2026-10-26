@@ -307,6 +307,7 @@ namespace HideNSeek
             Vector3 beforeScenery = transform.position;
             ResolveScenery();
             ResolveAllies();
+            ResolvePlayers();
             KeepOnlyWhatMoved(beforeScenery);
             TryCatch();
 
@@ -638,6 +639,45 @@ namespace HideNSeek
                     Vector3 pushDir = dist > 0.05f ? (diff / dist) : ((OniId % 2 == 0) ? transform.right : -transform.right);
                     float overlap = minDist - dist;
                     transform.position += pushDir * (overlap * 0.5f);
+                }
+            }
+        }
+
+        private void ResolvePlayers()
+        {
+            if (players == null || players.Count == 0 || (PassagePlay != null && PassagePlay.Active))
+            {
+                return;
+            }
+
+            Vector3 pos = transform.position;
+            for (int i = 0; i < players.Count; i++)
+            {
+                PlayerRig rig = players[i];
+                if (rig == null || !rig.IsActive)
+                {
+                    continue;
+                }
+
+                if (rig.Controller != null && (rig.Controller.IsSliding || rig.Controller.Posture == Posture.Crouch))
+                {
+                    continue;
+                }
+
+                Vector3 diff = pos - rig.transform.position;
+                diff.y = 0f;
+                float dist = diff.magnitude;
+                float minDist = Body.Radius + 0.35f; // Oni radius 0.45 + Player radius 0.35 = 0.80m
+                if (dist < minDist)
+                {
+                    Vector3 pushDir = dist > 0.001f ? (diff / dist) : transform.forward;
+                    float overlap = minDist - dist;
+                    CharacterController cc = rig.GetComponent<CharacterController>();
+                    if (cc != null)
+                    {
+                        cc.Move(-pushDir * (overlap * 0.7f));
+                    }
+                    transform.position += pushDir * (overlap * 0.3f);
                 }
             }
         }
