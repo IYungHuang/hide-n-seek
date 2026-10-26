@@ -6,7 +6,11 @@ namespace HideNSeek.Core
         CleanseInjuryOnFloorStart,
         SpikeSafeBonus,
         QuietDoor,
-        StationaryRegenDouble
+        StationaryRegenDouble,
+        MapRevealExit,
+        MapRevealPickups,
+        MapRevealOnis,
+        MapRevealHazards
     }
 
     /// <summary>

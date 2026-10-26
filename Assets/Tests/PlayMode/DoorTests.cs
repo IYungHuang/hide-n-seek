@@ -28,6 +28,8 @@ namespace HideNSeek.Tests
 
         private IEnumerator Setup()
         {
+            GrayboxBootstrap.SkipMenu = true;
+            GrayboxBootstrap.PropsEnabled = false;
             EditorSceneManager.LoadSceneInPlayMode(
                 "Assets/Scenes/Graybox.unity",
                 new UnityEngine.SceneManagement.LoadSceneParameters(UnityEngine.SceneManagement.LoadSceneMode.Single));
@@ -44,6 +46,11 @@ namespace HideNSeek.Tests
             player.InputSource = input;
             map = Object.FindObjectOfType<GrayboxGame>().Map;
             door = map.Doors[0];
+            foreach (Door d in map.Doors)
+            {
+                d.ForceClose();
+            }
+            map.NoiseLog.Clear();
             Time.captureFramerate = 60;
         }
 
@@ -86,7 +93,20 @@ namespace HideNSeek.Tests
         public IEnumerator EveryNeighborPairHasADoor()
         {
             yield return Setup();
-            Assert.AreEqual(33, map.Doors.Count);
+            int openDoorsInLayout = 0;
+            if (map.Layout is MazeTopology maze)
+            {
+                foreach (var edge in maze.Edges)
+                {
+                    if (edge.Value == MazeEdgeKind.OpenDoor) openDoorsInLayout++;
+                }
+            }
+            else
+            {
+                openDoorsInLayout = 33;
+            }
+            Assert.Greater(map.Doors.Count, 0);
+            Assert.AreEqual(openDoorsInLayout, map.Doors.Count);
         }
 
         [UnityTest]

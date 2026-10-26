@@ -19,6 +19,7 @@ namespace HideNSeek.Core
         public List<CardDefinition> ActiveCards { get; } = new List<CardDefinition>();
         public List<CardDefinition> CurrentDraft { get; private set; } = new List<CardDefinition>();
         public FloorState CurrentFloorState { get; private set; }
+        public MapIntel Intel { get; } = new MapIntel();
 
         public RunState(ulong masterSeed)
         {
@@ -34,6 +35,7 @@ namespace HideNSeek.Core
             IsRunOver = false;
             ActiveCards.Clear();
             CurrentDraft.Clear();
+            Intel.Reset();
             CurrentFloorState = new FloorState(1, MasterSeed);
         }
 
@@ -53,6 +55,7 @@ namespace HideNSeek.Core
 
             CardDefinition selected = CurrentDraft[draftIndex];
             ActiveCards.Add(selected);
+            Intel.ApplyCard(selected);
             CurrentDraft.Clear();
             InCardDraft = false;
 

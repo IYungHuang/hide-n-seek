@@ -77,6 +77,7 @@ namespace HideNSeek
         public void Clear()
         {
             entries.Clear();
+            TotalAdded = 0;
         }
     }
 }

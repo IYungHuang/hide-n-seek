@@ -226,6 +226,7 @@ namespace HideNSeek.Tests
             yield return Setup();
             Freeze();
             Door door = map.Doors[0];
+            door.ForceClose();
             oni.enabled = false;
             Place(b, map.Get(new RoomId(3, 0)).Center, Vector3.right);
             Place(a, door.Midpoint + door.Normal * 0.6f, door.Normal);

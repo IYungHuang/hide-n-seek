@@ -55,6 +55,10 @@ namespace HideNSeek.Tests
 
                     for (int i = 0; i < onis.Length; i++)
                     {
+                        if (onis[i] == null)
+                        {
+                            continue;
+                        }
                         Vector3 now = onis[i].transform.position;
                         Vector3 a = last[i] + Vector3.up * 0.2f;
                         Vector3 b = now + Vector3.up * 0.2f;

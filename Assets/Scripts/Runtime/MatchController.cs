@@ -13,6 +13,7 @@ namespace HideNSeek
 
         private GUIStyle titleStyle;
         private GUIStyle textStyle;
+        private GUIStyle intelStyle;
 
         private void Update()
         {
@@ -130,6 +131,15 @@ namespace HideNSeek
                 alignment = TextAnchor.MiddleCenter,
                 normal = { textColor = new Color(0.85f, 0.9f, 1f) }
             };
+
+            intelStyle = new GUIStyle(GUI.skin.label)
+            {
+                fontSize = 16,
+                fontStyle = FontStyle.Bold,
+                alignment = TextAnchor.MiddleCenter,
+                normal = { textColor = new Color(0.35f, 0.85f, 0.95f) },
+                richText = true
+            };
         }
 
         private void OnGUI()
@@ -180,7 +190,13 @@ namespace HideNSeek
         private void DrawPreview(float cx)
         {
             GUI.Label(new Rect(cx - 400f, 16f, 800f, 50f), "The maze — look around, then get ready", titleStyle);
-            GUI.Label(new Rect(cx - 400f, 70f, 800f, 30f), "Drag mouse or arrows: turn · scroll: zoom · green: exit · Esc: back", textStyle);
+            GUI.Label(new Rect(cx - 400f, 65f, 800f, 26f), "Drag mouse: turn · scroll: zoom · Esc: back", textStyle);
+
+            var intel = Game.Run?.Intel;
+            string exitTag = (intel != null && intel.RevealExit) ? "<color=#55ff88>[出口: 已定位]</color>" : "<color=#888888>[出口: 未知]</color>";
+            string pickupTag = (intel != null && intel.RevealPickups) ? "<color=#ffdd44>[物資: 已標記]</color>" : "<color=#888888>[物資: 未知]</color>";
+            string oniTag = (intel != null && intel.RevealOnis) ? "<color=#ff5555>[魔王熱源: 已掌握]</color>" : "<color=#888888>[魔王熱源: 未知]</color>";
+            GUI.Label(new Rect(cx - 450f, 95f, 900f, 26f), $"戰術情報 (Tactical Recon):  {exitTag}    {pickupTag}    {oniTag}", intelStyle);
 
             float y = Screen.height - 150f;
             for (int i = 0; i < Game.Flow.PlayerCount; i++)

@@ -18,7 +18,7 @@ namespace HideNSeek.Tests
             Assert.AreNotEqual(f1a.FloorSeed, f2.FloorSeed);
             Assert.AreEqual(4, f1a.GridWidth);
             Assert.AreEqual(4, f1a.GridHeight);
-            Assert.AreEqual(1, f1a.OniCount);
+            Assert.AreEqual(2, f1a.OniCount);
             Assert.AreEqual(9.0f, f1a.SpikeSafeSeconds);
 
             // Floor 2

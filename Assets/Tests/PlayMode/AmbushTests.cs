@@ -17,6 +17,8 @@ namespace HideNSeek.Tests
 
         private IEnumerator Setup()
         {
+            GrayboxBootstrap.SkipMenu = true;
+            GrayboxBootstrap.PropsEnabled = false;
             EditorSceneManager.LoadSceneInPlayMode(
                 "Assets/Scenes/Graybox.unity",
                 new UnityEngine.SceneManagement.LoadSceneParameters(UnityEngine.SceneManagement.LoadSceneMode.Single));

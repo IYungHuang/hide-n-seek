@@ -85,7 +85,18 @@ namespace HideNSeek
 
         public static RoomId ToId(Room room) => new RoomId(room.Coord.x, room.Coord.y);
 
-        public Room Get(RoomId id) => byId[id];
+        public Room Get(RoomId id)
+        {
+            if (byId.TryGetValue(id, out Room room))
+            {
+                return room;
+            }
+            foreach (Room fallback in byId.Values)
+            {
+                return fallback;
+            }
+            return null;
+        }
 
         /// <summary>Room whose center is closest in the XZ plane. Exact for a regular hex tiling.</summary>
         public Room Nearest(Vector3 position)

@@ -216,19 +216,24 @@ namespace HideNSeek
             }
         }
 
-        private void TriggerFloorClear()
+        private void TriggerFloorClear(string outcomeMessage = null)
         {
             RoundOver = true;
             if (Run != null)
             {
                 Run.TriggerFloorClear(new SeededRandom((ulong)System.DateTime.UtcNow.Ticks));
-                Message = "FLOOR " + Run.CurrentFloor + " CLEARED! SELECT A PERK";
+                Message = outcomeMessage ?? ("FLOOR " + Run.CurrentFloor + " CLEARED! SELECT A PERK");
                 Cursor.lockState = CursorLockMode.None;
                 Cursor.visible = true;
             }
             else
             {
-                EndRound("ESCAPED — press R to restart", true, 4f);
+                EndRound(outcomeMessage ?? "ESCAPED — press R to restart", true, 4f);
+            }
+
+            if (Players.Count > 1)
+            {
+                Flow.End();
             }
 
             if (GrayboxAudio.Instance != null)
@@ -289,19 +294,17 @@ namespace HideNSeek
             switch (Round.Outcome)
             {
                 case CoopOutcome.Perfect:
+                    TriggerFloorClear("PERFECT — both escaped");
+                    break;
                 case CoopOutcome.Success:
-                    TriggerFloorClear();
+                    TriggerFloorClear("ONE ESCAPED — the team made it out");
                     break;
                 default:
                     if (Run != null)
                     {
                         Run.MarkDefeat();
-                        EndRound("BOTH CAUGHT (Floor " + Run.CurrentFloor + ") — resetting...", false, 0f);
                     }
-                    else
-                    {
-                        EndRound("BOTH CAUGHT — resetting...", false, 0f);
-                    }
+                    EndRound("BOTH CAUGHT — resetting...", false, 0f);
                     break;
             }
         }
@@ -423,6 +426,10 @@ namespace HideNSeek
         {
             if (Preview != null)
             {
+                if (Run != null)
+                {
+                    Preview.ApplyIntel(Run.Intel);
+                }
                 Preview.Camera.enabled = true;
             }
 

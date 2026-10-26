@@ -36,7 +36,10 @@ namespace HideNSeek
             camera.farClipPlane = 600f;
             camera.depth = 10;
             camera.rect = viewport;
-            int hidden = (1 << GrayboxLayers.TallWall) | (1 << GrayboxLayers.Leaf) | (showOnis ? 0 : 1 << GrayboxLayers.Oni);
+            int hidden = (1 << GrayboxLayers.TallWall) | (1 << GrayboxLayers.Leaf) |
+                         (showOnis ? 0 : 1 << GrayboxLayers.Oni) |
+                         (1 << GrayboxLayers.MapExit) |
+                         (1 << GrayboxLayers.MapPickup);
             camera.cullingMask = ~hidden;
             camera.enabled = false;
 
@@ -44,6 +47,48 @@ namespace HideNSeek
             view.Camera = camera;
             view.Frame(maze);
             return view;
+        }
+
+        /// <summary>
+        /// Updates map camera layer culling dynamically based on player's active reconnaissance intel capabilities.
+        /// </summary>
+        public void ApplyIntel(Core.MapIntel intel)
+        {
+            if (Camera == null)
+            {
+                return;
+            }
+
+            int culling = Camera.cullingMask;
+
+            if (intel != null && intel.RevealExit)
+            {
+                culling |= (1 << GrayboxLayers.MapExit);
+            }
+            else
+            {
+                culling &= ~(1 << GrayboxLayers.MapExit);
+            }
+
+            if (intel != null && intel.RevealPickups)
+            {
+                culling |= (1 << GrayboxLayers.MapPickup);
+            }
+            else
+            {
+                culling &= ~(1 << GrayboxLayers.MapPickup);
+            }
+
+            if (intel != null && intel.RevealOnis)
+            {
+                culling |= (1 << GrayboxLayers.Oni);
+            }
+            else
+            {
+                culling &= ~(1 << GrayboxLayers.Oni);
+            }
+
+            Camera.cullingMask = culling;
         }
 
         /// <summary>Centres the maze and backs off until its bounding sphere fits the camera's narrower field of view.</summary>

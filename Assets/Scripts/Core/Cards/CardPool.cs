@@ -62,6 +62,30 @@ namespace HideNSeek.Core
                 CardEffectKind.StatMultiplier,
                 StatId.StaminaRegen,
                 1.40f
+            ),
+            new CardDefinition(
+                "ExitRadar",
+                "終點雷達",
+                "出發前俯瞰地圖標註逃脫出口位置",
+                CardEffectKind.MapRevealExit
+            ),
+            new CardDefinition(
+                "SupplySensor",
+                "物資探測儀",
+                "出發前俯瞰地圖標註全場戰術物資位置",
+                CardEffectKind.MapRevealPickups
+            ),
+            new CardDefinition(
+                "ThermalScanner",
+                "熱源感應器",
+                "出發前俯瞰地圖捕捉魔王的起始位置與方位",
+                CardEffectKind.MapRevealOnis
+            ),
+            new CardDefinition(
+                "HazardBlueprint",
+                "陷阱藍圖",
+                "出發前俯瞰地圖高亮標註所有地刺危險房間",
+                CardEffectKind.MapRevealHazards
             )
         };
 

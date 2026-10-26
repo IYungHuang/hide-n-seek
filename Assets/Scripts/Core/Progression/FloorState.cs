@@ -16,35 +16,51 @@ namespace HideNSeek.Core
         public float OniSpeedMultiplier { get; }
         public float SpikeSafeSeconds { get; }
         public int PickupCount { get; }
+        public float CarveRatio { get; }
+        public float LoopRatio { get; }
 
         public FloorState(int floorNumber, ulong runSeed)
         {
             FloorNumber = Math.Max(1, floorNumber);
             FloorSeed = SeededRandom.Derive(runSeed, (ulong)FloorNumber).NextUInt64();
 
-            // Progressive grid size: 4x4 up to floor 3, 4x5 for floor 4-5, 5x5 for floor 6+
-            if (FloorNumber <= 3)
+            IRandom rng = new SeededRandom(FloorSeed);
+
+            // Progressive and varied grid size
+            if (FloorNumber == 1)
             {
                 GridWidth = 4;
                 GridHeight = 4;
+                CarveRatio = 0.0f;  // Full 4x4 honeycomb on introductory floor
+                LoopRatio = 0.40f;  // Ample loops for first floor
+            }
+            else if (FloorNumber <= 3)
+            {
+                // Can be 4x4 or 3x5
+                bool alternate = rng.NextInt(2) == 0;
+                GridWidth = alternate ? 3 : 4;
+                GridHeight = alternate ? 5 : 4;
+                CarveRatio = 0.14f;
+                LoopRatio = 0.35f;
             }
             else if (FloorNumber <= 5)
             {
-                GridWidth = 4;
-                GridHeight = 5;
+                bool alternate = rng.NextInt(2) == 0;
+                GridWidth = alternate ? 4 : 5;
+                GridHeight = alternate ? 5 : 4;
+                CarveRatio = 0.16f;
+                LoopRatio = 0.32f;
             }
             else
             {
                 GridWidth = 5;
                 GridHeight = 5;
+                CarveRatio = 0.18f;
+                LoopRatio = 0.30f;
             }
 
-            // Oni count: 1 on floor 1, 2 on floor 2-3, 3 on floor 4+
-            if (FloorNumber == 1)
-            {
-                OniCount = 1;
-            }
-            else if (FloorNumber <= 3)
+            // Oni count: 2 on floor 1-3 (maintains base 2-oni coop gameplay contract), 3 on floor 4+
+            if (FloorNumber <= 3)
             {
                 OniCount = 2;
             }

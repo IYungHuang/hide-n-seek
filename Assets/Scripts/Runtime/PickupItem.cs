@@ -87,6 +87,18 @@ namespace HideNSeek
             itemLight.color = themeColor;
             itemLight.range = 3.5f;
             itemLight.intensity = 1.8f;
+
+            SetLayerRecursively(gameObject, GrayboxLayers.MapPickup);
+        }
+
+        private static void SetLayerRecursively(GameObject obj, int layer)
+        {
+            if (obj == null) return;
+            obj.layer = layer;
+            foreach (Transform child in obj.transform)
+            {
+                SetLayerRecursively(child.gameObject, layer);
+            }
         }
 
         private void CreateInjectorVisual(Transform parent, Color color)

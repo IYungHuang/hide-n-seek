@@ -17,5 +17,11 @@ namespace HideNSeek
 
         /// <summary>Knee-high copies of the walls with no collider, drawn only by the map camera so rooms stay visible from above.</summary>
         public const int MapWall = 11;
+
+        /// <summary>Exit goal markers; culled from the map preview camera unless the Exit Radar capability is active.</summary>
+        public const int MapExit = 13;
+
+        /// <summary>Tactical pickup items; culled from the map preview camera unless the Supply Sensor capability is active.</summary>
+        public const int MapPickup = 14;
     }
 }

@@ -59,21 +59,80 @@ namespace HideNSeek
         /// <summary>The 3D modular safe floor tile model.</summary>
         public GameObject FloorSafeTileModel;
 
-        private Vector2Int SpawnCoord => new Vector2Int(0, 0);
-        private Vector2Int ExitCoord => new Vector2Int(gridWidth - 1, gridHeight - 1);
+        private readonly IMazeGenerator mazeGenerator = new ProceduralHoneycombGenerator();
+        private MazeTopology mazeTopology;
+        private IMapLayout layout;
+
+        private Vector2Int SpawnCoord => mazeTopology != null ? new Vector2Int(mazeTopology.SpawnCoord.Q, mazeTopology.SpawnCoord.R) : new Vector2Int(0, 0);
+        private Vector2Int ExitCoord => mazeTopology != null ? new Vector2Int(mazeTopology.ExitCoord.Q, mazeTopology.ExitCoord.R) : new Vector2Int(gridWidth - 1, gridHeight - 1);
 
         private Vector2Int[] GetOniStartCoords()
         {
-            return new[]
+            List<RoomId> candidates = new List<RoomId>();
+            if (mazeTopology != null)
             {
-                new Vector2Int(gridWidth - 1, 0),
-                new Vector2Int(0, gridHeight - 1),
-                new Vector2Int(gridWidth - 1, 1),
-                new Vector2Int(1, gridHeight - 1)
-            };
+                Dictionary<RoomId, int> dist = ComputeDistances(mazeTopology, mazeTopology.SpawnCoord);
+                foreach (RoomId r in mazeTopology.Rooms)
+                {
+                    if (r != mazeTopology.SpawnCoord && rooms.ContainsKey(new Vector2Int(r.Q, r.R)))
+                    {
+                        int d = dist.TryGetValue(r, out int val) ? val : 0;
+                        if (d >= 2)
+                        {
+                            candidates.Add(r);
+                        }
+                    }
+                }
+
+                if (candidates.Count < oniCount)
+                {
+                    foreach (RoomId r in mazeTopology.Rooms)
+                    {
+                        if (r != mazeTopology.SpawnCoord && !candidates.Contains(r) && rooms.ContainsKey(new Vector2Int(r.Q, r.R)))
+                        {
+                            candidates.Add(r);
+                        }
+                    }
+                }
+            }
+
+            IRandom rng = new SeededRandom(runSeed ^ 0x07157A7UL);
+            for (int i = candidates.Count - 1; i > 0; i--)
+            {
+                int j = rng.NextInt(i + 1);
+                (candidates[i], candidates[j]) = (candidates[j], candidates[i]);
+            }
+
+            int count = Mathf.Min(oniCount, candidates.Count);
+            Vector2Int[] result = new Vector2Int[count];
+            for (int i = 0; i < count; i++)
+            {
+                result[i] = new Vector2Int(candidates[i].Q, candidates[i].R);
+            }
+            return result;
         }
 
-        private HoneycombLayout layout;
+        private static Dictionary<RoomId, int> ComputeDistances(IMapLayout mapLayout, RoomId start)
+        {
+            Dictionary<RoomId, int> dist = new Dictionary<RoomId, int>();
+            Queue<RoomId> queue = new Queue<RoomId>();
+            dist[start] = 0;
+            queue.Enqueue(start);
+            while (queue.Count > 0)
+            {
+                RoomId curr = queue.Dequeue();
+                int d = dist[curr];
+                foreach (RoomId next in mapLayout.Neighbors(curr))
+                {
+                    if (!dist.ContainsKey(next))
+                    {
+                        dist[next] = d + 1;
+                        queue.Enqueue(next);
+                    }
+                }
+            }
+            return dist;
+        }
         private readonly Dictionary<Vector2Int, Room> rooms = new Dictionary<Vector2Int, Room>();
         private RoomMap roomMap;
         private readonly DoorDefinition doorDefinition = new DoorDefinition { OpeningWidth = DoorWidth };
@@ -153,13 +212,25 @@ namespace HideNSeek
             hexFloorMesh = BuildHexPrismMesh(HexRadius, 0.5f);
             hexTriggerMesh = BuildHexPrismMesh(HexRadius + 0.35f, WallHeight);
 
-            layout = new HoneycombLayout(gridWidth, gridHeight);
+            FloorState initialFloor = new FloorState(1, runSeed);
+            gridWidth = initialFloor.GridWidth;
+            gridHeight = initialFloor.GridHeight;
+            oniCount = initialFloor.OniCount;
+            mazeTopology = (MazeTopology)mazeGenerator.Generate(new MazeGenParams
+            {
+                GridWidth = gridWidth,
+                GridHeight = gridHeight,
+                Seed = initialFloor.FloorSeed,
+                CarveRatio = initialFloor.CarveRatio,
+                LoopRatio = initialFloor.LoopRatio
+            });
+            layout = mazeTopology;
             mazeRoot = new GameObject("Maze").transform;
             CreateRooms();
             ConnectRooms();
             BuildGlobalTiledFloor();
             roomMap = new RoomMap(layout, rooms.Values);
-            mazeBounds = new Bounds(rooms[new Vector2Int(0, 0)].Center, Vector3.zero);
+            mazeBounds = new Bounds(rooms[SpawnCoord].Center, Vector3.zero);
             foreach (Room room in rooms.Values)
             {
                 mazeBounds.Encapsulate(new Bounds(room.Center, new Vector3(HexRadius * 2f, WallHeight, HexRadius * 2f)));
@@ -176,7 +247,7 @@ namespace HideNSeek
             GrayboxGame game = CreateGame();
             CreateExit();
             CreateLighting();
-            CreateFloorPickups(new FloorState(1, runSeed));
+            CreateFloorPickups(initialFloor);
 
             if (SkipMenu)
             {
@@ -225,7 +296,7 @@ namespace HideNSeek
                 RoomHazard hazard = hazardObject.AddComponent<RoomHazard>();
                 room.Hazard = hazard;
 
-                List<Vector2> hazardOffsets = GetRoomHazardTileOffsets();
+                List<Vector2> hazardOffsets = GetRoomHazardTileOffsets(id);
                 List<Transform> spikes = new List<Transform>();
                 foreach (Vector2 tileCenter in hazardOffsets)
                 {
@@ -237,7 +308,7 @@ namespace HideNSeek
                         spike.name = "Spike";
                         foreach (Transform part in spike.GetComponentsInChildren<Transform>())
                         {
-                            part.gameObject.layer = GrayboxLayers.TallWall;
+                            part.gameObject.layer = 0;
                         }
                     }
                     else
@@ -514,6 +585,7 @@ namespace HideNSeek
             game.Map = roomMap;
             game.SpawnPosition = rooms[SpawnCoord].Center + Vector3.up * 0.1f;
             game.Preview = MapView.Create("PreviewMap", new Rect(0f, 0f, 1f, 1f), mazeBounds, false);
+            game.Preview.ApplyIntel(game.Run != null ? game.Run.Intel : default);
             game.BuildMatch = CreateMatch;
 
             GrayboxHUD hud = gameObject.AddComponent<GrayboxHUD>();
@@ -687,30 +759,26 @@ namespace HideNSeek
             IRandom random = SeededRandom.Derive(runSeed, 99UL);
             Vector2Int[] oniStarts = GetOniStartCoords();
             List<Vector2Int> candidates = new List<Vector2Int>();
-            for (int x = 0; x < gridWidth; x++)
+            foreach (Vector2Int coord in rooms.Keys)
             {
-                for (int y = 0; y < gridHeight; y++)
+                if (coord == SpawnCoord || coord == ExitCoord)
                 {
-                    Vector2Int coord = new Vector2Int(x, y);
-                    if (coord == SpawnCoord || coord == ExitCoord)
-                    {
-                        continue;
-                    }
+                    continue;
+                }
 
-                    bool isStart = false;
-                    for (int i = 0; i < Mathf.Min(oniCount, oniStarts.Length); i++)
+                bool isStart = false;
+                for (int i = 0; i < Mathf.Min(oniCount, oniStarts.Length); i++)
+                {
+                    if (oniStarts[i] == coord)
                     {
-                        if (oniStarts[i] == coord)
-                        {
-                            isStart = true;
-                            break;
-                        }
+                        isStart = true;
+                        break;
                     }
+                }
 
-                    if (!isStart)
-                    {
-                        candidates.Add(coord);
-                    }
+                if (!isStart)
+                {
+                    candidates.Add(coord);
                 }
             }
 
@@ -871,6 +939,7 @@ namespace HideNSeek
             visual.transform.localPosition = new Vector3(0f, 0.05f, 0f);
             visual.transform.localScale = new Vector3(2f, 0.08f, 2f);
             visual.GetComponent<Renderer>().sharedMaterial = exitMaterial;
+            visual.layer = GrayboxLayers.MapExit;
 
             Collider visualCollider = visual.GetComponent<Collider>();
             if (visualCollider != null)
@@ -1003,7 +1072,7 @@ namespace HideNSeek
             return mesh;
         }
 
-        private static List<Vector2> GetRoomHazardTileOffsets()
+        private List<Vector2> GetRoomHazardTileOffsets(RoomId roomId)
         {
             List<Vector2> hazardOffsets = new List<Vector2>();
             float w = HexTileRadius * Mathf.Sqrt(3f);
@@ -1039,6 +1108,10 @@ namespace HideNSeek
                     float minDoorDist = float.MaxValue;
                     for (int k = 0; k < 6; k++)
                     {
+                        if (layout != null && !layout.TryGetNeighbor(roomId, k, out _))
+                        {
+                            continue;
+                        }
                         float dx = x - doorMidpoints[k].x;
                         float dz = z - doorMidpoints[k].y;
                         float d = Mathf.Sqrt(dx * dx + dz * dz);
@@ -1142,6 +1215,10 @@ namespace HideNSeek
                         float minDoorDist = float.MaxValue;
                         for (int k = 0; k < 6; k++)
                         {
+                            if (layout != null && !layout.TryGetNeighbor(new RoomId(q, r), k, out _))
+                            {
+                                continue;
+                            }
                             float dx = x - doorMidpoints[k].x;
                             float dz = z - doorMidpoints[k].y;
                             float d = Mathf.Sqrt(dx * dx + dz * dz);
@@ -1278,7 +1355,15 @@ namespace HideNSeek
             gridHeight = floor.GridHeight;
             oniCount = floor.OniCount;
             runSeed = floor.FloorSeed;
-            layout = new HoneycombLayout(gridWidth, gridHeight);
+            mazeTopology = (MazeTopology)mazeGenerator.Generate(new MazeGenParams
+            {
+                GridWidth = gridWidth,
+                GridHeight = gridHeight,
+                Seed = floor.FloorSeed,
+                CarveRatio = floor.CarveRatio,
+                LoopRatio = floor.LoopRatio
+            });
+            layout = mazeTopology;
             rooms.Clear();
 
             mazeRoot = new GameObject("Maze").transform;
@@ -1287,7 +1372,7 @@ namespace HideNSeek
             BuildGlobalTiledFloor();
             roomMap = new RoomMap(layout, rooms.Values);
 
-            mazeBounds = new Bounds(rooms[new Vector2Int(0, 0)].Center, Vector3.zero);
+            mazeBounds = new Bounds(rooms[SpawnCoord].Center, Vector3.zero);
             foreach (Room room in rooms.Values)
             {
                 mazeBounds.Encapsulate(new Bounds(room.Center, new Vector3(HexRadius * 2f, WallHeight, HexRadius * 2f)));
@@ -1312,6 +1397,7 @@ namespace HideNSeek
                 if (game.Preview != null)
                 {
                     game.Preview.Frame(mazeBounds);
+                    game.Preview.ApplyIntel(game.Run != null ? game.Run.Intel : default);
                 }
 
                 CreateOnis();
