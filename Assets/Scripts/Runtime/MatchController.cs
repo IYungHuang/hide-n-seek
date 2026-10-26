@@ -160,7 +160,7 @@ namespace HideNSeek
 
             readyButtonStyle = new GUIStyle(GUI.skin.button)
             {
-                fontSize = 22,
+                fontSize = 24,
                 fontStyle = FontStyle.Bold,
                 alignment = TextAnchor.MiddleCenter,
                 normal = { textColor = TacticalUI.TextWhite, background = TacticalUI.ButtonNormalTex },
@@ -170,7 +170,7 @@ namespace HideNSeek
 
             badgeStyle = new GUIStyle(GUI.skin.label)
             {
-                fontSize = 15,
+                fontSize = 17,
                 fontStyle = FontStyle.Bold,
                 alignment = TextAnchor.MiddleCenter,
                 normal = { textColor = TacticalUI.TextWhite }
@@ -268,8 +268,8 @@ namespace HideNSeek
             // Tactical Recon Deck (4 Badges)
             var intel = Game.Run?.Intel;
             float badgeY = topY + 76f;
-            float badgeWidth = 200f;
-            float badgeHeight = 34f;
+            float badgeWidth = 240f;
+            float badgeHeight = 46f;
             float badgeGap = 16f;
             float totalBadgesWidth = 4 * badgeWidth + 3 * badgeGap;
             float badgeStartX = cx - totalBadgesWidth * 0.5f;
@@ -323,8 +323,8 @@ namespace HideNSeek
             );
 
             // Bottom Readiness Deck
-            float bottomDeckWidth = Mathf.Min(680f, Screen.width - 40f);
-            float bottomDeckHeight = 150f;
+            float bottomDeckWidth = Mathf.Min(740f, Screen.width - 40f);
+            float bottomDeckHeight = 165f;
             float bottomDeckX = cx - bottomDeckWidth * 0.5f;
             float bottomDeckY = Screen.height - bottomDeckHeight - 20f;
 
@@ -342,7 +342,7 @@ namespace HideNSeek
 
                 Color old = textStyle.normal.textColor;
                 textStyle.normal.textColor = statusColor;
-                GUI.Label(new Rect(bottomDeckX, statusY + i * 26f, bottomDeckWidth, 24f), statusText, textStyle);
+                GUI.Label(new Rect(bottomDeckX, statusY + i * 28f, bottomDeckWidth, 26f), statusText, textStyle);
                 textStyle.normal.textColor = old;
             }
 
@@ -350,14 +350,14 @@ namespace HideNSeek
             {
                 Color old = textStyle.normal.textColor;
                 textStyle.normal.textColor = TacticalUI.AmberAccent;
-                GUI.Label(new Rect(bottomDeckX, statusY + 54f, bottomDeckWidth, 24f), "⚠ " + Hint, textStyle);
+                GUI.Label(new Rect(bottomDeckX, statusY + 58f, bottomDeckWidth, 26f), "⚠ " + Hint, textStyle);
                 textStyle.normal.textColor = old;
             }
 
             // Big Prominent Ready / Deploy Action Button
             bool p1Ready = Game.Flow.ReadyOf(0);
             string btnText = p1Ready ? "✔ 已就緒 (點選取消準備)" : "⚡ 出發準備 (Space / Enter)";
-            Rect readyBtnRect = new Rect(cx - 160f, bottomDeckY + 78f, 320f, 56f);
+            Rect readyBtnRect = new Rect(cx - 190f, bottomDeckY + 84f, 380f, 66f);
 
             if (GUI.Button(readyBtnRect, btnText, readyButtonStyle))
             {

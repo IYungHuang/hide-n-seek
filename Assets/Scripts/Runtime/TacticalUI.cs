@@ -9,19 +9,19 @@ namespace HideNSeek
     public static class TacticalUI
     {
         // Tactical Sci-Fi Color Palette
-        public static readonly Color BgDark = new Color(0.04f, 0.06f, 0.09f, 0.92f);
-        public static readonly Color BgCard = new Color(0.08f, 0.11f, 0.16f, 0.94f);
-        public static readonly Color BgCardHover = new Color(0.12f, 0.16f, 0.24f, 0.96f);
-        public static readonly Color BorderSubtle = new Color(0.2f, 0.28f, 0.38f, 0.65f);
-        public static readonly Color BorderActive = new Color(0.0f, 0.85f, 1.0f, 0.9f);
+        public static readonly Color BgDark = new Color(0.04f, 0.06f, 0.09f, 0.94f);
+        public static readonly Color BgCard = new Color(0.08f, 0.11f, 0.16f, 0.95f);
+        public static readonly Color BgCardHover = new Color(0.13f, 0.18f, 0.26f, 0.98f);
+        public static readonly Color BorderSubtle = new Color(0.24f, 0.34f, 0.46f, 0.75f);
+        public static readonly Color BorderActive = new Color(0.0f, 0.88f, 1.0f, 0.95f);
 
-        public static readonly Color CyanAccent = new Color(0.0f, 0.9f, 1.0f, 1.0f);
-        public static readonly Color GreenAccent = new Color(0.2f, 0.95f, 0.45f, 1.0f);
+        public static readonly Color CyanAccent = new Color(0.0f, 0.92f, 1.0f, 1.0f);
+        public static readonly Color GreenAccent = new Color(0.2f, 0.96f, 0.48f, 1.0f);
         public static readonly Color AmberAccent = new Color(1.0f, 0.78f, 0.18f, 1.0f);
         public static readonly Color RedAccent = new Color(1.0f, 0.28f, 0.24f, 1.0f);
         public static readonly Color GoldAccent = new Color(1.0f, 0.88f, 0.38f, 1.0f);
         public static readonly Color TextWhite = new Color(0.96f, 0.98f, 1.0f, 1.0f);
-        public static readonly Color TextMuted = new Color(0.68f, 0.74f, 0.82f, 1.0f);
+        public static readonly Color TextMuted = new Color(0.72f, 0.78f, 0.86f, 1.0f);
 
         private static Texture2D whiteTexture;
         private static Texture2D buttonNormalTex;
@@ -48,7 +48,7 @@ namespace HideNSeek
             {
                 if (buttonNormalTex == null)
                 {
-                    buttonNormalTex = MakeButtonTexture(new Color(0.10f, 0.14f, 0.20f, 0.92f), BorderSubtle);
+                    buttonNormalTex = MakeButtonTexture(new Color(0.10f, 0.14f, 0.20f, 0.94f), BorderSubtle);
                 }
                 return buttonNormalTex;
             }
@@ -60,7 +60,7 @@ namespace HideNSeek
             {
                 if (buttonHoverTex == null)
                 {
-                    buttonHoverTex = MakeButtonTexture(new Color(0.14f, 0.22f, 0.32f, 0.96f), CyanAccent);
+                    buttonHoverTex = MakeButtonTexture(new Color(0.15f, 0.24f, 0.35f, 0.98f), CyanAccent);
                 }
                 return buttonHoverTex;
             }
@@ -86,19 +86,13 @@ namespace HideNSeek
             {
                 for (int x = 0; x < size; x++)
                 {
-                    bool isBorder = (x == 0 || x == size - 1 || y == 0 || y == size - 1);
+                    bool isBorder = (x <= 1 || x >= size - 2 || y <= 1 || y >= size - 2);
                     tex.SetPixel(x, y, isBorder ? border : fill);
                 }
             }
             tex.Apply();
             return tex;
         }
-
-        /// <summary>
-        /// Responsive UI scale based on display vertical resolution.
-        /// Scales up gracefully for 1440p / 4K Retina screens.
-        /// </summary>
-        public static float Scale => Mathf.Clamp(Screen.height / 1000f, 0.95f, 1.4f);
 
         /// <summary>
         /// Draws a styled high-tech semi-transparent glass panel with border.
@@ -119,28 +113,13 @@ namespace HideNSeek
             GUI.DrawTexture(new Rect(rect.xMax - borderWidth, rect.y, borderWidth, rect.height), WhiteTexture);
 
             // Corner Accents
-            float cornerLen = Mathf.Min(8f, rect.height * 0.2f);
-            GUI.DrawTexture(new Rect(rect.x, rect.y, cornerLen, borderWidth * 2f), WhiteTexture);
-            GUI.DrawTexture(new Rect(rect.xMax - cornerLen, rect.y, cornerLen, borderWidth * 2f), WhiteTexture);
-            GUI.DrawTexture(new Rect(rect.x, rect.yMax - borderWidth * 2f, cornerLen, borderWidth * 2f), WhiteTexture);
-            GUI.DrawTexture(new Rect(rect.xMax - cornerLen, rect.yMax - borderWidth * 2f, cornerLen, borderWidth * 2f), WhiteTexture);
+            float cornerLen = Mathf.Min(12f, rect.height * 0.25f);
+            GUI.DrawTexture(new Rect(rect.x, rect.y, cornerLen, borderWidth * 2.5f), WhiteTexture);
+            GUI.DrawTexture(new Rect(rect.xMax - cornerLen, rect.y, cornerLen, borderWidth * 2.5f), WhiteTexture);
+            GUI.DrawTexture(new Rect(rect.x, rect.yMax - borderWidth * 2.5f, cornerLen, borderWidth * 2.5f), WhiteTexture);
+            GUI.DrawTexture(new Rect(rect.xMax - cornerLen, rect.yMax - borderWidth * 2.5f, cornerLen, borderWidth * 2.5f), WhiteTexture);
 
             GUI.color = old;
-        }
-
-        /// <summary>
-        /// Draws a modern styled button with hover and active states.
-        /// </summary>
-        public static bool DrawActionButton(Rect rect, string text, GUIStyle style, Color? highlight = null)
-        {
-            bool hover = rect.Contains(Event.current.mousePosition);
-            Color border = hover ? (highlight ?? CyanAccent) : BorderSubtle;
-            Color bg = hover ? BgCardHover : BgCard;
-
-            DrawGlassPanel(rect, bg, border, hover ? 2f : 1f);
-
-            // Button Click Hit
-            return GUI.Button(rect, text, style);
         }
 
         /// <summary>
@@ -148,7 +127,7 @@ namespace HideNSeek
         /// </summary>
         public static void DrawBadge(Rect rect, string text, Color textColor, Color bgColor, Color borderColor, GUIStyle style)
         {
-            DrawGlassPanel(rect, bgColor, borderColor, 1f);
+            DrawGlassPanel(rect, bgColor, borderColor, 1.5f);
             Color old = style.normal.textColor;
             style.normal.textColor = textColor;
             GUI.Label(rect, text, style);
@@ -162,7 +141,7 @@ namespace HideNSeek
         {
             if (maxHp <= 0) return;
 
-            float spacing = 6f;
+            float spacing = 8f;
             float totalSpacing = spacing * (maxHp - 1);
             float pipWidth = (rect.width - totalSpacing) / maxHp;
 
@@ -171,10 +150,10 @@ namespace HideNSeek
                 Rect pipRect = new Rect(rect.x + i * (pipWidth + spacing), rect.y, pipWidth, rect.height);
                 bool filled = i < currentHp;
 
-                Color fill = filled ? RedAccent : new Color(0.12f, 0.14f, 0.18f, 0.8f);
-                Color border = filled ? new Color(1f, 0.5f, 0.4f, 0.9f) : new Color(0.25f, 0.28f, 0.35f, 0.6f);
+                Color fill = filled ? RedAccent : new Color(0.12f, 0.14f, 0.18f, 0.85f);
+                Color border = filled ? new Color(1f, 0.5f, 0.4f, 0.95f) : new Color(0.28f, 0.32f, 0.40f, 0.65f);
 
-                DrawGlassPanel(pipRect, fill, border, 1f);
+                DrawGlassPanel(pipRect, fill, border, 1.5f);
             }
         }
 
@@ -184,8 +163,8 @@ namespace HideNSeek
         public static void DrawProgressBar(Rect rect, float ratio, Color fillColor, Color? bgColor = null)
         {
             ratio = Mathf.Clamp01(ratio);
-            Color bg = bgColor ?? new Color(0.08f, 0.10f, 0.14f, 0.85f);
-            DrawGlassPanel(rect, bg, BorderSubtle, 1f);
+            Color bg = bgColor ?? new Color(0.08f, 0.10f, 0.14f, 0.88f);
+            DrawGlassPanel(rect, bg, BorderSubtle, 1.2f);
 
             if (ratio > 0.001f)
             {
