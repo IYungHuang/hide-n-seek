@@ -53,6 +53,12 @@ namespace HideNSeek
         /// <summary>The hazard spike model the scene builder assigns.</summary>
         public GameObject HazardSpikeModel;
 
+        /// <summary>The 3D modular hazard floor tile model.</summary>
+        public GameObject FloorHazardTileModel;
+
+        /// <summary>The 3D modular safe floor tile model.</summary>
+        public GameObject FloorSafeTileModel;
+
         private static readonly Vector2Int[] OniStartCoords =
         {
             new Vector2Int(GridWidth - 1, 0),
@@ -255,19 +261,44 @@ namespace HideNSeek
 
         private void CreateHexFloor(Transform roomTransform)
         {
-            GameObject floorBase = new GameObject("FloorBase");
-            floorBase.transform.SetParent(roomTransform, false);
-            floorBase.transform.localPosition = new Vector3(0f, -0.5f, 0f);
+            if (FloorHazardTileModel != null && FloorSafeTileModel != null)
+            {
+                // Subfloor visible through 3D tile grooves
+                GameObject floorBase = new GameObject("FloorBase");
+                floorBase.transform.SetParent(roomTransform, false);
+                floorBase.transform.localPosition = new Vector3(0f, -0.58f, 0f);
 
-            MeshFilter baseFilter = floorBase.AddComponent<MeshFilter>();
-            baseFilter.sharedMesh = hexFloorMesh;
+                MeshFilter baseFilter = floorBase.AddComponent<MeshFilter>();
+                baseFilter.sharedMesh = hexFloorMesh;
 
-            MeshRenderer baseRenderer = floorBase.AddComponent<MeshRenderer>();
-            baseRenderer.sharedMaterial = floorBaseMaterial;
+                MeshRenderer baseRenderer = floorBase.AddComponent<MeshRenderer>();
+                baseRenderer.sharedMaterial = floorBaseMaterial;
 
-            MeshCollider collider = floorBase.AddComponent<MeshCollider>();
-            collider.sharedMesh = hexFloorMesh;
-            collider.convex = true;
+                // Convex collider at y = 0 so players and onis glide smoothly over tile grooves and wells
+                GameObject floorCollider = new GameObject("FloorCollider");
+                floorCollider.transform.SetParent(roomTransform, false);
+                floorCollider.transform.localPosition = new Vector3(0f, -0.5f, 0f);
+
+                MeshCollider collider = floorCollider.AddComponent<MeshCollider>();
+                collider.sharedMesh = hexFloorMesh;
+                collider.convex = true;
+            }
+            else
+            {
+                GameObject floorBase = new GameObject("FloorBase");
+                floorBase.transform.SetParent(roomTransform, false);
+                floorBase.transform.localPosition = new Vector3(0f, -0.5f, 0f);
+
+                MeshFilter baseFilter = floorBase.AddComponent<MeshFilter>();
+                baseFilter.sharedMesh = hexFloorMesh;
+
+                MeshRenderer baseRenderer = floorBase.AddComponent<MeshRenderer>();
+                baseRenderer.sharedMaterial = floorBaseMaterial;
+
+                MeshCollider collider = floorBase.AddComponent<MeshCollider>();
+                collider.sharedMesh = hexFloorMesh;
+                collider.convex = true;
+            }
         }
 
         private void CreateHexTrigger(Transform roomTransform, Room room)
@@ -995,19 +1026,42 @@ namespace HideNSeek
 
         private void BuildGlobalTiledFloor()
         {
+            Dictionary<Vector2Int, (Vector2 Center, bool IsSafe)> globalTiles = GetGlobalTiles();
+
             GameObject tiledFloor = new GameObject("TiledFloor");
             tiledFloor.transform.SetParent(mazeRoot, false);
-            tiledFloor.transform.localPosition = new Vector3(0f, 0.002f, 0f);
 
-            MeshFilter filter = tiledFloor.AddComponent<MeshFilter>();
-            globalTiledFloorMesh = BuildGlobalTiledFloorMesh();
-            filter.sharedMesh = globalTiledFloorMesh;
+            if (FloorHazardTileModel != null && FloorSafeTileModel != null)
+            {
+                // 3D tiles are 0.08m thick; localPosition y = -0.08 aligns top plate flush with y = 0
+                tiledFloor.transform.localPosition = new Vector3(0f, -0.08f, 0f);
 
-            MeshRenderer renderer = tiledFloor.AddComponent<MeshRenderer>();
-            renderer.sharedMaterials = new Material[] { floorMaterial, floorSafeMaterial };
+                foreach (var kvp in globalTiles)
+                {
+                    Vector2 center = kvp.Value.Center;
+                    bool isSafe = kvp.Value.IsSafe;
+                    GameObject prefab = isSafe ? FloorSafeTileModel : FloorHazardTileModel;
+
+                    GameObject tile = Instantiate(prefab, tiledFloor.transform);
+                    tile.name = isSafe ? "Tile_Safe" : "Tile_Hazard";
+                    tile.transform.localPosition = new Vector3(center.x, 0f, center.y);
+                    tile.transform.localRotation = prefab.transform.localRotation;
+                }
+            }
+            else
+            {
+                tiledFloor.transform.localPosition = new Vector3(0f, 0.002f, 0f);
+
+                MeshFilter filter = tiledFloor.AddComponent<MeshFilter>();
+                globalTiledFloorMesh = BuildGlobalTiledFloorMesh(globalTiles);
+                filter.sharedMesh = globalTiledFloorMesh;
+
+                MeshRenderer renderer = tiledFloor.AddComponent<MeshRenderer>();
+                renderer.sharedMaterials = new Material[] { floorMaterial, floorSafeMaterial };
+            }
         }
 
-        private Mesh BuildGlobalTiledFloorMesh()
+        private Dictionary<Vector2Int, (Vector2 Center, bool IsSafe)> GetGlobalTiles()
         {
             Dictionary<Vector2Int, (Vector2 Center, bool IsSafe)> globalTiles =
                 new Dictionary<Vector2Int, (Vector2 Center, bool IsSafe)>();
@@ -1079,6 +1133,12 @@ namespace HideNSeek
                     }
                 }
             }
+
+            return globalTiles;
+        }
+
+        private Mesh BuildGlobalTiledFloorMesh(Dictionary<Vector2Int, (Vector2 Center, bool IsSafe)> globalTiles)
+        {
 
             List<Vector3> vertices = new List<Vector3>();
             List<Vector2> uvs = new List<Vector2>();

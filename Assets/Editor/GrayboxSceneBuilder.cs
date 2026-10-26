@@ -14,6 +14,8 @@ namespace HideNSeek.EditorTools
         private const string RoboticArmPath = "Assets/Art/Props/RoboticArm.fbx";
         private const string FloorTexturePath = "Assets/Art/Environment/Textures/Floor_Hex.png";
         private const string FloorSafeTexturePath = "Assets/Art/Environment/Textures/Floor_Safe_Hex.png";
+        private const string FloorHazardTilePath = "Assets/Art/Environment/Floor_Hazard_Tile.fbx";
+        private const string FloorSafeTilePath = "Assets/Art/Environment/Floor_Safe_Tile.fbx";
         private const string HazardSpikePath = "Assets/Art/Props/HazardSpike.fbx";
 
         [MenuItem("Hide-N-Seek/Build Graybox Scene")]
@@ -51,6 +53,18 @@ namespace HideNSeek.EditorTools
             if (graybox.FloorSafeTexture == null)
             {
                 Debug.LogWarning("No safe floor texture at " + FloorSafeTexturePath + "; safe floor stays untextured.");
+            }
+
+            graybox.FloorHazardTileModel = AssetDatabase.LoadAssetAtPath<GameObject>(FloorHazardTilePath);
+            if (graybox.FloorHazardTileModel == null)
+            {
+                Debug.LogWarning("No hazard floor tile model at " + FloorHazardTilePath + "; floor uses procedural mesh fallback.");
+            }
+
+            graybox.FloorSafeTileModel = AssetDatabase.LoadAssetAtPath<GameObject>(FloorSafeTilePath);
+            if (graybox.FloorSafeTileModel == null)
+            {
+                Debug.LogWarning("No safe floor tile model at " + FloorSafeTilePath + "; floor uses procedural mesh fallback.");
             }
 
             graybox.HazardSpikeModel = AssetDatabase.LoadAssetAtPath<GameObject>(HazardSpikePath);

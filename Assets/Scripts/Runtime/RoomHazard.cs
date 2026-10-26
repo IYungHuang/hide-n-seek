@@ -4,8 +4,8 @@ namespace HideNSeek
 {
     public class RoomHazard : MonoBehaviour
     {
-        public float HiddenY = -0.85f;
-        public float ActiveY = -0.55f;
+        public float HiddenY = -0.92f;
+        public float ActiveY = -0.62f;
         public float RiseSpeed = 5f;
         public float RetractSpeed = 0.8f;
 
