@@ -92,24 +92,58 @@ namespace HideNSeek
             return pad != null && pad.ReadyPressed();
         }
 
+        private Vector3 prevMousePosition;
+        private bool isDraggingMap;
+
         private void UpdatePreview()
         {
             MapView map = Game.Preview;
-            if (Input.GetMouseButton(0))
+            if (map != null)
             {
-                map.Rotate(Input.GetAxis("Mouse X") * 3f);
-            }
+                // Mouse drag: Left-click (0) or Right-click (1) drag
+                if (Input.GetMouseButtonDown(0) || Input.GetMouseButtonDown(1))
+                {
+                    prevMousePosition = Input.mousePosition;
+                    isDraggingMap = true;
+                }
+                else if (Input.GetMouseButtonUp(0) && Input.GetMouseButtonUp(1))
+                {
+                    isDraggingMap = false;
+                }
 
-            float arrows = (Input.GetKey(KeyCode.RightArrow) ? 1f : 0f) - (Input.GetKey(KeyCode.LeftArrow) ? 1f : 0f);
-            map.Rotate(arrows * 60f * Time.unscaledDeltaTime);
-            map.Zoom(Input.mouseScrollDelta.y * 0.1f);
+                if (isDraggingMap && (Input.GetMouseButton(0) || Input.GetMouseButton(1)))
+                {
+                    Vector3 delta = Input.mousePosition - prevMousePosition;
+                    prevMousePosition = Input.mousePosition;
+                    float rotDelta = Mathf.Abs(delta.x) > 0.001f ? delta.x * 0.35f : Input.GetAxis("Mouse X") * 3f;
+                    map.Rotate(rotDelta);
+                }
 
-            PadSlotInput pad = SecondPad;
-            if (pad != null && pad.Pad != null)
-            {
-                PlayerInputFrame look = pad.Read();
-                map.Rotate(look.LookX * 2f);
-                map.Zoom(look.LookY * 0.02f);
+                // Keyboard rotation: Left/Right arrows or A/D keys
+                float rotKey = 0f;
+                if (Input.GetKey(KeyCode.RightArrow) || Input.GetKey(KeyCode.D)) rotKey += 1f;
+                if (Input.GetKey(KeyCode.LeftArrow) || Input.GetKey(KeyCode.A)) rotKey -= 1f;
+                if (Mathf.Abs(rotKey) > 0f)
+                {
+                    map.Rotate(rotKey * 75f * Time.unscaledDeltaTime);
+                }
+
+                // Zoom: Mouse scroll wheel or W/S / Up/Down keys
+                float zoom = Input.mouseScrollDelta.y * 0.1f;
+                if (Input.GetKey(KeyCode.UpArrow) || Input.GetKey(KeyCode.W)) zoom += 0.5f * Time.unscaledDeltaTime;
+                if (Input.GetKey(KeyCode.DownArrow) || Input.GetKey(KeyCode.S)) zoom -= 0.5f * Time.unscaledDeltaTime;
+                if (Mathf.Abs(zoom) > 0.0001f)
+                {
+                    map.Zoom(zoom);
+                }
+
+                PadSlotInput pad = SecondPad;
+                if (pad != null && pad.Pad != null)
+                {
+                    PlayerInputFrame look = pad.Read();
+                    map.Rotate(look.LookX * 2f);
+                    map.Zoom(look.LookY * 0.02f);
+                }
             }
 
             if (Input.GetKeyDown(KeyCode.Return) || Input.GetKeyDown(KeyCode.KeypadEnter) || Input.GetKeyDown(KeyCode.Space))
@@ -117,14 +151,15 @@ namespace HideNSeek
                 Game.SetReady(0, !Game.Flow.ReadyOf(0));
             }
 
+            PadSlotInput pad2 = SecondPad;
             if (Game.Flow.PlayerCount > 1)
             {
-                if (pad != null && pad.ReadyPressed())
+                if (pad2 != null && pad2.ReadyPressed())
                 {
                     Game.SetReady(1, !Game.Flow.ReadyOf(1));
                 }
 
-                if (pad == null || pad.Pad == null)
+                if (pad2 == null || pad2.Pad == null)
                 {
                     Hint = "Connect a gamepad for player 2 (PS DualSense).";
                 }
@@ -286,7 +321,7 @@ namespace HideNSeek
             // Top Briefing Header
             float topY = 16f;
             GUI.Label(new Rect(cx - 450f, topY, 900f, 44f), "迷宮戰術偵察與撤離準備 // TACTICAL RECON", titleStyle);
-            GUI.Label(new Rect(cx - 450f, topY + 46f, 900f, 24f), "滑鼠左鍵拖曳旋轉 · 滾輪縮放視角 · [Esc] 返回主選單", textStyle);
+            GUI.Label(new Rect(cx - 450f, topY + 46f, 900f, 24f), "滑鼠拖曳 / [A][D] 旋轉視角 · 滾輪 / [W][S] 縮放 · [Esc] 返回主選單", textStyle);
 
             // Tactical Recon Deck (4 Badges)
             var intel = Game.Run?.Intel;

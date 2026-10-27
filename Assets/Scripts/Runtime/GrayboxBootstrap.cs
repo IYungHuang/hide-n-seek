@@ -731,11 +731,15 @@ namespace HideNSeek
                 {
                     t.gameObject.layer = GrayboxLayers.TallWall;
                 }
-                if (BunkerDoorFrameMaterial != null)
+                foreach (Renderer r in visualFrame.GetComponentsInChildren<Renderer>(true))
                 {
-                    foreach (Renderer r in visualFrame.GetComponentsInChildren<Renderer>(true))
+                    if (BunkerDoorFrameMaterial != null)
                     {
                         r.sharedMaterial = BunkerDoorFrameMaterial;
+                    }
+                    if (r.GetComponent<Collider>() == null)
+                    {
+                        r.gameObject.AddComponent<MeshCollider>();
                     }
                 }
             }
@@ -801,11 +805,15 @@ namespace HideNSeek
                 {
                     t.gameObject.layer = GrayboxLayers.TallWall;
                 }
-                if (BunkerDoorFrameMaterial != null)
+                foreach (Renderer r in opening.GetComponentsInChildren<Renderer>(true))
                 {
-                    foreach (Renderer r in opening.GetComponentsInChildren<Renderer>(true))
+                    if (BunkerDoorFrameMaterial != null)
                     {
                         r.sharedMaterial = BunkerDoorFrameMaterial;
+                    }
+                    if (r.GetComponent<Collider>() == null)
+                    {
+                        r.gameObject.AddComponent<MeshCollider>();
                     }
                 }
             }
@@ -856,11 +864,15 @@ namespace HideNSeek
             {
                 t.gameObject.layer = GrayboxLayers.TallWall;
             }
-            if (BunkerDoorFrameMaterial != null)
+            foreach (Renderer r in fallen.GetComponentsInChildren<Renderer>(true))
             {
-                foreach (Renderer r in fallen.GetComponentsInChildren<Renderer>(true))
+                if (BunkerDoorFrameMaterial != null)
                 {
                     r.sharedMaterial = BunkerDoorFrameMaterial;
+                }
+                if (r.GetComponent<Collider>() == null)
+                {
+                    r.gameObject.AddComponent<MeshCollider>();
                 }
             }
 

@@ -125,7 +125,7 @@ namespace HideNSeek
 
             if (IsPreviewShowing)
             {
-                if (Input.GetKeyDown(KeyCode.Space) || Input.GetKeyDown(KeyCode.Return) || Input.GetMouseButtonDown(0))
+                if (Input.GetKeyDown(KeyCode.Space) || Input.GetKeyDown(KeyCode.Return))
                 {
                     Message = "";
                     BeginPlay();
@@ -326,7 +326,7 @@ namespace HideNSeek
             }
             else
             {
-                Message = "第 " + (Run != null ? Run.CurrentFloor : 1) + " 層迷宮已就緒 — 按 [Space] 或點選畫面出發！";
+                Message = "第 " + (Run != null ? Run.CurrentFloor : 1) + " 層迷宮已就緒 — 按 [Space] 或點選出發準備！";
                 ShowPreview();
             }
         }

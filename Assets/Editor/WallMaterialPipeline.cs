@@ -21,12 +21,12 @@ namespace HideNSeek.EditorTools
             ConfigureTexturesInFolder(DecalTexDir, isDecalFolder: true);
             AssetDatabase.Refresh();
 
-            // 1. 建立基礎牆面材質 (Opaque Standard + Normal Map)
-            CreateWallMaterial("Wall_Concrete_A", metallic: 0.1f, smoothness: 0.25f, bumpScale: 1.1f, tiling: new Vector2(2f, 1.5f));
-            CreateWallMaterial("Wall_Concrete_B", metallic: 0.1f, smoothness: 0.25f, bumpScale: 1.1f, tiling: new Vector2(2f, 1.5f));
-            CreateWallMaterial("Wall_IronArmor_A", metallic: 0.65f, smoothness: 0.4f, bumpScale: 1.3f, tiling: new Vector2(1.5f, 1.5f));
-            CreateWallMaterial("Wall_IronArmor_B", metallic: 0.65f, smoothness: 0.4f, bumpScale: 1.3f, tiling: new Vector2(1.5f, 1.5f));
-            CreateWallMaterial("Wall_Perforated", metallic: 0.55f, smoothness: 0.35f, bumpScale: 1.4f, tiling: new Vector2(2f, 1.5f));
+            // 1. 建立基礎牆面材質 (Opaque Standard + Normal Map) - 平衡 BumpScale 避免過度光照噪點
+            CreateWallMaterial("Wall_Concrete_A", metallic: 0.1f, smoothness: 0.25f, bumpScale: 0.75f, tiling: new Vector2(2f, 1.5f));
+            CreateWallMaterial("Wall_Concrete_B", metallic: 0.1f, smoothness: 0.25f, bumpScale: 0.75f, tiling: new Vector2(2f, 1.5f));
+            CreateWallMaterial("Wall_IronArmor_A", metallic: 0.55f, smoothness: 0.35f, bumpScale: 0.85f, tiling: new Vector2(2f, 1.5f));
+            CreateWallMaterial("Wall_IronArmor_B", metallic: 0.55f, smoothness: 0.35f, bumpScale: 0.85f, tiling: new Vector2(2f, 1.5f));
+            CreateWallMaterial("Wall_Perforated", metallic: 0.45f, smoothness: 0.3f, bumpScale: 0.85f, tiling: new Vector2(2f, 1.5f));
 
             // 2. 建立 4x4 房間貼片材質 (Fade Standard + Normal Map)
             Texture2D decalNormal = AssetDatabase.LoadAssetAtPath<Texture2D>($"{DecalTexDir}/Decal_Plate_Normal.png");
@@ -52,13 +52,22 @@ namespace HideNSeek.EditorTools
             string matDir = "Assets/Materials/Props";
             Directory.CreateDirectory(matDir);
 
-            string normalPath = $"{texDir}/BunkerDoor_Normal.png";
-            var importer = AssetImporter.GetAtPath(normalPath) as TextureImporter;
-            if (importer != null && importer.textureType != TextureImporterType.NormalMap)
+            foreach (string texName in new[] { "BunkerDoor_Albedo.png", "BunkerDoor_Normal.png", "BunkerDoor_Metallic.png" })
             {
-                importer.textureType = TextureImporterType.NormalMap;
-                importer.convertToNormalmap = false;
-                importer.SaveAndReimport();
+                var imp = AssetImporter.GetAtPath($"{texDir}/{texName}") as TextureImporter;
+                if (imp != null)
+                {
+                    bool d = false;
+                    if (texName.Contains("_Normal") && imp.textureType != TextureImporterType.NormalMap)
+                    {
+                        imp.textureType = TextureImporterType.NormalMap;
+                        imp.convertToNormalmap = false;
+                        d = true;
+                    }
+                    if (imp.anisoLevel < 16) { imp.anisoLevel = 16; d = true; }
+                    if (imp.filterMode != FilterMode.Trilinear) { imp.filterMode = FilterMode.Trilinear; d = true; }
+                    if (d) imp.SaveAndReimport();
+                }
             }
 
             string matPath = $"{matDir}/Mat_BunkerDoorFrame.mat";
@@ -69,6 +78,7 @@ namespace HideNSeek.EditorTools
                 AssetDatabase.CreateAsset(mat, matPath);
             }
 
+            string normalPath = $"{texDir}/BunkerDoor_Normal.png";
             Texture2D albedo = AssetDatabase.LoadAssetAtPath<Texture2D>($"{texDir}/BunkerDoor_Albedo.png");
             Texture2D normal = AssetDatabase.LoadAssetAtPath<Texture2D>(normalPath);
             Texture2D metallic = AssetDatabase.LoadAssetAtPath<Texture2D>($"{texDir}/BunkerDoor_Metallic.png");
@@ -79,15 +89,15 @@ namespace HideNSeek.EditorTools
             {
                 mat.EnableKeyword("_NORMALMAP");
                 mat.SetTexture("_BumpMap", normal);
-                mat.SetFloat("_BumpScale", 1.2f);
+                mat.SetFloat("_BumpScale", 0.85f);
             }
             if (metallic != null)
             {
                 mat.EnableKeyword("_METALLICGLOSSMAP");
                 mat.SetTexture("_MetallicGlossMap", metallic);
             }
-            mat.SetFloat("_Metallic", 0.6f);
-            mat.SetFloat("_Glossiness", 0.45f);
+            mat.SetFloat("_Metallic", 0.55f);
+            mat.SetFloat("_Glossiness", 0.35f);
 
             EditorUtility.SetDirty(mat);
         }
@@ -138,6 +148,22 @@ namespace HideNSeek.EditorTools
                 }
 
                 if (dirty) importer.SaveAndReimport();
+
+                bool filterDirty = false;
+                if (importer.anisoLevel < 16)
+                {
+                    importer.anisoLevel = 16;
+                    filterDirty = true;
+                }
+                if (importer.filterMode != FilterMode.Trilinear)
+                {
+                    importer.filterMode = FilterMode.Trilinear;
+                    filterDirty = true;
+                }
+                if (filterDirty)
+                {
+                    importer.SaveAndReimport();
+                }
             }
         }
 
