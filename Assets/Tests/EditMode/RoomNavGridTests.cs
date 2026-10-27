@@ -162,5 +162,31 @@ namespace HideNSeek.Tests
             Assert.AreEqual(20f, wx, 1e-4f);
             Assert.AreEqual(0f, wz, 1e-4f);
         }
+
+        [Test]
+        public void StraightClearAvoidsSpecifiedPoint()
+        {
+            RoomNavGrid grid = Grid(new List<PropBox>());
+            // Point is directly between start and end
+            Assert.IsFalse(grid.StraightClear(-4f, 0f, 4f, 0f, true, 0f, 0f, 1f), "straight path crosses avoid circle");
+            // Point is far away from path
+            Assert.IsTrue(grid.StraightClear(-4f, 0f, 4f, 0f, true, 0f, 3f, 1f), "straight path does not cross avoid circle");
+            // Point is behind start
+            Assert.IsTrue(grid.StraightClear(0f, 0f, 4f, 0f, true, -2f, 0f, 1f), "point behind start does not block forward path");
+        }
+
+        [Test]
+        public void NextWaypointRoutesAroundAvoidancePoint()
+        {
+            RoomNavGrid grid = Grid(new List<PropBox>());
+            // Without avoidance, heads straight to (4, 0)
+            Assert.IsTrue(grid.NextWaypoint(-4f, 0f, 4f, 0f, out float wx1, out float wz1));
+            Assert.AreEqual(4f, wx1, 1e-4f);
+            Assert.AreEqual(0f, wz1, 1e-4f);
+
+            // With an obstacle / ally at (0, 0), NextWaypoint diverts sideways around (0, 0)
+            Assert.IsTrue(grid.NextWaypoint(-4f, 0f, 4f, 0f, true, out float wx2, out float wz2, 0f, 0f, 1.2f));
+            Assert.Greater(Math.Abs(wz2), 0.1f, "diverts laterally away from Z=0 to route around avoid point");
+        }
     }
 }

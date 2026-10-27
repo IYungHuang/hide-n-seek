@@ -89,11 +89,41 @@ namespace HideNSeek.Core
             StraightClear(ax, az, bx, bz, true);
 
         /// <summary>As above; with <paramref name="allowCrouch"/> false a low cell is as solid as a wall.</summary>
-        public bool StraightClear(float ax, float az, float bx, float bz, bool allowCrouch)
+        public bool StraightClear(float ax, float az, float bx, float bz, bool allowCrouch) =>
+            StraightClear(ax, az, bx, bz, allowCrouch, float.NaN, float.NaN, 0f);
+
+        /// <summary>
+        /// As above; with <paramref name="avoidRadius"/> > 0 tests if the direct segment passes within <paramref name="avoidRadius"/>
+        /// of (<paramref name="avoidX"/>, <paramref name="avoidZ"/>). If so, the line is considered blocked.
+        /// </summary>
+        public bool StraightClear(
+            float ax, float az, float bx, float bz, bool allowCrouch,
+            float avoidX, float avoidZ, float avoidRadius)
         {
             float dx = bx - ax;
             float dz = bz - az;
-            float length = (float)Math.Sqrt(dx * dx + dz * dz);
+            float lengthSq = dx * dx + dz * dz;
+            if (lengthSq < 1e-6f)
+            {
+                return true;
+            }
+
+            if (avoidRadius > 0f && !float.IsNaN(avoidX) && !float.IsNaN(avoidZ))
+            {
+                float tProj = ((avoidX - ax) * dx + (avoidZ - az) * dz) / lengthSq;
+                if (tProj > 0.05f && tProj < 0.98f)
+                {
+                    float closeX = ax + dx * tProj;
+                    float closeZ = az + dz * tProj;
+                    float distSq = (avoidX - closeX) * (avoidX - closeX) + (avoidZ - closeZ) * (avoidZ - closeZ);
+                    if (distSq < avoidRadius * avoidRadius)
+                    {
+                        return false;
+                    }
+                }
+            }
+
+            float length = (float)Math.Sqrt(lengthSq);
             int steps = Math.Max(1, (int)Math.Ceiling(length / (cell * 0.5f)));
             for (int i = 0; i <= steps; i++)
             {
@@ -150,15 +180,21 @@ namespace HideNSeek.Core
         /// False only when the body stands somewhere it cannot be and there is no free cell next to it.
         /// </summary>
         public bool NextWaypoint(float fromX, float fromZ, float toX, float toZ, out float waypointX, out float waypointZ) =>
-            NextWaypoint(fromX, fromZ, toX, toZ, true, out waypointX, out waypointZ);
+            NextWaypoint(fromX, fromZ, toX, toZ, true, out waypointX, out waypointZ, float.NaN, float.NaN, 0f);
 
         /// <summary>As above; with <paramref name="allowCrouch"/> false the route only uses cells this body can stand in.</summary>
         public bool NextWaypoint(
-            float fromX, float fromZ, float toX, float toZ, bool allowCrouch, out float waypointX, out float waypointZ)
+            float fromX, float fromZ, float toX, float toZ, bool allowCrouch, out float waypointX, out float waypointZ) =>
+            NextWaypoint(fromX, fromZ, toX, toZ, allowCrouch, out waypointX, out waypointZ, float.NaN, float.NaN, 0f);
+
+        /// <summary>As above; optionally biases the route away from an obstacle or ally at (<paramref name="avoidX"/>, <paramref name="avoidZ"/>).</summary>
+        public bool NextWaypoint(
+            float fromX, float fromZ, float toX, float toZ, bool allowCrouch, out float waypointX, out float waypointZ,
+            float avoidX, float avoidZ, float avoidRadius)
         {
             waypointX = toX;
             waypointZ = toZ;
-            if (StraightClear(fromX, fromZ, toX, toZ, allowCrouch))
+            if (StraightClear(fromX, fromZ, toX, toZ, allowCrouch, avoidX, avoidZ, avoidRadius))
             {
                 return true;
             }
@@ -185,7 +221,7 @@ namespace HideNSeek.Core
             }
 
             int goal = IndexOf(Clamp(toX, originX), Clamp(toZ, originZ));
-            int end = Search(start, goal, allowCrouch);
+            int end = Search(start, goal, allowCrouch, avoidX, avoidZ, avoidRadius);
             BuildPath(end);
 
             for (int i = path.Count - 1; i >= 1; i--)
@@ -194,7 +230,7 @@ namespace HideNSeek.Core
                 bool exact = index == goal && !BlockedAt(goal, allowCrouch);
                 float x = exact ? toX : CenterX(index % size);
                 float z = exact ? toZ : CenterZ(index / size);
-                if (StraightClear(fromX, fromZ, x, z, allowCrouch))
+                if (StraightClear(fromX, fromZ, x, z, allowCrouch, avoidX, avoidZ, avoidRadius))
                 {
                     waypointX = x;
                     waypointZ = z;
@@ -267,8 +303,11 @@ namespace HideNSeek.Core
         }
 
         /// <summary>A* from start toward goal. Returns the goal, or the reached cell nearest to it when it cannot be reached.</summary>
-        private int Search(int start, int goal, bool allowCrouch)
+        private int Search(int start, int goal, bool allowCrouch, float avoidX = float.NaN, float avoidZ = float.NaN, float avoidRadius = 0f)
         {
+            bool hasAvoid = avoidRadius > 0f && !float.IsNaN(avoidX) && !float.IsNaN(avoidZ);
+            float avoidRadiusSq = avoidRadius * avoidRadius;
+
             for (int i = 0; i < cost.Length; i++)
             {
                 cost[i] = float.MaxValue;
@@ -337,6 +376,18 @@ namespace HideNSeek.Core
                         if (allowCrouch && clearance[next] < standHeight)
                         {
                             step *= CrouchCost;
+                        }
+
+                        if (hasAvoid)
+                        {
+                            float nx = CenterX(x);
+                            float nz = CenterZ(z);
+                            float distSq = (nx - avoidX) * (nx - avoidX) + (nz - avoidZ) * (nz - avoidZ);
+                            if (distSq < avoidRadiusSq)
+                            {
+                                float dist = (float)Math.Sqrt(distSq);
+                                step += (avoidRadius - dist) * 20f + 10f;
+                            }
                         }
 
                         float total = cost[current] + step;

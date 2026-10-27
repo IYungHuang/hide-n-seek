@@ -1220,7 +1220,7 @@ namespace HideNSeek
             }
 
             float angleRad = (30f + 60f * SpawnGasCylinderCorner) * Mathf.Deg2Rad;
-            Vector3 offset = new Vector3(Mathf.Cos(angleRad), 0f, Mathf.Sin(angleRad)) * PropPlanner.DefaultSpotRadius;
+            Vector3 offset = new Vector3(Mathf.Cos(angleRad), 0f, Mathf.Sin(angleRad)) * (PropPlanner.DefaultSpotRadius + 0.35f);
             Vector3 position = rooms[SpawnCoord].Center + offset;
 
             // Turn valves and gauges towards the center of the spawn room

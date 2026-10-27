@@ -127,6 +127,8 @@ namespace HideNSeek
         private float stuckSeconds;
         private float unstickTimer;
         private Vector3 unstickDir;
+        private int unstickCount;
+        private Vector2 lastAvoidPos = new Vector2(float.NaN, float.NaN);
 
         /// <summary>Seconds between route updates while props are in the way.</summary>
         public float ReplanInterval = 0.2f;
@@ -210,6 +212,10 @@ namespace HideNSeek
             stuckSeconds = 0f;
             unstickTimer = 0f;
             unstickDir = Vector3.zero;
+            unstickCount = 0;
+            lastAvoidPos = new Vector2(float.NaN, float.NaN);
+            waypointRoom = null;
+            nextReplanAt = 0f;
         }
 
         private void Update()
@@ -286,14 +292,18 @@ namespace HideNSeek
                     Move(intent);
                 }
 
-                if (pressing.sqrMagnitude > 0.1f && Velocity.sqrMagnitude < 0.04f && !IsHolding && !IsScanning && HasAllyBlocking())
+                bool isTryingToMove = pressing.sqrMagnitude > 0.1f;
+                bool isBlocked = Velocity.sqrMagnitude < 0.04f;
+                if (isTryingToMove && isBlocked && !IsHolding && !IsScanning && !passageDriving && (!canSeePlayer || HasAllyBlocking()))
                 {
                     stuckSeconds += Time.deltaTime;
                     if (stuckSeconds > 0.35f)
                     {
                         stuckSeconds = 0f;
                         unstickTimer = 0.45f;
-                        Vector3 side = (OniId % 2 == 0) ? transform.right : -transform.right;
+                        nextReplanAt = 0f;
+                        waypointRoom = null;
+                        Vector3 side = ((OniId + unstickCount++) % 2 == 0) ? transform.right : -transform.right;
                         unstickDir = (-transform.forward * 0.8f + side * 1.0f).normalized;
                     }
                 }
@@ -497,7 +507,7 @@ namespace HideNSeek
             return door != null && Mathf.Abs(door.Angle) >= 30f;
         }
 
-        private const float PropSceneryRadius = 0.58f;
+        private const float PropSceneryRadius = 0.46f;
 
         private void ResolveScenery()
         {
@@ -512,12 +522,13 @@ namespace HideNSeek
                 bodyShape.height = CurrentHeight;
             }
 
+            float effectivePropRadius = Mathf.Max(PropSceneryRadius, Body.Radius);
             for (int pass = 0; pass < 2; pass++)
             {
                 Vector3 position = transform.position;
                 float half = Mathf.Max(0f, CurrentHeight * 0.5f - Body.Radius);
                 int count = Physics.OverlapCapsuleNonAlloc(
-                    position + Vector3.up * -half, position + Vector3.up * half, PropSceneryRadius, sceneryHits, ~0, QueryTriggerInteraction.Ignore);
+                    position + Vector3.up * -half, position + Vector3.up * half, effectivePropRadius, sceneryHits, ~0, QueryTriggerInteraction.Ignore);
                 bool moved = false;
                 for (int i = 0; i < count; i++)
                 {
@@ -531,10 +542,10 @@ namespace HideNSeek
                         continue;
                     }
 
-                    // Props use a wider capsule radius (0.58m) so the heavy oni's broad shoulders and tanks never penetrate them.
-                    // Walls and doorposts keep Body.Radius (0.45m) to maintain doorway clearance and ambush spots.
+                    // Props use a slightly wider capsule radius so broad shoulders never penetrate them.
+                    // Walls and doorposts keep Body.Radius to maintain doorway clearance and ambush spots.
                     bool isProp = other.name.StartsWith("Prop");
-                    bodyShape.radius = isProp ? PropSceneryRadius : Body.Radius;
+                    bodyShape.radius = isProp ? effectivePropRadius : Body.Radius;
 
                     if (Physics.ComputePenetration(
                             bodyShape, transform.position, transform.rotation,
@@ -579,7 +590,7 @@ namespace HideNSeek
                 Vector3 diff = ally.transform.position - pos;
                 diff.y = 0f;
                 float dist = diff.magnitude;
-                if (dist < 1.8f && Vector3.Dot(transform.forward, diff.normalized) > 0.1f)
+                if ((dist < 1.8f && Vector3.Dot(transform.forward, diff.normalized) > 0.1f) || dist < 1.2f)
                 {
                     return true;
                 }
@@ -1064,6 +1075,55 @@ namespace HideNSeek
             );
         }
 
+        private OniController GetLeadingAllyInSameRoom(Vector3 target)
+        {
+            GrayboxGame game = GrayboxGame.Instance;
+            if (game == null || game.Onis == null || game.Onis.Count <= 1 || CurrentRoom == null)
+            {
+                return null;
+            }
+
+            Vector3 myPos = transform.position;
+            float myDistToTarget = (new Vector2(target.x - myPos.x, target.z - myPos.z)).magnitude;
+
+            for (int i = 0; i < game.Onis.Count; i++)
+            {
+                OniController ally = game.Onis[i];
+                if (ally == null || ally == this || !ally.isActiveAndEnabled)
+                {
+                    continue;
+                }
+
+                if (ally.CurrentRoom != CurrentRoom)
+                {
+                    continue;
+                }
+
+                Vector3 allyPos = ally.transform.position;
+                Vector3 toAlly = allyPos - myPos;
+                toAlly.y = 0f;
+                float distToAlly = toAlly.magnitude;
+
+                if (distToAlly > 7f)
+                {
+                    continue;
+                }
+
+                float allyDistToTarget = (new Vector2(target.x - allyPos.x, target.z - allyPos.z)).magnitude;
+
+                bool isCloserToTarget = allyDistToTarget < myDistToTarget - 0.2f ||
+                    (Mathf.Abs(allyDistToTarget - myDistToTarget) <= 0.2f && ally.OniId < OniId);
+                bool isInFront = distToAlly < 2.5f && Vector3.Dot(transform.forward, toAlly.normalized) > 0.2f;
+
+                if (isCloserToTarget || isInFront)
+                {
+                    return ally;
+                }
+            }
+
+            return null;
+        }
+
         /// <summary>
         /// The point to head for on the way to <paramref name="target"/>: the target itself unless props in this room are
         /// in the way. An empty room never builds a grid, so it moves exactly as it always has.
@@ -1077,20 +1137,47 @@ namespace HideNSeek
                 return target;
             }
 
+            float avoidX = float.NaN;
+            float avoidZ = float.NaN;
+            float avoidRadius = 0f;
+            bool allyMoved = false;
+
+            OniController leadingAlly = GetLeadingAllyInSameRoom(target);
+            if (leadingAlly != null)
+            {
+                Vector3 allyPos = leadingAlly.transform.position;
+                avoidX = allyPos.x;
+                avoidZ = allyPos.z;
+                avoidRadius = 1.0f;
+                if ((new Vector2(avoidX - lastAvoidPos.x, avoidZ - lastAvoidPos.y)).sqrMagnitude > 0.36f)
+                {
+                    allyMoved = true;
+                    lastAvoidPos = new Vector2(avoidX, avoidZ);
+                }
+            }
+            else if (!float.IsNaN(lastAvoidPos.x))
+            {
+                allyMoved = true;
+                lastAvoidPos = new Vector2(float.NaN, float.NaN);
+            }
+
             Vector3 flatTarget = new Vector3(target.x, 0f, target.z);
-            if (CurrentRoom != waypointRoom || Time.time >= nextReplanAt || (flatTarget - waypointFor).sqrMagnitude > 0.25f)
+            if (CurrentRoom != waypointRoom || Time.time >= nextReplanAt || allyMoved || (flatTarget - waypointFor).sqrMagnitude > 0.25f)
             {
                 waypointRoom = CurrentRoom;
                 waypointFor = flatTarget;
                 nextReplanAt = Time.time + ReplanInterval;
                 grid.NextWaypoint(
                     transform.position.x, transform.position.z, target.x, target.z, !standingOnly,
-                    out float wx, out float wz);
+                    out float wx, out float wz,
+                    avoidX, avoidZ, avoidRadius);
                 waypoint = new Vector3(wx, 0f, wz);
             }
 
             // Passing the waypoint before the next replan: aim straight once the way is clear.
-            steerPoint = grid.StraightClear(transform.position.x, transform.position.z, target.x, target.z, !standingOnly)
+            steerPoint = grid.StraightClear(
+                transform.position.x, transform.position.z, target.x, target.z, !standingOnly,
+                avoidX, avoidZ, avoidRadius)
                 ? target
                 : new Vector3(waypoint.x, target.y, waypoint.z);
             return steerPoint;
