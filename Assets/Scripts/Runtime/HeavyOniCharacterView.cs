@@ -5,10 +5,12 @@ namespace HideNSeek
 {
     /// <summary>
     /// Visual presentation for the Heavy Armored Oni (Rustbound Juggernaut).
-    /// Drives the Animator component from <see cref="ICharacterView.Apply(in CharacterPose, float)"/>.
+    /// Drives the 1D BlendTree Locomotion (Walk -> Sprint) from <see cref="ICharacterView.Apply(in CharacterPose, float)"/>.
     /// </summary>
     public sealed class HeavyOniCharacterView : MonoBehaviour, ICharacterView
     {
+        private static readonly int SpeedParamId = Animator.StringToHash("Speed");
+
         [SerializeField] private Animator animator;
         private OniController oni;
 
@@ -25,9 +27,6 @@ namespace HideNSeek
             }
         }
 
-        /// <summary>Estimated distance in meters covered per full animation cycle at 1.0x playback speed.</summary>
-        public float StrideDistancePerCycle = 1.35f;
-
         public void Apply(in CharacterPose pose, float deltaTime)
         {
             if (animator == null)
@@ -35,13 +34,18 @@ namespace HideNSeek
                 return;
             }
 
-            float speed = (oni != null) ? oni.PlanarVelocity.magnitude : (pose.Speed01 * 4.5f);
+            float currentSpeed = (oni != null) ? oni.PlanarVelocity.magnitude : (pose.Speed01 * 4.5f);
+            float speed01 = Mathf.Clamp01(pose.Speed01);
 
-            if (speed > 0.10f)
+            // Pass normalized speed to BlendTree: 0.0 = Mutant Walk, 1.0 = Heavy Sprint
+            animator.SetFloat(SpeedParamId, speed01);
+
+            if (currentSpeed > 0.10f)
             {
                 // Synchronize animation cadence directly to physical velocity so feet stay grounded without skating
-                float targetRate = speed / StrideDistancePerCycle;
-                animator.speed = Mathf.Clamp(targetRate, 0.5f, 2.2f);
+                // At patrol walk (~2.0 m/s), rate is ~1.0x. At chase sprint (~4.5 m/s), rate is ~1.15x.
+                float targetRate = Mathf.Lerp(currentSpeed / 1.9f, currentSpeed / 3.8f, speed01);
+                animator.speed = Mathf.Clamp(targetRate, 0.6f, 2.2f);
             }
             else
             {

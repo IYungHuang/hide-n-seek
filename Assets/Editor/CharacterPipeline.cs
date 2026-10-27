@@ -200,14 +200,6 @@ namespace HideNSeek.EditorTools
                         clip.lockRootRotation = true;
                         clip.lockRootHeightY = true;
                         clip.lockRootPositionXZ = true;
-
-                        // Start Walking has stationary idle standing pose on frames 1-24.
-                        // Trimming to frames 25-85 ensures pure continuous walking stride without standing pause.
-                        if (assetPath.Contains("Walk") && importer.defaultClipAnimations.Length > 0)
-                        {
-                            clip.firstFrame = 25f;
-                            clip.lastFrame = 85f;
-                        }
                     }
                     importer.clipAnimations = clips;
                     dirty = true;
@@ -230,30 +222,62 @@ namespace HideNSeek.EditorTools
                 controller = AnimatorController.CreateAnimatorControllerAtPath(controllerPath);
             }
 
+            // Ensure "Speed" float parameter exists
+            bool hasSpeedParam = false;
+            foreach (var p in controller.parameters)
+            {
+                if (p.name == "Speed") { hasSpeedParam = true; break; }
+            }
+            if (!hasSpeedParam)
+            {
+                controller.AddParameter("Speed", AnimatorControllerParameterType.Float);
+            }
+
             string walkFbxPath = $"{AnimDir}/HeavyOni_Walk.fbx";
-            AnimationClip walkClip = null;
-            foreach (var obj in AssetDatabase.LoadAllAssetsAtPath(walkFbxPath))
+            string runFbxPath = $"{AnimDir}/HeavyOni_Run.fbx";
+            AnimationClip walkClip = LoadFirstClip(walkFbxPath);
+            AnimationClip runClip = LoadFirstClip(runFbxPath);
+
+            if (controller.layers.Length > 0 && walkClip != null)
+            {
+                var rootStateMachine = controller.layers[0].stateMachine;
+
+                // Remove existing states to cleanly rebuild Locomotion blend tree
+                var existingStates = rootStateMachine.states;
+                for (int i = existingStates.Length - 1; i >= 0; i--)
+                {
+                    rootStateMachine.RemoveState(existingStates[i].state);
+                }
+
+                BlendTree blendTree;
+                AnimatorState locomotionState = controller.CreateBlendTreeInController("Locomotion", out blendTree);
+                blendTree.blendType = BlendTreeType.Simple1D;
+                blendTree.blendParameter = "Speed";
+                blendTree.useAutomaticThresholds = false;
+
+                blendTree.AddChild(walkClip, 0.0f);
+                if (runClip != null)
+                {
+                    blendTree.AddChild(runClip, 1.0f);
+                }
+
+                rootStateMachine.defaultState = locomotionState;
+                EditorUtility.SetDirty(controller);
+                Debug.Log("[CharacterPipeline] Configured 1D BlendTree Locomotion with Mutant Walk and Run animations.");
+            }
+        }
+
+        private static AnimationClip LoadFirstClip(string fbxPath)
+        {
+            if (!File.Exists(fbxPath)) return null;
+            foreach (var obj in AssetDatabase.LoadAllAssetsAtPath(fbxPath))
             {
                 if (obj is AnimationClip clip && !clip.name.StartsWith("__preview__"))
                 {
-                    walkClip = clip;
-                    break;
+                    return clip;
                 }
             }
-
-            if (walkClip != null && controller.layers.Length > 0)
-            {
-                var rootStateMachine = controller.layers[0].stateMachine;
-                AnimatorState walkState = rootStateMachine.defaultState;
-                if (walkState == null)
-                {
-                    walkState = rootStateMachine.AddState("Walk");
-                    rootStateMachine.defaultState = walkState;
-                }
-                walkState.motion = walkClip;
-                EditorUtility.SetDirty(controller);
-                Debug.Log("[CharacterPipeline] Configured Walk state with HeavyOni_Walk animation.");
-            }
+            return null;
         }
 
         private static void BuildCharacterPrefab()
