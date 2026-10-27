@@ -38,8 +38,9 @@ namespace HideNSeek
         /// <summary>Skip the map preview when a round restarts (tests drive the maze directly).</summary>
         public bool SkipPreview;
 
+        public bool IsPreviewShowing => Preview != null && Preview.Camera != null && Preview.Camera.enabled;
         public bool IsPlaying => Flow.Phase == MatchPhase.Playing;
-        public bool IsSimulationRunning => IsPlaying && !IsPaused && !RoundOver;
+        public bool IsSimulationRunning => IsPlaying && !IsPaused && !RoundOver && !IsPreviewShowing;
 
         /// <summary>Who is still in the maze and how the round ended.</summary>
         public CoopRound Round => round ?? (round = new CoopRound(Mathf.Max(1, Players.Count)));
@@ -77,7 +78,24 @@ namespace HideNSeek
 
         private void Update()
         {
-            if (!IsPlaying && Flow.Phase != MatchPhase.Over)
+            if (Flow.Phase == MatchPhase.ModeSelect)
+            {
+                if (Input.GetKeyDown(KeyCode.Escape) || Input.GetKeyDown(KeyCode.Q))
+                {
+                    QuitGame();
+                }
+                return;
+            }
+
+            if (Flow.Phase == MatchPhase.Over)
+            {
+                if (Input.GetKeyDown(KeyCode.Q))
+                {
+                    QuitGame();
+                }
+            }
+
+            if (!IsPlaying && Flow.Phase != MatchPhase.Over && !IsPreviewShowing)
             {
                 return;
             }
@@ -105,7 +123,7 @@ namespace HideNSeek
                 return;
             }
 
-            if (Preview != null && Preview.Camera != null && Preview.Camera.enabled)
+            if (IsPreviewShowing)
             {
                 if (Input.GetKeyDown(KeyCode.Space) || Input.GetKeyDown(KeyCode.Return) || Input.GetMouseButtonDown(0))
                 {
@@ -151,6 +169,14 @@ namespace HideNSeek
             UnityEditor.EditorApplication.isPlaying = false;
 #else
             Application.Quit();
+            try
+            {
+                System.Diagnostics.Process.GetCurrentProcess().Kill();
+            }
+            catch
+            {
+                // Fallback in case process killing is restricted
+            }
 #endif
         }
 
@@ -285,8 +311,24 @@ namespace HideNSeek
                 Map.NoiseLog.Clear();
             }
 
-            Message = "第 " + (Run != null ? Run.CurrentFloor : 1) + " 層迷宮已就緒 — 按 [Space] 或點選畫面出發！";
-            ShowPreview();
+            foreach (PlayerRig rig in Players)
+            {
+                if (rig != null && rig.Pressure != null)
+                {
+                    rig.Pressure.ResetAll();
+                }
+            }
+
+            Flow.ResetToPreview(Players.Count > 0 ? Players.Count : 1);
+            if (SkipPreview)
+            {
+                BeginPlay();
+            }
+            else
+            {
+                Message = "第 " + (Run != null ? Run.CurrentFloor : 1) + " 層迷宮已就緒 — 按 [Space] 或點選畫面出發！";
+                ShowPreview();
+            }
         }
 
         private void FinishCoopRound()
@@ -412,10 +454,10 @@ namespace HideNSeek
         /// <summary>A player says they are ready (or not) on the map preview; when everyone is, the match begins.</summary>
         public void SetReady(int playerId, bool ready)
         {
-            bool wasPlaying = IsPlaying;
+            bool wasPlaying = Flow.Phase == MatchPhase.Playing;
             Flow.SetReady(playerId, ready);
             Flow.Tick();
-            if (!wasPlaying && IsPlaying)
+            if (!wasPlaying && Flow.Phase == MatchPhase.Playing)
             {
                 BeginPlay();
             }
@@ -449,9 +491,22 @@ namespace HideNSeek
                 Preview.Camera.enabled = false;
             }
 
+            if (Flow.Phase == MatchPhase.MapPreview)
+            {
+                for (int i = 0; i < Flow.PlayerCount; i++)
+                {
+                    Flow.SetReady(i, true);
+                }
+                Flow.Tick();
+            }
+
             foreach (PlayerRig rig in Players)
             {
                 rig.ShowFirstPerson();
+                if (rig.Pressure != null)
+                {
+                    rig.Pressure.ResetAll();
+                }
             }
 
             Cursor.lockState = CursorLockMode.Locked;

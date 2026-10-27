@@ -250,5 +250,29 @@ namespace HideNSeek.Tests
             Assert.IsFalse(game.RoundOver, "reset by itself after 2 s");
             Assert.IsTrue(game.IsSimulationRunning);
         }
+
+        [UnityTest]
+        public IEnumerator PrepareFloorPreviewFreezesSimulationAndDoesNotAdvancePressure()
+        {
+            yield return Load(1, false);
+            GrayboxGame game = GrayboxGame.Instance;
+            game.SelectPlayers(1);
+            game.SetReady(0, true);
+            Assert.AreEqual(MatchPhase.Playing, game.Flow.Phase);
+            Assert.IsTrue(game.IsSimulationRunning);
+
+            // Simulate progressing to next floor / restarting floor preview
+            game.PrepareFloorPreview();
+            Assert.IsTrue(game.Preview.Camera.enabled);
+            Assert.IsFalse(game.IsSimulationRunning, "simulation must be frozen during floor preview");
+            Assert.IsFalse(game.IsPlaying, "must not be playing while preview is up");
+            Assert.AreEqual(0f, game.Players[0].Pressure.CurrentRoomTime, 0.001f);
+
+            Time.captureFramerate = 60;
+            yield return Frames(120);
+
+            Assert.AreEqual(0f, game.Players[0].Pressure.CurrentRoomTime, 0.001f, "room pressure seconds must not tick during map preview");
+            Assert.IsFalse(game.IsSimulationRunning);
+        }
     }
 }

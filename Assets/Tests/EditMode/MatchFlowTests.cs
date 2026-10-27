@@ -146,5 +146,22 @@ namespace HideNSeek.Tests
             flow.Back();
             Assert.AreEqual(MatchPhase.Playing, flow.Phase);
         }
+
+        [Test]
+        public void ResetToPreviewResetsPhaseAndReadinessFromAnyPhase()
+        {
+            MatchFlow flow = new MatchFlow();
+            flow.SelectPlayers(2);
+            flow.SetReady(0, true);
+            flow.SetReady(1, true);
+            flow.Tick();
+            Assert.AreEqual(MatchPhase.Playing, flow.Phase);
+
+            flow.ResetToPreview(2);
+            Assert.AreEqual(MatchPhase.MapPreview, flow.Phase);
+            Assert.IsFalse(flow.ReadyOf(0));
+            Assert.IsFalse(flow.ReadyOf(1));
+            Assert.IsFalse(flow.AllReady);
+        }
     }
 }

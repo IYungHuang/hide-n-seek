@@ -585,7 +585,12 @@ namespace HideNSeek
                 Game.ResetRound();
             }
 
-            if (GUI.Button(new Rect(btnStartX + (btnWidth + btnGap) * 2, btnY, btnWidth, btnHeight), "退出遊戲 QUIT (Q)", pauseButtonStyle))
+            Rect quitRect = new Rect(btnStartX + (btnWidth + btnGap) * 2, btnY, btnWidth, btnHeight);
+            Event currentEvent = Event.current;
+            bool quitClicked = GUI.Button(quitRect, "退出遊戲 QUIT (Q)", pauseButtonStyle) ||
+                (currentEvent != null && currentEvent.type == EventType.MouseDown && quitRect.Contains(currentEvent.mousePosition));
+
+            if (quitClicked)
             {
                 Game.QuitGame();
             }

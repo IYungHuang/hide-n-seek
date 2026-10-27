@@ -95,5 +95,20 @@ namespace HideNSeek.Core
             ready = new bool[PlayerCount];
             Phase = MatchPhase.MapPreview;
         }
+
+        /// <summary>Resets match flow back to map preview (e.g. when advancing to a new floor or restarting a run).</summary>
+        public void ResetToPreview(int count = -1)
+        {
+            if (count > 0)
+            {
+                PlayerCount = count;
+            }
+            if (PlayerCount <= 0)
+            {
+                PlayerCount = 1;
+            }
+            ready = new bool[PlayerCount];
+            Phase = MatchPhase.MapPreview;
+        }
     }
 }

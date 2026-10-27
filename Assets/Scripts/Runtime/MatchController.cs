@@ -37,9 +37,24 @@ namespace HideNSeek
                 Cursor.visible = true;
             }
 
+            if (phase == MatchPhase.ModeSelect)
+            {
+                if (Input.GetKeyDown(KeyCode.Escape) || Input.GetKeyDown(KeyCode.Q))
+                {
+                    Game.QuitGame();
+                    return;
+                }
+            }
+
             if (Input.GetKeyDown(KeyCode.Escape) && (phase == MatchPhase.MapPreview || phase == MatchPhase.Over))
             {
                 Game.BackToMenu();
+                return;
+            }
+
+            if (phase == MatchPhase.Over && Input.GetKeyDown(KeyCode.Q))
+            {
+                Game.QuitGame();
                 return;
             }
 
@@ -219,16 +234,16 @@ namespace HideNSeek
             GUI.Label(new Rect(cx - 400f, topY + 52f, 800f, 28f), "// 蜂巢維生迷宮 · 生存撤離戰 // HONEYCOMB PROTOCOL", subTitleStyle);
 
             // Bottom Mode Select Deck
-            float deckWidth = Mathf.Min(780f, Screen.width - 40f);
-            float deckHeight = 175f;
+            float deckWidth = Mathf.Min(820f, Screen.width - 40f);
+            float deckHeight = 205f;
             float deckX = cx - deckWidth * 0.5f;
-            float deckY = Screen.height - deckHeight - 24f;
+            float deckY = Screen.height - deckHeight - 20f;
 
             TacticalUI.DrawGlassPanel(new Rect(deckX, deckY, deckWidth, deckHeight), TacticalUI.BgDark, TacticalUI.BorderSubtle, 1.5f);
 
             float btnWidth = (deckWidth - 60f) * 0.5f;
-            float btnHeight = 76f;
-            float btnY = deckY + 22f;
+            float btnHeight = 70f;
+            float btnY = deckY + 18f;
 
             // 1 Player Button
             Rect p1Rect = new Rect(deckX + 20f, btnY, btnWidth, btnHeight);
@@ -245,17 +260,25 @@ namespace HideNSeek
             }
 
             // Explanatory Tips
-            float tipY = btnY + btnHeight + 14f;
+            float tipY = btnY + btnHeight + 10f;
             GUI.Label(
-                new Rect(deckX, tipY, deckWidth, 26f),
+                new Rect(deckX, tipY, deckWidth, 24f),
                 "單人模式: 鍵盤 + 滑鼠 獨自脫逃  |  雙人模式: 分割畫面 (P1 鍵鼠 + P2 遊戲手把)",
                 textStyle
             );
-            GUI.Label(
-                new Rect(deckX, tipY + 24f, deckWidth, 24f),
-                "快捷鍵: 點選按鈕或按鍵盤數字鍵 [1] / [2] 立即出發",
-                textStyle
-            );
+
+            // Quit Button at bottom
+            float quitW = 280f;
+            float quitH = 40f;
+            Rect quitRect = new Rect(cx - quitW * 0.5f, tipY + 28f, quitW, quitH);
+            Event currentEvent = Event.current;
+            bool quitClicked = GUI.Button(quitRect, "退出遊戲 QUIT (Esc / Q)", buttonStyle) ||
+                (currentEvent != null && currentEvent.type == EventType.MouseDown && quitRect.Contains(currentEvent.mousePosition));
+
+            if (quitClicked)
+            {
+                Game.QuitGame();
+            }
         }
 
         private void DrawPreview(float cx)
@@ -395,11 +418,27 @@ namespace HideNSeek
                 Game.ResetRound();
             }
 
-            // Return to Menu Button
-            Rect menuBtnRect = new Rect(cx - 130f, cy + 96f, 260f, 48f);
+            // Return to Menu & Quit Buttons
+            float actionBtnW = 200f;
+            float actionBtnH = 48f;
+            float actionGap = 20f;
+            float startActionX = cx - actionBtnW - actionGap * 0.5f;
+            float actionY = cy + 96f;
+
+            Rect menuBtnRect = new Rect(startActionX, actionY, actionBtnW, actionBtnH);
             if (GUI.Button(menuBtnRect, "返回主選單 (Esc)", buttonStyle))
             {
                 Game.BackToMenu();
+            }
+
+            Rect quitOverRect = new Rect(startActionX + actionBtnW + actionGap, actionY, actionBtnW, actionBtnH);
+            Event currentEvent = Event.current;
+            bool quitClicked = GUI.Button(quitOverRect, "退出遊戲 (Q)", buttonStyle) ||
+                (currentEvent != null && currentEvent.type == EventType.MouseDown && quitOverRect.Contains(currentEvent.mousePosition));
+
+            if (quitClicked)
+            {
+                Game.QuitGame();
             }
         }
     }
