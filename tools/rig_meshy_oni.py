@@ -212,21 +212,78 @@ def rig_meshy_oni():
     print("Binding mesh with automatic weights...")
     bpy.ops.object.parent_set(type='ARMATURE_AUTO')
 
-    # 5. Lock Back Tanks to Chest bone so they never distort
-    # Vertices with Y > 0.22 and Z > 1.30 and abs(X) < 0.48 belong to the backpack tanks
+    # 5. Lock Hard-Surface / Armor Components to 100% Rigid Weights
+    # Automatic weights treat armor like elastic rubber skin.
+    # We enforce 100% rigid weight on:
+    #   1. Helmet & Visor (Z > 1.78) -> Head (100%)
+    #   2. Backpack Tanks & Pipes (Y > 0.22, Z > 1.30, |X| < 0.48) -> Chest (100%)
+    #   3. Steel Boots (Z < 0.22) -> LeftFoot / RightFoot (100%)
+    #   4. Metal Forearm Claws (|X| > 1.10) -> LeftHand / RightHand (100%)
+    print("Locking hard-surface components to 100% rigid weights...")
+    
+    head_vg = mesh_obj.vertex_groups.get("Head")
     chest_vg = mesh_obj.vertex_groups.get("Chest")
     tanks_vg = mesh_obj.vertex_groups.get("BackpackTanks")
-    if chest_vg:
-        tank_count = 0
-        for v in mesh_obj.data.vertices:
-            if v.co.y > 0.22 and v.co.z > 1.30 and abs(v.co.x) < 0.48:
-                # Remove from limbs/head
+    foot_l_vg = mesh_obj.vertex_groups.get("LeftFoot")
+    foot_r_vg = mesh_obj.vertex_groups.get("RightFoot")
+    hand_l_vg = mesh_obj.vertex_groups.get("LeftHand")
+    hand_r_vg = mesh_obj.vertex_groups.get("RightHand")
+
+    h_count, t_count, fb_count, cl_count = 0, 0, 0, 0
+
+    for v in mesh_obj.data.vertices:
+        # 1. Helmet (Z > 1.78)
+        if v.co.z > 1.78 and head_vg:
+            for vg in mesh_obj.vertex_groups:
+                if vg.name != "Head":
+                    vg.remove([v.index])
+            head_vg.add([v.index], 1.0, 'REPLACE')
+            h_count += 1
+            continue
+
+        # 2. Backpack Tanks (Y > 0.22, Z > 1.30, |X| < 0.48)
+        if v.co.y > 0.22 and v.co.z > 1.30 and abs(v.co.x) < 0.48 and chest_vg:
+            for vg in mesh_obj.vertex_groups:
+                if vg.name not in ["Chest", "BackpackTanks"]:
+                    vg.remove([v.index])
+            chest_vg.add([v.index], 1.0, 'REPLACE')
+            t_count += 1
+            continue
+
+        # 3. Steel Boots (Z < 0.22)
+        if v.co.z < 0.22:
+            if v.co.x > 0.15 and foot_l_vg:
                 for vg in mesh_obj.vertex_groups:
-                    if vg.name not in ["Chest", "BackpackTanks"]:
+                    if vg.name != "LeftFoot":
                         vg.remove([v.index])
-                chest_vg.add([v.index], 1.0, 'REPLACE')
-                tank_count += 1
-        print(f"Reinforced {tank_count} backpack tank vertices to rigid Chest parenting.")
+                foot_l_vg.add([v.index], 1.0, 'REPLACE')
+                fb_count += 1
+                continue
+            elif v.co.x < -0.15 and foot_r_vg:
+                for vg in mesh_obj.vertex_groups:
+                    if vg.name != "RightFoot":
+                        vg.remove([v.index])
+                foot_r_vg.add([v.index], 1.0, 'REPLACE')
+                fb_count += 1
+                continue
+
+        # 4. Metal Claws (|X| > 1.10)
+        if v.co.x > 1.10 and hand_l_vg:
+            for vg in mesh_obj.vertex_groups:
+                if vg.name != "LeftHand":
+                    vg.remove([v.index])
+            hand_l_vg.add([v.index], 1.0, 'REPLACE')
+            cl_count += 1
+            continue
+        elif v.co.x < -1.10 and hand_r_vg:
+            for vg in mesh_obj.vertex_groups:
+                if vg.name != "RightHand":
+                    vg.remove([v.index])
+            hand_r_vg.add([v.index], 1.0, 'REPLACE')
+            cl_count += 1
+            continue
+
+    print(f"Rigid Weight Hardening complete: Helmet={h_count}, Tanks={t_count}, Boots={fb_count}, Claws={cl_count} (Total: {h_count+t_count+fb_count+cl_count} vertices locked)")
 
     # 5.5 Setup PBR Material
     setup_material(mesh_obj)
