@@ -74,6 +74,9 @@ namespace HideNSeek
         /// <summary>3D breached wall opening model featuring octagonal void and sheared sockets.</summary>
         public GameObject BreachedWallOpeningModel;
 
+        /// <summary>Rigged 3D model prefab for the Heavy Oni character (Rustbound Juggernaut).</summary>
+        public GameObject HeavyOniPrefab;
+
         private readonly IMazeGenerator mazeGenerator = new ProceduralHoneycombGenerator();
         private MazeTopology mazeTopology;
         private IMapLayout layout;
@@ -1028,9 +1031,32 @@ namespace HideNSeek
                 controller.Setup(
                     game.Players, roomMap, startRoom, SeededRandom.Derive(runSeed, (ulong)i),
                     null, i);
-                oni.AddComponent<GrayboxCharacterView>().Build(
+                GrayboxCharacterView grayboxView = oni.AddComponent<GrayboxCharacterView>();
+                grayboxView.Build(
                     GrayboxCharacterView.Kind.Oni, controller.Body,
                     i % 2 == 0 ? oniMaterial : oniMaterialAlt, oniEyeMaterial, GrayboxLayers.Oni);
+
+                if (HeavyOniPrefab != null)
+                {
+                    if (grayboxView.Shape != null)
+                    {
+                        var mr = grayboxView.Shape.GetComponent<MeshRenderer>();
+                        if (mr != null) mr.enabled = false;
+                    }
+                    if (grayboxView.Eyes != null)
+                    {
+                        var mr = grayboxView.Eyes.GetComponent<MeshRenderer>();
+                        if (mr != null) mr.enabled = false;
+                    }
+
+                    GameObject visual = Instantiate(HeavyOniPrefab, oni.transform);
+                    visual.name = "HeavyOniVisual";
+                    visual.transform.localPosition = new Vector3(0f, -controller.Body.Height * 0.5f, 0f);
+                    visual.transform.localRotation = Quaternion.identity;
+                    visual.AddComponent<HeavyOniCharacterView>().Setup(controller);
+                    controller.RefreshViews();
+                }
+
                 oni.AddComponent<OniBreath>();
                 oni.AddComponent<OniFootsteps>();
                 oni.AddComponent<OniVisionFan>().Setup(controller, visionFanMaterial);

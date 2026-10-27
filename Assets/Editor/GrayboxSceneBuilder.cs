@@ -20,6 +20,7 @@ namespace HideNSeek.EditorTools
         private const string BunkerDoorFramePath = "Assets/Art/Props/BunkerDoorFrame.fbx";
         private const string BunkerDoorFrameMaterialPath = "Assets/Materials/Props/Mat_BunkerDoorFrame.mat";
         private const string BreachedWallOpeningPath = "Assets/Art/Props/BreachedWallOpening.fbx";
+        private const string HeavyOniPrefabPath = "Assets/Art/Characters/HeavyOni.prefab";
 
         [MenuItem("Hide-N-Seek/Build Graybox Scene")]
         public static void Build()
@@ -114,6 +115,12 @@ namespace HideNSeek.EditorTools
             if (graybox.BreachedWallOpeningModel == null)
             {
                 Debug.LogWarning("No breached wall opening model at " + BreachedWallOpeningPath);
+            }
+
+            graybox.HeavyOniPrefab = AssetDatabase.LoadAssetAtPath<GameObject>(HeavyOniPrefabPath);
+            if (graybox.HeavyOniPrefab == null)
+            {
+                Debug.LogWarning("No Heavy Oni prefab at " + HeavyOniPrefabPath + "; Oni will use graybox capsule fallback.");
             }
 
             if (!AssetDatabase.IsValidFolder(SceneFolder))
