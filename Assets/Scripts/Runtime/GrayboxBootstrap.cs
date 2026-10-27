@@ -59,6 +59,12 @@ namespace HideNSeek
         /// <summary>The 3D modular safe floor tile model.</summary>
         public GameObject FloorSafeTileModel;
 
+        /// <summary>PBR wall materials assigned by GrayboxSceneBuilder (Concrete_A, Concrete_B, IronArmor_A, IronArmor_B, Perforated).</summary>
+        public Material[] WallMaterials;
+
+        /// <summary>Sector decal materials (4x4 = 16) assigned by GrayboxSceneBuilder.</summary>
+        public Material[] SectorDecalMaterials;
+
         private readonly IMazeGenerator mazeGenerator = new ProceduralHoneycombGenerator();
         private MazeTopology mazeTopology;
         private IMapLayout layout;
@@ -405,6 +411,16 @@ namespace HideNSeek
             }
         }
 
+        private static readonly Vector2Int[] AxialEdgeOffsets =
+        {
+            new Vector2Int(0, 1),
+            new Vector2Int(-1, 1),
+            new Vector2Int(-1, 0),
+            new Vector2Int(0, -1),
+            new Vector2Int(1, -1),
+            new Vector2Int(1, 0)
+        };
+
         private void BuildWalls()
         {
             HashSet<Vector2Int> builtEdges = new HashSet<Vector2Int>();
@@ -426,7 +442,11 @@ namespace HideNSeek
                     }
 
                     bool hasDoor = layout.TryGetNeighbor(new RoomId(room.Coord.x, room.Coord.y), edgeIndex, out RoomId neighborId);
-                    BuildHexWallEdge(a, b, normal, hasDoor);
+                    Vector2Int adjacentCoord = room.Coord + AxialEdgeOffsets[edgeIndex];
+                    bool hasAdjacentRoom = rooms.TryGetValue(adjacentCoord, out Room adjacentRoom);
+                    bool isPerimeter = !hasDoor && !hasAdjacentRoom;
+
+                    BuildHexWallEdge(a, b, normal, hasDoor, isPerimeter, room, hasAdjacentRoom ? adjacentRoom : null);
                     if (hasDoor)
                     {
                         CreateDoor(new RoomId(room.Coord.x, room.Coord.y), neighborId, midpoint, (b - a).normalized, normal);
@@ -492,11 +512,45 @@ namespace HideNSeek
             }
         }
 
-        private void BuildHexWallEdge(Vector3 a, Vector3 b, Vector3 normal, bool hasDoor)
+        private void BuildHexWallEdge(
+            Vector3 a,
+            Vector3 b,
+            Vector3 normal,
+            bool hasDoor,
+            bool isPerimeter,
+            Room room,
+            Room adjacentRoom)
         {
+            int rRow = room != null ? room.Coord.y : 0;
+            int rCol = room != null ? room.Coord.x : 0;
+
             if (!hasDoor)
             {
-                BuildHexWallSegment(a, b, normal);
+                GameObject solidWall = BuildHexWallSegment(a, b, normal);
+                if (solidWall != null)
+                {
+                    // normal points outward from room.Center toward the wall, so -normal points inward into room.
+                    WallVisualApplier.ApplyWallMaterialAndDecal(
+                        solidWall,
+                        isPerimeter,
+                        rRow,
+                        rCol,
+                        -normal,
+                        spawnDecal: true,
+                        WallMaterials,
+                        SectorDecalMaterials);
+
+                    // If this is an interior partition wall between two rooms, also place the neighbor room's decal on its side.
+                    if (!isPerimeter && adjacentRoom != null)
+                    {
+                        WallVisualApplier.SpawnRoomDecalOnWall(
+                            solidWall,
+                            adjacentRoom.Coord.y,
+                            adjacentRoom.Coord.x,
+                            normal,
+                            SectorDecalMaterials);
+                    }
+                }
                 return;
             }
 
@@ -504,17 +558,43 @@ namespace HideNSeek
             Vector3 midpoint = (a + b) * 0.5f;
             float gapHalf = DoorWidth * 0.5f;
 
-            BuildHexWallSegment(a, midpoint - direction * gapHalf, normal);
-            BuildHexWallSegment(midpoint + direction * gapHalf, b, normal);
+            GameObject leftSeg = BuildHexWallSegment(a, midpoint - direction * gapHalf, normal);
+            if (leftSeg != null)
+            {
+                WallVisualApplier.ApplyWallMaterialAndDecal(
+                    leftSeg,
+                    isPerimeter: false,
+                    rRow,
+                    rCol,
+                    -normal,
+                    spawnDecal: false,
+                    WallMaterials,
+                    SectorDecalMaterials);
+            }
+
+            GameObject rightSeg = BuildHexWallSegment(midpoint + direction * gapHalf, b, normal);
+            if (rightSeg != null)
+            {
+                WallVisualApplier.ApplyWallMaterialAndDecal(
+                    rightSeg,
+                    isPerimeter: false,
+                    rRow,
+                    rCol,
+                    -normal,
+                    spawnDecal: false,
+                    WallMaterials,
+                    SectorDecalMaterials);
+            }
+
             BuildHexDoorFrame(midpoint, direction, normal);
         }
 
-        private void BuildHexWallSegment(Vector3 a, Vector3 b, Vector3 normal)
+        private GameObject BuildHexWallSegment(Vector3 a, Vector3 b, Vector3 normal)
         {
             float length = Vector3.Distance(a, b);
             if (length <= 0.05f)
             {
-                return;
+                return null;
             }
 
             GameObject wall = CreateCube(
@@ -527,6 +607,7 @@ namespace HideNSeek
             wall.transform.rotation = Quaternion.LookRotation(normal, Vector3.up);
             wall.layer = GrayboxLayers.TallWall;
             CreateMapWall((a + b) * 0.5f, new Vector3(length, MapWallHeight, WallThickness), wallMaterial, wall.transform.rotation);
+            return wall;
         }
 
         /// <summary>A knee-high copy of a wall with no collider: the map camera draws this instead of the tall wall.</summary>

@@ -21,10 +21,32 @@ namespace HideNSeek.EditorTools
         [MenuItem("Hide-N-Seek/Build Graybox Scene")]
         public static void Build()
         {
+            WallMaterialPipeline.BuildAllMaterials();
+
             Scene scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
 
             GameObject bootstrap = new GameObject("GrayboxBootstrap");
             GrayboxBootstrap graybox = bootstrap.AddComponent<GrayboxBootstrap>();
+
+            graybox.WallMaterials = new[]
+            {
+                AssetDatabase.LoadAssetAtPath<Material>("Assets/Materials/Walls/Mat_Wall_Concrete_A.mat"),
+                AssetDatabase.LoadAssetAtPath<Material>("Assets/Materials/Walls/Mat_Wall_Concrete_B.mat"),
+                AssetDatabase.LoadAssetAtPath<Material>("Assets/Materials/Walls/Mat_Wall_IronArmor_A.mat"),
+                AssetDatabase.LoadAssetAtPath<Material>("Assets/Materials/Walls/Mat_Wall_IronArmor_B.mat"),
+                AssetDatabase.LoadAssetAtPath<Material>("Assets/Materials/Walls/Mat_Wall_Perforated.mat")
+            };
+
+            graybox.SectorDecalMaterials = new Material[16];
+            for (int r = 0; r < 4; r++)
+            {
+                for (int c = 0; c < 4; c++)
+                {
+                    graybox.SectorDecalMaterials[r * 4 + c] =
+                        AssetDatabase.LoadAssetAtPath<Material>($"Assets/Materials/Decals/Mat_Decal_Sector_{r}_{c}.mat");
+                }
+            }
+
             graybox.CoolingTowerModel = AssetDatabase.LoadAssetAtPath<GameObject>(CoolingTowerPath);
             if (graybox.CoolingTowerModel == null)
             {
