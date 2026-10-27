@@ -99,7 +99,6 @@ SkinnedMeshRenderer:
   - {fileID: 1128124033743500137}
   - {fileID: 7804185187596220431}
   - {fileID: 5803468824969872379}
-  - {fileID: 801809022734901350}
   - {fileID: 3502407687793728358}
   - {fileID: 1362652785193493933}
   - {fileID: 8817683276453178387}
@@ -109,8 +108,8 @@ SkinnedMeshRenderer:
   m_BlendShapeWeights: []
   m_RootBone: {fileID: 6917205577964663025}
   m_AABB:
-    m_Center: {x: 0.0028336644, y: -0.116766274, z: 0.060883045}
-    m_Extent: {x: 1.7356281, y: 1.2778962, z: 0.87587965}
+    m_Center: {x: 0.014807224, y: -0.013345718, z: 0.053239107}
+    m_Extent: {x: 1.7236544, y: 1.3813167, z: 0.9163985}
   m_DirtyAABB: 0
 --- !u!1 &550445605636294467
 GameObject:
@@ -297,37 +296,6 @@ Transform:
   - {fileID: 5426045966371392857}
   m_Father: {fileID: 6031817984549103726}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
---- !u!1 &1599453788897703304
-GameObject:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  serializedVersion: 6
-  m_Component:
-  - component: {fileID: 801809022734901350}
-  m_Layer: 0
-  m_Name: BackpackTanks
-  m_TagString: Untagged
-  m_Icon: {fileID: 0}
-  m_NavMeshLayer: 0
-  m_StaticEditorFlags: 0
-  m_IsActive: 1
---- !u!4 &801809022734901350
-Transform:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1599453788897703304}
-  serializedVersion: 2
-  m_LocalRotation: {x: 0, y: -0, z: -0, w: 1}
-  m_LocalPosition: {x: -0, y: -0.029999971, z: -0.34999996}
-  m_LocalScale: {x: 1, y: 1, z: 1}
-  m_ConstrainProportionsScale: 0
-  m_Children: []
-  m_Father: {fileID: 8019140409819079575}
-  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &2365065536756712138
 GameObject:
   m_ObjectHideFlags: 0
@@ -485,7 +453,6 @@ Transform:
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children:
-  - {fileID: 801809022734901350}
   - {fileID: 5324626319129318439}
   - {fileID: 1132860823685167744}
   - {fileID: 3990509337922090268}
