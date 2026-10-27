@@ -990,7 +990,9 @@ namespace HideNSeek
                 Vector3 toDoor = door - transform.position;
                 toDoor.y = 0f;
                 axis.y = 0f;
-                if (toDoor.magnitude > 0.6f && Vector3.Dot(toDoor, axis) > 0f)
+                // Stay targeted on the door center until crossing into the doorway opening (within 0.2m)
+                // so the oni does not cut corners diagonally into the door posts or side walls.
+                if (toDoor.magnitude > 0.2f && Vector3.Dot(toDoor, axis) > 0f)
                 {
                     target = door;
                 }
