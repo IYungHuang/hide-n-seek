@@ -192,7 +192,7 @@ namespace HideNSeek.EditorTools
                 ModelImporterClipAnimation[] clips = importer.defaultClipAnimations;
                 if (clips != null && clips.Length > 0)
                 {
-                    bool isLooping = !assetPath.Contains("Attack") && !assetPath.Contains("Alert") && !assetPath.Contains("Die");
+                    bool isLooping = !assetPath.Contains("Attack") && !assetPath.Contains("Alert") && !assetPath.Contains("Die") && !assetPath.Contains("Roar");
                     foreach (var clip in clips)
                     {
                         clip.name = Path.GetFileNameWithoutExtension(assetPath);
@@ -226,16 +226,19 @@ namespace HideNSeek.EditorTools
             EnsureParameter(controller, "Speed", AnimatorControllerParameterType.Float);
             EnsureParameter(controller, "Attack", AnimatorControllerParameterType.Trigger);
             EnsureParameter(controller, "Alert", AnimatorControllerParameterType.Trigger);
+            EnsureParameter(controller, "Roar", AnimatorControllerParameterType.Trigger);
 
             string idleFbxPath = $"{AnimDir}/HeavyOni_Idle.fbx";
             string walkFbxPath = $"{AnimDir}/HeavyOni_Walk.fbx";
             string runFbxPath = $"{AnimDir}/HeavyOni_Run.fbx";
             string attackFbxPath = $"{AnimDir}/HeavyOni_Attack.fbx";
+            string roarFbxPath = $"{AnimDir}/HeavyOni_Roar.fbx";
 
             AnimationClip idleClip = LoadFirstClip(idleFbxPath);
             AnimationClip walkClip = LoadFirstClip(walkFbxPath);
             AnimationClip runClip = LoadFirstClip(runFbxPath);
             AnimationClip attackClip = LoadFirstClip(attackFbxPath);
+            AnimationClip roarClip = LoadFirstClip(roarFbxPath);
 
             if (controller.layers.Length > 0 && idleClip != null && walkClip != null)
             {
@@ -279,8 +282,23 @@ namespace HideNSeek.EditorTools
                     exitTrans.duration = 0.18f;
                 }
 
+                if (roarClip != null)
+                {
+                    AnimatorState roarState = rootStateMachine.AddState("Roar");
+                    roarState.motion = roarClip;
+
+                    var anyTrans = rootStateMachine.AddAnyStateTransition(roarState);
+                    anyTrans.AddCondition(AnimatorConditionMode.If, 0, "Roar");
+                    anyTrans.duration = 0.15f;
+
+                    var exitTrans = roarState.AddTransition(locomotionState);
+                    exitTrans.hasExitTime = true;
+                    exitTrans.exitTime = 0.85f;
+                    exitTrans.duration = 0.20f;
+                }
+
                 EditorUtility.SetDirty(controller);
-                Debug.Log("[CharacterPipeline] Configured 3-clip Locomotion BlendTree (Idle, Walk, Run) and Attack state.");
+                Debug.Log("[CharacterPipeline] Configured 3-clip Locomotion BlendTree, Attack, and Roar states.");
             }
         }
 

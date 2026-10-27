@@ -5,15 +5,18 @@ namespace HideNSeek
 {
     /// <summary>
     /// Visual presentation for the Heavy Armored Oni (Rustbound Juggernaut).
-    /// Drives the 3-state Locomotion BlendTree (Idle -> Walk -> Sprint) from <see cref="ICharacterView.Apply(in CharacterPose, float)"/>.
+    /// Drives the 3-state Locomotion BlendTree (Idle -> Walk -> Sprint), Attack, and Roar states from <see cref="ICharacterView.Apply(in CharacterPose, float)"/>.
     /// </summary>
     public sealed class HeavyOniCharacterView : MonoBehaviour, ICharacterView
     {
         private static readonly int SpeedParamId = Animator.StringToHash("Speed");
         private static readonly int AttackTriggerId = Animator.StringToHash("Attack");
+        private static readonly int RoarTriggerId = Animator.StringToHash("Roar");
 
         [SerializeField] private Animator animator;
         private OniController oni;
+        private PoseMode lastPoseMode = PoseMode.Patrol;
+        private float lastRoarTime = -999f;
 
         public void Setup(OniController controller)
         {
@@ -36,12 +39,31 @@ namespace HideNSeek
             }
         }
 
+        public void TriggerRoar()
+        {
+            if (animator != null)
+            {
+                animator.SetTrigger(RoarTriggerId);
+            }
+        }
+
         public void Apply(in CharacterPose pose, float deltaTime)
         {
             if (animator == null)
             {
                 return;
             }
+
+            // Trigger Roar battle-cry when first locking onto player in Chase mode (15s cooldown)
+            if (pose.Mode == PoseMode.Chase && lastPoseMode != PoseMode.Chase)
+            {
+                if (Time.time - lastRoarTime > 15f)
+                {
+                    lastRoarTime = Time.time;
+                    TriggerRoar();
+                }
+            }
+            lastPoseMode = pose.Mode;
 
             float currentSpeed = (oni != null) ? oni.PlanarVelocity.magnitude : (pose.Speed01 * 4.5f);
 
