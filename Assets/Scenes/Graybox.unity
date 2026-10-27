@@ -119,7 +119,7 @@ NavMeshSettings:
     debug:
       m_Flags: 0
   m_NavMeshData: {fileID: 0}
---- !u!1 &1651216235
+--- !u!1 &1586074351
 GameObject:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
@@ -127,8 +127,8 @@ GameObject:
   m_PrefabAsset: {fileID: 0}
   serializedVersion: 6
   m_Component:
-  - component: {fileID: 1651216237}
-  - component: {fileID: 1651216236}
+  - component: {fileID: 1586074353}
+  - component: {fileID: 1586074352}
   m_Layer: 0
   m_Name: GrayboxBootstrap
   m_TagString: Untagged
@@ -136,13 +136,13 @@ GameObject:
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
   m_IsActive: 1
---- !u!114 &1651216236
+--- !u!114 &1586074352
 MonoBehaviour:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1651216235}
+  m_GameObject: {fileID: 1586074351}
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: deb3ac893701d40f28a0f489e71d79ef, type: 3}
@@ -156,13 +156,36 @@ MonoBehaviour:
   HazardSpikeModel: {fileID: 919132149155446097, guid: a328f2f37199e40b6a9d1cd6df5c6c5d, type: 3}
   FloorHazardTileModel: {fileID: 919132149155446097, guid: 77cec63d2307347d3bb10ad5ff34fdfc, type: 3}
   FloorSafeTileModel: {fileID: 919132149155446097, guid: 40032e9c181654c3bb001bef542daba1, type: 3}
---- !u!4 &1651216237
+  WallMaterials:
+  - {fileID: 2100000, guid: c6a563d170819403482136f7483285fc, type: 2}
+  - {fileID: 2100000, guid: 0fb17832c40c24ff7b263c6125083d7d, type: 2}
+  - {fileID: 2100000, guid: f4caeba4c5fbe452d9933e202db243b8, type: 2}
+  - {fileID: 2100000, guid: 381fa9ec6887347c9a46e6336a158363, type: 2}
+  - {fileID: 2100000, guid: d80975d34beca4072a3b513e976d90f3, type: 2}
+  SectorDecalMaterials:
+  - {fileID: 2100000, guid: 0a734e200be364f649c8ec80a94fb41d, type: 2}
+  - {fileID: 2100000, guid: 68eccbf00f71d4a478dc17d2d4a24e1a, type: 2}
+  - {fileID: 2100000, guid: 5f165a37467804bfdb72ff027f8ce2bc, type: 2}
+  - {fileID: 2100000, guid: 764cdb3f2d79d4a8f8a597235afd6c18, type: 2}
+  - {fileID: 2100000, guid: d74ee49f5f72641919934b3501a23ef2, type: 2}
+  - {fileID: 2100000, guid: d0b37c62bd6c44a738d53984fa81a775, type: 2}
+  - {fileID: 2100000, guid: 3f945f3197dff4e6c9de7da1ebd0f1c7, type: 2}
+  - {fileID: 2100000, guid: 23949fe11b63a4b15b03ac132cbfb1a4, type: 2}
+  - {fileID: 2100000, guid: 33c93469cf7f142f2a2ff8df41e19865, type: 2}
+  - {fileID: 2100000, guid: 6beba49bf8bdd4f00aa703c29705fd77, type: 2}
+  - {fileID: 2100000, guid: c0d01a2a46bb1404fb10ef6ac630a225, type: 2}
+  - {fileID: 2100000, guid: 4b6ffa6f7cac3402a9f671e1be82ad45, type: 2}
+  - {fileID: 2100000, guid: 8715cd01f94884bf98674697a3c24074, type: 2}
+  - {fileID: 2100000, guid: 9f9ba0f3f2122443eb2769b56b7b483b, type: 2}
+  - {fileID: 2100000, guid: f1e023c94615f4bb18c3c0f4418c9e78, type: 2}
+  - {fileID: 2100000, guid: ae6ab305b1ed7481a8f6d9f5003130e1, type: 2}
+--- !u!4 &1586074353
 Transform:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1651216235}
+  m_GameObject: {fileID: 1586074351}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
   m_LocalPosition: {x: 0, y: 0, z: 0}
@@ -175,4 +198,4 @@ Transform:
 SceneRoots:
   m_ObjectHideFlags: 0
   m_Roots:
-  - {fileID: 1651216237}
+  - {fileID: 1586074353}
