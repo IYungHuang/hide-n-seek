@@ -497,6 +497,8 @@ namespace HideNSeek
             return door != null && Mathf.Abs(door.Angle) >= 30f;
         }
 
+        private const float PropSceneryRadius = 0.58f;
+
         private void ResolveScenery()
         {
             if (bodyShape == null)
@@ -515,7 +517,7 @@ namespace HideNSeek
                 Vector3 position = transform.position;
                 float half = Mathf.Max(0f, CurrentHeight * 0.5f - Body.Radius);
                 int count = Physics.OverlapCapsuleNonAlloc(
-                    position + Vector3.up * -half, position + Vector3.up * half, Body.Radius, sceneryHits, ~0, QueryTriggerInteraction.Ignore);
+                    position + Vector3.up * -half, position + Vector3.up * half, PropSceneryRadius, sceneryHits, ~0, QueryTriggerInteraction.Ignore);
                 bool moved = false;
                 for (int i = 0; i < count; i++)
                 {
@@ -528,6 +530,11 @@ namespace HideNSeek
                     {
                         continue;
                     }
+
+                    // Props use a wider capsule radius (0.58m) so the heavy oni's broad shoulders and tanks never penetrate them.
+                    // Walls and doorposts keep Body.Radius (0.45m) to maintain doorway clearance and ambush spots.
+                    bool isProp = other.name.StartsWith("Prop");
+                    bodyShape.radius = isProp ? PropSceneryRadius : Body.Radius;
 
                     if (Physics.ComputePenetration(
                             bodyShape, transform.position, transform.rotation,
@@ -542,6 +549,8 @@ namespace HideNSeek
                         }
                     }
                 }
+
+                bodyShape.radius = Body.Radius;
 
                 if (!moved)
                 {

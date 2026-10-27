@@ -54,15 +54,6 @@ namespace HideNSeek
                 return;
             }
 
-            // Trigger Roar battle-cry when first locking onto player in Chase mode (15s cooldown)
-            if (pose.Mode == PoseMode.Chase && lastPoseMode != PoseMode.Chase)
-            {
-                if (Time.time - lastRoarTime > 15f)
-                {
-                    lastRoarTime = Time.time;
-                    TriggerRoar();
-                }
-            }
             lastPoseMode = pose.Mode;
 
             float currentSpeed = (oni != null) ? oni.PlanarVelocity.magnitude : (pose.Speed01 * 4.5f);

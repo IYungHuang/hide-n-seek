@@ -241,8 +241,10 @@ def rig_meshy_oni():
             continue
 
         # 2. Torso Carapace: Front Chestplate + Back Oxygen Tanks + Industrial Backpack
-        is_front_chest = (abs(x) <= 0.45 and y <= 0.12 and 1.15 <= z < 1.45)
-        is_back_tanks = (abs(x) <= 0.50 and y > 0.12 and 1.15 <= z <= 2.20)
+        # Front chest plate extends from z=0.88 to 1.48, protruding forward y <= 0.05, |x| <= 0.46
+        is_front_chest = (abs(x) <= 0.46 and y <= 0.05 and 0.88 <= z < 1.48)
+        # Back Oxygen Tanks & Industrial Backpack:
+        is_back_tanks = (abs(x) <= 0.52 and y > 0.05 and 0.90 <= z <= 2.20)
         if (is_front_chest or is_back_tanks) and chest_vg:
             for vg in mesh_obj.vertex_groups:
                 if vg.name != "Chest":
@@ -301,6 +303,17 @@ def rig_meshy_oni():
             continue
 
     print(f"Rigid Weight Hardening complete: Helmet={h_count}, TorsoCarapace={t_count}, Pauldrons={sh_count}, Boots={fb_count}, Claws={cl_count} (Total: {h_count+t_count+sh_count+fb_count+cl_count} vertices locked)")
+
+    # 5.05 Purge stray leg weights from torso & waist
+    leg_vgs = [mesh_obj.vertex_groups.get(n) for n in ["LeftUpperLeg", "RightUpperLeg", "LeftLowerLeg", "RightLowerLeg"] if mesh_obj.vertex_groups.get(n)]
+    leg_purged = 0
+    for v in mesh_obj.data.vertices:
+        x, y, z = v.co.x, v.co.y, v.co.z
+        if (z >= 0.88 and abs(x) <= 0.35) or (z >= 0.82 and y <= -0.15):
+            for l_vg in leg_vgs:
+                l_vg.remove([v.index])
+            leg_purged += 1
+    print(f"Purged stray leg weights from {leg_purged} torso/waist vertices.")
 
     # 5.1 Clean tiny stray weights and normalize
     bpy.context.view_layer.objects.active = mesh_obj

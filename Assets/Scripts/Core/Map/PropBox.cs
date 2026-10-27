@@ -41,7 +41,7 @@ namespace HideNSeek.Core
         public const float PassageRoofTop = 1.5f;
 
         public const float GasCylinderHalfX = 0.55f;
-        public const float GasCylinderHalfZ = 0.30f;
+        public const float GasCylinderHalfZ = 0.44f;
         public const float GasCylinderHeight = 1.90f;
 
         public const float RoboticArmHalfX = 0.75f;
