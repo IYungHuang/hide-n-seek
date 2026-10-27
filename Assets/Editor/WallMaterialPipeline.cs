@@ -19,14 +19,16 @@ namespace HideNSeek.EditorTools
 
             ConfigureTexturesInFolder(BaseTexDir, isDecalFolder: false);
             ConfigureTexturesInFolder(DecalTexDir, isDecalFolder: true);
+            ConfigureTexturesInFolder("Assets/Art/Props/Textures", isDecalFolder: false);
+            ConfigureTexturesInFolder("Assets/Art/Environment/Textures", isDecalFolder: false);
             AssetDatabase.Refresh();
 
             // 1. 建立基礎牆面材質 (Opaque Standard + Normal Map) - 平衡 BumpScale 避免過度光照噪點
-            CreateWallMaterial("Wall_Concrete_A", metallic: 0.1f, smoothness: 0.25f, bumpScale: 0.75f, tiling: new Vector2(2f, 1.5f));
-            CreateWallMaterial("Wall_Concrete_B", metallic: 0.1f, smoothness: 0.25f, bumpScale: 0.75f, tiling: new Vector2(2f, 1.5f));
-            CreateWallMaterial("Wall_IronArmor_A", metallic: 0.55f, smoothness: 0.35f, bumpScale: 0.85f, tiling: new Vector2(2f, 1.5f));
-            CreateWallMaterial("Wall_IronArmor_B", metallic: 0.55f, smoothness: 0.35f, bumpScale: 0.85f, tiling: new Vector2(2f, 1.5f));
-            CreateWallMaterial("Wall_Perforated", metallic: 0.45f, smoothness: 0.3f, bumpScale: 0.85f, tiling: new Vector2(2f, 1.5f));
+            CreateWallMaterial("Wall_Concrete_A", metallic: 0.05f, smoothness: 0.18f, bumpScale: 0.65f, tiling: new Vector2(2f, 1.5f));
+            CreateWallMaterial("Wall_Concrete_B", metallic: 0.05f, smoothness: 0.18f, bumpScale: 0.65f, tiling: new Vector2(2f, 1.5f));
+            CreateWallMaterial("Wall_IronArmor_A", metallic: 0.45f, smoothness: 0.28f, bumpScale: 0.75f, tiling: new Vector2(2f, 1.5f));
+            CreateWallMaterial("Wall_IronArmor_B", metallic: 0.45f, smoothness: 0.28f, bumpScale: 0.75f, tiling: new Vector2(2f, 1.5f));
+            CreateWallMaterial("Wall_Perforated", metallic: 0.40f, smoothness: 0.25f, bumpScale: 0.70f, tiling: new Vector2(2f, 1.5f));
 
             // 2. 建立 4x4 房間貼片材質 (Fade Standard + Normal Map)
             Texture2D decalNormal = AssetDatabase.LoadAssetAtPath<Texture2D>($"{DecalTexDir}/Decal_Plate_Normal.png");
@@ -89,15 +91,15 @@ namespace HideNSeek.EditorTools
             {
                 mat.EnableKeyword("_NORMALMAP");
                 mat.SetTexture("_BumpMap", normal);
-                mat.SetFloat("_BumpScale", 0.85f);
+                mat.SetFloat("_BumpScale", 0.70f);
             }
             if (metallic != null)
             {
                 mat.EnableKeyword("_METALLICGLOSSMAP");
                 mat.SetTexture("_MetallicGlossMap", metallic);
             }
-            mat.SetFloat("_Metallic", 0.55f);
-            mat.SetFloat("_Glossiness", 0.35f);
+            mat.SetFloat("_Metallic", 0.45f);
+            mat.SetFloat("_Glossiness", 0.28f);
 
             EditorUtility.SetDirty(mat);
         }
@@ -147,20 +149,18 @@ namespace HideNSeek.EditorTools
                     }
                 }
 
-                if (dirty) importer.SaveAndReimport();
-
-                bool filterDirty = false;
                 if (importer.anisoLevel < 16)
                 {
                     importer.anisoLevel = 16;
-                    filterDirty = true;
+                    dirty = true;
                 }
                 if (importer.filterMode != FilterMode.Trilinear)
                 {
                     importer.filterMode = FilterMode.Trilinear;
-                    filterDirty = true;
+                    dirty = true;
                 }
-                if (filterDirty)
+
+                if (dirty)
                 {
                     importer.SaveAndReimport();
                 }
@@ -222,14 +222,14 @@ namespace HideNSeek.EditorTools
             mat.renderQueue = 3000;
 
             mat.SetTexture("_MainTex", albedo);
-            mat.SetFloat("_Metallic", 0.6f);
-            mat.SetFloat("_Glossiness", 0.35f);
+            mat.SetFloat("_Metallic", 0.35f);
+            mat.SetFloat("_Glossiness", 0.25f);
 
             if (sharedNormal != null)
             {
                 mat.EnableKeyword("_NORMALMAP");
                 mat.SetTexture("_BumpMap", sharedNormal);
-                mat.SetFloat("_BumpScale", 1.2f);
+                mat.SetFloat("_BumpScale", 0.65f);
             }
 
             EditorUtility.SetDirty(mat);

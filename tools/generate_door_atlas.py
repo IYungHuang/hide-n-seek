@@ -14,8 +14,8 @@ OUT_DIR = "Assets/Art/Props/Textures"
 def ensure_dirs():
     os.makedirs(OUT_DIR, exist_ok=True)
 
-def generate_normal_from_gray(gray: np.ndarray, strength: float = 12.0) -> np.ndarray:
-    blurred = cv2.GaussianBlur(gray, (5, 5), 0)
+def generate_normal_from_gray(gray: np.ndarray, strength: float = 3.8) -> np.ndarray:
+    blurred = cv2.GaussianBlur(gray, (5, 5), 1.2)
     grad_x = cv2.Sobel(blurred, cv2.CV_32F, 1, 0, ksize=3)
     grad_y = cv2.Sobel(blurred, cv2.CV_32F, 0, 1, ksize=3)
 
@@ -87,9 +87,9 @@ def main():
     cv2.imwrite(albedo_out, atlas_albedo)
     print(f"[Atlas] Generated Albedo: {albedo_out}")
 
-    # Generate Normal Map
+    # Generate Normal Map with smooth industrial bevel gradient (subdued micro-noise)
     gray = cv2.cvtColor(atlas_albedo, cv2.COLOR_BGR2GRAY)
-    normal_map = generate_normal_from_gray(gray, strength=14.0)
+    normal_map = generate_normal_from_gray(gray, strength=3.8)
     normal_out = os.path.join(OUT_DIR, "BunkerDoor_Normal.png")
     cv2.imwrite(normal_out, normal_map)
     print(f"[Atlas] Generated Normal Map: {normal_out}")

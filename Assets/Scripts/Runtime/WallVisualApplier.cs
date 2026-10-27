@@ -32,6 +32,23 @@ namespace HideNSeek
                 {
                     renderer.sharedMaterial = wallMat;
                 }
+
+                // 自適應公尺 UV Tiling (Metric UV Tiling)：
+                // 根據牆段實際長度與高度動態計算平鋪比例，確保 7.5m 長牆與 1.95m / 2.85m 短門牆具有完全一致的紋理像素密度 (每 2.0 公尺重複一次)，
+                // 徹底消除水平拉伸變形或過度壓縮。
+                float wallLength = Mathf.Max(wallObject.transform.localScale.x, wallObject.transform.localScale.z);
+                if (wallLength > 0.01f)
+                {
+                    float wallHeight = wallObject.transform.localScale.y > 0.1f ? wallObject.transform.localScale.y : 4.0f;
+                    float tileX = Mathf.Max(0.5f, wallLength / 2.0f);
+                    float tileY = Mathf.Max(1.0f, wallHeight / 2.0f);
+
+                    MaterialPropertyBlock block = new MaterialPropertyBlock();
+                    renderer.GetPropertyBlock(block);
+                    block.SetVector("_MainTex_ST", new Vector4(tileX, tileY, 0f, 0f));
+                    block.SetVector("_BumpMap_ST", new Vector4(tileX, tileY, 0f, 0f));
+                    renderer.SetPropertyBlock(block);
+                }
             }
 
             if (!spawnDecal) return;
