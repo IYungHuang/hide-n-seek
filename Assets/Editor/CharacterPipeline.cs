@@ -1,5 +1,6 @@
 using System.IO;
 using UnityEditor;
+using UnityEditor.Animations;
 using UnityEngine;
 
 namespace HideNSeek.EditorTools
@@ -9,11 +10,14 @@ namespace HideNSeek.EditorTools
         public const string CharacterModelPath = "Assets/Art/Characters/HeavyOni.fbx";
         public const string TexDir = "Assets/Art/Characters/Textures";
         public const string MatDir = "Assets/Materials/Characters";
+        public const string AnimDir = "Assets/Art/Characters/Animations";
+        public const string PrefabPath = "Assets/Art/Characters/HeavyOni.prefab";
 
         [MenuItem("Hide-N-Seek/Configure Heavy Oni Assets")]
         public static void ConfigureAll()
         {
             Directory.CreateDirectory(MatDir);
+            Directory.CreateDirectory(AnimDir);
             AssetDatabase.Refresh();
 
             // 1. Configure Textures
@@ -25,7 +29,16 @@ namespace HideNSeek.EditorTools
             // 3. Build PBR Material
             BuildMaterial();
 
-            // 4. Verify Avatar
+            // 4. Configure Animations (Humanoid, Looping)
+            ConfigureAnimations();
+
+            // 5. Build Animator Controller
+            BuildAnimatorController();
+
+            // 6. Build Prefab
+            BuildCharacterPrefab();
+
+            // 7. Verify Avatar
             VerifyAvatar();
 
             AssetDatabase.SaveAssets();
@@ -157,6 +170,114 @@ namespace HideNSeek.EditorTools
             }
 
             EditorUtility.SetDirty(mat);
+        }
+
+        private static void ConfigureAnimations()
+        {
+            if (!Directory.Exists(AnimDir)) return;
+            string[] fbxFiles = Directory.GetFiles(AnimDir, "*.fbx");
+            foreach (string file in fbxFiles)
+            {
+                string assetPath = file.Replace("\\", "/");
+                var importer = AssetImporter.GetAtPath(assetPath) as ModelImporter;
+                if (importer == null) continue;
+
+                bool dirty = false;
+                if (importer.animationType != ModelImporterAnimationType.Human)
+                {
+                    importer.animationType = ModelImporterAnimationType.Human;
+                    dirty = true;
+                }
+
+                ModelImporterClipAnimation[] clips = importer.defaultClipAnimations;
+                if (clips != null && clips.Length > 0)
+                {
+                    foreach (var clip in clips)
+                    {
+                        clip.name = Path.GetFileNameWithoutExtension(assetPath);
+                        clip.loopTime = true;
+                        clip.loopPose = true;
+                        clip.lockRootRotation = true;
+                        clip.lockRootHeightY = true;
+                        clip.lockRootPositionXZ = true;
+                    }
+                    importer.clipAnimations = clips;
+                    dirty = true;
+                }
+
+                if (dirty)
+                {
+                    importer.SaveAndReimport();
+                    Debug.Log($"[CharacterPipeline] Configured {assetPath} as looping Humanoid animation.");
+                }
+            }
+        }
+
+        private static void BuildAnimatorController()
+        {
+            string controllerPath = $"{AnimDir}/HeavyOni_Animator.controller";
+            var controller = AssetDatabase.LoadAssetAtPath<AnimatorController>(controllerPath);
+            if (controller == null)
+            {
+                controller = AnimatorController.CreateAnimatorControllerAtPath(controllerPath);
+            }
+
+            string walkFbxPath = $"{AnimDir}/HeavyOni_Walk.fbx";
+            AnimationClip walkClip = null;
+            foreach (var obj in AssetDatabase.LoadAllAssetsAtPath(walkFbxPath))
+            {
+                if (obj is AnimationClip clip && !clip.name.StartsWith("__preview__"))
+                {
+                    walkClip = clip;
+                    break;
+                }
+            }
+
+            if (walkClip != null && controller.layers.Length > 0)
+            {
+                var rootStateMachine = controller.layers[0].stateMachine;
+                AnimatorState walkState = rootStateMachine.defaultState;
+                if (walkState == null)
+                {
+                    walkState = rootStateMachine.AddState("Walk");
+                    rootStateMachine.defaultState = walkState;
+                }
+                walkState.motion = walkClip;
+                EditorUtility.SetDirty(controller);
+                Debug.Log("[CharacterPipeline] Configured Walk state with HeavyOni_Walk animation.");
+            }
+        }
+
+        private static void BuildCharacterPrefab()
+        {
+            GameObject modelPrefab = AssetDatabase.LoadAssetAtPath<GameObject>(CharacterModelPath);
+            Material mat = AssetDatabase.LoadAssetAtPath<Material>($"{MatDir}/Mat_HeavyOni.mat");
+            RuntimeAnimatorController animCtrl = AssetDatabase.LoadAssetAtPath<RuntimeAnimatorController>($"{AnimDir}/HeavyOni_Animator.controller");
+
+            if (modelPrefab == null) return;
+
+            GameObject instance = Object.Instantiate(modelPrefab);
+            instance.name = "HeavyOni";
+
+            // Assign Material
+            if (mat != null)
+            {
+                foreach (var renderer in instance.GetComponentsInChildren<Renderer>())
+                {
+                    renderer.sharedMaterial = mat;
+                }
+            }
+
+            // Assign Animator Controller
+            Animator anim = instance.GetComponent<Animator>();
+            if (anim != null && animCtrl != null)
+            {
+                anim.runtimeAnimatorController = animCtrl;
+            }
+
+            PrefabUtility.SaveAsPrefabAsset(instance, PrefabPath);
+            Object.DestroyImmediate(instance);
+            Debug.Log($"[CharacterPipeline] Created Heavy Oni character prefab at: {PrefabPath}");
         }
     }
 }
