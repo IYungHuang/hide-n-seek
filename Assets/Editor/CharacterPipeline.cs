@@ -200,6 +200,14 @@ namespace HideNSeek.EditorTools
                         clip.lockRootRotation = true;
                         clip.lockRootHeightY = true;
                         clip.lockRootPositionXZ = true;
+
+                        // Start Walking has stationary idle standing pose on frames 1-24.
+                        // Trimming to frames 25-85 ensures pure continuous walking stride without standing pause.
+                        if (assetPath.Contains("Walk") && importer.defaultClipAnimations.Length > 0)
+                        {
+                            clip.firstFrame = 25f;
+                            clip.lastFrame = 85f;
+                        }
                     }
                     importer.clipAnimations = clips;
                     dirty = true;

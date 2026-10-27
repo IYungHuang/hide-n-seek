@@ -25,6 +25,9 @@ namespace HideNSeek
             }
         }
 
+        /// <summary>Estimated distance in meters covered per full animation cycle at 1.0x playback speed.</summary>
+        public float StrideDistancePerCycle = 1.35f;
+
         public void Apply(in CharacterPose pose, float deltaTime)
         {
             if (animator == null)
@@ -32,14 +35,17 @@ namespace HideNSeek
                 return;
             }
 
-            // Normalised speed against top chase speed
-            if (pose.Speed01 > 0.05f)
+            float speed = (oni != null) ? oni.PlanarVelocity.magnitude : (pose.Speed01 * 4.5f);
+
+            if (speed > 0.10f)
             {
-                animator.speed = Mathf.Clamp(pose.Speed01 * 1.3f, 0.4f, 1.8f);
+                // Synchronize animation cadence directly to physical velocity so feet stay grounded without skating
+                float targetRate = speed / StrideDistancePerCycle;
+                animator.speed = Mathf.Clamp(targetRate, 0.5f, 2.2f);
             }
             else
             {
-                // Slow subtle breathing movement while stationary
+                // Stationary: subtle slow idle breathing
                 animator.speed = 0.15f;
             }
         }
