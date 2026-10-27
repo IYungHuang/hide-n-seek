@@ -192,11 +192,12 @@ namespace HideNSeek.EditorTools
                 ModelImporterClipAnimation[] clips = importer.defaultClipAnimations;
                 if (clips != null && clips.Length > 0)
                 {
+                    bool isLooping = !assetPath.Contains("Attack") && !assetPath.Contains("Alert") && !assetPath.Contains("Die");
                     foreach (var clip in clips)
                     {
                         clip.name = Path.GetFileNameWithoutExtension(assetPath);
-                        clip.loopTime = true;
-                        clip.loopPose = true;
+                        clip.loopTime = isLooping;
+                        clip.loopPose = isLooping;
                         clip.lockRootRotation = true;
                         clip.lockRootHeightY = true;
                         clip.lockRootPositionXZ = true;
@@ -208,7 +209,7 @@ namespace HideNSeek.EditorTools
                 if (dirty)
                 {
                     importer.SaveAndReimport();
-                    Debug.Log($"[CharacterPipeline] Configured {assetPath} as looping Humanoid animation.");
+                    Debug.Log($"[CharacterPipeline] Configured {assetPath} as Humanoid animation.");
                 }
             }
         }
@@ -222,23 +223,21 @@ namespace HideNSeek.EditorTools
                 controller = AnimatorController.CreateAnimatorControllerAtPath(controllerPath);
             }
 
-            // Ensure "Speed" float parameter exists
-            bool hasSpeedParam = false;
-            foreach (var p in controller.parameters)
-            {
-                if (p.name == "Speed") { hasSpeedParam = true; break; }
-            }
-            if (!hasSpeedParam)
-            {
-                controller.AddParameter("Speed", AnimatorControllerParameterType.Float);
-            }
+            EnsureParameter(controller, "Speed", AnimatorControllerParameterType.Float);
+            EnsureParameter(controller, "Attack", AnimatorControllerParameterType.Trigger);
+            EnsureParameter(controller, "Alert", AnimatorControllerParameterType.Trigger);
 
+            string idleFbxPath = $"{AnimDir}/HeavyOni_Idle.fbx";
             string walkFbxPath = $"{AnimDir}/HeavyOni_Walk.fbx";
             string runFbxPath = $"{AnimDir}/HeavyOni_Run.fbx";
+            string attackFbxPath = $"{AnimDir}/HeavyOni_Attack.fbx";
+
+            AnimationClip idleClip = LoadFirstClip(idleFbxPath);
             AnimationClip walkClip = LoadFirstClip(walkFbxPath);
             AnimationClip runClip = LoadFirstClip(runFbxPath);
+            AnimationClip attackClip = LoadFirstClip(attackFbxPath);
 
-            if (controller.layers.Length > 0 && walkClip != null)
+            if (controller.layers.Length > 0 && idleClip != null && walkClip != null)
             {
                 var rootStateMachine = controller.layers[0].stateMachine;
 
@@ -255,16 +254,43 @@ namespace HideNSeek.EditorTools
                 blendTree.blendParameter = "Speed";
                 blendTree.useAutomaticThresholds = false;
 
-                blendTree.AddChild(walkClip, 0.0f);
+                // 0.0 = Idle, 0.45 = Mutant Walk, 1.0 = Mutant Run
+                blendTree.AddChild(idleClip, 0.0f);
+                blendTree.AddChild(walkClip, 0.45f);
                 if (runClip != null)
                 {
                     blendTree.AddChild(runClip, 1.0f);
                 }
 
                 rootStateMachine.defaultState = locomotionState;
+
+                if (attackClip != null)
+                {
+                    AnimatorState attackState = rootStateMachine.AddState("Attack");
+                    attackState.motion = attackClip;
+
+                    var anyTrans = rootStateMachine.AddAnyStateTransition(attackState);
+                    anyTrans.AddCondition(AnimatorConditionMode.If, 0, "Attack");
+                    anyTrans.duration = 0.12f;
+
+                    var exitTrans = attackState.AddTransition(locomotionState);
+                    exitTrans.hasExitTime = true;
+                    exitTrans.exitTime = 0.88f;
+                    exitTrans.duration = 0.18f;
+                }
+
                 EditorUtility.SetDirty(controller);
-                Debug.Log("[CharacterPipeline] Configured 1D BlendTree Locomotion with Mutant Walk and Run animations.");
+                Debug.Log("[CharacterPipeline] Configured 3-clip Locomotion BlendTree (Idle, Walk, Run) and Attack state.");
             }
+        }
+
+        private static void EnsureParameter(AnimatorController controller, string paramName, AnimatorControllerParameterType type)
+        {
+            foreach (var p in controller.parameters)
+            {
+                if (p.name == paramName) return;
+            }
+            controller.AddParameter(paramName, type);
         }
 
         private static AnimationClip LoadFirstClip(string fbxPath)

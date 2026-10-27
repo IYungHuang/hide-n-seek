@@ -5,11 +5,12 @@ namespace HideNSeek
 {
     /// <summary>
     /// Visual presentation for the Heavy Armored Oni (Rustbound Juggernaut).
-    /// Drives the 1D BlendTree Locomotion (Walk -> Sprint) from <see cref="ICharacterView.Apply(in CharacterPose, float)"/>.
+    /// Drives the 3-state Locomotion BlendTree (Idle -> Walk -> Sprint) from <see cref="ICharacterView.Apply(in CharacterPose, float)"/>.
     /// </summary>
     public sealed class HeavyOniCharacterView : MonoBehaviour, ICharacterView
     {
         private static readonly int SpeedParamId = Animator.StringToHash("Speed");
+        private static readonly int AttackTriggerId = Animator.StringToHash("Attack");
 
         [SerializeField] private Animator animator;
         private OniController oni;
@@ -27,6 +28,14 @@ namespace HideNSeek
             }
         }
 
+        public void TriggerAttack()
+        {
+            if (animator != null)
+            {
+                animator.SetTrigger(AttackTriggerId);
+            }
+        }
+
         public void Apply(in CharacterPose pose, float deltaTime)
         {
             if (animator == null)
@@ -35,22 +44,33 @@ namespace HideNSeek
             }
 
             float currentSpeed = (oni != null) ? oni.PlanarVelocity.magnitude : (pose.Speed01 * 4.5f);
-            float speed01 = Mathf.Clamp01(pose.Speed01);
 
-            // Pass normalized speed to BlendTree: 0.0 = Mutant Walk, 1.0 = Heavy Sprint
-            animator.SetFloat(SpeedParamId, speed01);
-
-            if (currentSpeed > 0.10f)
+            // Map physical speed to BlendTree:
+            // 0.0 m/s = 0.0 (Breathing Idle)
+            // ~2.0 m/s = 0.45 (Mutant Walk)
+            // >= 4.0 m/s = 1.0 (Mutant Sprint)
+            float speedParam;
+            if (currentSpeed < 0.08f)
             {
-                // Synchronize animation cadence directly to physical velocity so feet stay grounded without skating
-                // At patrol walk (~2.0 m/s), rate is ~1.0x. At chase sprint (~4.5 m/s), rate is ~1.15x.
-                float targetRate = Mathf.Lerp(currentSpeed / 1.9f, currentSpeed / 3.8f, speed01);
-                animator.speed = Mathf.Clamp(targetRate, 0.6f, 2.2f);
+                speedParam = 0.0f;
             }
             else
             {
-                // Stationary: subtle slow idle breathing
-                animator.speed = 0.15f;
+                // Smooth ramp from Walk (0.45) at 1.5 m/s to Run (1.0) at 4.2 m/s
+                speedParam = Mathf.Clamp(Mathf.Lerp(0.40f, 1.0f, (currentSpeed - 1.2f) / 3.0f), 0.35f, 1.0f);
+            }
+            animator.SetFloat(SpeedParamId, speedParam);
+
+            if (currentSpeed > 0.08f)
+            {
+                // Synchronize animation cadence directly to physical velocity so feet stay anchored
+                float targetRate = Mathf.Lerp(currentSpeed / 1.8f, currentSpeed / 3.6f, (speedParam - 0.4f) / 0.6f);
+                animator.speed = Mathf.Clamp(targetRate, 0.7f, 2.0f);
+            }
+            else
+            {
+                // Stationary: play heavy breathing idle at natural 1.0x tempo
+                animator.speed = 1.0f;
             }
         }
     }
