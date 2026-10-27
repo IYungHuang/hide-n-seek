@@ -228,10 +228,11 @@ def rig_meshy_oni():
     for v in mesh_obj.data.vertices:
         x, y, z = v.co.x, v.co.y, v.co.z
 
-        # 1. Complete Helmet, Face Visor, Grilles & Cheeks (Gapless Exoskeleton)
-        is_front_head = (abs(x) <= 0.34 and y <= 0.05 and z >= 1.62)
-        is_back_head = (abs(x) <= 0.32 and y > 0.05 and z >= 1.72)
-        if (is_front_head or is_back_head) and head_vg:
+        # 1. Complete Diving Helmet, Face Visor, Snout Grilles, Filter & Breathing Tubes (100% Rigid Exoskeleton)
+        is_snout_and_grille = (abs(x) <= 0.42 and y <= -0.15 and z >= 1.45)
+        is_helmet_dome = (abs(x) <= 0.42 and -0.15 < y <= 0.12 and z >= 1.50)
+        is_collar_side = (0.20 <= abs(x) <= 0.44 and -0.30 <= y <= 0.05 and z >= 1.37)
+        if (is_snout_and_grille or is_helmet_dome or is_collar_side) and head_vg:
             for vg in mesh_obj.vertex_groups:
                 if vg.name != "Head":
                     vg.remove([v.index])
@@ -239,9 +240,9 @@ def rig_meshy_oni():
             h_count += 1
             continue
 
-        # 2. Torso Carapace: Front Chestplate + Back Tanks + Pipes + Collar
-        is_front_chest = (abs(x) <= 0.36 and y <= 0.12 and 1.20 <= z < 1.62)
-        is_back_tanks = (abs(x) <= 0.48 and y > 0.12 and 1.15 <= z <= 2.08)
+        # 2. Torso Carapace: Front Chestplate + Back Oxygen Tanks + Industrial Backpack
+        is_front_chest = (abs(x) <= 0.45 and y <= 0.12 and 1.15 <= z < 1.45)
+        is_back_tanks = (abs(x) <= 0.50 and y > 0.12 and 1.15 <= z <= 2.20)
         if (is_front_chest or is_back_tanks) and chest_vg:
             for vg in mesh_obj.vertex_groups:
                 if vg.name != "Chest":
@@ -251,14 +252,14 @@ def rig_meshy_oni():
             continue
 
         # 3. Shoulder Pauldrons (Forged Iron Plates)
-        if x > 0.34 and 1.38 <= z <= 1.85 and -0.22 <= y <= 0.22 and sh_l_vg:
+        if x > 0.44 and 1.38 <= z <= 1.85 and -0.25 <= y <= 0.25 and sh_l_vg:
             for vg in mesh_obj.vertex_groups:
                 if vg.name != "LeftShoulder":
                     vg.remove([v.index])
             sh_l_vg.add([v.index], 1.0, 'REPLACE')
             sh_count += 1
             continue
-        elif x < -0.34 and 1.38 <= z <= 1.85 and -0.22 <= y <= 0.22 and sh_r_vg:
+        elif x < -0.44 and 1.38 <= z <= 1.85 and -0.25 <= y <= 0.25 and sh_r_vg:
             for vg in mesh_obj.vertex_groups:
                 if vg.name != "RightShoulder":
                     vg.remove([v.index])
