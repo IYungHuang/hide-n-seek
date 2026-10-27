@@ -9,9 +9,52 @@ import bpy
 import math
 from mathutils import Vector, Matrix, Euler
 
-MESHY_FBX = "/Users/appgongyong/Downloads/Meshy_AI_Rustbound_Juggernaut_20261027_generate.fbx"
+MESHY_FBX = "/Users/appgongyong/Downloads/Meshy_AI_Rustbound_Juggernaut_20261027_texture_fbx/Meshy_AI_Rustbound_Juggernaut_20261027_texture.fbx"
 OUT_RIGGED_FBX = os.path.abspath("Assets/Art/Characters/HeavyOni.fbx")
 BLEND_OUT = os.path.expanduser("~/Downloads/3d準備/oni/HeavyOni_Meshy_Rigged.blend")
+
+def setup_material(mesh_obj):
+    tex_dir = os.path.abspath("Assets/Art/Characters/Textures")
+    albedo_p = os.path.join(tex_dir, "HeavyOni_Albedo.png")
+    normal_p = os.path.join(tex_dir, "HeavyOni_Normal.png")
+    metallic_p = os.path.join(tex_dir, "HeavyOni_Metallic.png")
+    emission_p = os.path.join(tex_dir, "HeavyOni_Emission.png")
+
+    mat = bpy.data.materials.new(name="Mat_HeavyOni")
+    mat.use_nodes = True
+    bsdf = next(n for n in mat.node_tree.nodes if n.type == "BSDF_PRINCIPLED")
+
+    if os.path.exists(albedo_p):
+        tex = mat.node_tree.nodes.new('ShaderNodeTexImage')
+        tex.image = bpy.data.images.load(albedo_p)
+        mat.node_tree.links.new(tex.outputs['Color'], bsdf.inputs['Base Color'])
+
+    if os.path.exists(normal_p):
+        norm_tex = mat.node_tree.nodes.new('ShaderNodeTexImage')
+        norm_tex.image = bpy.data.images.load(normal_p)
+        norm_tex.image.colorspace_settings.name = 'Non-Color'
+        norm_node = mat.node_tree.nodes.new('ShaderNodeNormalMap')
+        mat.node_tree.links.new(norm_tex.outputs['Color'], norm_node.inputs['Color'])
+        mat.node_tree.links.new(norm_node.outputs['Normal'], bsdf.inputs['Normal'])
+
+    if os.path.exists(metallic_p):
+        met_tex = mat.node_tree.nodes.new('ShaderNodeTexImage')
+        met_tex.image = bpy.data.images.load(metallic_p)
+        met_tex.image.colorspace_settings.name = 'Non-Color'
+        mat.node_tree.links.new(met_tex.outputs['Color'], bsdf.inputs['Metallic'])
+
+    if os.path.exists(emission_p):
+        e_tex = mat.node_tree.nodes.new('ShaderNodeTexImage')
+        e_tex.image = bpy.data.images.load(emission_p)
+        if 'Emission Color' in bsdf.inputs:
+            mat.node_tree.links.new(e_tex.outputs['Color'], bsdf.inputs['Emission Color'])
+            bsdf.inputs['Emission Strength'].default_value = 2.5
+        elif 'Emission' in bsdf.inputs:
+            mat.node_tree.links.new(e_tex.outputs['Color'], bsdf.inputs['Emission'])
+
+    mesh_obj.data.materials.clear()
+    mesh_obj.data.materials.append(mat)
+    print("Assigned PBR material to mesh.")
 
 def rig_meshy_oni():
     bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -184,6 +227,9 @@ def rig_meshy_oni():
                 chest_vg.add([v.index], 1.0, 'REPLACE')
                 tank_count += 1
         print(f"Reinforced {tank_count} backpack tank vertices to rigid Chest parenting.")
+
+    # 5.5 Setup PBR Material
+    setup_material(mesh_obj)
 
     # 6. Save .blend file
     os.makedirs(os.path.dirname(BLEND_OUT), exist_ok=True)
