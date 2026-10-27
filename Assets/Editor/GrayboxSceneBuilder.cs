@@ -17,6 +17,9 @@ namespace HideNSeek.EditorTools
         private const string FloorHazardTilePath = "Assets/Art/Environment/Floor_Hazard_Tile.fbx";
         private const string FloorSafeTilePath = "Assets/Art/Environment/Floor_Safe_Tile.fbx";
         private const string HazardSpikePath = "Assets/Art/Props/HazardSpike.fbx";
+        private const string BunkerDoorFramePath = "Assets/Art/Props/BunkerDoorFrame.fbx";
+        private const string BunkerDoorFrameMaterialPath = "Assets/Materials/Props/Mat_BunkerDoorFrame.mat";
+        private const string BreachedWallOpeningPath = "Assets/Art/Props/BreachedWallOpening.fbx";
 
         [MenuItem("Hide-N-Seek/Build Graybox Scene")]
         public static void Build()
@@ -93,6 +96,24 @@ namespace HideNSeek.EditorTools
             if (graybox.HazardSpikeModel == null)
             {
                 Debug.LogWarning("No hazard spike model at " + HazardSpikePath + "; hazard spikes stay graybox cubes.");
+            }
+
+            graybox.BunkerDoorFrameModel = AssetDatabase.LoadAssetAtPath<GameObject>(BunkerDoorFramePath);
+            if (graybox.BunkerDoorFrameModel == null)
+            {
+                Debug.LogWarning("No bunker door frame model at " + BunkerDoorFramePath + "; door frames will stay graybox cubes.");
+            }
+
+            graybox.BunkerDoorFrameMaterial = AssetDatabase.LoadAssetAtPath<Material>(BunkerDoorFrameMaterialPath);
+            if (graybox.BunkerDoorFrameMaterial == null)
+            {
+                Debug.LogWarning("No bunker door frame material at " + BunkerDoorFrameMaterialPath);
+            }
+
+            graybox.BreachedWallOpeningModel = AssetDatabase.LoadAssetAtPath<GameObject>(BreachedWallOpeningPath);
+            if (graybox.BreachedWallOpeningModel == null)
+            {
+                Debug.LogWarning("No breached wall opening model at " + BreachedWallOpeningPath);
             }
 
             if (!AssetDatabase.IsValidFolder(SceneFolder))

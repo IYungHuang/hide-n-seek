@@ -38,9 +38,58 @@ namespace HideNSeek.EditorTools
                 }
             }
 
+            // 3. 建立 BunkerDoorFrame PBR 材質
+            BuildBunkerDoorMaterial();
+
             AssetDatabase.SaveAssets();
             AssetDatabase.Refresh();
             Debug.Log("[WallMaterialPipeline] Successfully built all wall and decal materials.");
+        }
+
+        public static void BuildBunkerDoorMaterial()
+        {
+            string texDir = "Assets/Art/Props/Textures";
+            string matDir = "Assets/Materials/Props";
+            Directory.CreateDirectory(matDir);
+
+            string normalPath = $"{texDir}/BunkerDoor_Normal.png";
+            var importer = AssetImporter.GetAtPath(normalPath) as TextureImporter;
+            if (importer != null && importer.textureType != TextureImporterType.NormalMap)
+            {
+                importer.textureType = TextureImporterType.NormalMap;
+                importer.convertToNormalmap = false;
+                importer.SaveAndReimport();
+            }
+
+            string matPath = $"{matDir}/Mat_BunkerDoorFrame.mat";
+            Material mat = AssetDatabase.LoadAssetAtPath<Material>(matPath);
+            if (mat == null)
+            {
+                mat = new Material(Shader.Find("Standard"));
+                AssetDatabase.CreateAsset(mat, matPath);
+            }
+
+            Texture2D albedo = AssetDatabase.LoadAssetAtPath<Texture2D>($"{texDir}/BunkerDoor_Albedo.png");
+            Texture2D normal = AssetDatabase.LoadAssetAtPath<Texture2D>(normalPath);
+            Texture2D metallic = AssetDatabase.LoadAssetAtPath<Texture2D>($"{texDir}/BunkerDoor_Metallic.png");
+
+            mat.shader = Shader.Find("Standard");
+            if (albedo != null) mat.SetTexture("_MainTex", albedo);
+            if (normal != null)
+            {
+                mat.EnableKeyword("_NORMALMAP");
+                mat.SetTexture("_BumpMap", normal);
+                mat.SetFloat("_BumpScale", 1.2f);
+            }
+            if (metallic != null)
+            {
+                mat.EnableKeyword("_METALLICGLOSSMAP");
+                mat.SetTexture("_MetallicGlossMap", metallic);
+            }
+            mat.SetFloat("_Metallic", 0.6f);
+            mat.SetFloat("_Glossiness", 0.45f);
+
+            EditorUtility.SetDirty(mat);
         }
 
         private static void EnsureFolders()
