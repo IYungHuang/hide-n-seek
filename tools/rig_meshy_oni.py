@@ -216,18 +216,22 @@ def rig_meshy_oni():
     
     head_vg = mesh_obj.vertex_groups.get("Head")
     chest_vg = mesh_obj.vertex_groups.get("Chest")
+    sh_l_vg = mesh_obj.vertex_groups.get("LeftShoulder")
+    sh_r_vg = mesh_obj.vertex_groups.get("RightShoulder")
     foot_l_vg = mesh_obj.vertex_groups.get("LeftFoot")
     foot_r_vg = mesh_obj.vertex_groups.get("RightFoot")
     hand_l_vg = mesh_obj.vertex_groups.get("LeftHand")
     hand_r_vg = mesh_obj.vertex_groups.get("RightHand")
 
-    h_count, t_count, fb_count, cl_count = 0, 0, 0, 0
+    h_count, t_count, sh_count, fb_count, cl_count = 0, 0, 0, 0, 0
 
     for v in mesh_obj.data.vertices:
         x, y, z = v.co.x, v.co.y, v.co.z
 
-        # 1. Helmet & Visor (Central sphere/cylinder, never deforms)
-        if abs(x) <= 0.28 and abs(y) <= 0.30 and z >= 1.66 and head_vg:
+        # 1. Complete Helmet, Face Visor, Grilles & Cheeks (Gapless Exoskeleton)
+        is_front_head = (abs(x) <= 0.34 and y <= 0.05 and z >= 1.62)
+        is_back_head = (abs(x) <= 0.32 and y > 0.05 and z >= 1.72)
+        if (is_front_head or is_back_head) and head_vg:
             for vg in mesh_obj.vertex_groups:
                 if vg.name != "Head":
                     vg.remove([v.index])
@@ -236,8 +240,8 @@ def rig_meshy_oni():
             continue
 
         # 2. Torso Carapace: Front Chestplate + Back Tanks + Pipes + Collar
-        is_front_chest = (abs(x) <= 0.35 and y < 0.14 and 1.25 <= z <= 1.76)
-        is_back_tanks = (abs(x) <= 0.48 and y >= 0.14 and 1.15 <= z <= 2.08)
+        is_front_chest = (abs(x) <= 0.36 and y <= 0.12 and 1.20 <= z < 1.62)
+        is_back_tanks = (abs(x) <= 0.48 and y > 0.12 and 1.15 <= z <= 2.08)
         if (is_front_chest or is_back_tanks) and chest_vg:
             for vg in mesh_obj.vertex_groups:
                 if vg.name != "Chest":
@@ -246,7 +250,23 @@ def rig_meshy_oni():
             t_count += 1
             continue
 
-        # 3. Steel Boots (Z < 0.22)
+        # 3. Shoulder Pauldrons (Forged Iron Plates)
+        if x > 0.34 and 1.38 <= z <= 1.85 and -0.22 <= y <= 0.22 and sh_l_vg:
+            for vg in mesh_obj.vertex_groups:
+                if vg.name != "LeftShoulder":
+                    vg.remove([v.index])
+            sh_l_vg.add([v.index], 1.0, 'REPLACE')
+            sh_count += 1
+            continue
+        elif x < -0.34 and 1.38 <= z <= 1.85 and -0.22 <= y <= 0.22 and sh_r_vg:
+            for vg in mesh_obj.vertex_groups:
+                if vg.name != "RightShoulder":
+                    vg.remove([v.index])
+            sh_r_vg.add([v.index], 1.0, 'REPLACE')
+            sh_count += 1
+            continue
+
+        # 4. Steel Boots (Z < 0.22)
         if z < 0.22:
             if x > 0.15 and foot_l_vg:
                 for vg in mesh_obj.vertex_groups:
@@ -263,7 +283,7 @@ def rig_meshy_oni():
                 fb_count += 1
                 continue
 
-        # 4. Metal Claws (|X| > 1.08)
+        # 5. Metal Claws (|X| > 1.08)
         if x > 1.08 and hand_l_vg:
             for vg in mesh_obj.vertex_groups:
                 if vg.name != "LeftHand":
@@ -279,7 +299,7 @@ def rig_meshy_oni():
             cl_count += 1
             continue
 
-    print(f"Rigid Weight Hardening complete: Helmet={h_count}, TorsoCarapace={t_count}, Boots={fb_count}, Claws={cl_count} (Total: {h_count+t_count+fb_count+cl_count} vertices locked)")
+    print(f"Rigid Weight Hardening complete: Helmet={h_count}, TorsoCarapace={t_count}, Pauldrons={sh_count}, Boots={fb_count}, Claws={cl_count} (Total: {h_count+t_count+sh_count+fb_count+cl_count} vertices locked)")
 
     # 5.1 Clean tiny stray weights and normalize
     bpy.context.view_layer.objects.active = mesh_obj
