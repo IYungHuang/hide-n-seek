@@ -844,12 +844,14 @@ namespace HideNSeek
 
             // Fallen door frame lies flat on the floor in front of the breached doorway,
             // shifted slightly along direction so the center walking path remains unobstructed for navigation.
-            Vector3 fallenPos = midpoint + normal * 1.8f + direction * 1.3f + Vector3.up * 0.18f;
+            Vector3 fallenPos = midpoint + normal * 1.8f + direction * 1.3f + Vector3.up * 0.16f;
             Quaternion fallenRot = Quaternion.LookRotation(normal, Vector3.up) * Quaternion.Euler(90f, 15f, 0f);
 
             GameObject fallen = Instantiate(BunkerDoorFrameModel, fallenPos, fallenRot, mazeRoot);
             fallen.name = "FallenDoorFrame";
             fallen.layer = GrayboxLayers.TallWall;
+            // Scale local Z (the 0.8m thickness) so the frame lies low on the ground (0.336m thick)
+            fallen.transform.localScale = new Vector3(1f, 1f, 0.42f);
             foreach (Transform t in fallen.GetComponentsInChildren<Transform>(true))
             {
                 t.gameObject.layer = GrayboxLayers.TallWall;
@@ -862,10 +864,11 @@ namespace HideNSeek
                 }
             }
 
-            // Add BoxCollider for player collision: top of collider is at Y ~ 0.40m (elevated above floor spike threshold)
+            // BoxCollider for player and oni: matches the scaled mesh thickness (0.336m)
+            // Top surface of collider and mesh is at Y ~ 0.33m (well above 0.25m floor spike threshold)
             BoxCollider col = fallen.AddComponent<BoxCollider>();
             col.center = new Vector3(0f, 2.0f, 0f);
-            col.size = new Vector3(3.6f, 4.0f, 0.44f);
+            col.size = new Vector3(3.6f, 4.0f, 0.8f);
         }
 
         private GrayboxGame CreateGame()

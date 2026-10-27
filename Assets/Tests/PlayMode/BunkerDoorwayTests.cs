@@ -113,5 +113,31 @@ namespace HideNSeek.Tests
             Assert.IsFalse(pressure.IsTouchingFloorSpikes(), "Player standing on elevated fallen frame should be immune to floor spikes");
             Assert.IsFalse(pressure.IsStandingOnSpikeFloor, "IsStandingOnSpikeFloor should be false while on top of fallen frame");
         }
+
+        [UnityTest]
+        public IEnumerator OniWalkingOnFallenDoorFrameStepsUpWithoutClipping()
+        {
+            yield return Load(propsEnabled: true);
+
+            GameObject fallen = GameObject.Find("FallenDoorFrame");
+            Assert.IsNotNull(fallen, "FallenDoorFrame must exist when PropsEnabled is true");
+
+            OniController oni = Object.FindObjectOfType<OniController>();
+            Assert.IsNotNull(oni, "OniController must exist");
+
+            // Teleport oni right onto the fallen door frame
+            Vector3 target = new Vector3(fallen.transform.position.x, 1.0f, fallen.transform.position.z);
+            oni.transform.position = target;
+            Physics.SyncTransforms();
+
+            // Run physics for several frames so ResolveGround adapts
+            for (int i = 0; i < 15; i++)
+            {
+                yield return null;
+            }
+
+            float feetY = oni.transform.position.y - oni.CurrentHeight * 0.5f;
+            Assert.Greater(feetY, 0.20f, "Oni feet must step up upon the fallen frame rather than clipping at floor level Y=0");
+        }
     }
 }

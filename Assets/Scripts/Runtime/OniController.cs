@@ -194,6 +194,7 @@ namespace HideNSeek
             System.Array.Clear(seen, 0, seen.Length);
             PassagePlay?.Clear();
             lastPerceived.Clear();
+            currentGroundY = startingRoom != null ? startingRoom.Center.y : 0f;
             standingOnly = false;
 
             if (startingRoom != null)
@@ -308,6 +309,7 @@ namespace HideNSeek
             ResolveScenery();
             ResolveAllies();
             ResolvePlayers();
+            ResolveGround();
             KeepOnlyWhatMoved(beforeScenery);
             TryCatch();
 
@@ -680,6 +682,43 @@ namespace HideNSeek
                     transform.position += pushDir * (overlap * 0.3f);
                 }
             }
+        }
+
+        private float currentGroundY = 0f;
+
+        /// <summary>
+        /// Keeps the oni physically grounded upon floors, props, or fallen door frames so it walks on top of scenery without clipping.
+        /// </summary>
+        private void ResolveGround()
+        {
+            float roomFloorY = startingRoom != null ? startingRoom.Center.y : 0f;
+            Vector3 pos = transform.position;
+            float feetY = pos.y - CurrentHeight * 0.5f;
+
+            // Probe ground/surface height right under the oni's feet
+            Vector3 origin = new Vector3(pos.x, feetY + 0.55f, pos.z);
+            int mask = (1 << 0) | (1 << GrayboxLayers.TallWall);
+
+            float targetGroundY = roomFloorY;
+            if (Physics.SphereCast(new Ray(origin, Vector3.down), 0.22f, out RaycastHit hit, 0.9f, mask, QueryTriggerInteraction.Ignore))
+            {
+                if (hit.normal.y >= 0.6f && hit.point.y >= roomFloorY - 0.1f && hit.point.y <= roomFloorY + 0.6f)
+                {
+                    targetGroundY = hit.point.y;
+                }
+            }
+
+            if (Time.deltaTime > 0f)
+            {
+                currentGroundY = Mathf.MoveTowards(currentGroundY, targetGroundY, 8f * Time.deltaTime);
+            }
+            else
+            {
+                currentGroundY = targetGroundY;
+            }
+
+            float targetCenterY = currentGroundY + CurrentHeight * 0.5f;
+            transform.position = new Vector3(pos.x, targetCenterY, pos.z);
         }
 
         /// <summary>
