@@ -1,0 +1,220 @@
+#!/usr/bin/env python3
+"""
+Imports the high-resolution Meshy Heavy Oni mesh, scales it to 2.15m height,
+aligns the Humanoid Armature to its joints, binds it with Automatic Weights,
+and locks the back tanks to the Chest bone.
+"""
+import os
+import bpy
+import math
+from mathutils import Vector, Matrix, Euler
+
+MESHY_FBX = "/Users/appgongyong/Downloads/Meshy_AI_Rustbound_Juggernaut_20261027_generate.fbx"
+OUT_RIGGED_FBX = os.path.abspath("Assets/Art/Characters/HeavyOni.fbx")
+BLEND_OUT = os.path.expanduser("~/Downloads/3d準備/oni/HeavyOni_Meshy_Rigged.blend")
+
+def rig_meshy_oni():
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    scene = bpy.context.scene
+
+    # 1. Import Meshy FBX
+    bpy.ops.import_scene.fbx(filepath=MESHY_FBX)
+    mesh_objs = [o for o in scene.objects if o.type == 'MESH']
+    if not mesh_objs:
+        raise RuntimeError("No mesh found in FBX!")
+
+    mesh_obj = mesh_objs[0]
+    mesh_obj.name = "HeavyOni"
+    print(f"Imported Mesh: {mesh_obj.name}, original dimensions: {mesh_obj.dimensions}")
+
+    # 2. Scale to 2.18m total height and align feet to Z=0
+    target_height = 2.18
+    scale_factor = target_height / mesh_obj.dimensions.z
+    mesh_obj.scale = (scale_factor, scale_factor, scale_factor)
+    bpy.context.view_layer.objects.active = mesh_obj
+    bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
+
+    # Move feet to Z=0
+    bbox_corners = [mesh_obj.matrix_world @ Vector(corner) for corner in mesh_obj.bound_box]
+    min_z = min(c.z for c in bbox_corners)
+    mesh_obj.location.z -= min_z
+    bpy.ops.object.transform_apply(location=True, rotation=False, scale=False)
+
+    # Re-calculate bounding box
+    bbox_corners = [mesh_obj.matrix_world @ Vector(corner) for corner in mesh_obj.bound_box]
+    final_h = max(c.z for c in bbox_corners) - min(c.z for c in bbox_corners)
+    print(f"Scaled Mesh: dimensions={mesh_obj.dimensions}, height={final_h:.3f}m, min_z={min(c.z for c in bbox_corners):.3f}m")
+
+    # 3. Create Humanoid Armature matched to the Meshy proportions
+    arm_data = bpy.data.armatures.new("HeavyOni_Armature")
+    arm_obj = bpy.data.objects.new("HeavyOni_Armature", arm_data)
+    scene.collection.objects.link(arm_obj)
+    bpy.context.view_layer.objects.active = arm_obj
+
+    bpy.ops.object.mode_set(mode='EDIT')
+    eb = arm_data.edit_bones
+
+    # Hips & Spine
+    hips = eb.new("Hips")
+    hips.head = (0.0, 0.0, 1.10)
+    hips.tail = (0.0, 0.0, 1.25)
+
+    spine = eb.new("Spine")
+    spine.head = (0.0, 0.0, 1.25)
+    spine.tail = (0.0, 0.0, 1.48)
+    spine.parent = hips
+
+    chest = eb.new("Chest")
+    chest.head = (0.0, 0.0, 1.48)
+    chest.tail = (0.0, 0.0, 1.76)
+    chest.parent = spine
+
+    neck = eb.new("Neck")
+    neck.head = (0.0, 0.0, 1.76)
+    neck.tail = (0.0, 0.0, 1.84)
+    neck.parent = chest
+
+    head = eb.new("Head")
+    head.head = (0.0, 0.0, 1.84)
+    head.tail = (0.0, 0.0, 2.15)
+    head.parent = neck
+
+    # Arms (matching A-pose of this mesh: arm span ~ 3.0m, angle ~ 38 deg)
+    sh_l = eb.new("LeftShoulder")
+    sh_l.head = (0.12, 0.0, 1.70)
+    sh_l.tail = (0.38, -0.04, 1.66)
+    sh_l.parent = chest
+
+    arm_l = eb.new("LeftUpperArm")
+    arm_l.head = (0.38, -0.04, 1.66)
+    arm_l.tail = (0.78, -0.16, 1.38)
+    arm_l.parent = sh_l
+
+    forearm_l = eb.new("LeftLowerArm")
+    forearm_l.head = (0.78, -0.16, 1.38)
+    forearm_l.tail = (1.14, -0.28, 1.10)
+    forearm_l.parent = arm_l
+
+    hand_l = eb.new("LeftHand")
+    hand_l.head = (1.14, -0.28, 1.10)
+    hand_l.tail = (1.38, -0.36, 0.90)
+    hand_l.parent = forearm_l
+
+    # Symmetrical Right Arm
+    sh_r = eb.new("RightShoulder")
+    sh_r.head = (-0.12, 0.0, 1.70)
+    sh_r.tail = (-0.38, -0.04, 1.66)
+    sh_r.parent = chest
+
+    arm_r = eb.new("RightUpperArm")
+    arm_r.head = (-0.38, -0.04, 1.66)
+    arm_r.tail = (-0.78, -0.16, 1.38)
+    arm_r.parent = sh_r
+
+    forearm_r = eb.new("RightLowerArm")
+    forearm_r.head = (-0.78, -0.16, 1.38)
+    forearm_r.tail = (-1.14, -0.28, 1.10)
+    forearm_r.parent = arm_r
+
+    hand_r = eb.new("RightHand")
+    hand_r.head = (-1.14, -0.28, 1.10)
+    hand_r.tail = (-1.38, -0.36, 0.90)
+    hand_r.parent = forearm_r
+
+    # Legs
+    up_leg_l = eb.new("LeftUpperLeg")
+    up_leg_l.head = (0.30, 0.0, 1.08)
+    up_leg_l.tail = (0.34, 0.02, 0.58)
+    up_leg_l.parent = hips
+
+    low_leg_l = eb.new("LeftLowerLeg")
+    low_leg_l.head = (0.34, 0.02, 0.58)
+    low_leg_l.tail = (0.36, 0.0, 0.18)
+    low_leg_l.parent = up_leg_l
+
+    foot_l = eb.new("LeftFoot")
+    foot_l.head = (0.36, 0.0, 0.18)
+    foot_l.tail = (0.36, -0.28, 0.0)
+    foot_l.parent = low_leg_l
+
+    up_leg_r = eb.new("RightUpperLeg")
+    up_leg_r.head = (-0.30, 0.0, 1.08)
+    up_leg_r.tail = (-0.34, 0.02, 0.58)
+    up_leg_r.parent = hips
+
+    low_leg_r = eb.new("RightLowerLeg")
+    low_leg_r.head = (-0.34, 0.02, 0.58)
+    low_leg_r.tail = (-0.36, 0.0, 0.18)
+    low_leg_r.parent = up_leg_r
+
+    foot_r = eb.new("RightFoot")
+    foot_r.head = (-0.36, 0.0, 0.18)
+    foot_r.tail = (-0.36, -0.28, 0.0)
+    foot_r.parent = low_leg_r
+
+    # Back Tanks bone
+    tanks = eb.new("BackpackTanks")
+    tanks.head = (0.0, 0.35, 1.45)
+    tanks.tail = (0.0, 0.35, 2.05)
+    tanks.parent = chest
+
+    bpy.ops.object.mode_set(mode='OBJECT')
+
+    # 4. Bind Mesh with Armature using Automatic Weights
+    bpy.ops.object.select_all(action='DESELECT')
+    mesh_obj.select_set(True)
+    arm_obj.select_set(True)
+    bpy.context.view_layer.objects.active = arm_obj
+
+    print("Binding mesh with automatic weights...")
+    bpy.ops.object.parent_set(type='ARMATURE_AUTO')
+
+    # 5. Lock Back Tanks to Chest bone so they never distort
+    # Vertices with Y > 0.22 and Z > 1.30 and abs(X) < 0.48 belong to the backpack tanks
+    chest_vg = mesh_obj.vertex_groups.get("Chest")
+    tanks_vg = mesh_obj.vertex_groups.get("BackpackTanks")
+    if chest_vg:
+        tank_count = 0
+        for v in mesh_obj.data.vertices:
+            if v.co.y > 0.22 and v.co.z > 1.30 and abs(v.co.x) < 0.48:
+                # Remove from limbs/head
+                for vg in mesh_obj.vertex_groups:
+                    if vg.name not in ["Chest", "BackpackTanks"]:
+                        vg.remove([v.index])
+                chest_vg.add([v.index], 1.0, 'REPLACE')
+                tank_count += 1
+        print(f"Reinforced {tank_count} backpack tank vertices to rigid Chest parenting.")
+
+    # 6. Save .blend file
+    os.makedirs(os.path.dirname(BLEND_OUT), exist_ok=True)
+    bpy.ops.wm.save_as_mainfile(filepath=BLEND_OUT)
+    print(f"Saved blend file to: {BLEND_OUT}")
+
+    # 7. Export FBX for Unity
+    os.makedirs(os.path.dirname(OUT_RIGGED_FBX), exist_ok=True)
+    bpy.ops.object.select_all(action='DESELECT')
+    arm_obj.select_set(True)
+    mesh_obj.select_set(True)
+    bpy.context.view_layer.objects.active = arm_obj
+
+    bpy.ops.export_scene.fbx(
+        filepath=OUT_RIGGED_FBX,
+        use_selection=True,
+        global_scale=1.0,
+        apply_unit_scale=True,
+        apply_scale_options='FBX_SCALE_ALL',
+        axis_forward='-Z',
+        axis_up='Y',
+        bake_space_transform=True,
+        object_types={'ARMATURE', 'MESH'},
+        use_mesh_modifiers=True,
+        mesh_smooth_type='FACE',
+        add_leaf_bones=False,
+        primary_bone_axis='Y',
+        secondary_bone_axis='X',
+        armature_nodetype='NULL'
+    )
+    print(f"Exported rigged FBX to: {OUT_RIGGED_FBX}")
+
+if __name__ == "__main__":
+    rig_meshy_oni()
