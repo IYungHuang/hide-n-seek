@@ -33,6 +33,8 @@ namespace HideNSeek
         /// <summary>An out or escaped player stands still: no input, no movement, no noise.</summary>
         public bool Frozen { get; set; }
 
+        public PlayerInputFrame CurrentFrame { get; private set; }
+
         /// <summary>How tall the body is right now; it follows the posture over time and never rises into a roof.</summary>
         public PostureState PostureState => posture ?? (posture = new PostureState(Body));
 
@@ -180,25 +182,14 @@ namespace HideNSeek
             }
 
             PlayerInputFrame frame = InputSource.Read();
+            CurrentFrame = frame;
             HandleLook(frame);
             HandleMove(frame);
             SendPose(GaitTopSpeed(CurrentGait));
 
-            if (Input.GetKeyDown(KeyCode.F))
+            if (frame.UseItem || Input.GetKeyDown(KeyCode.F))
             {
                 GetComponent<PlayerRig>()?.UseTacticalItem();
-            }
-            else if (Input.GetKeyDown(KeyCode.E))
-            {
-                PlayerRig rig = GetComponent<PlayerRig>();
-                if (rig != null && rig.Inventory != null && rig.Inventory.Slot == PickupType.DoorJammer)
-                {
-                    Door door = rig.Peek?.FindDoor();
-                    if (door != null && door.IsClosed && !door.IsBarricaded)
-                    {
-                        rig.UseTacticalItem();
-                    }
-                }
             }
         }
 
@@ -438,7 +429,7 @@ namespace HideNSeek
             IsSprinting = false;
             CurrentGait = Gait.Crouch;
             lastMoveTime = Time.time;
-            pool.Tick(Time.deltaTime, CurrentGait, stamina.Modifiers);
+            // High-speed slide momentum freezes stamina recovery (prevents infinite slide-hop loop)
 
             slideElapsed += Time.deltaTime;
             planar = SlideRules.Step(planar, Time.deltaTime, Slide);

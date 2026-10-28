@@ -378,15 +378,57 @@ namespace HideNSeek
             int injuries = stamina != null ? stamina.InjuryCount : 0;
             Color staColor = injuries > 0 ? TacticalUI.AmberAccent : TacticalUI.CyanAccent;
 
-            float barWidth = inner - 130f;
+            float barWidth = inner - 175f;
             TacticalUI.DrawProgressBar(new Rect(x + 56f, y + 4f, barWidth, 18f), staRatio, staColor);
             int staPct = Mathf.RoundToInt(staRatio * 100f);
-            GUI.Label(new Rect(x + 62f + barWidth, y, 64f, 26f), staPct + "%", labelStyle);
+
+            string gaitStr = "";
+            Color gaitColor = TacticalUI.TextMuted;
+            if (rig.Controller != null)
+            {
+                if (rig.Controller.IsSliding)
+                {
+                    gaitStr = "滑行 (不耗)";
+                    gaitColor = TacticalUI.CyanAccent;
+                }
+                else
+                {
+                    switch (rig.Controller.CurrentGait)
+                    {
+                        case Core.Gait.Sprint:
+                            gaitStr = "衝刺 (-20)";
+                            gaitColor = TacticalUI.RedAccent;
+                            break;
+                        case Core.Gait.Run:
+                            gaitStr = "跑動 (-5)";
+                            gaitColor = TacticalUI.AmberAccent;
+                            break;
+                        case Core.Gait.Walk:
+                            gaitStr = "慢走 (+8)";
+                            gaitColor = TacticalUI.GreenAccent;
+                            break;
+                        case Core.Gait.Crouch:
+                            gaitStr = "蹲伏 (+8)";
+                            gaitColor = TacticalUI.GreenAccent;
+                            break;
+                        default:
+                            gaitStr = "靜止 (+15)";
+                            gaitColor = TacticalUI.CyanAccent;
+                            break;
+                    }
+                }
+            }
+
+            GUIStyle staPctStyle = new GUIStyle(labelStyle) { fontSize = 19 };
+            GUI.Label(new Rect(x + 62f + barWidth, y, 46f, 26f), staPct + "%", staPctStyle);
+
+            GUIStyle gaitStyle = new GUIStyle(labelStyle) { normal = { textColor = gaitColor }, fontSize = 17, alignment = TextAnchor.MiddleRight };
+            GUI.Label(new Rect(x + 110f + barWidth, y, 65f, 26f), gaitStr, gaitStyle);
 
             if (injuries > 0)
             {
-                GUIStyle injStyle = new GUIStyle(labelStyle) { normal = { textColor = TacticalUI.AmberAccent }, fontSize = 20, alignment = TextAnchor.MiddleRight };
-                GUI.Label(new Rect(panel.xMax - 16f - 110f, y, 110f, 26f), "⚠ 負傷 x" + injuries, injStyle);
+                GUIStyle injStyle = new GUIStyle(labelStyle) { normal = { textColor = TacticalUI.AmberAccent }, fontSize = 19, alignment = TextAnchor.MiddleRight };
+                GUI.Label(new Rect(panel.xMax - 16f - 100f, y - 28f, 100f, 24f), "⚠ 負傷 x" + injuries, injStyle);
             }
 
             // Row 3: Lockpicking Equipment / Hairpins
@@ -560,7 +602,7 @@ namespace HideNSeek
                     float promptW = Mathf.Min(480f, half.width - 40f);
                     Rect promptRect = new Rect(half.center.x - promptW * 0.5f, half.yMax - 250f, promptW, 46f);
                     TacticalUI.DrawGlassPanel(promptRect, new Color(0.16f, 0.08f, 0.02f, 0.96f), TacticalUI.AmberAccent, 2.0f);
-                    GUI.Label(promptRect, "【按 E 鍵】安裝戰術門阻器 (卡死門板 · 抗 3 次猛撞)", toastDescStyle);
+                    GUI.Label(promptRect, "【按 F 鍵】安裝戰術阻門器 (卡死門板 · 抗 3 次猛撞)", toastDescStyle);
                 }
             }
 

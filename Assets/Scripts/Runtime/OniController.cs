@@ -791,11 +791,6 @@ namespace HideNSeek
                     continue;
                 }
 
-                if (rig.Controller != null && (rig.Controller.IsSliding || rig.Controller.Posture == Posture.Crouch))
-                {
-                    continue;
-                }
-
                 Vector3 diff = pos - rig.transform.position;
                 diff.y = 0f;
                 float dist = diff.magnitude;

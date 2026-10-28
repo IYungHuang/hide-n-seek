@@ -99,6 +99,20 @@ namespace HideNSeek
                     distance = hit.distance;
                 }
 
+                // Clip vision fan against smoke clouds so visual projection respects vision occlusion
+                Vector3 rayEnd = eye + direction * distance;
+                if (SmokeCloud.IsObscured(eye, rayEnd))
+                {
+                    for (float step = 0.8f; step < distance; step += 0.8f)
+                    {
+                        if (SmokeCloud.IsObscured(eye, eye + direction * step))
+                        {
+                            distance = step;
+                            break;
+                        }
+                    }
+                }
+
                 vertices[i + 1] = new Vector3(eye.x + direction.x * distance, FloorHeight, eye.z + direction.z * distance);
                 colors[i + 1] = new Color(tint.r, tint.g, tint.b, 0.07f * strength);
             }

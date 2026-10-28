@@ -20,7 +20,9 @@ namespace HideNSeek
                 Jump = Input.GetKeyDown(KeyCode.Space),
                 Crouch = Input.GetKeyDown(KeyCode.C),
                 LeanLeft = Input.GetKey(KeyCode.Q),
-                LeanRight = Input.GetKey(KeyCode.E)
+                LeanRight = Input.GetKey(KeyCode.E),
+                Interact = Input.GetKey(KeyCode.E),
+                UseItem = Input.GetKeyDown(KeyCode.F)
             };
         }
     }

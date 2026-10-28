@@ -255,10 +255,11 @@ namespace HideNSeek
                 return;
             }
 
-            PickupType item = Inventory.Use();
+            PickupType item = Inventory.Slot;
             switch (item)
             {
                 case PickupType.MedicalInjector:
+                    Inventory.Use();
                     if (Stamina != null)
                     {
                         Stamina.Modifiers.RemoveByTag(Injuries.Tag);
@@ -271,6 +272,7 @@ namespace HideNSeek
                     break;
 
                 case PickupType.AdrenalineShot:
+                    Inventory.Use();
                     if (Stamina != null)
                     {
                         Stamina.Modifiers.Add(new Modifier
@@ -289,6 +291,7 @@ namespace HideNSeek
                     break;
 
                 case PickupType.DecoyBeacon:
+                    Inventory.Use();
                     {
                         Vector3 camPos = Camera != null ? Camera.transform.position : (transform.position + Vector3.up * 1.5f);
                         Vector3 camFwd = Camera != null ? Camera.transform.forward : transform.forward;
@@ -298,6 +301,7 @@ namespace HideNSeek
                     break;
 
                 case PickupType.SmokeGrenade:
+                    Inventory.Use();
                     {
                         Vector3 spawnPos = transform.position + transform.forward * 1.2f + Vector3.up * 0.4f;
                         SmokeCloud.Create(spawnPos);
@@ -314,28 +318,28 @@ namespace HideNSeek
                         Door door = Peek.FindDoor();
                         if (door != null && door.IsClosed && !door.IsBarricaded)
                         {
+                            Inventory.Use();
                             door.InstallBarricade(3);
                             if (GrayboxAudio.Instance != null)
                             {
                                 GrayboxAudio.Instance.PlayDoorBarricade();
                             }
-                            break;
                         }
                     }
-                    // If not facing closed door, keep in inventory
-                    Inventory.TryEquip(PickupType.DoorJammer);
                     break;
 
                 case PickupType.TacticalFlashlight:
                     if (Flashlight != null)
                     {
-                        Flashlight.TryStrobe();
+                        bool strobed = Flashlight.TryStrobe();
+                        if (strobed && Flashlight.BatteryCharges <= 0)
+                        {
+                            Inventory.Use();
+                        }
                     }
-                    Inventory.TryEquip(PickupType.TacticalFlashlight);
                     break;
 
                 case PickupType.LockpickKit:
-                    Inventory.TryEquip(PickupType.LockpickKit);
                     break;
             }
         }

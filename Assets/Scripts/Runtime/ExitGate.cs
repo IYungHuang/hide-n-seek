@@ -214,7 +214,7 @@ namespace HideNSeek
 
             if (inRange && (State.Stage == ExtractionStage.Locked || State.Stage == ExtractionStage.Lockpicking))
             {
-                isInteracting = Input.GetKey(KeyCode.E);
+                isInteracting = Input.GetKey(KeyCode.E) || (closestRig.Controller != null && closestRig.Controller.CurrentFrame.Interact);
 
                 int pins = closestRig.HairpinCount;
                 bool hasToolkit = closestRig.HasLockpickKit;

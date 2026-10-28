@@ -43,6 +43,7 @@ namespace HideNSeek
         private AudioClip flashlightClick;
         private AudioClip flashlightPop;
         private AudioClip spikeImpale;
+        private AudioClip itemPickup;
         private float nextFootstepAt;
 
         private void Awake()
@@ -82,6 +83,7 @@ namespace HideNSeek
             flashlightClick = CreateFlashlightClick();
             flashlightPop = CreateFlashlightPop();
             spikeImpale = CreateSpikeImpale();
+            itemPickup = CreateItemPickup();
 
             sirenSource = gameObject.AddComponent<AudioSource>();
             sirenSource.playOnAwake = false;
@@ -143,6 +145,7 @@ namespace HideNSeek
             DestroyClip(flashlightClick);
             DestroyClip(flashlightPop);
             DestroyClip(spikeImpale);
+            DestroyClip(itemPickup);
         }
 
         public void PlayFootstep(bool sprinting)
@@ -256,6 +259,30 @@ namespace HideNSeek
         public void PlaySpikeFleshImpale()
         {
             Play(spikeImpale, 0.75f);
+        }
+
+        public void PlayItemPickup()
+        {
+            Play(itemPickup, 0.5f);
+        }
+
+        private AudioClip CreateItemPickup()
+        {
+            const int sampleRate = 44100;
+            const float duration = 0.14f;
+            int samples = (int)(sampleRate * duration);
+            float[] data = new float[samples];
+            for (int i = 0; i < samples; i++)
+            {
+                float t = i / (float)sampleRate;
+                float env = 1f - (i / (float)samples);
+                float f = Mathf.Lerp(520f, 1040f, t / duration);
+                float wave = Mathf.Sin(2f * Mathf.PI * f * t) * 0.6f + Mathf.Sin(4f * Mathf.PI * f * t) * 0.25f;
+                data[i] = wave * env * 0.45f;
+            }
+            AudioClip clip = AudioClip.Create("ItemPickup", samples, 1, sampleRate, false);
+            clip.SetData(data, 0);
+            return clip;
         }
 
         private void Play(AudioClip clip, float volume)

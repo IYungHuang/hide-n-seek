@@ -35,6 +35,12 @@ namespace HideNSeek.Core
 
         /// <summary>Lean right is held. On the keyboard it shares E with the door peek; a door in reach wins.</summary>
         public bool LeanRight;
+
+        /// <summary>Interact / Lockpick / Swap item button (Key E / Gamepad West/Square).</summary>
+        public bool Interact;
+
+        /// <summary>Use tactical item button (Key F / Gamepad Right Trigger or North/Triangle).</summary>
+        public bool UseItem;
     }
 
     /// <summary>Source of player intent. <see cref="Read"/> is called once per frame by the owning controller.</summary>

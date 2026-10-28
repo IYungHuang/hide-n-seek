@@ -48,7 +48,9 @@ namespace HideNSeek
                 Jump = pad.buttonSouth.wasPressedThisFrame,
                 Crouch = pad.buttonEast.wasPressedThisFrame,
                 LeanLeft = pad.dpad.left.isPressed,
-                LeanRight = pad.dpad.right.isPressed
+                LeanRight = pad.dpad.right.isPressed,
+                Interact = pad.buttonWest.isPressed,
+                UseItem = pad.rightTrigger.wasPressedThisFrame || pad.buttonNorth.wasPressedThisFrame
             };
         }
 

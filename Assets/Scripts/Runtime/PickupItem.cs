@@ -330,15 +330,16 @@ namespace HideNSeek
 
                 if (GrayboxAudio.Instance != null)
                 {
-                    GrayboxAudio.Instance.PlayWin();
+                    GrayboxAudio.Instance.PlayItemPickup();
                 }
 
                 Destroy(gameObject);
                 return;
             }
 
-            // If player already has an item, allow pressing E to swap!
-            if (Input.GetKeyDown(KeyCode.E))
+            // If player already has an item, allow pressing E (or Gamepad Interact) to swap!
+            bool swapPressed = Input.GetKeyDown(KeyCode.E) || (rig.Controller != null && rig.Controller.CurrentFrame.Interact);
+            if (swapPressed)
             {
                 PickupType oldType = rig.Inventory.Slot;
                 rig.Inventory.TryEquip(Type);
@@ -348,7 +349,7 @@ namespace HideNSeek
                 BuildVisuals();
                 if (GrayboxAudio.Instance != null)
                 {
-                    GrayboxAudio.Instance.PlayWin();
+                    GrayboxAudio.Instance.PlayItemPickup();
                 }
             }
         }

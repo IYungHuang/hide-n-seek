@@ -139,6 +139,18 @@ namespace HideNSeek
                 return;
             }
 
+            // During extraction holdout / lockpicking in the exit room, environmental floor spikes
+            // are suppressed so the climax focuses purely on the encroaching onis.
+            if (ExitGate.Instance != null &&
+                ExitGate.Instance.State != null &&
+                ExitGate.Instance.State.Stage != Core.ExtractionStage.Locked &&
+                (ExitGate.Instance.transform.position - CurrentRoom.Center).sqrMagnitude < CurrentRoom.Size * CurrentRoom.Size)
+            {
+                Cycle.Reset();
+                SetHazard(CurrentRoom, false);
+                return;
+            }
+
             if (Cycle.Tick(Time.deltaTime))
             {
                 nextDamageAt = 0f;
