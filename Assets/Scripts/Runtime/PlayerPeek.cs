@@ -37,7 +37,7 @@ namespace HideNSeek
             return current != null;
         }
 
-        private Door FindDoor()
+        public Door FindDoor()
         {
             if (Map == null)
             {

@@ -65,6 +65,71 @@ namespace HideNSeek
         public Vector3 HingeA => leaves[0].Hinge;
         public Vector3 HingeB => leaves[1].Hinge;
         public Collider LeafCollider(int index) => leaves[index].Collider;
+        public bool IsClosed => Model != null && Model.IsClosed;
+        public bool IsBarricaded => Model != null && Model.IsBarricaded;
+        public int BarricadeHealth => Model != null ? Model.BarricadeHealth : 0;
+
+        private GameObject barricadeVisual;
+
+        public void InstallBarricade(int hits = 3)
+        {
+            if (Model != null)
+            {
+                Model.Barricade(hits);
+                ApplyPose();
+                SetSolid(true);
+                Physics.SyncTransforms();
+                UpdateBarricadeVisual();
+            }
+        }
+
+        public bool TakeBarricadeHit()
+        {
+            if (Model == null || !Model.IsBarricaded) return true;
+            bool broken = Model.HitBarricade();
+            UpdateBarricadeVisual();
+            if (broken)
+            {
+                SetSolid(false);
+                Physics.SyncTransforms();
+            }
+            return broken;
+        }
+
+        private void UpdateBarricadeVisual()
+        {
+            if (barricadeVisual == null && IsBarricaded)
+            {
+                BuildBarricadeVisual();
+            }
+            if (barricadeVisual != null)
+            {
+                barricadeVisual.SetActive(IsBarricaded);
+            }
+        }
+
+        private void BuildBarricadeVisual()
+        {
+            barricadeVisual = new GameObject("BarricadeJammer");
+            barricadeVisual.transform.SetParent(transform, false);
+            barricadeVisual.transform.localPosition = new Vector3(0f, 1.15f, 0f);
+            barricadeVisual.transform.localRotation = Quaternion.LookRotation(Normal, Vector3.up);
+
+            GameObject bar = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            bar.name = "Bar";
+            bar.transform.SetParent(barricadeVisual.transform, false);
+            float width = Definition != null ? Definition.OpeningWidth * 1.05f : 1.8f;
+            bar.transform.localScale = new Vector3(width, 0.16f, 0.14f);
+            Material mat = new Material(Shader.Find("Standard"))
+            {
+                name = "JammerBarMat",
+                color = new Color(0.92f, 0.58f, 0.16f)
+            };
+            mat.SetFloat("_Metallic", 0.85f);
+            mat.SetFloat("_Glossiness", 0.65f);
+            bar.GetComponent<Renderer>().sharedMaterial = mat;
+            Destroy(bar.GetComponent<Collider>());
+        }
 
         public void Build(
             DoorDefinition definition, RoomId a, RoomId b, Vector3 midpoint, Vector3 direction, Vector3 normal,
@@ -224,6 +289,7 @@ namespace HideNSeek
             peekSide = 0;
             ApplyPose();
             SetSolid(false);
+            UpdateBarricadeVisual();
             Physics.SyncTransforms();
         }
 

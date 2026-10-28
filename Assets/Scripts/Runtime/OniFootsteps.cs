@@ -84,14 +84,15 @@ namespace HideNSeek
             }
 
             walked = 0f;
-            AudioClip clip = crouched ? audio.OniScrapeClip : audio.OniStepClip;
+            bool scrape = crouched || oni.IsSpikeSlowed;
+            AudioClip clip = scrape ? audio.OniScrapeClip : audio.OniStepClip;
             if (clip == null)
             {
                 return;
             }
 
-            LastStepWasScrape = crouched;
-            LastStepVolume = crouched ? ScrapeVolume : oni.State == OniState.Chase ? ChaseVolume : PatrolVolume;
+            LastStepWasScrape = scrape;
+            LastStepVolume = scrape ? ScrapeVolume : oni.State == OniState.Chase ? ChaseVolume : PatrolVolume;
             Steps++;
             if (Ears != null && rigs != null)
             {

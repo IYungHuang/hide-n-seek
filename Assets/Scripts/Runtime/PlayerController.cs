@@ -188,6 +188,18 @@ namespace HideNSeek
             {
                 GetComponent<PlayerRig>()?.UseTacticalItem();
             }
+            else if (Input.GetKeyDown(KeyCode.E))
+            {
+                PlayerRig rig = GetComponent<PlayerRig>();
+                if (rig != null && rig.Inventory != null && rig.Inventory.Slot == PickupType.DoorJammer)
+                {
+                    Door door = rig.Peek?.FindDoor();
+                    if (door != null && door.IsClosed && !door.IsBarricaded)
+                    {
+                        rig.UseTacticalItem();
+                    }
+                }
+            }
         }
 
         /// <summary>A wall or post that stopped the body also took the speed it was carrying into it.</summary>

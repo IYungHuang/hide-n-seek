@@ -1800,9 +1800,19 @@ namespace HideNSeek
                 HairpinPickup.Create(pos, mazeRoot);
             }
 
-            // 2. Spawn Tactical Items with chance of Lockpick Toolkit
-            int count = Mathf.Min(floor.PickupCount, candidates.Count);
-            for (int i = 0; i < count; i++)
+            // 2. Spawn Tactical Items (varied across jammers, smoke grenades, flashlights, decoys, injectors, adrenaline, toolkit)
+            int count = Mathf.Min(Mathf.Max(3, floor.PickupCount + 1), candidates.Count);
+            List<PickupType> availableTypes = new List<PickupType>
+            {
+                PickupType.DoorJammer,
+                PickupType.SmokeGrenade,
+                PickupType.TacticalFlashlight,
+                PickupType.DecoyBeacon,
+                PickupType.MedicalInjector,
+                PickupType.AdrenalineShot
+            };
+
+            for (int i = 0; i < count && candidates.Count > 0; i++)
             {
                 int rIdx = rng.NextInt(candidates.Count);
                 Room room = candidates[rIdx];
@@ -1816,7 +1826,8 @@ namespace HideNSeek
                 }
                 else
                 {
-                    type = (PickupType)(1 + rng.NextInt(3));
+                    int typeIdx = rng.NextInt(availableTypes.Count);
+                    type = availableTypes[typeIdx];
                 }
 
                 float angle = (float)rng.NextInt(360) * Mathf.Deg2Rad;

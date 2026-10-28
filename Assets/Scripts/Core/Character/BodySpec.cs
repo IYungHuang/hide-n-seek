@@ -57,6 +57,21 @@ namespace HideNSeek.Core
         /// <summary>Seconds to drop from standing into a slide: much quicker than crouching.</summary>
         public float SlideDropSeconds = 0.1f;
 
+        /// <summary>Whether this character archetype is susceptible to floor spike hazards.</summary>
+        public bool VulnerableToFloorSpikes = true;
+
+        /// <summary>Speed multiplier applied while limping from a spike puncture.</summary>
+        public float SpikeSlowFactor = 0.5f;
+
+        /// <summary>Duration of the limping slow in seconds.</summary>
+        public float SpikeSlowDuration = 4.0f;
+
+        /// <summary>Whether this character archetype can be stunned by high-beam flashlight strobes.</summary>
+        public bool VulnerableToFlashlightStun = true;
+
+        /// <summary>Duration of the flashlight dazzle stun in seconds.</summary>
+        public float FlashlightStunDuration = 2.5f;
+
         public float HeightOf(Posture posture)
         {
             switch (posture)

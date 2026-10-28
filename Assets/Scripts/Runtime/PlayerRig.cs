@@ -33,6 +33,16 @@ namespace HideNSeek
         public PickupItem NearbyPickup { get; set; }
         public int HairpinCount { get; set; } = 0;
         public bool HasLockpickKit => Inventory != null && Inventory.Slot == Core.PickupType.LockpickKit;
+        public TacticalFlashlight Flashlight { get; private set; }
+
+        private void Start()
+        {
+            if (Flashlight == null)
+            {
+                Flashlight = gameObject.AddComponent<TacticalFlashlight>();
+                Flashlight.Setup(this, Camera);
+            }
+        }
 
         public PlayerView View { get; private set; }
 
@@ -222,6 +232,7 @@ namespace HideNSeek
             Health.ResetHealth();
             Stamina.ResetStamina();
             HairpinCount = 0;
+            Flashlight?.ResetCharges();
             if (Body != null)
             {
                 Body.SetActive(true);
@@ -278,11 +289,53 @@ namespace HideNSeek
                     break;
 
                 case PickupType.DecoyBeacon:
-                    if (Pressure != null && Pressure.CurrentRoom != null && Map != null)
                     {
-                        RoomId roomId = RoomMap.ToId(Pressure.CurrentRoom);
-                        Map.NoiseLog.Add(roomId, roomId, 35f, Pressure.CurrentRoom.Center, Controller);
+                        Vector3 camPos = Camera != null ? Camera.transform.position : (transform.position + Vector3.up * 1.5f);
+                        Vector3 camFwd = Camera != null ? Camera.transform.forward : transform.forward;
+                        Vector3 vel = camFwd * 13f + Vector3.up * 3.2f;
+                        ThrowableCanister.Launch(camPos + camFwd * 0.4f, vel, Map);
                     }
+                    break;
+
+                case PickupType.SmokeGrenade:
+                    {
+                        Vector3 spawnPos = transform.position + transform.forward * 1.2f + Vector3.up * 0.4f;
+                        SmokeCloud.Create(spawnPos);
+                        if (GrayboxAudio.Instance != null)
+                        {
+                            GrayboxAudio.Instance.PlaySmokeHiss();
+                        }
+                    }
+                    break;
+
+                case PickupType.DoorJammer:
+                    if (Peek != null)
+                    {
+                        Door door = Peek.FindDoor();
+                        if (door != null && door.IsClosed && !door.IsBarricaded)
+                        {
+                            door.InstallBarricade(3);
+                            if (GrayboxAudio.Instance != null)
+                            {
+                                GrayboxAudio.Instance.PlayDoorBarricade();
+                            }
+                            break;
+                        }
+                    }
+                    // If not facing closed door, keep in inventory
+                    Inventory.TryEquip(PickupType.DoorJammer);
+                    break;
+
+                case PickupType.TacticalFlashlight:
+                    if (Flashlight != null)
+                    {
+                        Flashlight.TryStrobe();
+                    }
+                    Inventory.TryEquip(PickupType.TacticalFlashlight);
+                    break;
+
+                case PickupType.LockpickKit:
+                    Inventory.TryEquip(PickupType.LockpickKit);
                     break;
             }
         }

@@ -77,6 +77,18 @@ namespace HideNSeek
                     themeColor = new Color(1f, 0.78f, 0.15f); // Amber / Brass
                     CreateLockpickKitVisual(visual.transform, themeColor);
                     break;
+                case PickupType.DoorJammer:
+                    themeColor = new Color(0.95f, 0.52f, 0.12f); // Industrial Orange
+                    CreateDoorJammerVisual(visual.transform, themeColor);
+                    break;
+                case PickupType.SmokeGrenade:
+                    themeColor = new Color(0.85f, 0.88f, 0.95f); // Smoke Silver
+                    CreateSmokeGrenadeVisual(visual.transform, themeColor);
+                    break;
+                case PickupType.TacticalFlashlight:
+                    themeColor = new Color(1.0f, 0.92f, 0.65f); // Warm Flashlight
+                    CreateFlashlightVisual(visual.transform, themeColor);
+                    break;
                 default:
                     themeColor = Color.white;
                     break;
@@ -176,6 +188,70 @@ namespace HideNSeek
             pick2.transform.localRotation = Quaternion.Euler(0f, 0f, 90f);
             pick2.GetComponent<MeshRenderer>().sharedMaterial = metalMat;
             Destroy(pick2.GetComponent<Collider>());
+        }
+
+        private void CreateDoorJammerVisual(Transform parent, Color color)
+        {
+            Material mat = MakeGlowMaterial("JammerMat", color);
+            Material darkMat = MakeGlowMaterial("JammerDarkMat", new Color(0.2f, 0.22f, 0.25f));
+
+            // Telescoping brace bar
+            GameObject bar = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+            bar.transform.SetParent(parent, false);
+            bar.transform.localScale = new Vector3(0.045f, 0.24f, 0.045f);
+            bar.transform.localRotation = Quaternion.Euler(45f, 0f, 0f);
+            bar.GetComponent<MeshRenderer>().sharedMaterial = mat;
+            Destroy(bar.GetComponent<Collider>());
+
+            // Base rubber foot
+            GameObject foot = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            foot.transform.SetParent(parent, false);
+            foot.transform.localPosition = new Vector3(0f, -0.1f, -0.1f);
+            foot.transform.localScale = new Vector3(0.08f, 0.04f, 0.08f);
+            foot.GetComponent<MeshRenderer>().sharedMaterial = darkMat;
+            Destroy(foot.GetComponent<Collider>());
+        }
+
+        private void CreateSmokeGrenadeVisual(Transform parent, Color color)
+        {
+            Material mat = MakeGlowMaterial("SmokeGrenadeMat", color);
+            Material capMat = MakeGlowMaterial("SmokeCapMat", new Color(0.18f, 0.55f, 0.25f));
+
+            GameObject canister = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+            canister.transform.SetParent(parent, false);
+            canister.transform.localScale = new Vector3(0.11f, 0.18f, 0.11f);
+            canister.GetComponent<MeshRenderer>().sharedMaterial = mat;
+            Destroy(canister.GetComponent<Collider>());
+
+            GameObject cap = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+            cap.transform.SetParent(parent, false);
+            cap.transform.localPosition = Vector3.up * 0.19f;
+            cap.transform.localScale = new Vector3(0.06f, 0.04f, 0.06f);
+            cap.GetComponent<MeshRenderer>().sharedMaterial = capMat;
+            Destroy(cap.GetComponent<Collider>());
+        }
+
+        private void CreateFlashlightVisual(Transform parent, Color color)
+        {
+            Material bodyMat = MakeGlowMaterial("FlashlightBodyMat", new Color(0.2f, 0.22f, 0.25f));
+            Material lensMat = MakeGlowMaterial("FlashlightLensMat", color);
+
+            // Flashlight barrel
+            GameObject barrel = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+            barrel.transform.SetParent(parent, false);
+            barrel.transform.localScale = new Vector3(0.05f, 0.22f, 0.05f);
+            barrel.transform.localRotation = Quaternion.Euler(75f, 0f, 0f);
+            barrel.GetComponent<MeshRenderer>().sharedMaterial = bodyMat;
+            Destroy(barrel.GetComponent<Collider>());
+
+            // Front reflector head
+            GameObject head = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+            head.transform.SetParent(parent, false);
+            head.transform.localPosition = new Vector3(0f, 0.06f, 0.2f);
+            head.transform.localScale = new Vector3(0.09f, 0.04f, 0.09f);
+            head.transform.localRotation = Quaternion.Euler(75f, 0f, 0f);
+            head.GetComponent<MeshRenderer>().sharedMaterial = lensMat;
+            Destroy(head.GetComponent<Collider>());
         }
 
         private Material MakeGlowMaterial(string name, Color color)

@@ -268,6 +268,12 @@ namespace HideNSeek
                     return "📡";
                 case Core.PickupType.LockpickKit:
                     return "🧰";
+                case Core.PickupType.DoorJammer:
+                    return "🚪";
+                case Core.PickupType.SmokeGrenade:
+                    return "💨";
+                case Core.PickupType.TacticalFlashlight:
+                    return "🔦";
                 default:
                     return "📦";
             }
@@ -282,9 +288,15 @@ namespace HideNSeek
                 case Core.PickupType.AdrenalineShot:
                     return "[F] 使用 · 8 秒衝刺加速 +25%";
                 case Core.PickupType.DecoyBeacon:
-                    return "[F] 部署 · 聲東擊西誘餌吸引魔王";
+                    return "[F] 投擲 · 拋射金屬罐聲東擊西調虎離山";
                 case Core.PickupType.LockpickKit:
                     return "[被動] 開鎖速度提升 2.5 倍且不消耗髮夾";
+                case Core.PickupType.DoorJammer:
+                    return "[F / 面門按 E] 安裝卡死門板 (抗魔王 3 次猛砸)";
+                case Core.PickupType.SmokeGrenade:
+                    return "[F] 投擲 · 爆發 3.5m 濃霧遮蔽魔王視線 5s";
+                case Core.PickupType.TacticalFlashlight:
+                    return "[F] 爆閃 · 強光致盲正面魔王 2.5s (電量有限)";
                 default:
                     return "";
             }
@@ -399,6 +411,10 @@ namespace HideNSeek
             {
                 string itemIcon = GetItemIcon(rig.Inventory.Slot);
                 string itemName = Core.TacticalItemInfo.GetName(rig.Inventory.Slot);
+                if (rig.Inventory.Slot == Core.PickupType.TacticalFlashlight && rig.Flashlight != null)
+                {
+                    itemName += " (⚡ 電量: " + rig.Flashlight.BatteryCharges + "/3)";
+                }
                 string shortDesc = GetShortItemSummary(rig.Inventory.Slot);
                 GUI.Label(new Rect(itemRect.x + 12f, itemRect.y + 4f, itemRect.width - 24f, 28f), itemIcon + " " + itemName, itemTitleStyle);
                 GUI.Label(new Rect(itemRect.x + 12f, itemRect.y + 32f, itemRect.width - 24f, 24f), shortDesc, itemSubStyle);
@@ -532,6 +548,19 @@ namespace HideNSeek
                             GUI.Label(new Rect(promptRect.x, promptRect.y + 32f, promptRect.width, 22f), "需要在迷宮房間中搜尋【開鎖髮夾】或【開鎖工具包】！", toastDescStyle);
                         }
                     }
+                }
+            }
+
+            // Barricade Door Prompt when holding DoorJammer and facing a door
+            if (rig.Inventory != null && rig.Inventory.Slot == Core.PickupType.DoorJammer && rig.Peek != null)
+            {
+                Door targetDoor = rig.Peek.FindDoor();
+                if (targetDoor != null && targetDoor.IsClosed && !targetDoor.IsBarricaded)
+                {
+                    float promptW = Mathf.Min(480f, half.width - 40f);
+                    Rect promptRect = new Rect(half.center.x - promptW * 0.5f, half.yMax - 250f, promptW, 46f);
+                    TacticalUI.DrawGlassPanel(promptRect, new Color(0.16f, 0.08f, 0.02f, 0.96f), TacticalUI.AmberAccent, 2.0f);
+                    GUI.Label(promptRect, "【按 E 鍵】安裝戰術門阻器 (卡死門板 · 抗 3 次猛撞)", toastDescStyle);
                 }
             }
 

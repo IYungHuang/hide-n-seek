@@ -6,7 +6,10 @@ namespace HideNSeek.Core
         MedicalInjector = 1,
         AdrenalineShot = 2,
         DecoyBeacon = 3,
-        LockpickKit = 4
+        LockpickKit = 4,
+        DoorJammer = 5,
+        SmokeGrenade = 6,
+        TacticalFlashlight = 7
     }
 
     public static class TacticalItemInfo
@@ -20,9 +23,15 @@ namespace HideNSeek.Core
                 case PickupType.AdrenalineShot:
                     return "腎上腺素";
                 case PickupType.DecoyBeacon:
-                    return "誘餌信標";
+                    return "金屬噪聲罐";
                 case PickupType.LockpickKit:
                     return "開鎖工具包";
+                case PickupType.DoorJammer:
+                    return "戰術門阻器";
+                case PickupType.SmokeGrenade:
+                    return "滅火煙霧彈";
+                case PickupType.TacticalFlashlight:
+                    return "老舊強光手電筒";
                 default:
                     return "無道具";
             }
@@ -37,9 +46,15 @@ namespace HideNSeek.Core
                 case PickupType.AdrenalineShot:
                     return "8 秒內移動速度 +25% 且體力快速回復";
                 case PickupType.DecoyBeacon:
-                    return "部署聲東擊西信標，發出巨響將全場魔王吸引至此";
+                    return "按 F 投擲拋射金屬罐，碰撞聲東擊西引誘魔王轉向";
                 case PickupType.LockpickKit:
                     return "專業開鎖工具，開鎖速度提升 2.5 倍且不消耗髮夾";
+                case PickupType.DoorJammer:
+                    return "對關閉的門長按 E 安裝卡死，魔王需猛砸 3 下才能破門";
+                case PickupType.SmokeGrenade:
+                    return "按 F 投擲爆開 3.5m 濃霧，阻斷魔王視野錐 5 秒";
+                case PickupType.TacticalFlashlight:
+                    return "微光探路，按 F 爆閃強光晃瞎正面魔王 2.5 秒 (電量有限)";
                 default:
                     return "";
             }

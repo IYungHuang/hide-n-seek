@@ -36,6 +36,13 @@ namespace HideNSeek
         private AudioClip lockSuccess;
         private AudioClip alarmSiren;
         private AudioClip gateOpened;
+        private AudioClip doorBarricade;
+        private AudioClip doorBash;
+        private AudioClip canClatter;
+        private AudioClip smokeHiss;
+        private AudioClip flashlightClick;
+        private AudioClip flashlightPop;
+        private AudioClip spikeImpale;
         private float nextFootstepAt;
 
         private void Awake()
@@ -68,6 +75,13 @@ namespace HideNSeek
             lockSuccess = CreateLockSuccess();
             alarmSiren = CreateAlarmSiren();
             gateOpened = CreateGateOpened();
+            doorBarricade = CreateDoorBarricade();
+            doorBash = CreateDoorBash();
+            canClatter = CreateCanClatter();
+            smokeHiss = CreateSmokeHiss();
+            flashlightClick = CreateFlashlightClick();
+            flashlightPop = CreateFlashlightPop();
+            spikeImpale = CreateSpikeImpale();
 
             sirenSource = gameObject.AddComponent<AudioSource>();
             sirenSource.playOnAwake = false;
@@ -122,6 +136,13 @@ namespace HideNSeek
             DestroyClip(lockSuccess);
             DestroyClip(alarmSiren);
             DestroyClip(gateOpened);
+            DestroyClip(doorBarricade);
+            DestroyClip(doorBash);
+            DestroyClip(canClatter);
+            DestroyClip(smokeHiss);
+            DestroyClip(flashlightClick);
+            DestroyClip(flashlightPop);
+            DestroyClip(spikeImpale);
         }
 
         public void PlayFootstep(bool sprinting)
@@ -200,6 +221,41 @@ namespace HideNSeek
         public void PlayGateOpened()
         {
             Play(gateOpened, 0.7f);
+        }
+
+        public void PlayDoorBarricade()
+        {
+            Play(doorBarricade, 0.6f);
+        }
+
+        public void PlayDoorBash()
+        {
+            Play(doorBash, 0.85f);
+        }
+
+        public void PlayCanClatter()
+        {
+            Play(canClatter, 0.65f);
+        }
+
+        public void PlaySmokeHiss()
+        {
+            Play(smokeHiss, 0.75f);
+        }
+
+        public void PlayFlashlightClick()
+        {
+            Play(flashlightClick, 0.45f);
+        }
+
+        public void PlayFlashlightPop()
+        {
+            Play(flashlightPop, 0.8f);
+        }
+
+        public void PlaySpikeFleshImpale()
+        {
+            Play(spikeImpale, 0.75f);
         }
 
         private void Play(AudioClip clip, float volume)
@@ -425,6 +481,103 @@ namespace HideNSeek
                 float e = Mathf.Sin(2f * Mathf.PI * 659.25f * time);
                 float g = Mathf.Sin(2f * Mathf.PI * 783.99f * time);
                 return (c + e + g) * 0.33f * env;
+            });
+        }
+
+        private static AudioClip CreateDoorBarricade()
+        {
+            const float duration = 0.28f;
+            System.Random rand = new System.Random(103);
+            return CreateClip("DoorBarricade", duration, time =>
+            {
+                float env = Mathf.Exp(-time * 16f);
+                float noise = (float)(rand.NextDouble() * 2.0 - 1.0);
+                float clank = Mathf.Sin(2f * Mathf.PI * 340f * time);
+                return (clank * 0.65f + noise * 0.35f) * env;
+            });
+        }
+
+        private static AudioClip CreateDoorBash()
+        {
+            const float duration = 0.45f;
+            System.Random rand = new System.Random(211);
+            float smoothed = 0f;
+            return CreateClip("DoorBash", duration, time =>
+            {
+                float env = Mathf.Exp(-time * 9.5f);
+                float noise = (float)(rand.NextDouble() * 2.0 - 1.0);
+                smoothed += (noise - smoothed) * 0.25f;
+                float boom = Mathf.Sin(2f * Mathf.PI * 65f * time) + Mathf.Sin(2f * Mathf.PI * 130f * time) * 0.5f;
+                return (boom * 0.7f + smoothed * 0.8f) * env;
+            });
+        }
+
+        private static AudioClip CreateCanClatter()
+        {
+            const float duration = 0.55f;
+            System.Random rand = new System.Random(521);
+            return CreateClip("CanClatter", duration, time =>
+            {
+                float env1 = Mathf.Exp(-time * 25f);
+                float env2 = time > 0.12f ? Mathf.Exp(-(time - 0.12f) * 22f) : 0f;
+                float env3 = time > 0.26f ? Mathf.Exp(-(time - 0.26f) * 18f) : 0f;
+                float ping1 = Mathf.Sin(2f * Mathf.PI * 1650f * time) * env1;
+                float ping2 = Mathf.Sin(2f * Mathf.PI * 1920f * time) * env2;
+                float ping3 = Mathf.Sin(2f * Mathf.PI * 1420f * time) * env3;
+                float noise = (float)(rand.NextDouble() * 2.0 - 1.0) * (env1 + env2) * 0.2f;
+                return (ping1 + ping2 * 0.8f + ping3 * 0.6f + noise) * 0.65f;
+            });
+        }
+
+        private static AudioClip CreateSmokeHiss()
+        {
+            const float duration = 1.1f;
+            System.Random rand = new System.Random(887);
+            float filter = 0f;
+            return CreateClip("SmokeHiss", duration, time =>
+            {
+                float env = Mathf.Min(1f, time * 15f) * Mathf.Exp(-time * 1.8f);
+                float noise = (float)(rand.NextDouble() * 2.0 - 1.0);
+                filter += (noise - filter) * 0.45f;
+                return filter * env * 0.85f;
+            });
+        }
+
+        private static AudioClip CreateFlashlightClick()
+        {
+            const float duration = 0.04f;
+            return CreateClip("FlashlightClick", duration, time =>
+            {
+                float env = Mathf.Exp(-time * 120f);
+                return Mathf.Sin(2f * Mathf.PI * 2600f * time) * env * 0.5f;
+            });
+        }
+
+        private static AudioClip CreateFlashlightPop()
+        {
+            const float duration = 0.32f;
+            System.Random rand = new System.Random(409);
+            return CreateClip("FlashlightPop", duration, time =>
+            {
+                float popEnv = Mathf.Exp(-time * 45f);
+                float buzzEnv = Mathf.Exp(-time * 8f);
+                float pop = Mathf.Sin(2f * Mathf.PI * 850f * time) * popEnv * 0.8f;
+                float buzz = Mathf.Sin(2f * Mathf.PI * 120f * time) * buzzEnv * 0.4f;
+                float noise = (float)(rand.NextDouble() * 2.0 - 1.0) * popEnv * 0.35f;
+                return (pop + buzz + noise) * 0.8f;
+            });
+        }
+
+        private static AudioClip CreateSpikeImpale()
+        {
+            const float duration = 0.45f;
+            System.Random rand = new System.Random(601);
+            return CreateClip("SpikeImpale", duration, time =>
+            {
+                float env = Mathf.Exp(-time * 11f);
+                float stab = Mathf.Sin(2f * Mathf.PI * 160f * time) * env;
+                float crunch = (float)(rand.NextDouble() * 2.0 - 1.0) * env * 0.7f;
+                return (stab * 0.65f + crunch * 0.75f) * 0.85f;
             });
         }
 

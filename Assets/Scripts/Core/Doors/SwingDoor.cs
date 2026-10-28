@@ -43,6 +43,31 @@ namespace HideNSeek.Core
         /// <summary>The wanted opening was cut short by an obstacle.</summary>
         public bool IsJammed { get; private set; }
 
+        /// <summary>Barricade hit points remaining (0 = normal door, >0 = locked shut by door jammer).</summary>
+        public int BarricadeHealth { get; private set; }
+        public bool IsBarricaded => BarricadeHealth > 0;
+
+        public void Barricade(int hits = 3)
+        {
+            BarricadeHealth = hits;
+            Angle = 0f;
+        }
+
+        public bool HitBarricade()
+        {
+            if (BarricadeHealth > 0)
+            {
+                BarricadeHealth--;
+                return BarricadeHealth <= 0;
+            }
+            return true;
+        }
+
+        public void ClearBarricade()
+        {
+            BarricadeHealth = 0;
+        }
+
         public SwingDoor(DoorDefinition definition)
         {
             def = definition;
@@ -57,6 +82,7 @@ namespace HideNSeek.Core
             hasNoise = false;
             pendingNoise = 0f;
             IsJammed = false;
+            BarricadeHealth = 0;
         }
 
         public bool TryTakeNoise(out float loudness)
@@ -72,6 +98,13 @@ namespace HideNSeek.Core
         /// <param name="blockClose">Someone is still standing in the doorway: the door may open further but must not swing back onto them.</param>
         public void Tick(float deltaTime, DoorPush push, int peekSide, float maxOpenAngle, bool blockClose = false)
         {
+            if (IsBarricaded)
+            {
+                Angle = 0f;
+                IsJammed = push.Side != 0;
+                return;
+            }
+
             int side = ResolvePushSide(push.Side, true);
 
             float wanted;

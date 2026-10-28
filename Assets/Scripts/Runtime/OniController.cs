@@ -62,11 +62,44 @@ namespace HideNSeek
         /// <summary>The oni's wind: a long chase leaves it spent and slow.</summary>
         public OniStamina Stamina { get; } = new OniStamina();
 
-        /// <summary>How much the oni can still give: a spent oni has nothing left (it drops to its walk).</summary>
-        public float CurrentEffort => Stamina.IsExhausted ? 0f : 1f;
+        public float SpikeSlowTimer { get; private set; }
+        public float StunTimer { get; private set; }
+        public bool IsSpikeSlowed => SpikeSlowTimer > 0f;
+        public bool IsStunned => StunTimer > 0f;
+
+        private float timeSinceChased;
+        private float lastDoorBashTime = -999f;
+
+        /// <summary>How much the oni can still give: smoothly drops as stamina depletes, drops to 0 when exhausted.</summary>
+        public float CurrentEffort
+        {
+            get
+            {
+                if (Stamina.IsExhausted) return 0f;
+                float ratio = Stamina.Ratio;
+                if (ratio >= 0.5f) return 1f;
+                return Mathf.Lerp(0.2f, 1f, ratio / 0.5f);
+            }
+        }
 
         /// <summary>Chase speed right now: a spent oni only manages a patrol walk.</summary>
         public float CurrentChaseSpeed => Effort.TopSpeed(PatrolSpeed, ChaseSpeed, CurrentEffort);
+
+        public void ApplyStun(float duration)
+        {
+            StunTimer = Mathf.Max(StunTimer, duration);
+            TriggerRoar();
+        }
+
+        public void TriggerAttack()
+        {
+            GetComponentInChildren<HeavyOniCharacterView>()?.TriggerAttack();
+        }
+
+        public void TriggerRoar()
+        {
+            GetComponentInChildren<HeavyOniCharacterView>()?.TriggerRoar();
+        }
 
         public Vector3 Velocity { get; private set; }
 
@@ -247,7 +280,33 @@ namespace HideNSeek
             }
 
             LastIntent = intent;
-            Stamina.Tick(Time.deltaTime, intent.State == OniState.Chase);
+
+            if (intent.State == OniState.Chase)
+            {
+                timeSinceChased = 0f;
+                Stamina.Tick(Time.deltaTime, true);
+            }
+            else
+            {
+                timeSinceChased += Time.deltaTime;
+                if (timeSinceChased >= 1.5f)
+                {
+                    Stamina.Tick(Time.deltaTime, false);
+                }
+            }
+
+            if (SpikeSlowTimer > 0f)
+            {
+                SpikeSlowTimer = Mathf.Max(0f, SpikeSlowTimer - Time.deltaTime);
+            }
+
+            if (StunTimer > 0f)
+            {
+                StunTimer = Mathf.Max(0f, StunTimer - Time.deltaTime);
+            }
+
+            CheckSpikeHazard();
+
             if (!intent.Hold)
             {
                 IsAtAmbushSpot = false;
@@ -471,12 +530,17 @@ namespace HideNSeek
             return false;
         }
 
-        /// <summary>One rule for seeing: the player is inside the vision cone and nothing (wall, door leaf, another player) is in the way.</summary>
+        /// <summary>One rule for seeing: the player is inside the vision cone and nothing (wall, door leaf, another player, smoke cloud) is in the way.</summary>
         public bool EvaluateSight(PlayerRig target)
         {
             Vector3 eye = EyePosition;
             Vector3 head = target.Controller.SightPoint;
             Vector3 facing = transform.forward;
+
+            if (SmokeCloud.IsObscured(eye, head))
+            {
+                return false;
+            }
 
             if (!VisionCone.Contains(
                     eye.x, eye.z, facing.x, facing.z, head.x, head.z,
@@ -999,9 +1063,81 @@ namespace HideNSeek
             }
         }
 
+        private void CheckSpikeHazard()
+        {
+            if (CurrentRoom == null || CurrentRoom.Hazard == null || !CurrentRoom.Hazard.IsActive)
+            {
+                return;
+            }
+
+            if (Body == null || !Body.VulnerableToFloorSpikes || SpikeSlowTimer > 0f)
+            {
+                return;
+            }
+
+            float roomFloorY = CurrentRoom.Center.y;
+            float feetY = transform.position.y - appliedHeight * 0.5f;
+            if (feetY > roomFloorY + 0.3f)
+            {
+                return;
+            }
+
+            SpikeSlowTimer = Body.SpikeSlowDuration;
+            if (GrayboxAudio.Instance != null)
+            {
+                GrayboxAudio.Instance.PlaySpikeFleshImpale();
+            }
+            TriggerRoar();
+        }
+
+        private bool CheckBarricadedDoorBash()
+        {
+            if (map == null || map.Doors == null) return false;
+
+            foreach (Door door in map.Doors)
+            {
+                if (door == null || !door.IsBarricaded) continue;
+
+                Vector3 diff = door.Midpoint - transform.position;
+                diff.y = 0f;
+                if (diff.sqrMagnitude <= 1.8f * 1.8f)
+                {
+                    Vector3 toDoor = diff.normalized;
+                    if (Vector3.Dot(transform.forward, toDoor) > 0.15f)
+                    {
+                        if (Time.time - lastDoorBashTime >= 1.15f)
+                        {
+                            lastDoorBashTime = Time.time;
+                            TriggerAttack();
+                            StunTimer = 0.45f;
+                            if (GrayboxAudio.Instance != null)
+                            {
+                                GrayboxAudio.Instance.PlayDoorBash();
+                            }
+                            door.TakeBarricadeHit();
+                        }
+                        return true;
+                    }
+                }
+            }
+
+            return false;
+        }
+
         private float SpeedFactor()
         {
+            if (StunTimer > 0f)
+            {
+                return 0f;
+            }
+
             float factor = 1f;
+
+            if (SpikeSlowTimer > 0f && Body != null)
+            {
+                factor *= Body.SpikeSlowFactor;
+            }
+
             foreach (Door door in map.Doors)
             {
                 if (!door.IsJammed)
@@ -1023,6 +1159,11 @@ namespace HideNSeek
 
         private void Move(OniIntent intent)
         {
+            if (CheckBarricadedDoorBash())
+            {
+                return;
+            }
+
             Room next = map.Get(intent.NextRoom);
             Vector3 target = next.Center;
             PlayerRig pursued = null;
