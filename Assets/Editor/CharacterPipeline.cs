@@ -124,6 +124,12 @@ namespace HideNSeek.EditorTools
                 dirty = true;
             }
 
+            if (Mathf.Abs(importer.globalScale - 1.0f) > 0.001f)
+            {
+                importer.globalScale = 1.0f;
+                dirty = true;
+            }
+
             if (!importer.materialImportMode.Equals(ModelImporterMaterialImportMode.None))
             {
                 importer.materialImportMode = ModelImporterMaterialImportMode.None;
@@ -391,6 +397,12 @@ namespace HideNSeek.EditorTools
             if (importer.animationType != ModelImporterAnimationType.Human)
             {
                 importer.animationType = ModelImporterAnimationType.Human;
+                dirty = true;
+            }
+
+            if (Mathf.Abs(importer.globalScale - 1.0f) > 0.001f)
+            {
+                importer.globalScale = 1.0f;
                 dirty = true;
             }
 
