@@ -38,10 +38,10 @@ namespace HideNSeek.Tests
             Assert.NotNull(effect, "Player Camera should have RetroIndustrialCameraEffect component attached");
             Assert.AreSame(effect, rig.PostProcess, "PlayerRig.PostProcess reference should match Camera component");
 
-            Assert.Greater(effect.Distortion, 0f, "CRT distortion should be positive for subtle curvature");
-            Assert.Greater(effect.ChromaticAberration, 0f, "Chromatic aberration should be active");
-            Assert.Greater(effect.ScanlineIntensity, 0f, "Scanlines should be active");
-            Assert.Greater(effect.VignetteIntensity, 0f, "Vignette should be active");
+            Assert.Greater(effect.Curvature, 0f, "CRT spherical curvature should be active for convex glass effect");
+            Assert.Greater(effect.PhosphorMask, 0f, "RGB phosphor aperture mask should be active");
+            Assert.Greater(effect.ScanlineDarkness, 0f, "Scanlines beam gap should be active");
+            Assert.Greater(effect.Vignette, 0f, "Tube vignette should be active");
         }
 
         [UnityTest]

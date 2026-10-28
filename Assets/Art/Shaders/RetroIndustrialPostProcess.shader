@@ -3,18 +3,35 @@ Shader "HideNSeek/RetroIndustrialPostProcess"
     Properties
     {
         _MainTex ("Base (RGB)", 2D) = "white" {}
-        _VignetteIntensity ("Vignette Intensity", Range(0, 1)) = 0.50
-        _VignetteColor ("Vignette Color", Color) = (0.01, 0.012, 0.018, 1.0)
-        _ScanlineIntensity ("Scanline Intensity", Range(0, 0.5)) = 0.18
+
+        [Header(Convex Glass Optics)]
+        _Curvature ("Spherical Glass Curvature", Range(0.0, 0.25)) = 0.09
+        _CornerRoundness ("Bezel Corner Roundness", Range(10.0, 60.0)) = 24.0
+        _BezelSmoothness ("Bezel Edge Smoothness", Range(0.001, 0.05)) = 0.012
+        _GlassReflection ("Glass Specular Reflection", Range(0.0, 0.25)) = 0.05
+
+        [Header(Phosphor and Electron Beam)]
         _ScanlineCount ("Scanline Count", Float) = 360.0
-        _ChromaticAberration ("Chromatic Aberration", Range(0, 0.05)) = 0.007
-        _Distortion ("Distortion (Curvature)", Range(-0.15, 0.15)) = 0.045
-        _FilmGrain ("Film Grain", Range(0, 0.15)) = 0.045
-        _Contrast ("Contrast", Range(0.5, 2.0)) = 1.18
-        _Saturation ("Saturation", Range(0.0, 2.0)) = 0.82
-        _EmissiveBoost ("Emissive Boost", Range(1.0, 3.0)) = 1.50
+        _ScanlineDarkness ("Scanline Beam Gap Darkness", Range(0.0, 0.85)) = 0.42
+        _BeamBloom ("Dynamic Beam Blooming", Range(0.0, 1.0)) = 0.65
+        _PhosphorMask ("RGB Phosphor Mask Intensity", Range(0.0, 1.0)) = 0.38
+        _ChromaSmear ("Horizontal Chroma Bleed", Range(0.0, 0.008)) = 0.0022
+
+        [Header(CCTV Signal and Atmosphere)]
+        _TapeRollNoise ("Tracking Roll Bar Intensity", Range(0.0, 0.15)) = 0.035
+        _Flicker60Hz ("60Hz Electron Hum", Range(0.0, 0.05)) = 0.018
+        _Vignette ("Tube Edge Vignette", Range(0.0, 1.0)) = 0.45
+        _FilmGrain ("Analog Sensor Noise", Range(0.0, 0.1)) = 0.032
+
+        [Header(Surveillance Color Grading)]
+        _Contrast ("Contrast", Range(0.8, 1.8)) = 1.15
+        _Saturation ("Saturation", Range(0.4, 1.4)) = 0.86
+        _EmissiveBoost ("Emissive Highlight Boost", Range(1.0, 2.5)) = 1.45
+        _ColdTint ("Cold Surveillance Tint", Color) = (0.92, 1.03, 1.02, 1.0)
+
+        [Header(Dynamic Feedback)]
         _DamageFlash ("Damage / Alarm Flash Intensity", Range(0, 1)) = 0.0
-        _DamageColor ("Damage Flash Color", Color) = (0.75, 0.05, 0.05, 1.0)
+        _DamageColor ("Damage Flash Color", Color) = (0.85, 0.05, 0.05, 1.0)
     }
     SubShader
     {
@@ -29,82 +46,158 @@ Shader "HideNSeek/RetroIndustrialPostProcess"
 
             sampler2D _MainTex;
             float4 _MainTex_TexelSize;
-            float _VignetteIntensity;
-            float4 _VignetteColor;
-            float _ScanlineIntensity;
+
+            float _Curvature;
+            float _CornerRoundness;
+            float _BezelSmoothness;
+            float _GlassReflection;
+
             float _ScanlineCount;
-            float _ChromaticAberration;
-            float _Distortion;
+            float _ScanlineDarkness;
+            float _BeamBloom;
+            float _PhosphorMask;
+            float _ChromaSmear;
+
+            float _TapeRollNoise;
+            float _Flicker60Hz;
+            float _Vignette;
             float _FilmGrain;
+
             float _Contrast;
             float _Saturation;
             float _EmissiveBoost;
+            float4 _ColdTint;
+
             float _DamageFlash;
             float4 _DamageColor;
 
-            // Radial barrel curvature
-            float2 DistortUV(float2 uv, float k)
+            // Physical spherical convex lens distortion
+            float2 DistortSpherical(float2 uv, float k)
             {
-                float2 centered = uv - 0.5;
-                float r2 = dot(centered, centered);
-                float f = 1.0 + r2 * k;
-                return 0.5 + centered * f;
+                float2 p = (uv - 0.5) * 2.0;
+                float r2 = dot(p, p);
+                float f = 1.0 + r2 * (k * 0.75 + r2 * (k * 0.45));
+                p *= f;
+                return p * 0.5 + 0.5;
             }
 
-            // High-frequency pseudo-random noise generator
+            // Superellipse rounded bezel mask
+            float BezelMask(float2 uv, float roundness, float smoothness)
+            {
+                float2 p = abs((uv - 0.5) * 2.0);
+                float d = pow(pow(p.x, roundness) + pow(p.y, roundness), 1.0 / roundness);
+                return 1.0 - smoothstep(1.0 - smoothness, 1.0, d);
+            }
+
+            // High frequency pseudo-random hash
             float Hash(float2 p)
             {
                 return frac(sin(dot(p, float2(12.9898, 78.233))) * 43758.5453);
             }
 
+            // Trinitron RGB phosphor vertical stripe triads
+            float3 PhosphorTriad(float screenPixelX, float intensity)
+            {
+                int subpixel = int(fmod(screenPixelX, 3.0));
+                float3 mask = float3(0.72, 0.72, 0.72);
+                if (subpixel == 0)
+                    mask = float3(1.38, 0.68, 0.68); // Red
+                else if (subpixel == 1)
+                    mask = float3(0.68, 1.38, 0.68); // Green
+                else
+                    mask = float3(0.68, 0.68, 1.38); // Blue
+
+                return lerp(float3(1.0, 1.0, 1.0), mask, intensity);
+            }
+
             fixed4 frag (v2f_img i) : SV_Target
             {
-                // 1. Barrel Curvature
-                float2 uv = DistortUV(i.uv, _Distortion);
+                // 1. Spherical Thick Glass Convex Curvature
+                float2 uv = DistortSpherical(i.uv, _Curvature);
 
-                // Bezel crop outside curved boundaries
-                if (uv.x < 0.001 || uv.x > 0.999 || uv.y < 0.001 || uv.y > 0.999)
+                // Bezel Mask (rounded glass tube boundary)
+                float bezel = BezelMask(uv, _CornerRoundness, _BezelSmoothness);
+                if (bezel <= 0.0001)
                 {
-                    return fixed4(0.01, 0.012, 0.018, 1.0);
+                    return fixed4(0.015, 0.016, 0.019, 1.0); // Dark monitor housing
                 }
 
-                // 2. Chromatic Aberration (Radial RGB fringing)
-                float2 dir = uv - 0.5;
-                float dist = length(dir);
-                float2 caOffset = dir * dist * _ChromaticAberration;
+                // 2. Analog Line Jitter (rare micro-twitch)
+                float twitch = (sin(uv.y * 280.0 + _Time.y * 35.0) > 0.985 ? 1.0 : 0.0) * 0.0012;
+                uv.x += twitch;
 
-                fixed4 col;
-                col.r = tex2D(_MainTex, uv + caOffset).r;
-                col.g = tex2D(_MainTex, uv).g;
-                col.b = tex2D(_MainTex, uv - caOffset).b;
-                col.a = 1.0;
+                // 3. Composite Video Chroma Smear & RGB Sampling
+                float2 hSmear = float2(_ChromaSmear, 0.0);
+                float r = tex2D(_MainTex, uv + hSmear * 1.6).r;
+                float g = tex2D(_MainTex, uv).g;
+                float b = tex2D(_MainTex, uv - hSmear * 1.1).b;
+                float3 col = float3(r, g, b);
 
-                // 3. Emissive Highlight Boost (Enhances glowing eyes, pipes & alarms)
-                float lum = dot(col.rgb, float3(0.299, 0.587, 0.114));
-                float brightFactor = smoothstep(0.50, 0.95, lum);
-                col.rgb = lerp(col.rgb, col.rgb * _EmissiveBoost, brightFactor);
+                // Phosphor halation bloom on bright highlights
+                float luma = dot(col, float3(0.299, 0.587, 0.114));
+                float3 brightCol = saturate(col - 0.45) * 1.8;
+                float3 bleedTap = tex2D(_MainTex, uv + hSmear * 3.5).rgb;
+                col += bleedTap * saturate(dot(bleedTap, float3(0.3, 0.6, 0.1)) - 0.5) * 0.22;
 
-                // 4. Industrial Contrast and Cool Desaturation
-                col.rgb = ((col.rgb - 0.5) * _Contrast) + 0.5;
-                lum = dot(col.rgb, float3(0.299, 0.587, 0.114));
-                col.rgb = lerp(float3(lum, lum, lum), col.rgb, _Saturation);
-                col.rgb = max(col.rgb, float3(0.015, 0.018, 0.024));
+                // 4. Dynamic Scanlines with Beam Blooming
+                float scanPos = uv.y * _ScanlineCount;
+                float beam = sin(scanPos * 6.2831853) * 0.5 + 0.5;
+                float bloomGap = lerp(_ScanlineDarkness, _ScanlineDarkness * (1.0 - _BeamBloom), saturate(luma * 1.3));
+                float scanline = 1.0 - bloomGap * (1.0 - beam);
+                col *= scanline;
 
-                // 5. Scanlines
-                float scanline = sin(uv.y * _ScanlineCount * 6.2831853) * 0.5 + 0.5;
-                col.rgb *= (1.0 - _ScanlineIntensity * (1.0 - scanline));
+                // 5. RGB Phosphor Aperture Grille Mask
+                float3 phosphor = PhosphorTriad(i.pos.x, _PhosphorMask);
+                col *= phosphor;
 
-                // 6. Dynamic Vignette and Damage/Alarm Pulse
-                float vigIntensity = _VignetteIntensity + (_DamageFlash * 0.40);
-                float vignette = smoothstep(0.70, 0.70 - vigIntensity * 0.55, dist);
-                fixed3 vigColor = lerp(_VignetteColor.rgb, _DamageColor.rgb, _DamageFlash);
-                col.rgb = lerp(vigColor, col.rgb, vignette);
+                // 6. Surveillance Contrast, Saturation & Cold Phosphor Tint
+                col = ((col - 0.5) * _Contrast) + 0.5;
+                luma = dot(col, float3(0.299, 0.587, 0.114));
+                col = lerp(float3(luma, luma, luma), col, _Saturation);
+                col *= _ColdTint.rgb;
 
-                // 7. Tactile Film Grain
-                float grain = (Hash(uv + frac(_Time.y * 3.7)) - 0.5) * _FilmGrain;
-                col.rgb += grain;
+                // Boost intense emissive neon (biochemist green pipes & brute red visor)
+                float emissiveFactor = smoothstep(0.48, 0.95, luma);
+                col = lerp(col, col * _EmissiveBoost, emissiveFactor);
 
-                return saturate(col);
+                // Lift deep blacks to cold surveillance steel
+                col = max(col, float3(0.014, 0.018, 0.022));
+
+                // 7. Glass Specular Glare (Overhead reflection on convex surface)
+                float2 glarePos = float2(0.5, 0.28);
+                float glareDist = length((uv - glarePos) * float2(1.0, 2.0));
+                float glare = smoothstep(0.45, 0.08, glareDist) * _GlassReflection;
+                col += float3(glare * 0.85, glare * 0.95, glare * 1.05);
+
+                // 8. 60Hz Power Hum & Rolling Sync Tracking Noise
+                float hum = 1.0 - _Flicker60Hz * sin(_Time.y * 120.0 * 3.14159265);
+                col *= hum;
+
+                float roll = frac(_Time.y * 0.07);
+                float bandDist = abs(frac(uv.y - roll) - 0.5);
+                float rollBand = smoothstep(0.035, 0.0, bandDist) * _TapeRollNoise;
+                col += float3(rollBand, rollBand * 1.1, rollBand * 1.2);
+
+                // 9. Edge Vignette & Analog Noise
+                float2 centerDir = (uv - 0.5) * 2.0;
+                float vigDist = dot(centerDir, centerDir) * 0.5;
+                float vig = 1.0 - saturate(vigDist * _Vignette);
+                col *= vig;
+
+                float grain = (Hash(uv + frac(_Time.y * 4.3)) - 0.5) * _FilmGrain;
+                col += grain;
+
+                // 10. Dynamic Damage & Alarm Flash Overlays
+                float activeFlash = _DamageFlash;
+                if (activeFlash > 0.001)
+                {
+                    col = lerp(col, _DamageColor.rgb, activeFlash * (1.0 - vig * 0.6));
+                }
+
+                // 11. Bezel Border Outer Frame Blend
+                col = lerp(fixed3(0.015, 0.016, 0.019), col, bezel);
+
+                return fixed4(saturate(col), 1.0);
             }
             ENDCG
         }
