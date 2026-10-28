@@ -30,16 +30,22 @@ namespace HideNSeek
 
         private const float InteractionDistance = 3.2f;
 
-        public static ExitGate Create(Vector3 position, Room room, Transform parent, Material wallMat, Material exitMat)
+        public static ExitGate Create(Vector3 position, Quaternion rotation, Room room, Transform parent, Material wallMat, Material exitMat)
         {
             GameObject root = new GameObject("ExitGate");
             root.transform.position = position;
+            root.transform.rotation = rotation;
             root.transform.SetParent(parent, true);
 
             ExitGate gate = root.AddComponent<ExitGate>();
             gate.ExitRoom = room;
             gate.BuildStructure(wallMat, exitMat);
             return gate;
+        }
+
+        public static ExitGate Create(Vector3 position, Room room, Transform parent, Material wallMat, Material exitMat)
+        {
+            return Create(position, Quaternion.identity, room, parent, wallMat, exitMat);
         }
 
         private void Awake()
@@ -62,31 +68,31 @@ namespace HideNSeek
             Material tunnelMat = MakeMaterial("TunnelWallMat", new Color(0.20f, 0.22f, 0.25f), 0.3f, 0.4f);
             Material archMat = MakeMaterial("TunnelArchMat", new Color(0.14f, 0.15f, 0.17f), 0.6f, 0.7f);
 
-            // --- 1. Massive Blast Bulkhead Barrier (No walking around the door!) ---
-            // Left Bulkhead Wall
+            // --- 1. Fortified Perimeter Blast Bulkhead (Spanning 7.5m Hexagon Wall Edge) ---
+            // Left Bulkhead Wall (from x = -1.45 to x = -3.75)
             GameObject wallL = GameObject.CreatePrimitive(PrimitiveType.Cube);
             wallL.name = "Bulkhead_Left";
             wallL.transform.SetParent(transform, false);
-            wallL.transform.localPosition = new Vector3(-4.55f, 1.8f, 0f);
-            wallL.transform.localScale = new Vector3(6.2f, 3.6f, 0.6f);
+            wallL.transform.localPosition = new Vector3(-2.60f, 1.8f, 0f);
+            wallL.transform.localScale = new Vector3(2.30f, 3.6f, 0.6f);
             wallL.GetComponent<Renderer>().sharedMaterial = frameMat;
             wallL.layer = GrayboxLayers.TallWall;
 
-            // Right Bulkhead Wall
+            // Right Bulkhead Wall (from x = 1.45 to x = 3.75)
             GameObject wallR = GameObject.CreatePrimitive(PrimitiveType.Cube);
             wallR.name = "Bulkhead_Right";
             wallR.transform.SetParent(transform, false);
-            wallR.transform.localPosition = new Vector3(4.55f, 1.8f, 0f);
-            wallR.transform.localScale = new Vector3(6.2f, 3.6f, 0.6f);
+            wallR.transform.localPosition = new Vector3(2.60f, 1.8f, 0f);
+            wallR.transform.localScale = new Vector3(2.30f, 3.6f, 0.6f);
             wallR.GetComponent<Renderer>().sharedMaterial = frameMat;
             wallR.layer = GrayboxLayers.TallWall;
 
-            // Transom Header (top to ceiling)
+            // Transom Header (top to ceiling across full 7.5m edge)
             GameObject header = GameObject.CreatePrimitive(PrimitiveType.Cube);
             header.name = "Bulkhead_Header";
             header.transform.SetParent(transform, false);
-            header.transform.localPosition = new Vector3(0f, 3.8f, 0f);
-            header.transform.localScale = new Vector3(15.2f, 0.4f, 0.65f);
+            header.transform.localPosition = new Vector3(0f, 3.7f, 0f);
+            header.transform.localScale = new Vector3(7.5f, 0.4f, 0.65f);
             header.GetComponent<Renderer>().sharedMaterial = frameMat;
             header.layer = GrayboxLayers.TallWall;
 
@@ -172,6 +178,15 @@ namespace HideNSeek
             tunCeil.transform.localScale = new Vector3(3.6f, 0.4f, 8.0f);
             tunCeil.GetComponent<Renderer>().sharedMaterial = tunnelMat;
             tunCeil.layer = GrayboxLayers.TallWall;
+
+            // Tunnel Floor (solid walkway extending outside the bunker)
+            GameObject tunFloor = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            tunFloor.name = "Tunnel_Floor";
+            tunFloor.transform.SetParent(transform, false);
+            tunFloor.transform.localPosition = new Vector3(0f, -0.05f, 4.0f);
+            tunFloor.transform.localScale = new Vector3(3.6f, 0.1f, 8.0f);
+            tunFloor.GetComponent<Renderer>().sharedMaterial = tunnelMat;
+            tunFloor.layer = 0;
 
             // Tunnel End Blast Hatch (Escape Elevator / Extraction Airlock)
             GameObject tunEnd = GameObject.CreatePrimitive(PrimitiveType.Cube);

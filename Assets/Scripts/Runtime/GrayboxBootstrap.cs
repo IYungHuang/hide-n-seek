@@ -439,10 +439,62 @@ namespace HideNSeek
             new Vector2Int(1, 0)
         };
 
+        private bool FindExitPerimeterEdge(out Vector3 midpoint, out Vector3 direction, out Vector3 normal, out Vector2Int edgeKey)
+        {
+            midpoint = Vector3.zero;
+            direction = Vector3.forward;
+            normal = Vector3.back;
+            edgeKey = new Vector2Int(int.MinValue, int.MinValue);
+
+            if (!rooms.TryGetValue(ExitCoord, out Room exitRoom))
+            {
+                return false;
+            }
+
+            int bestEdge = -1;
+            float maxScore = float.MinValue;
+            Vector3 mazeCenter = mazeBounds.center;
+
+            for (int edgeIndex = 0; edgeIndex < 6; edgeIndex++)
+            {
+                bool hasDoor = layout.TryGetNeighbor(new RoomId(exitRoom.Coord.x, exitRoom.Coord.y), edgeIndex, out _);
+                Vector2Int adjacentCoord = exitRoom.Coord + AxialEdgeOffsets[edgeIndex];
+                bool hasAdjacentRoom = rooms.ContainsKey(adjacentCoord);
+                if (!hasDoor && !hasAdjacentRoom)
+                {
+                    GetHexEdge(exitRoom.Center, edgeIndex, out Vector3 a, out Vector3 b, out Vector3 n);
+                    Vector3 mid = (a + b) * 0.5f;
+                    float awayScore = Vector3.Dot(n, (mid - mazeCenter).normalized);
+                    float posScore = (n.x + n.z) * 0.5f;
+                    float totalScore = awayScore + posScore;
+                    if (totalScore > maxScore)
+                    {
+                        maxScore = totalScore;
+                        bestEdge = edgeIndex;
+                    }
+                }
+            }
+
+            if (bestEdge >= 0)
+            {
+                GetHexEdge(exitRoom.Center, bestEdge, out Vector3 a, out Vector3 b, out normal);
+                midpoint = (a + b) * 0.5f;
+                direction = (b - a).normalized;
+                edgeKey = new Vector2Int(
+                    Mathf.RoundToInt(midpoint.x * 10f),
+                    Mathf.RoundToInt(midpoint.z * 10f)
+                );
+                return true;
+            }
+
+            return false;
+        }
+
         private void BuildWalls()
         {
             HashSet<Vector2Int> builtEdges = new HashSet<Vector2Int>();
             HashSet<Vector2Int> breachedDoorEdges = new HashSet<Vector2Int>();
+            bool hasExitEdge = FindExitPerimeterEdge(out Vector3 exitMidpoint, out Vector3 exitDir, out Vector3 exitNormal, out Vector2Int exitEdgeKey);
 
             if (PropsEnabled)
             {
@@ -501,6 +553,15 @@ namespace HideNSeek
 
                     if (!builtEdges.Add(edgeKey))
                     {
+                        continue;
+                    }
+
+                    if (hasExitEdge && edgeKey == exitEdgeKey)
+                    {
+                        Quaternion exitRot = Quaternion.LookRotation(exitNormal, Vector3.up);
+                        Material wallMatToUse = (WallMaterials != null && WallMaterials.Length > 0) ? WallMaterials[0] : wallMaterial;
+                        ExitGate.Create(exitMidpoint, exitRot, room, mazeRoot, wallMatToUse, exitMaterial);
+                        CreateMapWall(exitMidpoint, new Vector3(DoorWidth, MapWallHeight, WallThickness), exitMaterial, exitRot);
                         continue;
                     }
 
@@ -1289,8 +1350,14 @@ namespace HideNSeek
 
         private void CreateExit()
         {
+            if (ExitGate.Instance != null)
+            {
+                return;
+            }
+
             Room exitRoom = rooms[ExitCoord];
-            ExitGate.Create(exitRoom.Center, exitRoom, mazeRoot, wallMaterial, exitMaterial);
+            Material wallMatToUse = (WallMaterials != null && WallMaterials.Length > 0) ? WallMaterials[0] : wallMaterial;
+            ExitGate.Create(exitRoom.Center, exitRoom, mazeRoot, wallMatToUse, exitMaterial);
         }
 
         private void CreateLighting()
