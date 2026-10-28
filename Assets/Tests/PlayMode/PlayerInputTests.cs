@@ -113,5 +113,38 @@ namespace HideNSeek.Tests
             PlayerController fresh = Object.FindObjectOfType<PlayerController>();
             Assert.IsInstanceOf<KeyboardMouseInput>(fresh.InputSource);
         }
+
+        [UnityTest]
+        public IEnumerator InputSwitchesInventorySlots()
+        {
+            yield return Setup();
+            PlayerRig rig = player.GetComponent<PlayerRig>();
+            Assert.IsNotNull(rig.Inventory);
+            Assert.AreEqual(0, rig.Inventory.SelectedIndex);
+
+            // Select slot 3 (1-indexed input: 3)
+            input.Current = new PlayerInputFrame { SelectSlot = 3 };
+            yield return null;
+            yield return null;
+            Assert.AreEqual(2, rig.Inventory.SelectedIndex);
+
+            // Cycle next (+1) -> slot 4 (index 3)
+            input.Current = new PlayerInputFrame { CycleSlot = 1 };
+            yield return null;
+            yield return null;
+            Assert.AreEqual(3, rig.Inventory.SelectedIndex);
+
+            // Cycle next (+1) -> wraps to slot 1 (index 0)
+            input.Current = new PlayerInputFrame { CycleSlot = 1 };
+            yield return null;
+            yield return null;
+            Assert.AreEqual(0, rig.Inventory.SelectedIndex);
+
+            // Cycle prev (-1) -> wraps to slot 4 (index 3)
+            input.Current = new PlayerInputFrame { CycleSlot = -1 };
+            yield return null;
+            yield return null;
+            Assert.AreEqual(3, rig.Inventory.SelectedIndex);
+        }
     }
 }

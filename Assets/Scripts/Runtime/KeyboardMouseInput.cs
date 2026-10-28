@@ -8,6 +8,17 @@ namespace HideNSeek
     {
         public PlayerInputFrame Read()
         {
+            int select = 0;
+            if (Input.GetKeyDown(KeyCode.Alpha1)) select = 1;
+            else if (Input.GetKeyDown(KeyCode.Alpha2)) select = 2;
+            else if (Input.GetKeyDown(KeyCode.Alpha3)) select = 3;
+            else if (Input.GetKeyDown(KeyCode.Alpha4)) select = 4;
+
+            int cycle = 0;
+            float scroll = Input.mouseScrollDelta.y;
+            if (scroll > 0.1f) cycle = -1;
+            else if (scroll < -0.1f) cycle = 1;
+
             return new PlayerInputFrame
             {
                 MoveX = Input.GetAxisRaw("Horizontal"),
@@ -22,7 +33,9 @@ namespace HideNSeek
                 LeanLeft = Input.GetKey(KeyCode.Q),
                 LeanRight = Input.GetKey(KeyCode.E),
                 Interact = Input.GetKey(KeyCode.E),
-                UseItem = Input.GetKeyDown(KeyCode.F)
+                UseItem = Input.GetKeyDown(KeyCode.F),
+                SelectSlot = select,
+                CycleSlot = cycle
             };
         }
     }

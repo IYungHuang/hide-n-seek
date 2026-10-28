@@ -1,14 +1,73 @@
+using System;
+using System.Collections.Generic;
+
 namespace HideNSeek.Core
 {
     /// <summary>
-    /// Pure C# model of a player's tactical equipment inventory (1 slot).
+    /// Pure C# model of a player's tactical equipment backpack (4 quick slots + mission key pouch).
     /// </summary>
     public sealed class PlayerInventory
     {
-        public PickupType Slot { get; private set; } = PickupType.None;
+        public const int SlotCount = 4;
+
+        public PickupType[] Slots { get; } = new PickupType[SlotCount];
+
+        public int SelectedIndex { get; private set; } = 0;
+
+        /// <summary>The currently active/selected slot item (backward compatible with 1-slot code).</summary>
+        public PickupType Slot
+        {
+            get => (SelectedIndex >= 0 && SelectedIndex < SlotCount) ? Slots[SelectedIndex] : PickupType.None;
+            set
+            {
+                if (SelectedIndex >= 0 && SelectedIndex < SlotCount)
+                {
+                    Slots[SelectedIndex] = value;
+                }
+            }
+        }
 
         public bool HasItem => Slot != PickupType.None;
 
+        public bool HasAnyItem => Array.Exists(Slots, s => s != PickupType.None);
+
+        /// <summary>Special mission/key items that don't take up tactical combat slots.</summary>
+        public HashSet<PickupType> KeyPouch { get; } = new HashSet<PickupType>();
+
+        public bool HasKeyItem(PickupType type) => KeyPouch.Contains(type);
+
+        public bool AddKeyItem(PickupType type)
+        {
+            if (type == PickupType.None) return false;
+            return KeyPouch.Add(type);
+        }
+
+        public bool RemoveKeyItem(PickupType type)
+        {
+            return KeyPouch.Remove(type);
+        }
+
+        public bool SelectSlot(int index)
+        {
+            if (index < 0 || index >= SlotCount)
+            {
+                return false;
+            }
+            SelectedIndex = index;
+            return true;
+        }
+
+        public void NextSlot()
+        {
+            SelectedIndex = (SelectedIndex + 1) % SlotCount;
+        }
+
+        public void PrevSlot()
+        {
+            SelectedIndex = (SelectedIndex - 1 + SlotCount) % SlotCount;
+        }
+
+        /// <summary>Equips into currently selected slot (replaces whatever was there).</summary>
         public bool TryEquip(PickupType item)
         {
             if (item == PickupType.None)
@@ -20,6 +79,46 @@ namespace HideNSeek.Core
             return true;
         }
 
+        /// <summary>
+        /// Attempts to add an item: fills current slot if empty, else fills first available empty slot.
+        /// If all slots are full, returns false (caller can swap).
+        /// </summary>
+        public bool TryAutoStore(PickupType item, out int placedIndex)
+        {
+            placedIndex = -1;
+            if (item == PickupType.None) return false;
+
+            // 1. If currently selected slot is empty, put it in hands
+            if (Slots[SelectedIndex] == PickupType.None)
+            {
+                Slots[SelectedIndex] = item;
+                placedIndex = SelectedIndex;
+                return true;
+            }
+
+            // 2. Look for any other empty slot in backpack
+            for (int i = 0; i < SlotCount; i++)
+            {
+                if (Slots[i] == PickupType.None)
+                {
+                    Slots[i] = item;
+                    placedIndex = i;
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        /// <summary>Swaps the item in the currently selected slot.</summary>
+        public PickupType SwapCurrent(PickupType newItem)
+        {
+            PickupType old = Slot;
+            Slot = newItem;
+            return old;
+        }
+
+        /// <summary>Consumes the item in the currently selected slot.</summary>
         public PickupType Use()
         {
             PickupType used = Slot;
@@ -29,7 +128,12 @@ namespace HideNSeek.Core
 
         public void Clear()
         {
-            Slot = PickupType.None;
+            for (int i = 0; i < SlotCount; i++)
+            {
+                Slots[i] = PickupType.None;
+            }
+            KeyPouch.Clear();
+            SelectedIndex = 0;
         }
     }
 }

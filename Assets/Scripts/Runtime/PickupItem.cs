@@ -89,6 +89,22 @@ namespace HideNSeek
                     themeColor = new Color(1.0f, 0.92f, 0.65f); // Warm Flashlight
                     CreateFlashlightVisual(visual.transform, themeColor);
                     break;
+                case PickupType.BlueKeycard:
+                    themeColor = new Color(0.2f, 0.7f, 1f); // Cyan blue
+                    CreateKeycardVisual(visual.transform, themeColor);
+                    break;
+                case PickupType.RedKeycard:
+                    themeColor = new Color(1f, 0.2f, 0.25f); // Crimson red
+                    CreateKeycardVisual(visual.transform, themeColor);
+                    break;
+                case PickupType.ManualCrank:
+                    themeColor = new Color(0.95f, 0.75f, 0.2f); // Brass gold
+                    CreateCrankVisual(visual.transform, themeColor);
+                    break;
+                case PickupType.FuseCell:
+                    themeColor = new Color(0.3f, 1.0f, 0.5f); // High-voltage cell
+                    CreateFuseVisual(visual.transform, themeColor);
+                    break;
                 default:
                     themeColor = Color.white;
                     break;
@@ -254,6 +270,77 @@ namespace HideNSeek
             Destroy(head.GetComponent<Collider>());
         }
 
+        private void CreateKeycardVisual(Transform parent, Color color)
+        {
+            Material baseMat = MakeGlowMaterial("KeycardBaseMat", new Color(0.12f, 0.15f, 0.18f));
+            Material chipMat = MakeGlowMaterial("KeycardChipMat", color);
+
+            GameObject card = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            card.transform.SetParent(parent, false);
+            card.transform.localScale = new Vector3(0.20f, 0.015f, 0.30f);
+            card.GetComponent<MeshRenderer>().sharedMaterial = baseMat;
+            Destroy(card.GetComponent<Collider>());
+
+            GameObject stripe = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            stripe.transform.SetParent(parent, false);
+            stripe.transform.localPosition = new Vector3(0f, 0.01f, 0.06f);
+            stripe.transform.localScale = new Vector3(0.16f, 0.01f, 0.08f);
+            stripe.GetComponent<MeshRenderer>().sharedMaterial = chipMat;
+            Destroy(stripe.GetComponent<Collider>());
+        }
+
+        private void CreateCrankVisual(Transform parent, Color color)
+        {
+            Material mat = MakeGlowMaterial("CrankMat", color);
+            Material shaftMat = MakeGlowMaterial("CrankShaftMat", new Color(0.3f, 0.35f, 0.4f));
+
+            GameObject shaft = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+            shaft.transform.SetParent(parent, false);
+            shaft.transform.localScale = new Vector3(0.04f, 0.15f, 0.04f);
+            shaft.GetComponent<MeshRenderer>().sharedMaterial = shaftMat;
+            Destroy(shaft.GetComponent<Collider>());
+
+            GameObject arm = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            arm.transform.SetParent(parent, false);
+            arm.transform.localPosition = new Vector3(0.08f, 0.14f, 0f);
+            arm.transform.localScale = new Vector3(0.18f, 0.03f, 0.04f);
+            arm.GetComponent<MeshRenderer>().sharedMaterial = mat;
+            Destroy(arm.GetComponent<Collider>());
+
+            GameObject knob = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+            knob.transform.SetParent(parent, false);
+            knob.transform.localPosition = new Vector3(0.16f, 0.20f, 0f);
+            knob.transform.localScale = new Vector3(0.04f, 0.08f, 0.04f);
+            knob.GetComponent<MeshRenderer>().sharedMaterial = mat;
+            Destroy(knob.GetComponent<Collider>());
+        }
+
+        private void CreateFuseVisual(Transform parent, Color color)
+        {
+            Material glassMat = MakeGlowMaterial("FuseGlassMat", color);
+            Material capMat = MakeGlowMaterial("FuseCapMat", new Color(0.85f, 0.85f, 0.9f));
+
+            GameObject tube = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+            tube.transform.SetParent(parent, false);
+            tube.transform.localScale = new Vector3(0.07f, 0.16f, 0.07f);
+            tube.GetComponent<MeshRenderer>().sharedMaterial = glassMat;
+            Destroy(tube.GetComponent<Collider>());
+
+            GameObject cap1 = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+            cap1.transform.SetParent(parent, false);
+            cap1.transform.localPosition = Vector3.up * 0.16f;
+            cap1.transform.localScale = new Vector3(0.08f, 0.03f, 0.08f);
+            cap1.GetComponent<MeshRenderer>().sharedMaterial = capMat;
+            Destroy(cap1.GetComponent<Collider>());
+
+            GameObject cap2 = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+            cap2.transform.SetParent(parent, false);
+            cap2.transform.localPosition = Vector3.down * 0.16f;
+            cap2.transform.localScale = new Vector3(0.08f, 0.03f, 0.08f);
+            cap2.GetComponent<MeshRenderer>().sharedMaterial = capMat;
+            Destroy(cap2.GetComponent<Collider>());
+        }
+
         private Material MakeGlowMaterial(string name, Color color)
         {
             Material mat = new Material(Shader.Find("Standard"))
@@ -317,10 +404,10 @@ namespace HideNSeek
                 return;
             }
 
-            // If player's inventory slot is empty, auto-pickup immediately
-            if (!rig.Inventory.HasItem)
+            // 1. Special Mission/Key Items always go directly into the Key Pouch
+            if (TacticalItemInfo.IsKeyItem(Type))
             {
-                rig.Inventory.TryEquip(Type);
+                rig.Inventory.AddKeyItem(Type);
                 rig.LastAcquiredItem = Type;
                 rig.LastAcquiredTime = Time.time;
                 if (rig.NearbyPickup == this)
@@ -337,12 +424,30 @@ namespace HideNSeek
                 return;
             }
 
-            // If player already has an item, allow pressing E (or Gamepad Interact) to swap!
+            // 2. Tactical Gear: If backpack has any free slot (in hands or pocket), auto-pickup immediately
+            if (rig.Inventory.TryAutoStore(Type, out _))
+            {
+                rig.LastAcquiredItem = Type;
+                rig.LastAcquiredTime = Time.time;
+                if (rig.NearbyPickup == this)
+                {
+                    rig.NearbyPickup = null;
+                }
+
+                if (GrayboxAudio.Instance != null)
+                {
+                    GrayboxAudio.Instance.PlayItemPickup();
+                }
+
+                Destroy(gameObject);
+                return;
+            }
+
+            // 3. If all 4 slots are full, allow pressing E (or Gamepad Interact) to swap with currently selected slot
             bool swapPressed = Input.GetKeyDown(KeyCode.E) || (rig.Controller != null && rig.Controller.CurrentFrame.Interact);
             if (swapPressed)
             {
-                PickupType oldType = rig.Inventory.Slot;
-                rig.Inventory.TryEquip(Type);
+                PickupType oldType = rig.Inventory.SwapCurrent(Type);
                 rig.LastAcquiredItem = Type;
                 rig.LastAcquiredTime = Time.time;
                 Type = oldType;

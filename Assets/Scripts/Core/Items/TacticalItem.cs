@@ -9,11 +9,23 @@ namespace HideNSeek.Core
         LockpickKit = 4,
         DoorJammer = 5,
         SmokeGrenade = 6,
-        TacticalFlashlight = 7
+        TacticalFlashlight = 7,
+        BlueKeycard = 8,
+        RedKeycard = 9,
+        ManualCrank = 10,
+        FuseCell = 11
     }
 
     public static class TacticalItemInfo
     {
+        public static bool IsKeyItem(PickupType type)
+        {
+            return type == PickupType.BlueKeycard ||
+                   type == PickupType.RedKeycard ||
+                   type == PickupType.ManualCrank ||
+                   type == PickupType.FuseCell;
+        }
+
         public static string GetName(PickupType type)
         {
             switch (type)
@@ -32,6 +44,14 @@ namespace HideNSeek.Core
                     return "滅火煙霧彈";
                 case PickupType.TacticalFlashlight:
                     return "老舊強光手電筒";
+                case PickupType.BlueKeycard:
+                    return "藍色門禁卡";
+                case PickupType.RedKeycard:
+                    return "紅色門禁卡";
+                case PickupType.ManualCrank:
+                    return "手動齒輪曲柄";
+                case PickupType.FuseCell:
+                    return "高壓保險絲";
                 default:
                     return "無道具";
             }
@@ -55,6 +75,14 @@ namespace HideNSeek.Core
                     return "按 F 投擲爆開 3.5m 濃霧，阻斷魔王視野錐 5 秒";
                 case PickupType.TacticalFlashlight:
                     return "微光探路，按 F 爆閃強光晃瞎正面魔王 2.5 秒 (電量有限)";
+                case PickupType.BlueKeycard:
+                    return "1 級安防權限，靠近氣壓防爆門自動解鎖刷卡槽";
+                case PickupType.RedKeycard:
+                    return "2 級最高權限，解鎖深層隔離艙與重刑犯監區防爆門";
+                case PickupType.ManualCrank:
+                    return "可插入重型金屬格柵門齒輪箱，手動升起格柵通道";
+                case PickupType.FuseCell:
+                    return "可更換燒毀的配電箱，恢復斷電區域電動氣密門供電";
                 default:
                     return "";
             }

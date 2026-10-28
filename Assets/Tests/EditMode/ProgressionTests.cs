@@ -100,5 +100,83 @@ namespace HideNSeek.Tests
             Assert.IsFalse(inv.HasItem);
             Assert.AreEqual(PickupType.None, inv.Slot);
         }
+
+        [Test]
+        public void PlayerInventoryFourSlotsSelectionAndCycling()
+        {
+            PlayerInventory inv = new PlayerInventory();
+            Assert.AreEqual(4, PlayerInventory.SlotCount);
+            Assert.AreEqual(0, inv.SelectedIndex);
+
+            inv.NextSlot();
+            Assert.AreEqual(1, inv.SelectedIndex);
+            inv.NextSlot();
+            Assert.AreEqual(2, inv.SelectedIndex);
+            inv.NextSlot();
+            Assert.AreEqual(3, inv.SelectedIndex);
+            inv.NextSlot();
+            Assert.AreEqual(0, inv.SelectedIndex, "Should wrap around on NextSlot");
+
+            inv.PrevSlot();
+            Assert.AreEqual(3, inv.SelectedIndex, "Should wrap around to 3 on PrevSlot");
+
+            Assert.IsTrue(inv.SelectSlot(2));
+            Assert.AreEqual(2, inv.SelectedIndex);
+            Assert.IsFalse(inv.SelectSlot(-1));
+            Assert.IsFalse(inv.SelectSlot(4));
+            Assert.AreEqual(2, inv.SelectedIndex, "Out-of-range SelectSlot should be rejected");
+        }
+
+        [Test]
+        public void PlayerInventoryAutoStoreAndSwap()
+        {
+            PlayerInventory inv = new PlayerInventory();
+
+            // Store into empty slot 0 (current)
+            Assert.IsTrue(inv.TryAutoStore(PickupType.MedicalInjector, out int placed));
+            Assert.AreEqual(0, placed);
+            Assert.AreEqual(PickupType.MedicalInjector, inv.Slot);
+
+            // Store next item; slot 0 full, goes to slot 1
+            Assert.IsTrue(inv.TryAutoStore(PickupType.SmokeGrenade, out placed));
+            Assert.AreEqual(1, placed);
+
+            // Fill slots 2 and 3
+            Assert.IsTrue(inv.TryAutoStore(PickupType.DoorJammer, out placed));
+            Assert.AreEqual(2, placed);
+            Assert.IsTrue(inv.TryAutoStore(PickupType.TacticalFlashlight, out placed));
+            Assert.AreEqual(3, placed);
+
+            // Now all 4 slots full
+            Assert.IsFalse(inv.TryAutoStore(PickupType.DecoyBeacon, out placed));
+            Assert.AreEqual(-1, placed);
+
+            // Swap into currently selected slot (0)
+            PickupType old = inv.SwapCurrent(PickupType.DecoyBeacon);
+            Assert.AreEqual(PickupType.MedicalInjector, old);
+            Assert.AreEqual(PickupType.DecoyBeacon, inv.Slot);
+            Assert.AreEqual(PickupType.DecoyBeacon, inv.Slots[0]);
+        }
+
+        [Test]
+        public void PlayerInventoryKeyPouchAndItemInfo()
+        {
+            PlayerInventory inv = new PlayerInventory();
+
+            Assert.IsTrue(TacticalItemInfo.IsKeyItem(PickupType.BlueKeycard));
+            Assert.IsTrue(TacticalItemInfo.IsKeyItem(PickupType.RedKeycard));
+            Assert.IsTrue(TacticalItemInfo.IsKeyItem(PickupType.ManualCrank));
+            Assert.IsTrue(TacticalItemInfo.IsKeyItem(PickupType.FuseCell));
+            Assert.IsFalse(TacticalItemInfo.IsKeyItem(PickupType.SmokeGrenade));
+
+            Assert.IsFalse(inv.HasKeyItem(PickupType.BlueKeycard));
+            Assert.IsTrue(inv.AddKeyItem(PickupType.BlueKeycard));
+            Assert.IsTrue(inv.HasKeyItem(PickupType.BlueKeycard));
+            Assert.IsFalse(inv.AddKeyItem(PickupType.BlueKeycard), "Duplicate add returns false");
+
+            Assert.IsTrue(inv.RemoveKeyItem(PickupType.BlueKeycard));
+            Assert.IsFalse(inv.HasKeyItem(PickupType.BlueKeycard));
+            Assert.IsFalse(inv.RemoveKeyItem(PickupType.BlueKeycard));
+        }
     }
 }

@@ -187,9 +187,23 @@ namespace HideNSeek
             HandleMove(frame);
             SendPose(GaitTopSpeed(CurrentGait));
 
+            PlayerRig rig = GetComponent<PlayerRig>();
+            if (rig != null && rig.Inventory != null)
+            {
+                if (frame.SelectSlot >= 1 && frame.SelectSlot <= PlayerInventory.SlotCount)
+                {
+                    rig.Inventory.SelectSlot(frame.SelectSlot - 1);
+                }
+                else if (frame.CycleSlot != 0)
+                {
+                    if (frame.CycleSlot > 0) rig.Inventory.NextSlot();
+                    else rig.Inventory.PrevSlot();
+                }
+            }
+
             if (frame.UseItem || Input.GetKeyDown(KeyCode.F))
             {
-                GetComponent<PlayerRig>()?.UseTacticalItem();
+                rig?.UseTacticalItem();
             }
         }
 

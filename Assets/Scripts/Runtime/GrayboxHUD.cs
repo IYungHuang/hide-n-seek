@@ -29,6 +29,8 @@ namespace HideNSeek
         private GUIStyle cardDescStyle;
         private GUIStyle cardButtonStyle;
         private GUIStyle pauseButtonStyle;
+        private GUIStyle slotTabStyle;
+        private GUIStyle slotTabSelectedStyle;
 
         private void EnsureStyles()
         {
@@ -190,10 +192,28 @@ namespace HideNSeek
                 hover = { textColor = TacticalUI.CyanAccent, background = TacticalUI.ButtonHoverTex },
                 active = { textColor = TacticalUI.GreenAccent, background = TacticalUI.ButtonActiveTex }
             };
+
+            slotTabStyle = new GUIStyle(GUI.skin.label)
+            {
+                fontSize = 19,
+                fontStyle = FontStyle.Bold,
+                alignment = TextAnchor.MiddleCenter,
+                clipping = TextClipping.Overflow,
+                normal = { textColor = TacticalUI.TextMuted }
+            };
+
+            slotTabSelectedStyle = new GUIStyle(GUI.skin.label)
+            {
+                fontSize = 20,
+                fontStyle = FontStyle.Bold,
+                alignment = TextAnchor.MiddleCenter,
+                clipping = TextClipping.Overflow,
+                normal = { textColor = TacticalUI.CyanAccent }
+            };
         }
 
         private const float PanelWidth = 440f;
-        private const float BasePanelHeight = 196f;
+        private const float BasePanelHeight = 256f;
 
         /// <summary>A player's HUD panel, kept inside their half of the screen.</summary>
         public static Rect PanelRect(Rect half)
@@ -274,6 +294,14 @@ namespace HideNSeek
                     return "💨";
                 case Core.PickupType.TacticalFlashlight:
                     return "🔦";
+                case Core.PickupType.BlueKeycard:
+                    return "💳";
+                case Core.PickupType.RedKeycard:
+                    return "🪪";
+                case Core.PickupType.ManualCrank:
+                    return "⚙️";
+                case Core.PickupType.FuseCell:
+                    return "🔋";
                 default:
                     return "📦";
             }
@@ -297,6 +325,14 @@ namespace HideNSeek
                     return "[F] 投擲 · 爆發 3.5m 濃霧遮蔽魔王視線 5s";
                 case Core.PickupType.TacticalFlashlight:
                     return "[F] 爆閃 · 強光致盲正面魔王 2.5s (電量有限)";
+                case Core.PickupType.BlueKeycard:
+                    return "[任務卡] 靠近氣壓防爆門自動解鎖刷卡槽";
+                case Core.PickupType.RedKeycard:
+                    return "[任務卡] 解鎖深層隔離艙最高權限門";
+                case Core.PickupType.ManualCrank:
+                    return "[任務工具] 插入格柵捲門齒輪箱手動升起";
+                case Core.PickupType.FuseCell:
+                    return "[任務耗材] 放入配電箱恢復電動門供電";
                 default:
                     return "";
             }
@@ -431,21 +467,74 @@ namespace HideNSeek
                 GUI.Label(new Rect(panel.xMax - 16f - 100f, y - 28f, 100f, 24f), "⚠ 負傷 x" + injuries, injStyle);
             }
 
-            // Row 3: Lockpicking Equipment / Hairpins
+            // Row 3: Mission Key Pouch & Lockpicking Equipment
             y += 34f;
-            string pinStr = "🔑 開鎖髮夾：x" + rig.HairpinCount;
+            string keyPouchStr = "🔑 鑰匙包：";
+            bool hasAnyKey = false;
+            if (rig.HairpinCount > 0)
+            {
+                keyPouchStr += "髮夾x" + rig.HairpinCount + "  ";
+                hasAnyKey = true;
+            }
             if (rig.HasLockpickKit)
             {
-                pinStr += "  |  🧰 開鎖工具組 (極速/免耗)";
+                keyPouchStr += "🧰開鎖組  ";
+                hasAnyKey = true;
             }
-            Color pinColor = (rig.HasLockpickKit || rig.HairpinCount > 0) ? TacticalUI.GoldAccent : TacticalUI.TextMuted;
-            GUIStyle pinStyle = new GUIStyle(labelStyle) { normal = { textColor = pinColor } };
-            GUI.Label(new Rect(x, y, inner, 24f), pinStr, pinStyle);
+            if (rig.Inventory != null)
+            {
+                if (rig.Inventory.HasKeyItem(Core.PickupType.BlueKeycard))
+                {
+                    keyPouchStr += "💳藍卡  ";
+                    hasAnyKey = true;
+                }
+                if (rig.Inventory.HasKeyItem(Core.PickupType.RedKeycard))
+                {
+                    keyPouchStr += "🪪紅卡  ";
+                    hasAnyKey = true;
+                }
+                if (rig.Inventory.HasKeyItem(Core.PickupType.ManualCrank))
+                {
+                    keyPouchStr += "⚙️曲柄  ";
+                    hasAnyKey = true;
+                }
+                if (rig.Inventory.HasKeyItem(Core.PickupType.FuseCell))
+                {
+                    keyPouchStr += "🔋保險絲  ";
+                    hasAnyKey = true;
+                }
+            }
+            if (!hasAnyKey)
+            {
+                keyPouchStr += "(空)";
+            }
+            Color pinColor = hasAnyKey ? TacticalUI.GoldAccent : TacticalUI.TextMuted;
+            GUIStyle pinStyle = new GUIStyle(labelStyle) { normal = { textColor = pinColor }, fontSize = 19 };
+            GUI.Label(new Rect(x, y, inner, 24f), keyPouchStr, pinStyle);
 
-            // Row 4: Tactical Item Slot ("吃到什麼" - Large & Punchy)
-            y += 34f;
+            // Row 4: 4 Tactical Equipment Backpack Slots ([1] [2] [3] [4])
+            y += 28f;
+            float tabGap = 8f;
+            float tabW = (inner - tabGap * 3f) / Core.PlayerInventory.SlotCount;
+            float tabH = 32f;
+            for (int s = 0; s < Core.PlayerInventory.SlotCount; s++)
+            {
+                Rect tabRect = new Rect(x + s * (tabW + tabGap), y, tabW, tabH);
+                bool isSelected = (rig.Inventory != null && rig.Inventory.SelectedIndex == s);
+                Core.PickupType slotItem = (rig.Inventory != null && s < rig.Inventory.Slots.Length) ? rig.Inventory.Slots[s] : Core.PickupType.None;
+
+                Color tabBg = isSelected ? new Color(0.10f, 0.22f, 0.32f, 0.95f) : new Color(0.05f, 0.08f, 0.12f, 0.90f);
+                Color tabBorder = isSelected ? TacticalUI.CyanAccent : (slotItem != Core.PickupType.None ? TacticalUI.BorderSubtle : new Color(0.18f, 0.22f, 0.26f, 0.45f));
+                TacticalUI.DrawGlassPanel(tabRect, tabBg, tabBorder, isSelected ? 2.0f : 1.0f);
+
+                string tabText = "[" + (s + 1) + "] " + (slotItem != Core.PickupType.None ? GetItemIcon(slotItem) : "—");
+                GUI.Label(tabRect, tabText, isSelected ? slotTabSelectedStyle : slotTabStyle);
+            }
+
+            // Row 5: Current Selected Slot Detail Card
+            y += 38f;
             bool hasItem = rig.Inventory != null && rig.Inventory.HasItem;
-            Rect itemRect = new Rect(x, y, inner, 62f);
+            Rect itemRect = new Rect(x, y, inner, 58f);
             Color itemBorder = hasItem ? TacticalUI.CyanAccent : TacticalUI.BorderSubtle;
             TacticalUI.DrawGlassPanel(itemRect, new Color(0.06f, 0.10f, 0.16f, 0.94f), itemBorder, hasItem ? 1.5f : 1.0f);
 
@@ -458,18 +547,20 @@ namespace HideNSeek
                     itemName += " (⚡ 電量: " + rig.Flashlight.BatteryCharges + "/3)";
                 }
                 string shortDesc = GetShortItemSummary(rig.Inventory.Slot);
-                GUI.Label(new Rect(itemRect.x + 12f, itemRect.y + 4f, itemRect.width - 24f, 28f), itemIcon + " " + itemName, itemTitleStyle);
-                GUI.Label(new Rect(itemRect.x + 12f, itemRect.y + 32f, itemRect.width - 24f, 24f), shortDesc, itemSubStyle);
+                GUI.Label(new Rect(itemRect.x + 12f, itemRect.y + 4f, itemRect.width - 24f, 26f), "[F] 裝備中 · " + itemIcon + " " + itemName, itemTitleStyle);
+                GUI.Label(new Rect(itemRect.x + 12f, itemRect.y + 30f, itemRect.width - 24f, 22f), shortDesc, itemSubStyle);
             }
             else
             {
-                GUI.Label(new Rect(itemRect.x + 12f, itemRect.y + 18f, itemRect.width - 24f, 28f), "[F] 裝備道具：(空)", emptySlotStyle);
+                int currentSlotNum = rig.Inventory != null ? (rig.Inventory.SelectedIndex + 1) : 1;
+                GUI.Label(new Rect(itemRect.x + 12f, itemRect.y + 5f, itemRect.width - 24f, 26f), "[F] 第 " + currentSlotNum + " 欄：(空)", emptySlotStyle);
+                GUI.Label(new Rect(itemRect.x + 12f, itemRect.y + 30f, itemRect.width - 24f, 22f), "按 1~4 / 滾輪切換 · 對地面道具按 E 收納", itemSubStyle);
             }
 
-            // Row 4: Active Abilities / Perks ("目前的能力是什麼" - Only shown if active!)
+            // Row 6: Active Abilities / Perks ("目前的能力是什麼" - Only shown if active!)
             if (totalAbilities > 0)
             {
-                y += 70f;
+                y += 66f;
                 float perkBoxH = 30f + totalAbilities * 28f;
                 Rect perkRect = new Rect(x, y, inner, perkBoxH);
                 TacticalUI.DrawGlassPanel(perkRect, new Color(0.08f, 0.11f, 0.16f, 0.94f), TacticalUI.GoldAccent, 1.5f);
@@ -606,15 +697,37 @@ namespace HideNSeek
                 }
             }
 
-            // Swap Item Prompt if standing on another item
-            if (rig.NearbyPickup != null && rig.Inventory != null && rig.Inventory.HasItem)
+            // Pickup / Swap Item Prompt if standing on an item
+            if (rig.NearbyPickup != null && rig.Inventory != null)
             {
-                float promptW = Mathf.Min(460f, half.width - 40f);
+                float promptW = Mathf.Min(520f, half.width - 40f);
                 Rect promptRect = new Rect(half.center.x - promptW * 0.5f, half.yMax - 195f, promptW, 44f);
                 TacticalUI.DrawGlassPanel(promptRect, new Color(0.14f, 0.09f, 0.02f, 0.94f), TacticalUI.AmberAccent, 1.8f);
                 string nIcon = GetItemIcon(rig.NearbyPickup.Type);
                 string nName = Core.TacticalItemInfo.GetName(rig.NearbyPickup.Type);
-                GUI.Label(promptRect, "按 [E] 鍵將手持道具換為 " + nIcon + " " + nName, toastDescStyle);
+
+                string promptMsg;
+                if (Core.TacticalItemInfo.IsKeyItem(rig.NearbyPickup.Type))
+                {
+                    promptMsg = "按 [E] 拾取任務關鍵物品 " + nIcon + " " + nName + " (直接入袋)";
+                }
+                else if (rig.Inventory.Slots[rig.Inventory.SelectedIndex] == Core.PickupType.None)
+                {
+                    promptMsg = "按 [E] 拾取 " + nIcon + " " + nName + " (裝備至第 " + (rig.Inventory.SelectedIndex + 1) + " 欄)";
+                }
+                else
+                {
+                    bool hasEmpty = System.Array.Exists(rig.Inventory.Slots, s => s == Core.PickupType.None);
+                    if (hasEmpty)
+                    {
+                        promptMsg = "按 [E] 拾取 " + nIcon + " " + nName + " (收納至背包空位)";
+                    }
+                    else
+                    {
+                        promptMsg = "背包已滿 · 按 [E] 置換第 " + (rig.Inventory.SelectedIndex + 1) + " 欄為 " + nIcon + " " + nName;
+                    }
+                }
+                GUI.Label(promptRect, promptMsg, toastDescStyle);
             }
 
             if (!rig.IsActive)
@@ -671,9 +784,9 @@ namespace HideNSeek
             GUI.Label(new Rect(0f, topY + 52f, Screen.width, 30f), "滑鼠游標已解鎖 · 隨時按 [Esc] 返回遊戲", pauseTextStyle);
 
             // Two Information Glass Panels: Controls & Status
-            float colWidth = Mathf.Min(460f, Screen.width * 0.42f);
-            float colHeight = 310f;
-            float gap = 28f;
+            float colWidth = Mathf.Min(480f, Screen.width * 0.44f);
+            float colHeight = 350f;
+            float gap = 24f;
             float startX = centerX - colWidth - gap * 0.5f;
             float cardY = topY + 95f;
 
@@ -687,15 +800,16 @@ namespace HideNSeek
                 "【 W / A / S / D 】  前後左右移動",
                 "【 Shift 鍵 】  衝刺快跑 (消耗體力)",
                 "【 Ctrl 鍵 】   靜音慢走 (無腳步聲)",
-                "【 Space 空白鍵 】  跳躍",
-                "【 E 鍵 】     窺視門縫 (靜音) / 替換地面道具",
-                "【 F 鍵 】     施放手持戰術道具",
+                "【 Space 空白鍵 】  跳躍 / 滑行 (衝刺中按跳)",
+                "【 1 / 2 / 3 / 4 / 滾輪 】 切換戰術背包欄位",
+                "【 E 鍵 】     窺視門縫 / 拾取收納道具",
+                "【 F 鍵 】     使用當前手持戰術道具",
                 "【 Tab 鍵 】   切換全景俯瞰地圖 (單人/陣亡)"
             };
 
             for (int i = 0; i < controls.Length; i++)
             {
-                GUI.Label(new Rect(col1.x + 18f, col1.y + 54f + i * 34f, col1.width - 36f, 28f), controls[i], pauseItemStyle);
+                GUI.Label(new Rect(col1.x + 18f, col1.y + 50f + i * 35f, col1.width - 36f, 28f), controls[i], pauseItemStyle);
             }
 
             // Column 2: Tactical Status & Active Perks
@@ -703,12 +817,39 @@ namespace HideNSeek
             TacticalUI.DrawGlassPanel(col2, TacticalUI.BgCard, TacticalUI.GoldAccent, 1.5f);
             GUI.Label(new Rect(col2.x + 16f, col2.y + 14f, col2.width - 32f, 28f), "📦 當前裝備與戰術能力 STATUS", pauseHeaderStyle);
 
-            // Equipped item info
+            // Backpack 4 slots summary
             PlayerRig p1 = Game.Players != null && Game.Players.Count > 0 ? Game.Players[0] : null;
-            string itemInfo = (p1 != null && p1.Inventory != null && p1.Inventory.HasItem)
-                ? GetItemIcon(p1.Inventory.Slot) + " " + Core.TacticalItemInfo.GetName(p1.Inventory.Slot) + "：\n   " + Core.TacticalItemInfo.GetDescription(p1.Inventory.Slot)
-                : "手持道具：(尚未拾取道具，搜尋艙房地面補給箱)";
-            GUI.Label(new Rect(col2.x + 18f, col2.y + 54f, col2.width - 36f, 54f), itemInfo, pauseItemStyle);
+            string backpackInfo = "🎒 背包欄位：";
+            if (p1 != null && p1.Inventory != null)
+            {
+                for (int s = 0; s < Core.PlayerInventory.SlotCount; s++)
+                {
+                    Core.PickupType it = p1.Inventory.Slots[s];
+                    string prefix = (s == p1.Inventory.SelectedIndex) ? "▶" : "";
+                    string itemLabel = it != Core.PickupType.None ? (GetItemIcon(it) + Core.TacticalItemInfo.GetName(it)) : "—";
+                    backpackInfo += prefix + "[" + (s + 1) + ":" + itemLabel + "] ";
+                }
+            }
+            else
+            {
+                backpackInfo += "(空)";
+            }
+            GUI.Label(new Rect(col2.x + 18f, col2.y + 48f, col2.width - 36f, 28f), backpackInfo, pauseItemStyle);
+
+            // Mission Key Pouch
+            string keyInfo = "🔑 鑰匙包：";
+            if (p1 != null && p1.Inventory != null)
+            {
+                bool hasK = false;
+                if (p1.HairpinCount > 0) { keyInfo += "髮夾x" + p1.HairpinCount + " "; hasK = true; }
+                if (p1.HasLockpickKit) { keyInfo += "🧰開鎖組 "; hasK = true; }
+                if (p1.Inventory.HasKeyItem(Core.PickupType.BlueKeycard)) { keyInfo += "💳藍卡 "; hasK = true; }
+                if (p1.Inventory.HasKeyItem(Core.PickupType.RedKeycard)) { keyInfo += "🪪紅卡 "; hasK = true; }
+                if (p1.Inventory.HasKeyItem(Core.PickupType.ManualCrank)) { keyInfo += "⚙️曲柄 "; hasK = true; }
+                if (p1.Inventory.HasKeyItem(Core.PickupType.FuseCell)) { keyInfo += "🔋保險絲 "; hasK = true; }
+                if (!hasK) keyInfo += "(空)";
+            }
+            GUI.Label(new Rect(col2.x + 18f, col2.y + 78f, col2.width - 36f, 28f), keyInfo, pauseItemStyle);
 
             // Active cards
             var activeCards = Game.Run != null ? Game.Run.ActiveCards : null;
@@ -722,7 +863,7 @@ namespace HideNSeek
             else
             {
                 float aY = col2.y + 150f;
-                for (int c = 0; c < activeCards.Count && c < 4; c++)
+                for (int c = 0; c < activeCards.Count && c < 5; c++)
                 {
                     var card = activeCards[c];
                     GUI.Label(new Rect(col2.x + 18f, aY, col2.width - 36f, 32f), "◈ " + card.Name + "：" + card.Description, pauseItemStyle);

@@ -41,6 +41,12 @@ namespace HideNSeek.Core
 
         /// <summary>Use tactical item button (Key F / Gamepad Right Trigger or North/Triangle).</summary>
         public bool UseItem;
+
+        /// <summary>Directly select quick slot 1..4 (0 means none).</summary>
+        public int SelectSlot;
+
+        /// <summary>Cycle quick slot (-1 for previous, +1 for next, 0 for none).</summary>
+        public int CycleSlot;
     }
 
     /// <summary>Source of player intent. <see cref="Read"/> is called once per frame by the owning controller.</summary>
