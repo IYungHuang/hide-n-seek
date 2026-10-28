@@ -129,6 +129,9 @@ namespace HideNSeek
         private Vector3 unstickDir;
         private int unstickCount;
         private Vector2 lastAvoidPos = new Vector2(float.NaN, float.NaN);
+        private Vector3 doorwayMid;
+        private Vector3 doorwayAxis;
+        private bool inDoorwayTransit;
 
         /// <summary>Seconds between route updates while props are in the way.</summary>
         public float ReplanInterval = 0.2f;
@@ -214,6 +217,7 @@ namespace HideNSeek
             unstickDir = Vector3.zero;
             unstickCount = 0;
             lastAvoidPos = new Vector2(float.NaN, float.NaN);
+            inDoorwayTransit = false;
             waypointRoom = null;
             nextReplanAt = 0f;
         }
@@ -269,8 +273,14 @@ namespace HideNSeek
             else
             {
                 UpdatePassageGame(intent, Time.deltaTime);
-                bool passageDriving = PassagePlay.Active && !(intent.PursueDirect && canSeePlayer);
-                standingOnly = passageDriving && PassagePlan.Flank == PassagePlay.Plan;
+                bool targetOnRoof = false;
+                if (intent.TargetPlayerId >= 0 && lastPerceived.TryGetValue(intent.TargetPlayerId, out Vector3 targetPos))
+                {
+                    targetOnRoof = IsPlayerOnPassageRoof(targetPos);
+                }
+
+                bool passageDriving = PassagePlay.Active && !targetOnRoof && !(intent.PursueDirect && canSeePlayer);
+                standingOnly = (passageDriving && PassagePlan.Flank == PassagePlay.Plan) || targetOnRoof;
 
                 if (passageDriving)
                 {
@@ -504,7 +514,7 @@ namespace HideNSeek
         private static bool OpenedWide(Collider leaf)
         {
             Door door = leaf.GetComponentInParent<Door>();
-            return door != null && Mathf.Abs(door.Angle) >= 30f;
+            return door != null && Mathf.Abs(door.Angle) >= 65f;
         }
 
         private const float PropSceneryRadius = 0.46f;
@@ -777,6 +787,26 @@ namespace HideNSeek
             }
         }
 
+        private bool IsPlayerOnPassageRoof(Vector3 playerPos)
+        {
+            float floorY = CurrentRoom != null ? CurrentRoom.Center.y : (startingRoom != null ? startingRoom.Center.y : 0f);
+            if (playerPos.y <= floorY + PropShapes.PassageRoofBottom - 0.15f)
+            {
+                return false;
+            }
+
+            IReadOnlyList<PassageInfo> passages = map.Passages;
+            for (int i = 0; i < passages.Count; i++)
+            {
+                if (passages[i].InZone(playerPos.x, playerPos.z, Passage.ZoneMargin))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
         /// <summary>
         /// Starts, advances and ends this oni's passage game from its own evidence. Nothing here reads the player's real
         /// position or another oni's memory; an ally only counts through this oni's own eyes.
@@ -804,7 +834,7 @@ namespace HideNSeek
 
                 int target = PassagePlay.PlayerId;
                 if (lastPerceived.TryGetValue(target, out Vector3 point) &&
-                    map.PassageAt(point.x, point.z, Passage.ZoneMargin) < 0)
+                    (map.PassageAt(point.x, point.z, Passage.ZoneMargin) < 0 || IsPlayerOnPassageRoof(point)))
                 {
                     // Seen or heard outside every crawl: the game is over and the way out is evidence of a habit.
                     PassageInfo inPlay = passages[PassagePlay.Passage];
@@ -821,6 +851,11 @@ namespace HideNSeek
             if (intent.State != OniState.Chase ||
                 intent.TargetPlayerId < 0 ||
                 !lastPerceived.TryGetValue(intent.TargetPlayerId, out Vector3 seenAt))
+            {
+                return;
+            }
+
+            if (IsPlayerOnPassageRoof(seenAt))
             {
                 return;
             }
@@ -988,43 +1023,61 @@ namespace HideNSeek
 
         private void Move(OniIntent intent)
         {
-            if (intent.PursueDirect)
-            {
-                PlayerRig pursued = PursuedPlayer(intent.TargetPlayerId);
-                if (pursued != null)
-                {
-                    MoveToward(pursued.transform.position, CurrentChaseSpeed * SpeedFactor());
-                }
-
-                return;
-            }
-
             Room next = map.Get(intent.NextRoom);
             Vector3 target = next.Center;
+            PlayerRig pursued = null;
 
-            // Leave through the shared door instead of cutting across the wall toward the next room's center.
-            if (next != CurrentRoom)
+            if (intent.PursueDirect)
             {
-                Vector3 door = (CurrentRoom.Center + next.Center) * 0.5f;
-                Vector3 axis = next.Center - CurrentRoom.Center;
-                Vector3 toDoor = door - transform.position;
-                toDoor.y = 0f;
-                axis.y = 0f;
-                // Stay targeted on the door center until crossing into the doorway opening (within 0.2m)
-                // so the oni does not cut corners diagonally into the door posts or side walls.
-                if (toDoor.magnitude > 0.2f && Vector3.Dot(toDoor, axis) > 0f)
+                pursued = PursuedPlayer(intent.TargetPlayerId);
+                if (pursued != null)
                 {
-                    target = door;
+                    target = pursued.transform.position;
                 }
             }
 
-            float speed = intent.State == OniState.Chase
+            Room targetRoom = map.Nearest(target);
+            bool movingToOtherRoom = targetRoom != CurrentRoom && CurrentRoom != null && targetRoom != null;
+
+            if (movingToOtherRoom)
+            {
+                Room nextStepRoom = (next != CurrentRoom && next != null) ? next : targetRoom;
+                Vector3 door = (CurrentRoom.Center + nextStepRoom.Center) * 0.5f;
+                Vector3 axis = (nextStepRoom.Center - CurrentRoom.Center).normalized;
+
+                Vector3 toDoor = transform.position - door;
+                float dot = Vector3.Dot(toDoor, axis);
+                float distToDoor = (new Vector2(toDoor.x, toDoor.z)).magnitude;
+
+                if (distToDoor < 2.0f && dot < 0.75f)
+                {
+                    inDoorwayTransit = true;
+                    doorwayMid = door;
+                    doorwayAxis = axis;
+                }
+            }
+
+            if (inDoorwayTransit)
+            {
+                Vector3 toDoor = transform.position - doorwayMid;
+                float dot = Vector3.Dot(toDoor, doorwayAxis);
+                if (dot >= 0.75f || dot < -2.2f)
+                {
+                    inDoorwayTransit = false;
+                }
+                else
+                {
+                    target = doorwayMid + doorwayAxis * 1.0f;
+                }
+            }
+
+            float speed = (intent.State == OniState.Chase || intent.PursueDirect)
                 ? CurrentChaseSpeed
                 : Effort.TopSpeed(PatrolSpeed, intent.State == OniState.Investigate ? InvestigateSpeed : PatrolSpeed, CurrentEffort);
             speed *= SpeedFactor();
-            if (target != next.Center)
+
+            if (target != next.Center && !intent.PursueDirect && !inDoorwayTransit)
             {
-                // Heading for a doorway: arrive no faster than the turn into the next room allows.
                 Vector3 toDoor = target - transform.position;
                 Vector3 onward = next.Center - target;
                 toDoor.y = 0f;
@@ -1376,10 +1429,12 @@ namespace HideNSeek
         {
             bool crouched = CurrentHeight <= Body.CrouchHeight + 0.1f;
             float scale = crouched ? Body.Scale(CurrentHeight) : 1f;
+            float oniFeetY = transform.position.y - CurrentHeight * 0.5f;
+            float playerFeetRel = rig.transform.position.y - oniFeetY;
             return CatchRules.InReach(
                 FlatDistance(rig.transform.position), Body.CatchReach,
                 Body.GrabLow * scale, Body.GrabHigh * scale,
-                0f, rig.Controller.CurrentHeight);
+                playerFeetRel, playerFeetRel + rig.Controller.CurrentHeight);
         }
 
         private void TryCatch()

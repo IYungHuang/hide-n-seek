@@ -350,7 +350,8 @@ namespace HideNSeek
 
             Vector3 relative = body.Position - Midpoint;
             relative.y = 0f;
-            if (relative.magnitude > PushRadius)
+            float maxRadius = (body is OniController) ? 1.6f : PushRadius;
+            if (relative.magnitude > maxRadius)
             {
                 return false;
             }
