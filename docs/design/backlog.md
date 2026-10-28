@@ -18,6 +18,11 @@
 10. B-008 存檔、帳號與雲端同步
 11. B-009 平台化（觸控、Android、Steam、多人連線）
 12. B-015 重裝魔王動態肢體與道具/物件表面微幅穿模優化
+13. B-016 極限滑行閃避機制（Perfect Slide Evasion & 腎上腺素子彈時間）
+14. B-017 避難所冷酷廣播配音與環境敘事（Cold Facility PA & ElevenLabs 語音）
+15. B-018 復古工業監控視角與後處理風格化（Retro Industrial CRT / 氛圍光影濾鏡）
+16. B-019 生化學者潛行鬼專屬驚悚音效（金屬刮爪聲、防毒面具呼吸音）
+17. B-020 多元防爆氣密門與工業格柵門扉系統（Pneumatic Doors & Security Grates）
 
 ## B-001：房間刺收回
 
@@ -356,3 +361,113 @@
    - 在 Blender 中針對奔跑／行走循環的骨架手臂擺幅做側向夾緊（clamp lateral swing），使最外緣頂點不超過 $0.48\text{m}$。
 3. **特定大型薄壁道具外圍碰撞微調**：
    - 針對冷卻塔等具有外側裝飾網板的中空道具，將碰撞體厚度或位置外擴 $0.05\text{m} \sim 0.08\text{m}$，完全包覆手臂運動範圍。
+
+## B-016：極限滑行閃避機制（Perfect Slide Evasion & 腎上腺素子彈時間）
+
+- 日期：2026-10-28
+- 狀態：待排程（Backlog，待細化手感數值）
+- 來源：遊戲打擊感與身法上限優化討論
+- 目標：為窄道走位、死角受困時提供高風險高報酬（High Risk, High Reward）的逃生洩壓閥。
+
+### 機制設計
+1. **觸發窗口（Precision Window）**：
+   - 當玩家處於滑行狀態（Slide），且魔王在攻擊前搖或撲擊判定半徑（約 $1.8\text{m}$）內揮擊時，若玩家在遭受命中的前 $0.20 \sim 0.25$ 秒內精準滑向魔王側身或跨下。
+2. **視覺與時間膨脹（Adrenaline Time-Dilation）**：
+   - 觸發瞬間啟動短暫 $0.30$ 秒子彈時間（`Time.timeScale = 0.35f`，玩家動作維持約 $0.7f$）。
+   - 畫面微幅景深縮放（Lens Zoom）、邊緣徑向模糊（Radial Blur）。
+3. **音效回饋**：
+   - 瞬間觸發音頻低通濾波（Low-Pass Filter Muffler），伴隨深沉有力的重型心跳聲（`Thump-Thump`）與尖銳氣流呼嘯聲。
+4. **穿透與無敵幀（I-Frame & Flank Pass）**：
+   - 滑行期間給予 $0.35$ 秒短暫魔王物理穿透（Ignore Collision），避免玩家被重裝魔王巨大膠囊體卡死在窄道。
+   - 閃避成功後返還 35% 體力，並賦予 1.0 秒小幅加速，獎勵極限操作。
+
+---
+
+## B-017：避難所冷酷廣播配音與環境敘事（Cold Facility PA & ElevenLabs 語音）
+
+- 日期：2026-10-28
+- 狀態：待排程（Backlog）
+- 來源：借鑑單人開發 FPS 案例《Iron Curtain Call》工具鏈（ElevenLabs 語音生成 + 引擎組裝）
+- 目標：大幅增強撤離逃生與終局高潮時的末日代入感，擺脫單純警報鳴笛的單調。
+
+### 語音腳本與管線規劃
+1. **生成工具鏈**：使用 ElevenLabs / 高品質語音合成工具生成帶有機械金屬失真、老舊廣播濾波（Bandpass Filter）的冷酷廣播員語音。
+2. **情境廣播節點**：
+   - **大門開鎖成功觸發 10 秒倒數時**：
+     - *「警告：B區安防系統全面瓦解。設施淨化程序已啟動，倒數十秒。」*
+     - *（"Warning: Security Sector B breached. Facility purge sequence initiated. 10 seconds remaining."）*
+   - **雙魔王狂暴逼近時**：
+     - *「檢測到多個生化威脅體正在向終端氣閘聚集，全員撤離。」*
+     - *（"Multiple bio-hazard entities converging on extraction terminal."）*
+   - **逃生成功/失敗時**：
+     - *「艙門已鎖死，氣閘隔離完成。」* / *「生命體徵消失，淨化完畢。」*
+3. **Unity 整合架構**：
+   - 在 `GrayboxAudio.cs` 擴充 `PlayFacilityPA(AudioClip clip)`，音訊套用 3D 空間衰減與全設施殘響（Reverb Zone）。
+
+---
+
+## B-018：復古工業監控視角與後處理風格化（Retro Industrial CRT & Atmospheric Visual Pipeline）
+
+- 日期：2026-10-28
+- 狀態：待排程（Backlog）
+- 來源：借鑑《Iron Curtain Call》獨特美學風格（30年代橡皮管卡通 / 1965荒誕冷戰）
+- 目標：為目前簡約純淨的灰盒與 PBR 迷宮注入濃烈的「冷戰廢土 / 絕密地下研究基地」視覺靈魂。
+
+### 視覺渲染管線規劃
+1. **監控濾鏡與顯像管效果（Security CRT Overlay）**：
+   - 輕量全螢幕 Shader：微細水平掃描線（Scanlines）、老舊顯像管桶形畸變（Barrel Distortion）、四角強烈暗角（Heavy Vignette）。
+   - 微幅色差（Chromatic Aberration）與雜訊顆粒（Film Grain）。
+2. **色調映射與發光對比（Color Grading & Toxic Contrast）**：
+   - 壓低環境中低階色彩飽和度，營造冷酷硬朗的工業金屬質地。
+   - 強化自發光通道（Emission）：使生化學者潛行鬼的毒性瑩綠管道與重裝魔王的血紅眼部發光護目鏡在幽暗走廊中極具辨識度。
+3. **動態打擊感鏡頭（Juice Camera Shake & Panting）**：
+   - 玩家低體力時的視角微幅呼吸擺動（Panting Camera Sway）。
+   - 魔王踩地與重擊時的定向微震（Positional Micro-Screen Shake）。
+
+---
+
+## B-019：生化學者潛行鬼專屬驚悚音效（金屬刮爪聲、防毒面具呼吸音）
+
+- 日期：2026-10-28
+- 狀態：待排程（Backlog）
+- 來源：生化學者潛行鬼（The Wasteland Biochemist）模型與低矮通風管道爬行機制擴充
+- 目標：補足潛行鬼進入 1.2m 管道伏擊時的聽覺線索，讓恐怖感在「看不到但聽得到」的暗處發酵。
+
+### 音效細節
+1. **管道攀爬刮爪聲（Metal Duct Claw Scraping）**：
+   - 當 `StalkerOni` 進入矮通道（`IsCrawling == true`）移動時，觸發尖銳金屬爪子摩擦鍍鋅鐵皮管道的刮擦聲。
+2. **防毒面具呼吸閥（Respirator Valve Breathing）**：
+   - 專屬的幽閉呼吸聲（類似生化濾罐吸氣與洩壓閥噴氣聲），透過 3D 空間音效讓玩家判斷它是在身後天花板還是在隔壁矮通風管中。
+
+---
+
+## B-020：多元防爆氣密門與工業格柵門扉系統（Pneumatic Doors & Security Grates）
+
+- 日期：2026-10-28
+- 狀態：待排程（Backlog）
+- 來源：出口防爆氣閘升級討論後續
+- 目標：擺脫目前所有門都是同一款雙開扇門的單調，提供多樣化的戰術互動與視線機制。
+
+### 門扉原型規劃
+1. **氣壓滑動艙門（Pneumatic Sliding Bulkhead）**：
+   - 垂直或水平快速升降滑動，附帶厚重氣壓洩氣聲（Pneumatic Hiss），支援按鈕開關或電力鎖死。
+2. **手動重型金屬格柵捲門（See-through Security Roll-up Grate）**：
+   - 具備鏤空格柵：**隔絕實體通過但透光與透視**。
+   - 玩家可隔著格柵看到追來的魔王（極致壓迫感），需要手動拉桿升起或滑行穿過。
+3. **單向氣壓逆止門（One-way Pressure Valve Door）**：
+   - 只能從一側推開、自動反鎖，提供戰術甩脫追擊與不可逆關卡推進節奏。
+
+---
+
+## 💡 開發洞察：借鑑《Iron Curtain Call》一人開發爆款遊戲工作流
+
+### 核心靈感（Case Study Takeaways）
+由單人開發者僅歷時 3 週打造出的 Steam FPS 遊戲《Iron Curtain Call》（登上 Steam 免費 Demo、2027 發售），其商業突破與高產出的核心在於**精準的現代 AI 工具鏈組合**：
+- **代碼由 AI 撰寫**：邏輯核心全面由 AI Assistant 生成與迭代。
+- **概念圖與動畫由生成工具賦能**：Higgsfield / Mixamo 快速產出高品質分鏡與動作骨架。
+- **3D 模型由 Blender 進行精準規格化與重拓撲**：確保在引擎內符合規格與物理標準。
+- **配音由 ElevenLabs 生成**：提供百老匯/廣播級專業質感，極大壓低錄音成本與週期。
+- **引擎只負責裝配與手感打磨**：Godot / Unity 6 專注於狀態機、射線檢測、音效空間化與粒子渲染。
+- **鮮明的視覺風格錨點**：不追求寫實 3A，而是用「三〇年代橡皮管卡通描邊」結合「荒誕冷戰 1965」的強烈風格，在 Steam 首頁影片中一眼抓住眼球。
+
+我們《Hide-n-Seek》目前的 Unity 6 混合架構完全契合這套現代獨立遊戲開發典範。後續將依據 B-016 ~ B-020 依序導入上述精華！
