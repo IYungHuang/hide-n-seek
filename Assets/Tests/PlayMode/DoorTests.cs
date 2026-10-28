@@ -466,5 +466,49 @@ namespace HideNSeek.Tests
             Assert.IsNotNull(nextDoor.Model, "swing door model initialized");
             Assert.IsTrue(nextDoor.Model.IsClosed, "door starts closed");
         }
+
+        [UnityTest]
+        public IEnumerator TurnstileGateOneWayRatchetMechanics()
+        {
+            yield return Setup();
+
+            GameObject turnstileObj = new GameObject("TestTurnstile");
+            Door turnstile = turnstileObj.AddComponent<Door>();
+            DoorDefinition def = new DoorDefinition { OpeningWidth = 1.8f };
+            Vector3 mid = new Vector3(50f, 0f, 50f);
+            Vector3 dir = Vector3.right;
+            Vector3 norm = Vector3.forward;
+
+            turnstile.BuildTurnstile(def, new RoomId(0, 0), new RoomId(0, 1), mid, dir, norm, 2.7f, map.NoiseLog);
+            Assert.AreEqual(DoorKind.TurnstileGate, turnstile.Kind);
+            Assert.IsTrue(turnstile.IsOneWay);
+            Assert.AreEqual(0f, turnstile.TurnstileAngle);
+
+            turnstile.SetBodies(new IDoorBody[] { player });
+
+            // Place player in Room A (entrance side, Z < 50f)
+            player.Teleport(new Vector3(50.2f, 0.1f, 49.3f));
+            yield return null;
+
+            // Player moves forward into turnstile (+Z direction)
+            input.Current = new PlayerInputFrame { MoveY = 1f };
+            float startAngle = turnstile.TurnstileAngle;
+            yield return Frames(25);
+
+            Assert.Greater(turnstile.TurnstileAngle, startAngle, "Turnstile rotates forward when player enters from Room A");
+
+            // Teleport player to Room B (exit side, Z > 50f)
+            player.Teleport(new Vector3(50.2f, 0.1f, 50.8f));
+            float exitAngle = turnstile.TurnstileAngle;
+            yield return Frames(5);
+
+            // Player attempts to move backward (-Z direction) from Room B into Room A
+            input.Current = new PlayerInputFrame { MoveY = -1f };
+            yield return Frames(20);
+
+            Assert.GreaterOrEqual(turnstile.TurnstileAngle, exitAngle, "Turnstile does NOT rotate backwards when pushing from Room B");
+
+            Object.Destroy(turnstileObj);
+        }
     }
 }

@@ -102,10 +102,42 @@ namespace HideNSeek.Tests
         }
 
         [Test]
+        public void PlayerInventoryFloorOneRestrictedToSingleSlot()
+        {
+            PlayerInventory inv = new PlayerInventory();
+            Assert.IsFalse(inv.HasBackpack);
+            Assert.AreEqual(1, inv.UnlockedSlots);
+
+            // Cannot select slot 1..3
+            Assert.IsFalse(inv.SelectSlot(1));
+            Assert.IsFalse(inv.SelectSlot(2));
+            Assert.AreEqual(0, inv.SelectedIndex);
+
+            // Next / Prev wraps around 1 slot (stays at 0)
+            inv.NextSlot();
+            Assert.AreEqual(0, inv.SelectedIndex);
+            inv.PrevSlot();
+            Assert.AreEqual(0, inv.SelectedIndex);
+
+            // Auto store fills slot 0, then rejects additional items (must swap)
+            Assert.IsTrue(inv.TryAutoStore(PickupType.MedicalInjector, out int placed));
+            Assert.AreEqual(0, placed);
+            Assert.IsFalse(inv.TryAutoStore(PickupType.SmokeGrenade, out placed));
+            Assert.AreEqual(-1, placed);
+
+            // Swapping still works
+            PickupType swapped = inv.SwapCurrent(PickupType.SmokeGrenade);
+            Assert.AreEqual(PickupType.MedicalInjector, swapped);
+            Assert.AreEqual(PickupType.SmokeGrenade, inv.Slot);
+        }
+
+        [Test]
         public void PlayerInventoryFourSlotsSelectionAndCycling()
         {
             PlayerInventory inv = new PlayerInventory();
+            inv.HasBackpack = true;
             Assert.AreEqual(4, PlayerInventory.SlotCount);
+            Assert.AreEqual(4, inv.UnlockedSlots);
             Assert.AreEqual(0, inv.SelectedIndex);
 
             inv.NextSlot();
@@ -131,6 +163,7 @@ namespace HideNSeek.Tests
         public void PlayerInventoryAutoStoreAndSwap()
         {
             PlayerInventory inv = new PlayerInventory();
+            inv.HasBackpack = true;
 
             // Store into empty slot 0 (current)
             Assert.IsTrue(inv.TryAutoStore(PickupType.MedicalInjector, out int placed));

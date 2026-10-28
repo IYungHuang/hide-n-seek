@@ -10,6 +10,12 @@ namespace HideNSeek.Core
     {
         public const int SlotCount = 4;
 
+        /// <summary>True once the player clears Floor 1 and obtains the tactical utility belt/backpack.</summary>
+        public bool HasBackpack { get; set; } = false;
+
+        /// <summary>Number of accessible slots: 1 (hands only) in Floor 1, 4 after unlocking backpack.</summary>
+        public int UnlockedSlots => HasBackpack ? SlotCount : 1;
+
         public PickupType[] Slots { get; } = new PickupType[SlotCount];
 
         public int SelectedIndex { get; private set; } = 0;
@@ -49,7 +55,7 @@ namespace HideNSeek.Core
 
         public bool SelectSlot(int index)
         {
-            if (index < 0 || index >= SlotCount)
+            if (index < 0 || index >= UnlockedSlots)
             {
                 return false;
             }
@@ -59,12 +65,12 @@ namespace HideNSeek.Core
 
         public void NextSlot()
         {
-            SelectedIndex = (SelectedIndex + 1) % SlotCount;
+            SelectedIndex = (SelectedIndex + 1) % UnlockedSlots;
         }
 
         public void PrevSlot()
         {
-            SelectedIndex = (SelectedIndex - 1 + SlotCount) % SlotCount;
+            SelectedIndex = (SelectedIndex - 1 + UnlockedSlots) % UnlockedSlots;
         }
 
         /// <summary>Equips into currently selected slot (replaces whatever was there).</summary>
@@ -80,8 +86,8 @@ namespace HideNSeek.Core
         }
 
         /// <summary>
-        /// Attempts to add an item: fills current slot if empty, else fills first available empty slot.
-        /// If all slots are full, returns false (caller can swap).
+        /// Attempts to add an item: fills current slot if empty, else fills first available empty slot within unlocked range.
+        /// If all unlocked slots are full, returns false (caller can swap).
         /// </summary>
         public bool TryAutoStore(PickupType item, out int placedIndex)
         {
@@ -96,8 +102,8 @@ namespace HideNSeek.Core
                 return true;
             }
 
-            // 2. Look for any other empty slot in backpack
-            for (int i = 0; i < SlotCount; i++)
+            // 2. Look for any other empty slot within unlocked slots
+            for (int i = 0; i < UnlockedSlots; i++)
             {
                 if (Slots[i] == PickupType.None)
                 {

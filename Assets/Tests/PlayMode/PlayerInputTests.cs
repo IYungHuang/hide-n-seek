@@ -120,6 +120,7 @@ namespace HideNSeek.Tests
             yield return Setup();
             PlayerRig rig = player.GetComponent<PlayerRig>();
             Assert.IsNotNull(rig.Inventory);
+            rig.Inventory.HasBackpack = true;
             Assert.AreEqual(0, rig.Inventory.SelectedIndex);
 
             // Select slot 3 (1-indexed input: 3)

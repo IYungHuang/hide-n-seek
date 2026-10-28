@@ -494,6 +494,7 @@ namespace HideNSeek
         {
             HashSet<Vector2Int> builtEdges = new HashSet<Vector2Int>();
             HashSet<Vector2Int> breachedDoorEdges = new HashSet<Vector2Int>();
+            HashSet<Vector2Int> turnstileDoorEdges = new HashSet<Vector2Int>();
             bool hasExitEdge = FindExitPerimeterEdge(out Vector3 exitMidpoint, out Vector3 exitDir, out Vector3 exitNormal, out Vector2Int exitEdgeKey);
 
             if (PropsEnabled)
@@ -537,6 +538,12 @@ namespace HideNSeek
                     {
                         breachedDoorEdges.Add(doorCandidates[i]);
                     }
+
+                    int countTurnstiles = Mathf.Min(rng.NextInt(2) + 1, Mathf.Max(0, doorCandidates.Count - countToBreach));
+                    for (int i = countToBreach; i < countToBreach + countTurnstiles; i++)
+                    {
+                        turnstileDoorEdges.Add(doorCandidates[i]);
+                    }
                 }
             }
 
@@ -574,10 +581,26 @@ namespace HideNSeek
                     BuildHexWallEdge(a, b, normal, hasDoor, isPerimeter, room, hasAdjacentRoom ? adjacentRoom : null, isBreached);
                     if (hasDoor && !isBreached)
                     {
-                        CreateDoor(new RoomId(room.Coord.x, room.Coord.y), neighborId, midpoint, (b - a).normalized, normal);
+                        if (turnstileDoorEdges.Contains(edgeKey))
+                        {
+                            CreateTurnstileDoor(new RoomId(room.Coord.x, room.Coord.y), neighborId, midpoint, (b - a).normalized, normal);
+                        }
+                        else
+                        {
+                            CreateDoor(new RoomId(room.Coord.x, room.Coord.y), neighborId, midpoint, (b - a).normalized, normal);
+                        }
                     }
                 }
             }
+        }
+
+        private void CreateTurnstileDoor(RoomId a, RoomId b, Vector3 midpoint, Vector3 direction, Vector3 normal)
+        {
+            GameObject doorObject = new GameObject("Turnstile_" + a + "_" + b);
+            doorObject.transform.SetParent(mazeRoot, true);
+            Door door = doorObject.AddComponent<Door>();
+            door.BuildTurnstile(doorDefinition, a, b, midpoint, direction, normal, WallHeight, roomMap.NoiseLog);
+            roomMap.Doors.Add(door);
         }
 
         private void RegisterAllDoorBodies()
@@ -1011,6 +1034,11 @@ namespace HideNSeek
             peek.Map = roomMap;
             player.AddComponent<PlayerLean>();
             PlayerRig rig = player.AddComponent<PlayerRig>();
+            GrayboxGame gameInstance = GrayboxGame.Instance ?? FindObjectOfType<GrayboxGame>();
+            if (rig.Inventory != null)
+            {
+                rig.Inventory.HasBackpack = (gameInstance != null && gameInstance.Run != null && gameInstance.Run.HasTacticalBackpack);
+            }
             PlayerController controller = player.AddComponent<PlayerController>();
             PlayerHealth health = player.AddComponent<PlayerHealth>();
             PlayerPressure pressure = player.AddComponent<PlayerPressure>();
@@ -1833,6 +1861,10 @@ namespace HideNSeek
                 foreach (PlayerRig rig in game.Players)
                 {
                     rig.Map = roomMap;
+                    if (rig.Inventory != null)
+                    {
+                        rig.Inventory.HasBackpack = (game.Run != null && game.Run.HasTacticalBackpack);
+                    }
                     if (rig.Peek != null)
                     {
                         rig.Peek.Map = roomMap;

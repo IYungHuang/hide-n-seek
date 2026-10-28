@@ -16,6 +16,9 @@ namespace HideNSeek.Core
         public bool InCardDraft { get; private set; }
         public bool IsRunOver { get; private set; }
 
+        /// <summary>The tactical utility belt / 4-slot backpack is awarded upon clearing Floor 1.</summary>
+        public bool HasTacticalBackpack => CurrentFloor >= 2;
+
         public List<CardDefinition> ActiveCards { get; } = new List<CardDefinition>();
         public List<CardDefinition> CurrentDraft { get; private set; } = new List<CardDefinition>();
         public FloorState CurrentFloorState { get; private set; }

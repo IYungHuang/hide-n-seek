@@ -119,7 +119,7 @@ NavMeshSettings:
     debug:
       m_Flags: 0
   m_NavMeshData: {fileID: 0}
---- !u!1 &231400932
+--- !u!1 &415759301
 GameObject:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
@@ -127,8 +127,8 @@ GameObject:
   m_PrefabAsset: {fileID: 0}
   serializedVersion: 6
   m_Component:
-  - component: {fileID: 231400934}
-  - component: {fileID: 231400933}
+  - component: {fileID: 415759303}
+  - component: {fileID: 415759302}
   m_Layer: 0
   m_Name: GrayboxBootstrap
   m_TagString: Untagged
@@ -136,13 +136,13 @@ GameObject:
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
   m_IsActive: 1
---- !u!114 &231400933
+--- !u!114 &415759302
 MonoBehaviour:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 231400932}
+  m_GameObject: {fileID: 415759301}
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: deb3ac893701d40f28a0f489e71d79ef, type: 3}
@@ -184,13 +184,13 @@ MonoBehaviour:
   BreachedWallOpeningModel: {fileID: 919132149155446097, guid: 9c5b340ba3fc645d0b966596b8d7924e, type: 3}
   HeavyOniPrefab: {fileID: 550445605636294467, guid: facfb76246bd94749877c5c3750718a0, type: 3}
   StalkerOniPrefab: {fileID: 3478838950019400412, guid: 4cd0f1c41e7c847459715ac468448f06, type: 3}
---- !u!4 &231400934
+--- !u!4 &415759303
 Transform:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 231400932}
+  m_GameObject: {fileID: 415759301}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
   m_LocalPosition: {x: 0, y: 0, z: 0}
@@ -203,4 +203,4 @@ Transform:
 SceneRoots:
   m_ObjectHideFlags: 0
   m_Roots:
-  - {fileID: 231400934}
+  - {fileID: 415759303}

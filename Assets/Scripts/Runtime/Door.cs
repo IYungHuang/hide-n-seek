@@ -4,13 +4,21 @@ using UnityEngine;
 
 namespace HideNSeek
 {
+    public enum DoorKind
+    {
+        StandardSwing = 0,
+        TurnstileGate = 1
+    }
+
     /// <summary>
-    /// A two-leaf swinging door in a hex wall. The leaves block sight at all times but only block movement while
-    /// something behind them jams the door. Opening is scripted by <see cref="SwingDoor"/>; this class feeds it pushes
-    /// and obstacles and shows the result.
+    /// A door in a hex wall: either a standard two-leaf swinging door or an industrial one-way turnstile gate.
     /// </summary>
     public class Door : MonoBehaviour
     {
+        public DoorKind Kind { get; private set; } = DoorKind.StandardSwing;
+        public bool IsOneWay => Kind == DoorKind.TurnstileGate;
+        public float TurnstileAngle => turnstileAngle;
+
         /// <summary>Unity layer for leaves while they do not block movement (rays still hit them).</summary>
         public const int LeafLayer = 6;
 
@@ -46,6 +54,12 @@ namespace HideNSeek
         private float impactLoudness;
         private float appliedAngle;
 
+        // Turnstile Gate fields
+        private Transform turnstileRotor;
+        private float turnstileAngle;
+        private float lastRatchetClickAngle;
+        private BoxCollider turnstileOniBlocker;
+
         public RoomId RoomA { get; private set; }
         public RoomId RoomB { get; private set; }
         public DoorDefinition Definition { get; private set; }
@@ -59,13 +73,13 @@ namespace HideNSeek
 
         public Vector3 Midpoint => transform.position;
         public bool IsJammed => Model != null && Model.IsJammed;
-        public float Angle => Model != null ? Model.Angle : 0f;
+        public float Angle => Kind == DoorKind.TurnstileGate ? turnstileAngle : (Model != null ? Model.Angle : 0f);
         public bool LeavesBlockMovement => solid;
         public IList<IDoorBody> Bodies => bodies;
-        public Vector3 HingeA => leaves[0].Hinge;
-        public Vector3 HingeB => leaves[1].Hinge;
-        public Collider LeafCollider(int index) => leaves[index].Collider;
-        public bool IsClosed => Model != null && Model.IsClosed;
+        public Vector3 HingeA => (leaves != null && leaves.Count > 0) ? leaves[0].Hinge : Midpoint - Direction * (Definition != null ? Definition.OpeningWidth * 0.5f : 0.9f);
+        public Vector3 HingeB => (leaves != null && leaves.Count > 1) ? leaves[1].Hinge : Midpoint + Direction * (Definition != null ? Definition.OpeningWidth * 0.5f : 0.9f);
+        public Collider LeafCollider(int index) => (leaves != null && index >= 0 && index < leaves.Count) ? leaves[index].Collider : null;
+        public bool IsClosed => Kind == DoorKind.TurnstileGate ? (turnstileAngle % 90f < 5f) : (Model != null && Model.IsClosed);
         public bool IsBarricaded => Model != null && Model.IsBarricaded;
         public int BarricadeHealth => Model != null ? Model.BarricadeHealth : 0;
 
@@ -223,6 +237,19 @@ namespace HideNSeek
             }
         }
 
+        private void IgnorePlayerCollisionWithOniBlocker(IDoorBody b)
+        {
+            if (turnstileOniBlocker == null) return;
+            if (b is PlayerController pc)
+            {
+                Collider col = pc.GetComponent<Collider>();
+                if (col != null)
+                {
+                    Physics.IgnoreCollision(col, turnstileOniBlocker, true);
+                }
+            }
+        }
+
         public void SetBodies(IEnumerable<IDoorBody> doorBodies)
         {
             bodies.Clear();
@@ -233,6 +260,7 @@ namespace HideNSeek
                     if (IsAlive(b) && !bodies.Contains(b))
                     {
                         bodies.Add(b);
+                        IgnorePlayerCollisionWithOniBlocker(b);
                     }
                 }
             }
@@ -243,6 +271,7 @@ namespace HideNSeek
             if (IsAlive(who) && !bodies.Contains(who))
             {
                 bodies.Add(who);
+                IgnorePlayerCollisionWithOniBlocker(who);
             }
         }
 
@@ -295,12 +324,18 @@ namespace HideNSeek
 
         private void Update()
         {
-            if (Model == null || leaves.Count == 0)
+            if (GrayboxGame.Instance != null && GrayboxGame.Instance.IsPaused)
             {
                 return;
             }
 
-            if (GrayboxGame.Instance != null && GrayboxGame.Instance.IsPaused)
+            if (Kind == DoorKind.TurnstileGate)
+            {
+                UpdateTurnstile();
+                return;
+            }
+
+            if (Model == null || leaves.Count == 0)
             {
                 return;
             }
@@ -574,6 +609,210 @@ namespace HideNSeek
             }
 
             return true;
+        }
+
+        public void BuildTurnstile(
+            DoorDefinition definition, RoomId a, RoomId b, Vector3 midpoint, Vector3 direction, Vector3 normal,
+            float wallHeight, DoorNoiseLog log)
+        {
+            Kind = DoorKind.TurnstileGate;
+            Definition = definition;
+            RoomA = a;
+            RoomB = b;
+            Direction = direction.normalized;
+            Normal = normal.normalized;
+            noiseLog = log;
+            transform.position = midpoint;
+            transform.rotation = Quaternion.LookRotation(Normal, Vector3.up);
+
+            Material steelMat = MakeSteelMaterial("Mat_TurnstileSteel", new Color(0.22f, 0.25f, 0.28f));
+            Material greenLed = MakeEmissiveMaterial("Mat_TurnstileGreen", new Color(0.1f, 0.95f, 0.3f));
+            Material redLed = MakeEmissiveMaterial("Mat_TurnstileRed", new Color(0.95f, 0.15f, 0.15f));
+
+            float halfWidth = 0.95f;
+            float height = 2.4f;
+
+            // Frame Left & Right Posts
+            CreateCylinder("Post_L", new Vector3(-halfWidth, height * 0.5f, 0f), new Vector3(0.1f, height * 0.5f, 0.1f), steelMat, true, default, transform);
+            CreateCylinder("Post_R", new Vector3(halfWidth, height * 0.5f, 0f), new Vector3(0.1f, height * 0.5f, 0.1f), steelMat, true, default, transform);
+
+            // Overhead Ratchet Housing Box
+            CreateCube("HeaderBox", new Vector3(0f, height + 0.15f, 0f), new Vector3(halfWidth * 2f + 0.1f, 0.3f, 0.6f), steelMat, true, default, transform);
+
+            // Status LED indicators
+            // Entrance (Room A side, -Z in local coords since forward = +Normal = +Z)
+            CreateCube("Indicator_Entry", new Vector3(0f, height + 0.15f, -0.31f), new Vector3(0.32f, 0.14f, 0.02f), greenLed, false, default, transform);
+            // Exit (Room B side, +Z in local coords)
+            CreateCube("Indicator_ExitLocked", new Vector3(0f, height + 0.15f, 0.31f), new Vector3(0.32f, 0.14f, 0.02f), redLed, false, default, transform);
+
+            // Stationary Comb Barrier on -X side (blocks non-transit half of doorway)
+            float combWidth = 0.82f;
+            for (int i = 0; i < 5; i++)
+            {
+                float barY = 0.35f + i * 0.42f;
+                CreateCylinder("Comb_Bar_" + i, new Vector3(-combWidth * 0.5f, barY, 0f), new Vector3(0.035f, combWidth * 0.5f, 0.035f), steelMat, true, Quaternion.Euler(0f, 0f, 90f), transform);
+            }
+
+            // Outer Curved Cage on the pass-through quadrant (+X side)
+            float cageRadius = 0.72f;
+            int cageBarCount = 5;
+            for (int i = 0; i <= cageBarCount; i++)
+            {
+                float angle = -75f + (150f / cageBarCount) * i;
+                float rad = angle * Mathf.Deg2Rad;
+                Vector3 barPos = new Vector3(cageRadius * Mathf.Cos(rad), height * 0.5f, cageRadius * Mathf.Sin(rad));
+                CreateCylinder("Cage_Bar_" + i, barPos, new Vector3(0.035f, height * 0.5f, 0.035f), steelMat, true, default, transform);
+            }
+
+            // Central Rotor
+            GameObject rotorObj = new GameObject("TurnstileRotor");
+            rotorObj.transform.SetParent(transform, false);
+            rotorObj.transform.localPosition = Vector3.zero;
+            turnstileRotor = rotorObj.transform;
+
+            // Rotor Center Shaft
+            CreateCylinder("Shaft", new Vector3(0f, height * 0.5f, 0f), new Vector3(0.08f, height * 0.5f, 0.08f), steelMat, false, Quaternion.identity, turnstileRotor);
+
+            // 4 Radial Wings (at 0, 90, 180, 270 degrees)
+            float armLen = 0.62f;
+            for (int w = 0; w < 4; w++)
+            {
+                float wingAngle = w * 90f;
+                Quaternion wingRot = Quaternion.Euler(0f, wingAngle, 0f);
+                for (int barIdx = 0; barIdx < 4; barIdx++)
+                {
+                    float barY = 0.38f + barIdx * 0.45f;
+                    Vector3 localArm = wingRot * new Vector3(armLen * 0.5f, 0f, 0f);
+                    localArm.y = barY;
+                    CreateCylinder("Wing_" + w + "_Bar_" + barIdx, localArm, new Vector3(0.035f, armLen * 0.5f, 0.035f), steelMat, true, wingRot * Quaternion.Euler(0f, 0f, 90f), turnstileRotor);
+                }
+            }
+
+            // Oni Blocker: Solid collider blocking Oni from entering the human-sized turnstile cage
+            GameObject oniObj = new GameObject("OniTurnstileBarrier");
+            oniObj.transform.SetParent(transform, false);
+            oniObj.transform.localPosition = new Vector3(0f, height * 0.5f, 0f);
+            BoxCollider oniCol = oniObj.AddComponent<BoxCollider>();
+            oniCol.size = new Vector3(2.0f, height, 0.6f);
+            oniObj.layer = GrayboxLayers.TallWall;
+            turnstileOniBlocker = oniCol;
+        }
+
+        private void UpdateTurnstile()
+        {
+            PruneDeadBodies();
+
+            PlayerController targetPlayer = null;
+            float closestDist = float.MaxValue;
+
+            for (int i = 0; i < bodies.Count; i++)
+            {
+                IDoorBody b = bodies[i];
+                if (b is PlayerController pc)
+                {
+                    float d = Vector3.Distance(pc.transform.position, Midpoint);
+                    if (d < 2.2f && d < closestDist)
+                    {
+                        closestDist = d;
+                        targetPlayer = pc;
+                    }
+                }
+            }
+
+            if (targetPlayer != null)
+            {
+                Vector3 localPos = transform.InverseTransformPoint(targetPlayer.transform.position);
+                float fwdVel = Vector3.Dot(targetPlayer.Velocity, Normal);
+
+                // Player entering from Room A side (-Z) and pushing towards +Z
+                if (localPos.z < 0.25f && localPos.z > -1.4f && fwdVel > 0.02f)
+                {
+                    float pushSpeed = Mathf.Clamp(fwdVel * 125f, 70f, 260f);
+                    turnstileAngle += pushSpeed * Time.deltaTime;
+                    if (turnstileRotor != null)
+                    {
+                        turnstileRotor.localRotation = Quaternion.Euler(0f, turnstileAngle, 0f);
+                    }
+
+                    if (turnstileAngle - lastRatchetClickAngle >= 45f)
+                    {
+                        lastRatchetClickAngle = turnstileAngle;
+                        noiseLog?.Add(RoomA, RoomB, 0.45f, Midpoint, targetPlayer);
+                        if (GrayboxAudio.Instance != null)
+                        {
+                            GrayboxAudio.Instance.PlayLockpickTick();
+                        }
+                    }
+                }
+                // When player emerges into Room B (+Z), smoothly complete rotation to nearest 90 deg detent
+                else if (localPos.z >= 0.25f)
+                {
+                    float targetDetent = Mathf.Ceil(turnstileAngle / 90f) * 90f;
+                    if (targetDetent - turnstileAngle > 0.5f)
+                    {
+                        turnstileAngle = Mathf.MoveTowards(turnstileAngle, targetDetent, 180f * Time.deltaTime);
+                        if (turnstileRotor != null)
+                        {
+                            turnstileRotor.localRotation = Quaternion.Euler(0f, turnstileAngle, 0f);
+                        }
+
+                        if (Mathf.Abs(targetDetent - turnstileAngle) <= 0.5f && GrayboxAudio.Instance != null)
+                        {
+                            GrayboxAudio.Instance.PlayDoorBarricade();
+                        }
+                    }
+                }
+            }
+        }
+
+        private static GameObject CreateCylinder(string name, Vector3 localPos, Vector3 localScale, Material mat, bool addCollider = false, Quaternion localRot = default, Transform parent = null)
+        {
+            GameObject obj = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+            obj.name = name;
+            obj.transform.SetParent(parent, false);
+            obj.transform.localPosition = localPos;
+            obj.transform.localScale = localScale;
+            if (localRot != default) obj.transform.localRotation = localRot;
+            obj.GetComponent<Renderer>().sharedMaterial = mat;
+            if (!addCollider) Destroy(obj.GetComponent<Collider>());
+            return obj;
+        }
+
+        private static GameObject CreateCube(string name, Vector3 localPos, Vector3 localScale, Material mat, bool addCollider = false, Quaternion localRot = default, Transform parent = null)
+        {
+            GameObject obj = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            obj.name = name;
+            obj.transform.SetParent(parent, false);
+            obj.transform.localPosition = localPos;
+            obj.transform.localScale = localScale;
+            if (localRot != default) obj.transform.localRotation = localRot;
+            obj.GetComponent<Renderer>().sharedMaterial = mat;
+            if (!addCollider) Destroy(obj.GetComponent<Collider>());
+            return obj;
+        }
+
+        private static Material MakeSteelMaterial(string name, Color color)
+        {
+            Material mat = new Material(Shader.Find("Standard"))
+            {
+                name = name,
+                color = color
+            };
+            mat.SetFloat("_Metallic", 0.85f);
+            mat.SetFloat("_Glossiness", 0.65f);
+            return mat;
+        }
+
+        private static Material MakeEmissiveMaterial(string name, Color color)
+        {
+            Material mat = new Material(Shader.Find("Standard"))
+            {
+                name = name,
+                color = color
+            };
+            mat.EnableKeyword("_EMISSION");
+            mat.SetColor("_EmissionColor", color * 2.2f);
+            return mat;
         }
     }
 }
