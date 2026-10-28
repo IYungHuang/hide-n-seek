@@ -80,6 +80,9 @@ namespace HideNSeek
         /// <summary>Rigged 3D model prefab for the Heavy Oni character (Rustbound Juggernaut).</summary>
         public GameObject HeavyOniPrefab;
 
+        /// <summary>Rigged 3D model prefab for the Stalker Oni character (The Wasteland Biochemist).</summary>
+        public GameObject StalkerOniPrefab;
+
         private readonly IMazeGenerator mazeGenerator = new ProceduralHoneycombGenerator();
         private MazeTopology mazeTopology;
         private IMapLayout layout;
@@ -1044,7 +1047,8 @@ namespace HideNSeek
                     GrayboxCharacterView.Kind.Oni, controller.Body,
                     i % 2 == 0 ? oniMaterial : oniMaterialAlt, oniEyeMaterial, GrayboxLayers.Oni);
 
-                if (HeavyOniPrefab != null)
+                bool hasCustomModel = (controller.Archetype == OniArchetype.Stalker && StalkerOniPrefab != null) || HeavyOniPrefab != null;
+                if (hasCustomModel)
                 {
                     if (grayboxView.Shape != null)
                     {
@@ -1057,11 +1061,22 @@ namespace HideNSeek
                         if (mr != null) mr.enabled = false;
                     }
 
-                    GameObject visual = Instantiate(HeavyOniPrefab, oni.transform);
-                    visual.name = "HeavyOniVisual";
-                    visual.transform.localPosition = new Vector3(0f, -controller.Body.Height * 0.5f, 0f);
-                    visual.transform.localRotation = Quaternion.identity;
-                    visual.AddComponent<HeavyOniCharacterView>().Setup(controller);
+                    if (controller.Archetype == OniArchetype.Stalker && StalkerOniPrefab != null)
+                    {
+                        GameObject visual = Instantiate(StalkerOniPrefab, oni.transform);
+                        visual.name = "StalkerOniVisual";
+                        visual.transform.localPosition = new Vector3(0f, -controller.Body.Height * 0.5f, 0f);
+                        visual.transform.localRotation = Quaternion.identity;
+                        visual.AddComponent<StalkerOniCharacterView>().Setup(controller);
+                    }
+                    else if (HeavyOniPrefab != null)
+                    {
+                        GameObject visual = Instantiate(HeavyOniPrefab, oni.transform);
+                        visual.name = "HeavyOniVisual";
+                        visual.transform.localPosition = new Vector3(0f, -controller.Body.Height * 0.5f, 0f);
+                        visual.transform.localRotation = Quaternion.identity;
+                        visual.AddComponent<HeavyOniCharacterView>().Setup(controller);
+                    }
                     controller.RefreshViews();
                 }
 

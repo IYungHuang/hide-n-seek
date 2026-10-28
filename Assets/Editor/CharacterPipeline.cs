@@ -8,10 +8,12 @@ namespace HideNSeek.EditorTools
     public static class CharacterPipeline
     {
         public const string CharacterModelPath = "Assets/Art/Characters/HeavyOni.fbx";
+        public const string StalkerModelPath = "Assets/Art/Characters/StalkerOni.fbx";
         public const string TexDir = "Assets/Art/Characters/Textures";
         public const string MatDir = "Assets/Materials/Characters";
         public const string AnimDir = "Assets/Art/Characters/Animations";
         public const string PrefabPath = "Assets/Art/Characters/HeavyOni.prefab";
+        public const string StalkerPrefabPath = "Assets/Art/Characters/StalkerOni.prefab";
 
         [MenuItem("Hide-N-Seek/Configure Heavy Oni Assets")]
         public static void ConfigureAll()
@@ -23,27 +25,32 @@ namespace HideNSeek.EditorTools
             // 1. Configure Textures
             ConfigureTextures();
 
-            // 2. Configure Model Importer for Humanoid Rig
+            // 2. Configure Model Importer for Humanoid Rig (Heavy Oni & Stalker Oni)
             ConfigureModelImporter();
+            ConfigureStalkerModelImporter();
 
             // 3. Build PBR Material
             BuildMaterial();
+            BuildStalkerMaterial();
 
             // 4. Configure Animations (Humanoid, Looping)
             ConfigureAnimations();
 
-            // 5. Build Animator Controller
+            // 5. Build Animator Controllers
             BuildAnimatorController();
+            BuildStalkerAnimatorController();
 
-            // 6. Build Prefab
+            // 6. Build Prefabs
             BuildCharacterPrefab();
+            BuildStalkerCharacterPrefab();
 
-            // 7. Verify Avatar
+            // 7. Verify Avatars
             VerifyAvatar();
+            VerifyStalkerAvatar();
 
             AssetDatabase.SaveAssets();
             AssetDatabase.Refresh();
-            Debug.Log("[CharacterPipeline] Successfully configured Heavy Oni character assets.");
+            Debug.Log("[CharacterPipeline] Successfully configured Heavy Oni & Stalker Oni character assets.");
         }
 
         public static void VerifyAvatar()
@@ -175,7 +182,7 @@ namespace HideNSeek.EditorTools
         private static void ConfigureAnimations()
         {
             if (!Directory.Exists(AnimDir)) return;
-            string[] fbxFiles = Directory.GetFiles(AnimDir, "*.fbx");
+            string[] fbxFiles = Directory.GetFiles(AnimDir, "*.fbx", SearchOption.AllDirectories);
             foreach (string file in fbxFiles)
             {
                 string assetPath = file.Replace("\\", "/");
@@ -192,7 +199,7 @@ namespace HideNSeek.EditorTools
                 ModelImporterClipAnimation[] clips = importer.defaultClipAnimations;
                 if (clips != null && clips.Length > 0)
                 {
-                    bool isLooping = !assetPath.Contains("Attack") && !assetPath.Contains("Alert") && !assetPath.Contains("Die") && !assetPath.Contains("Roar");
+                    bool isLooping = !assetPath.Contains("Attack") && !assetPath.Contains("Alert") && !assetPath.Contains("Die") && !assetPath.Contains("Roar") && !assetPath.Contains("RunToStop");
                     foreach (var clip in clips)
                     {
                         clip.name = Path.GetFileNameWithoutExtension(assetPath);
@@ -354,6 +361,214 @@ namespace HideNSeek.EditorTools
             PrefabUtility.SaveAsPrefabAsset(instance, PrefabPath);
             Object.DestroyImmediate(instance);
             Debug.Log($"[CharacterPipeline] Created Heavy Oni character prefab at: {PrefabPath}");
+        }
+
+        public static void VerifyStalkerAvatar()
+        {
+            GameObject prefab = AssetDatabase.LoadAssetAtPath<GameObject>(StalkerModelPath);
+            if (prefab == null)
+            {
+                Debug.LogError("[CharacterPipeline] StalkerOni.fbx could not be loaded!");
+                return;
+            }
+            Animator anim = prefab.GetComponent<Animator>();
+            if (anim != null && anim.avatar != null)
+            {
+                Debug.Log($"[CharacterPipeline] Stalker Avatar loaded! isValid: {anim.avatar.isValid}, isHuman: {anim.avatar.isHuman}");
+            }
+            else
+            {
+                Debug.LogWarning("[CharacterPipeline] Stalker Animator or avatar was null on root.");
+            }
+        }
+
+        private static void ConfigureStalkerModelImporter()
+        {
+            var importer = AssetImporter.GetAtPath(StalkerModelPath) as ModelImporter;
+            if (importer == null) return;
+
+            bool dirty = false;
+            if (importer.animationType != ModelImporterAnimationType.Human)
+            {
+                importer.animationType = ModelImporterAnimationType.Human;
+                dirty = true;
+            }
+
+            if (!importer.materialImportMode.Equals(ModelImporterMaterialImportMode.None))
+            {
+                importer.materialImportMode = ModelImporterMaterialImportMode.None;
+                dirty = true;
+            }
+
+            if (dirty)
+            {
+                importer.SaveAndReimport();
+                Debug.Log("[CharacterPipeline] Configured StalkerOni.fbx as Humanoid Rig.");
+            }
+        }
+
+        private static void BuildStalkerMaterial()
+        {
+            string matPath = $"{MatDir}/Mat_StalkerOni.mat";
+            Material mat = AssetDatabase.LoadAssetAtPath<Material>(matPath);
+            if (mat == null)
+            {
+                mat = new Material(Shader.Find("Standard"));
+                AssetDatabase.CreateAsset(mat, matPath);
+            }
+
+            mat.shader = Shader.Find("Standard");
+
+            Texture2D albedo = AssetDatabase.LoadAssetAtPath<Texture2D>($"{TexDir}/StalkerOni_Albedo.png");
+            Texture2D normal = AssetDatabase.LoadAssetAtPath<Texture2D>($"{TexDir}/StalkerOni_Normal.png");
+            Texture2D metallic = AssetDatabase.LoadAssetAtPath<Texture2D>($"{TexDir}/StalkerOni_Metallic.png");
+            Texture2D emission = AssetDatabase.LoadAssetAtPath<Texture2D>($"{TexDir}/StalkerOni_Emission.png");
+
+            if (albedo != null) mat.SetTexture("_MainTex", albedo);
+            if (normal != null)
+            {
+                mat.EnableKeyword("_NORMALMAP");
+                mat.SetTexture("_BumpMap", normal);
+                mat.SetFloat("_BumpScale", 0.85f);
+            }
+            if (metallic != null)
+            {
+                mat.EnableKeyword("_METALLICGLOSSMAP");
+                mat.SetTexture("_MetallicGlossMap", metallic);
+            }
+            mat.SetFloat("_Metallic", 0.35f);
+            mat.SetFloat("_Glossiness", 0.40f);
+
+            if (emission != null)
+            {
+                mat.EnableKeyword("_EMISSION");
+                mat.SetTexture("_EmissionMap", emission);
+                mat.SetColor("_EmissionColor", new Color(0.2f, 1.4f, 0.9f) * 1.5f);
+            }
+
+            EditorUtility.SetDirty(mat);
+        }
+
+        private static void BuildStalkerAnimatorController()
+        {
+            string controllerPath = $"{AnimDir}/StalkerOni_Animator.controller";
+            var controller = AssetDatabase.LoadAssetAtPath<AnimatorController>(controllerPath);
+            if (controller == null)
+            {
+                controller = AnimatorController.CreateAnimatorControllerAtPath(controllerPath);
+            }
+
+            EnsureParameter(controller, "Speed", AnimatorControllerParameterType.Float);
+            EnsureParameter(controller, "IsCrawling", AnimatorControllerParameterType.Bool);
+            EnsureParameter(controller, "Attack", AnimatorControllerParameterType.Trigger);
+
+            string idleFbxPath = $"{AnimDir}/Stalker/Stalker_Idle.fbx";
+            string walkFbxPath = $"{AnimDir}/Stalker/Stalker_Walk.fbx";
+            string runFbxPath = $"{AnimDir}/Stalker/Stalker_Run.fbx";
+            string crawlFbxPath = $"{AnimDir}/Stalker/Stalker_Crawl_Left.fbx";
+            string attackFbxPath = $"{AnimDir}/HeavyOni_Attack.fbx";
+
+            // Fallback if Stalker subfolder clips not yet imported
+            if (!File.Exists(idleFbxPath)) idleFbxPath = $"{AnimDir}/HeavyOni_Idle.fbx";
+            if (!File.Exists(walkFbxPath)) walkFbxPath = $"{AnimDir}/HeavyOni_Walk.fbx";
+            if (!File.Exists(runFbxPath)) runFbxPath = $"{AnimDir}/HeavyOni_Run.fbx";
+
+            AnimationClip idleClip = LoadFirstClip(idleFbxPath);
+            AnimationClip walkClip = LoadFirstClip(walkFbxPath);
+            AnimationClip runClip = LoadFirstClip(runFbxPath);
+            AnimationClip crawlClip = LoadFirstClip(crawlFbxPath);
+            AnimationClip attackClip = LoadFirstClip(attackFbxPath);
+
+            if (controller.layers.Length > 0 && idleClip != null && walkClip != null)
+            {
+                var rootStateMachine = controller.layers[0].stateMachine;
+
+                var existingStates = rootStateMachine.states;
+                for (int i = existingStates.Length - 1; i >= 0; i--)
+                {
+                    rootStateMachine.RemoveState(existingStates[i].state);
+                }
+
+                BlendTree blendTree;
+                AnimatorState locomotionState = controller.CreateBlendTreeInController("Locomotion", out blendTree);
+                blendTree.blendType = BlendTreeType.Simple1D;
+                blendTree.blendParameter = "Speed";
+                blendTree.useAutomaticThresholds = false;
+
+                // 0.0 = Idle, 0.40 = Stalker Walk, 1.0 = Stalker Sprint
+                blendTree.AddChild(idleClip, 0.0f);
+                blendTree.AddChild(walkClip, 0.40f);
+                if (runClip != null)
+                {
+                    blendTree.AddChild(runClip, 1.0f);
+                }
+
+                rootStateMachine.defaultState = locomotionState;
+
+                if (crawlClip != null)
+                {
+                    AnimatorState crawlState = rootStateMachine.AddState("Crawl");
+                    crawlState.motion = crawlClip;
+
+                    var toCrawl = locomotionState.AddTransition(crawlState);
+                    toCrawl.AddCondition(AnimatorConditionMode.If, 0, "IsCrawling");
+                    toCrawl.duration = 0.15f;
+
+                    var fromCrawl = crawlState.AddTransition(locomotionState);
+                    fromCrawl.AddCondition(AnimatorConditionMode.IfNot, 0, "IsCrawling");
+                    fromCrawl.duration = 0.18f;
+                }
+
+                if (attackClip != null)
+                {
+                    AnimatorState attackState = rootStateMachine.AddState("Attack");
+                    attackState.motion = attackClip;
+
+                    var anyTrans = rootStateMachine.AddAnyStateTransition(attackState);
+                    anyTrans.AddCondition(AnimatorConditionMode.If, 0, "Attack");
+                    anyTrans.duration = 0.10f;
+
+                    var exitTrans = attackState.AddTransition(locomotionState);
+                    exitTrans.hasExitTime = true;
+                    exitTrans.exitTime = 0.85f;
+                    exitTrans.duration = 0.15f;
+                }
+
+                EditorUtility.SetDirty(controller);
+                Debug.Log("[CharacterPipeline] Configured StalkerOni Locomotion, Crawl, and Attack states with dedicated Action Adventure Pack animations.");
+            }
+        }
+
+        private static void BuildStalkerCharacterPrefab()
+        {
+            GameObject modelPrefab = AssetDatabase.LoadAssetAtPath<GameObject>(StalkerModelPath);
+            Material mat = AssetDatabase.LoadAssetAtPath<Material>($"{MatDir}/Mat_StalkerOni.mat");
+            RuntimeAnimatorController animCtrl = AssetDatabase.LoadAssetAtPath<RuntimeAnimatorController>($"{AnimDir}/StalkerOni_Animator.controller");
+
+            if (modelPrefab == null) return;
+
+            GameObject instance = Object.Instantiate(modelPrefab);
+            instance.name = "StalkerOni";
+
+            // Assign Material
+            if (mat != null)
+            {
+                foreach (var renderer in instance.GetComponentsInChildren<Renderer>())
+                {
+                    renderer.sharedMaterial = mat;
+                }
+            }
+
+            // Assign Animator Controller
+            Animator anim = instance.GetComponent<Animator>();
+            if (anim != null && animCtrl != null)
+            {
+                anim.runtimeAnimatorController = animCtrl;
+            }
+
+            PrefabUtility.SaveAsPrefabAsset(instance, StalkerPrefabPath);
+            Object.DestroyImmediate(instance);
+            Debug.Log($"[CharacterPipeline] Created Stalker Oni character prefab at: {StalkerPrefabPath}");
         }
     }
 }
