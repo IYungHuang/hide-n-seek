@@ -1067,6 +1067,7 @@ namespace HideNSeek
                         visual.name = "StalkerOniVisual";
                         visual.transform.localPosition = new Vector3(0f, -controller.Body.Height * 0.5f, 0f);
                         visual.transform.localRotation = Quaternion.identity;
+                        visual.transform.localScale = Vector3.one * (controller.Body.Height / 1.845f);
                         visual.AddComponent<StalkerOniCharacterView>().Setup(controller);
                     }
                     else if (HeavyOniPrefab != null)

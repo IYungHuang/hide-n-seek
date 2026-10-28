@@ -5,7 +5,7 @@ namespace HideNSeek
 {
     /// <summary>
     /// Expanding tactical smoke cloud that physically obscures sight lines and breaks Oni vision cones.
-    /// Dissipates after a set duration.
+    /// Emits a dense volumetric billowing particle plume that expands, rolls, and dissipates over time.
     /// </summary>
     public class SmokeCloud : MonoBehaviour
     {
@@ -15,7 +15,8 @@ namespace HideNSeek
         public float Duration = 5.0f;
 
         private float spawnedAt;
-        private Transform visualRoot;
+        private ParticleSystem ps;
+        private static Material cachedSmokeMaterial;
 
         public static SmokeCloud Create(Vector3 position)
         {
@@ -44,39 +45,114 @@ namespace HideNSeek
 
         private void BuildVisuals()
         {
-            visualRoot = new GameObject("Visual").transform;
-            visualRoot.SetParent(transform, false);
-
-            Material smokeMat = new Material(Shader.Find("Standard"))
+            if (cachedSmokeMaterial == null)
             {
-                name = "SmokeCloudMat",
-                color = new Color(0.85f, 0.88f, 0.92f, 0.65f)
-            };
-            smokeMat.SetFloat("_Glossiness", 0.05f);
-            smokeMat.SetFloat("_Metallic", 0.0f);
-            smokeMat.SetInt("_SrcBlend", (int)UnityEngine.Rendering.BlendMode.SrcAlpha);
-            smokeMat.SetInt("_DstBlend", (int)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
-            smokeMat.SetInt("_ZWrite", 0);
-            smokeMat.DisableKeyword("_ALPHATEST_ON");
-            smokeMat.EnableKeyword("_ALPHABLEND_ON");
-            smokeMat.DisableKeyword("_ALPHAPREMULTIPLY_ON");
-            smokeMat.renderQueue = 3000;
+                Shader shader = Shader.Find("Particles/Standard Unlit")
+                             ?? Shader.Find("Legacy Shaders/Particles/Alpha Blended")
+                             ?? Shader.Find("Mobile/Particles/Alpha Blended")
+                             ?? Shader.Find("Standard");
 
-            // Multi-sphere puffy cloud cluster
-            System.Random rand = new System.Random(771);
-            int puffs = 7;
-            for (int i = 0; i < puffs; i++)
-            {
-                GameObject puff = GameObject.CreatePrimitive(PrimitiveType.Sphere);
-                puff.transform.SetParent(visualRoot, false);
-                float angle = (float)(rand.NextDouble() * Mathf.PI * 2.0f);
-                float dist = (float)(rand.NextDouble() * Radius * 0.55f);
-                puff.transform.localPosition = new Vector3(Mathf.Cos(angle) * dist, 0.8f + (float)rand.NextDouble() * 0.8f, Mathf.Sin(angle) * dist);
-                float scale = Radius * (0.8f + (float)rand.NextDouble() * 0.5f);
-                puff.transform.localScale = new Vector3(scale, scale * 0.8f, scale);
-                puff.GetComponent<MeshRenderer>().sharedMaterial = smokeMat;
-                Destroy(puff.GetComponent<Collider>());
+                cachedSmokeMaterial = new Material(shader)
+                {
+                    name = "TacticalSmoke_ParticleMat"
+                };
+
+                Texture2D smokeTex = Resources.Load<Texture2D>("Textures/Smoke_Puff");
+                if (smokeTex == null)
+                {
+#if UNITY_EDITOR
+                    smokeTex = UnityEditor.AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/Art/Environment/Textures/Smoke_Puff.png");
+#endif
+                }
+
+                if (smokeTex != null)
+                {
+                    cachedSmokeMaterial.mainTexture = smokeTex;
+                }
+
+                if (cachedSmokeMaterial.HasProperty("_Color"))
+                {
+                    cachedSmokeMaterial.SetColor("_Color", new Color(0.90f, 0.92f, 0.94f, 0.85f));
+                }
+
+                // If Standard shader fallback, configure for transparent unlit look
+                if (shader != null && shader.name == "Standard")
+                {
+                    cachedSmokeMaterial.SetFloat("_Glossiness", 0.0f);
+                    cachedSmokeMaterial.SetFloat("_Metallic", 0.0f);
+                    cachedSmokeMaterial.SetInt("_SrcBlend", (int)UnityEngine.Rendering.BlendMode.SrcAlpha);
+                    cachedSmokeMaterial.SetInt("_DstBlend", (int)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
+                    cachedSmokeMaterial.SetInt("_ZWrite", 0);
+                    cachedSmokeMaterial.DisableKeyword("_ALPHATEST_ON");
+                    cachedSmokeMaterial.EnableKeyword("_ALPHABLEND_ON");
+                    cachedSmokeMaterial.renderQueue = 3100;
+                }
             }
+
+            // Create primary ParticleSystem
+            ps = gameObject.AddComponent<ParticleSystem>();
+            var main = ps.main;
+            main.duration = Duration;
+            main.loop = false;
+            main.startLifetime = new ParticleSystem.MinMaxCurve(3.8f, 4.6f);
+            main.startSpeed = new ParticleSystem.MinMaxCurve(0.8f, 2.6f);
+            main.startSize = new ParticleSystem.MinMaxCurve(2.4f, 4.0f);
+            main.startRotation = new ParticleSystem.MinMaxCurve(0f, 360f * Mathf.Deg2Rad);
+            main.startColor = new ParticleSystem.MinMaxGradient(new Color(0.88f, 0.90f, 0.93f, 0.90f));
+            main.gravityModifier = -0.05f; // Slight upward buoyancy
+            main.simulationSpace = ParticleSystemSimulationSpace.World;
+            main.maxParticles = 90;
+
+            var emission = ps.emission;
+            emission.enabled = true;
+            emission.rateOverTime = 8f; // Continuous feeding for 2 seconds
+            emission.SetBursts(new ParticleSystem.Burst[]
+            {
+                new ParticleSystem.Burst(0.0f, 36) // Instant volumetric explosion burst
+            });
+
+            var shape = ps.shape;
+            shape.enabled = true;
+            shape.shapeType = ParticleSystemShapeType.Sphere;
+            shape.radius = 0.65f;
+
+            var sizeOverLifetime = ps.sizeOverLifetime;
+            sizeOverLifetime.enabled = true;
+            AnimationCurve sizeCurve = new AnimationCurve();
+            sizeCurve.AddKey(0.0f, 0.35f);
+            sizeCurve.AddKey(0.25f, 1.0f);
+            sizeCurve.AddKey(1.0f, 1.55f);
+            sizeOverLifetime.size = new ParticleSystem.MinMaxCurve(1.0f, sizeCurve);
+
+            var colorOverLifetime = ps.colorOverLifetime;
+            colorOverLifetime.enabled = true;
+            Gradient grad = new Gradient();
+            grad.SetKeys(
+                new GradientColorKey[] {
+                    new GradientColorKey(new Color(0.92f, 0.94f, 0.96f), 0.0f),
+                    new GradientColorKey(new Color(0.82f, 0.85f, 0.88f), 0.7f),
+                    new GradientColorKey(new Color(0.70f, 0.73f, 0.76f), 1.0f)
+                },
+                new GradientAlphaKey[] {
+                    new GradientAlphaKey(0.0f, 0.0f),
+                    new GradientAlphaKey(0.92f, 0.08f), // Rapid ramp to heavy obscuration
+                    new GradientAlphaKey(0.85f, 0.70f), // Sustained thick wall of smoke
+                    new GradientAlphaKey(0.0f, 1.0f)   // Gentle dissipation
+                }
+            );
+            colorOverLifetime.color = new ParticleSystem.MinMaxGradient(grad);
+
+            var rotOverLifetime = ps.rotationOverLifetime;
+            rotOverLifetime.enabled = true;
+            rotOverLifetime.z = new ParticleSystem.MinMaxCurve(-35f * Mathf.Deg2Rad, 35f * Mathf.Deg2Rad);
+
+            var renderer = GetComponent<ParticleSystemRenderer>();
+            renderer.renderMode = ParticleSystemRenderMode.Billboard;
+            renderer.sharedMaterial = cachedSmokeMaterial;
+            renderer.sortingOrder = 5;
+
+            // Trigger immediate burst
+            ps.Play();
         }
 
         private void Update()
@@ -86,14 +162,6 @@ namespace HideNSeek
             {
                 Destroy(gameObject);
                 return;
-            }
-
-            if (visualRoot != null)
-            {
-                visualRoot.Rotate(Vector3.up, 12f * Time.deltaTime, Space.World);
-                float expand = Mathf.Clamp01(elapsed / 0.8f);
-                float fade = elapsed > (Duration - 1.2f) ? Mathf.Clamp01((Duration - elapsed) / 1.2f) : 1f;
-                visualRoot.localScale = Vector3.one * (expand * fade);
             }
         }
 
