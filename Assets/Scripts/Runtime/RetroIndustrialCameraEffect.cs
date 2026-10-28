@@ -5,27 +5,27 @@ namespace HideNSeek
 {
     /// <summary>
     /// Renders a retro-industrial CRT monitor & stylized tactical visual filter (B-018).
-    /// Features subtle barrel curvature, chromatic aberration, scanlines, vignette,
+    /// Features pronounced barrel curvature, chromatic aberration, scanlines, vignette,
     /// dynamic damage heartbeat pulses, and extraction alarm feedback.
     /// </summary>
     [RequireComponent(typeof(Camera))]
     public class RetroIndustrialCameraEffect : MonoBehaviour
     {
         [Header("CRT & Optics")]
-        [Range(-0.1f, 0.1f)] public float Distortion = 0.035f;
-        [Range(0f, 0.02f)] public float ChromaticAberration = 0.0035f;
-        [Range(0f, 0.3f)] public float ScanlineIntensity = 0.075f;
-        public float ScanlineCount = 480f;
+        [Range(-0.1f, 0.1f)] public float Distortion = 0.045f;
+        [Range(0f, 0.02f)] public float ChromaticAberration = 0.007f;
+        [Range(0f, 0.5f)] public float ScanlineIntensity = 0.18f;
+        public float ScanlineCount = 360f;
 
         [Header("Atmosphere & Vignette")]
-        [Range(0f, 1f)] public float VignetteIntensity = 0.38f;
+        [Range(0f, 1f)] public float VignetteIntensity = 0.50f;
         public Color VignetteColor = new Color(0.01f, 0.012f, 0.018f, 1f);
-        [Range(0f, 0.1f)] public float FilmGrain = 0.022f;
+        [Range(0f, 0.15f)] public float FilmGrain = 0.045f;
 
         [Header("Industrial Color Grading")]
-        [Range(0.8f, 1.6f)] public float Contrast = 1.10f;
-        [Range(0.5f, 1.5f)] public float Saturation = 0.88f;
-        [Range(1.0f, 2.5f)] public float EmissiveBoost = 1.30f;
+        [Range(0.8f, 1.6f)] public float Contrast = 1.18f;
+        [Range(0.5f, 1.5f)] public float Saturation = 0.82f;
+        [Range(1.0f, 2.5f)] public float EmissiveBoost = 1.50f;
 
         [Header("Dynamic Feedback")]
         [Range(0f, 1f)] public float DamageFlash = 0f;
@@ -64,13 +64,26 @@ namespace HideNSeek
         {
             if (material == null)
             {
-                if (Shader == null)
+                Material resMat = Resources.Load<Material>("RetroIndustrialMaterial");
+                if (resMat != null)
                 {
-                    Shader = Shader.Find("Hidden/RetroIndustrialPostProcess");
+                    material = new Material(resMat) { hideFlags = HideFlags.DontSave };
+                    Shader = material.shader;
                 }
-                if (Shader != null && Shader.isSupported)
+                else
                 {
-                    material = new Material(Shader) { hideFlags = HideFlags.DontSave };
+                    if (Shader == null)
+                    {
+                        Shader = Shader.Find("HideNSeek/RetroIndustrialPostProcess");
+                    }
+                    if (Shader == null)
+                    {
+                        Shader = Shader.Find("Hidden/RetroIndustrialPostProcess");
+                    }
+                    if (Shader != null && Shader.isSupported)
+                    {
+                        material = new Material(Shader) { hideFlags = HideFlags.DontSave };
+                    }
                 }
             }
         }
@@ -119,9 +132,9 @@ namespace HideNSeek
             float extraCa = 0f;
             if (ExitGate.Instance != null && ExitGate.Instance.State.IsAlarmActive)
             {
-                float holdoutAlarm = (Mathf.Sin(Time.time * 8f) * 0.5f + 0.5f) * 0.22f;
+                float holdoutAlarm = (Mathf.Sin(Time.time * 8f) * 0.5f + 0.5f) * 0.25f;
                 activeFlash = Mathf.Max(activeFlash, holdoutAlarm);
-                extraCa = 0.002f;
+                extraCa = 0.0035f;
             }
 
             material.SetFloat("_Distortion", Distortion);
