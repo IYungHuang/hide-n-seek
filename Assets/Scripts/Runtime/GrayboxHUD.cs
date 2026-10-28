@@ -797,6 +797,56 @@ namespace HideNSeek
                 }
             }
 
+            // Prompt when near a Roll-up Grate
+            Door nearGrate = null;
+            float nearGrateDist = 2.5f;
+            if (Game != null && Game.Map != null && Game.Map.Doors != null)
+            {
+                for (int d = 0; d < Game.Map.Doors.Count; d++)
+                {
+                    Door door = Game.Map.Doors[d];
+                    if (door != null && door.Kind == DoorKind.RollupGrate && !door.IsGrateLifted)
+                    {
+                        float dist = Vector3.Distance(rig.transform.position, door.Midpoint);
+                        if (dist < nearGrateDist)
+                        {
+                            nearGrateDist = dist;
+                            nearGrate = door;
+                        }
+                    }
+                }
+            }
+
+            if (nearGrate != null)
+            {
+                bool hasCrank = rig.Inventory != null && rig.Inventory.HasKeyItem(Core.PickupType.ManualCrank);
+                float promptW = Mathf.Min(560f, half.width - 40f);
+                Rect gratePromptRect = new Rect(half.center.x - promptW * 0.5f, half.yMax - 250f, promptW, 52f);
+
+                if (hasCrank)
+                {
+                    if (nearGrate.GrateLiftProgress > 0f && nearGrate.GrateLiftProgress < 1f)
+                    {
+                        TacticalUI.DrawGlassPanel(gratePromptRect, new Color(0.16f, 0.12f, 0.04f, 0.95f), TacticalUI.AmberAccent, 2.0f);
+                        int pct = Mathf.RoundToInt(nearGrate.GrateLiftProgress * 100f);
+                        GUI.Label(new Rect(gratePromptRect.x, gratePromptRect.y + 4f, gratePromptRect.width, 22f), "⚙️ 齒輪曲柄轉動升起中... " + pct + "%", toastDescStyle);
+                        TacticalUI.DrawProgressBar(new Rect(gratePromptRect.x + 20f, gratePromptRect.y + 28f, gratePromptRect.width - 40f, 14f), nearGrate.GrateLiftProgress, TacticalUI.GoldAccent);
+                    }
+                    else
+                    {
+                        TacticalUI.DrawGlassPanel(gratePromptRect, new Color(0.04f, 0.14f, 0.18f, 0.95f), TacticalUI.CyanAccent, 2.0f);
+                        GUI.Label(new Rect(gratePromptRect.x, gratePromptRect.y + 4f, gratePromptRect.width, 22f), "【長按 E】插入手動曲柄旋轉齒輪升起捲門", toastTitleStyle);
+                        GUI.Label(new Rect(gratePromptRect.x, gratePromptRect.y + 26f, gratePromptRect.width, 22f), "或在衝刺中按跳【滑行鑽過門底】逃生！", toastDescStyle);
+                    }
+                }
+                else
+                {
+                    TacticalUI.DrawGlassPanel(gratePromptRect, new Color(0.18f, 0.08f, 0.02f, 0.95f), TacticalUI.AmberAccent, 2.0f);
+                    GUI.Label(new Rect(gratePromptRect.x, gratePromptRect.y + 4f, gratePromptRect.width, 22f), "【重型格柵捲門】需搜尋【⚙️ 手動曲柄】升起", toastTitleStyle);
+                    GUI.Label(new Rect(gratePromptRect.x, gratePromptRect.y + 26f, gratePromptRect.width, 22f), "或在衝刺中按跳【滑行鑽過門底 0.6m 縫隙】脫逃！", toastDescStyle);
+                }
+            }
+
             if (!rig.IsActive)
             {
                 string state = rig.Status == Core.PlayerStatus.Escaped ? "ESCAPED 撤離成功" : "OUT 倒地失聯";

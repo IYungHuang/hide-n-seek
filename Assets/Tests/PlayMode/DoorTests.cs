@@ -472,12 +472,16 @@ namespace HideNSeek.Tests
         {
             yield return Setup();
 
-            GameObject turnstileObj = new GameObject("TestTurnstile");
-            Door turnstile = turnstileObj.AddComponent<Door>();
-            DoorDefinition def = new DoorDefinition { OpeningWidth = 1.8f };
             Vector3 mid = new Vector3(50f, 0f, 50f);
             Vector3 dir = Vector3.right;
             Vector3 norm = Vector3.forward;
+
+            GameObject turnstileObj = new GameObject("TestTurnstile");
+            GameObject floor = GameObject.CreatePrimitive(PrimitiveType.Plane);
+            floor.transform.position = mid;
+            floor.transform.localScale = new Vector3(2f, 1f, 2f);
+            Door turnstile = turnstileObj.AddComponent<Door>();
+            DoorDefinition def = new DoorDefinition { OpeningWidth = 1.8f };
 
             turnstile.BuildTurnstile(def, new RoomId(0, 0), new RoomId(0, 1), mid, dir, norm, 2.7f, map.NoiseLog);
             Assert.AreEqual(DoorKind.TurnstileGate, turnstile.Kind);
@@ -508,7 +512,70 @@ namespace HideNSeek.Tests
 
             Assert.GreaterOrEqual(turnstile.TurnstileAngle, exitAngle, "Turnstile does NOT rotate backwards when pushing from Room B");
 
+            Object.Destroy(floor);
             Object.Destroy(turnstileObj);
+        }
+
+        [UnityTest]
+        public IEnumerator RollupGrateSlideClearanceAndCrankLiftMechanics()
+        {
+            yield return Setup();
+
+            Vector3 mid = new Vector3(60f, 0f, 60f);
+            Vector3 dir = Vector3.right;
+            Vector3 norm = Vector3.forward;
+
+            GameObject grateObj = new GameObject("TestRollupGrate");
+            GameObject floor = GameObject.CreatePrimitive(PrimitiveType.Plane);
+            floor.transform.position = mid;
+            floor.transform.localScale = new Vector3(2f, 1f, 2f);
+            Door grate = grateObj.AddComponent<Door>();
+            DoorDefinition def = new DoorDefinition { OpeningWidth = 1.9f };
+
+            grate.BuildRollupGrate(def, new RoomId(1, 0), new RoomId(1, 1), mid, dir, norm, 2.7f, map.NoiseLog);
+            Assert.AreEqual(DoorKind.RollupGrate, grate.Kind);
+            Assert.IsTrue(grate.IsClosed);
+            Assert.IsFalse(grate.IsGrateLifted);
+            Assert.AreEqual(0f, grate.GrateLiftProgress);
+
+            // Register player
+            grate.SetBodies(new IDoorBody[] { player });
+            PlayerRig rig = player.GetComponent<PlayerRig>();
+            Assert.IsNotNull(rig);
+
+            // 1. Standing player walks into closed grate -> stopped by upper collider
+            player.Teleport(new Vector3(60f, 0.1f, 58.8f));
+            yield return null;
+
+            input.Current = new PlayerInputFrame { MoveY = 1f };
+            yield return Frames(30);
+
+            Assert.Less(player.transform.position.z, 60f, "Standing player is blocked by closed rollup grate");
+
+            // 2. Add ManualCrank to key pouch and hold E to crank lift the grate
+            rig.Inventory.AddKeyItem(PickupType.ManualCrank);
+            Assert.IsTrue(rig.Inventory.HasKeyItem(PickupType.ManualCrank));
+
+            // Hold E for 2.2 seconds (CrankDuration = 2.0s)
+            float startCrankTime = Time.time;
+            while (!grate.IsGrateLifted && Time.time - startCrankTime < 3.0f)
+            {
+                input.Current = new PlayerInputFrame { Interact = true };
+                yield return null;
+            }
+
+            Assert.IsTrue(grate.IsGrateLifted, "Grate is lifted to the ceiling after cranking");
+            Assert.GreaterOrEqual(grate.GrateLiftProgress, 1.0f);
+            Assert.IsFalse(grate.IsClosed, "Grate is no longer closed");
+
+            // 3. Now standing player can walk through into the next room!
+            input.Current = new PlayerInputFrame { MoveY = 1f };
+            yield return Frames(45);
+
+            Assert.Greater(player.transform.position.z, 60.2f, "Player walks through fully lifted grate into next room");
+
+            Object.Destroy(floor);
+            Object.Destroy(grateObj);
         }
     }
 }

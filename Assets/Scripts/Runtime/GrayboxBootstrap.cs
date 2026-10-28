@@ -495,6 +495,7 @@ namespace HideNSeek
             HashSet<Vector2Int> builtEdges = new HashSet<Vector2Int>();
             HashSet<Vector2Int> breachedDoorEdges = new HashSet<Vector2Int>();
             HashSet<Vector2Int> turnstileDoorEdges = new HashSet<Vector2Int>();
+            HashSet<Vector2Int> rollupGrateDoorEdges = new HashSet<Vector2Int>();
             bool hasExitEdge = FindExitPerimeterEdge(out Vector3 exitMidpoint, out Vector3 exitDir, out Vector3 exitNormal, out Vector2Int exitEdgeKey);
 
             if (PropsEnabled)
@@ -544,6 +545,12 @@ namespace HideNSeek
                     {
                         turnstileDoorEdges.Add(doorCandidates[i]);
                     }
+
+                    int countRollupGrates = Mathf.Min(rng.NextInt(2) + 1, Mathf.Max(0, doorCandidates.Count - countToBreach - countTurnstiles));
+                    for (int i = countToBreach + countTurnstiles; i < countToBreach + countTurnstiles + countRollupGrates; i++)
+                    {
+                        rollupGrateDoorEdges.Add(doorCandidates[i]);
+                    }
                 }
             }
 
@@ -585,6 +592,10 @@ namespace HideNSeek
                         {
                             CreateTurnstileDoor(new RoomId(room.Coord.x, room.Coord.y), neighborId, midpoint, (b - a).normalized, normal);
                         }
+                        else if (rollupGrateDoorEdges.Contains(edgeKey))
+                        {
+                            CreateRollupGrateDoor(new RoomId(room.Coord.x, room.Coord.y), neighborId, midpoint, (b - a).normalized, normal);
+                        }
                         else
                         {
                             CreateDoor(new RoomId(room.Coord.x, room.Coord.y), neighborId, midpoint, (b - a).normalized, normal);
@@ -600,6 +611,15 @@ namespace HideNSeek
             doorObject.transform.SetParent(mazeRoot, true);
             Door door = doorObject.AddComponent<Door>();
             door.BuildTurnstile(doorDefinition, a, b, midpoint, direction, normal, WallHeight, roomMap.NoiseLog);
+            roomMap.Doors.Add(door);
+        }
+
+        private void CreateRollupGrateDoor(RoomId a, RoomId b, Vector3 midpoint, Vector3 direction, Vector3 normal)
+        {
+            GameObject doorObject = new GameObject("RollupGrate_" + a + "_" + b);
+            doorObject.transform.SetParent(mazeRoot, true);
+            Door door = doorObject.AddComponent<Door>();
+            door.BuildRollupGrate(doorDefinition, a, b, midpoint, direction, normal, WallHeight, roomMap.NoiseLog);
             roomMap.Doors.Add(door);
         }
 
@@ -1928,7 +1948,16 @@ namespace HideNSeek
                 HairpinPickup.Create(pos, mazeRoot);
             }
 
-            // 2. Spawn Tactical Items (varied across jammers, smoke grenades, flashlights, decoys, injectors, adrenaline, toolkit)
+            // 2. Spawn Tactical Items (varied across jammers, smoke grenades, flashlights, decoys, injectors, adrenaline, toolkit, manual crank)
+            bool hasRollupGrate = roomMap != null && roomMap.Doors != null && roomMap.Doors.Exists(d => d.Kind == DoorKind.RollupGrate);
+            if (hasRollupGrate && candidates.Count > 0)
+            {
+                int crankIdx = rng.NextInt(candidates.Count);
+                Room crankRoom = candidates[crankIdx];
+                candidates.RemoveAt(crankIdx);
+                PickupItem.Create(crankRoom.Center + Vector3.right * 1.5f, PickupType.ManualCrank, mazeRoot);
+            }
+
             int count = Mathf.Min(Mathf.Max(3, floor.PickupCount + 1), candidates.Count);
             List<PickupType> availableTypes = new List<PickupType>
             {
@@ -1937,7 +1966,8 @@ namespace HideNSeek
                 PickupType.TacticalFlashlight,
                 PickupType.DecoyBeacon,
                 PickupType.MedicalInjector,
-                PickupType.AdrenalineShot
+                PickupType.AdrenalineShot,
+                PickupType.ManualCrank
             };
 
             for (int i = 0; i < count && candidates.Count > 0; i++)

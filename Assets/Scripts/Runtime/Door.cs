@@ -7,17 +7,20 @@ namespace HideNSeek
     public enum DoorKind
     {
         StandardSwing = 0,
-        TurnstileGate = 1
+        TurnstileGate = 1,
+        RollupGrate = 2
     }
 
     /// <summary>
-    /// A door in a hex wall: either a standard two-leaf swinging door or an industrial one-way turnstile gate.
+    /// A door in a hex wall: standard two-leaf swing, one-way turnstile, or vertical roll-up security grate.
     /// </summary>
     public class Door : MonoBehaviour
     {
         public DoorKind Kind { get; private set; } = DoorKind.StandardSwing;
         public bool IsOneWay => Kind == DoorKind.TurnstileGate;
         public float TurnstileAngle => turnstileAngle;
+        public bool IsGrateLifted => Kind == DoorKind.RollupGrate && grateLiftProgress >= 1f;
+        public float GrateLiftProgress => grateLiftProgress;
 
         /// <summary>Unity layer for leaves while they do not block movement (rays still hit them).</summary>
         public const int LeafLayer = 6;
@@ -60,6 +63,13 @@ namespace HideNSeek
         private float lastRatchetClickAngle;
         private BoxCollider turnstileOniBlocker;
 
+        // Rollup Grate fields
+        private Transform grateMovingRoot;
+        private float grateLiftProgress = 0f;
+        private float crankInteractionTimer = 0f;
+        private float nextCrankSoundTime = 0f;
+        private const float CrankDuration = 2.0f;
+
         public RoomId RoomA { get; private set; }
         public RoomId RoomB { get; private set; }
         public DoorDefinition Definition { get; private set; }
@@ -79,7 +89,7 @@ namespace HideNSeek
         public Vector3 HingeA => (leaves != null && leaves.Count > 0) ? leaves[0].Hinge : Midpoint - Direction * (Definition != null ? Definition.OpeningWidth * 0.5f : 0.9f);
         public Vector3 HingeB => (leaves != null && leaves.Count > 1) ? leaves[1].Hinge : Midpoint + Direction * (Definition != null ? Definition.OpeningWidth * 0.5f : 0.9f);
         public Collider LeafCollider(int index) => (leaves != null && index >= 0 && index < leaves.Count) ? leaves[index].Collider : null;
-        public bool IsClosed => Kind == DoorKind.TurnstileGate ? (turnstileAngle % 90f < 5f) : (Model != null && Model.IsClosed);
+        public bool IsClosed => Kind == DoorKind.TurnstileGate ? (turnstileAngle % 90f < 5f) : (Kind == DoorKind.RollupGrate ? (grateLiftProgress < 1f) : (Model != null && Model.IsClosed));
         public bool IsBarricaded => Model != null && Model.IsBarricaded;
         public int BarricadeHealth => Model != null ? Model.BarricadeHealth : 0;
 
@@ -332,6 +342,12 @@ namespace HideNSeek
             if (Kind == DoorKind.TurnstileGate)
             {
                 UpdateTurnstile();
+                return;
+            }
+
+            if (Kind == DoorKind.RollupGrate)
+            {
+                UpdateRollupGrate();
                 return;
             }
 
@@ -762,6 +778,158 @@ namespace HideNSeek
                         }
                     }
                 }
+            }
+        }
+
+        public void BuildRollupGrate(
+            DoorDefinition definition, RoomId a, RoomId b, Vector3 midpoint, Vector3 direction, Vector3 normal,
+            float wallHeight, DoorNoiseLog log)
+        {
+            Kind = DoorKind.RollupGrate;
+            Definition = definition;
+            RoomA = a;
+            RoomB = b;
+            Direction = direction.normalized;
+            Normal = normal.normalized;
+            noiseLog = log;
+            transform.position = midpoint;
+            transform.rotation = Quaternion.LookRotation(Normal, Vector3.up);
+
+            Material steelMat = MakeSteelMaterial("Mat_GrateSteel", new Color(0.24f, 0.27f, 0.30f));
+            Material brassMat = MakeSteelMaterial("Mat_GrateBrass", new Color(0.85f, 0.65f, 0.20f));
+            Material drumMat = MakeSteelMaterial("Mat_GrateDrum", new Color(0.18f, 0.20f, 0.22f));
+            Material hazardMat = MakeEmissiveMaterial("Mat_GrateHazard", new Color(0.95f, 0.75f, 0.1f));
+
+            float halfWidth = 0.95f;
+            float height = 2.5f;
+
+            // 1. Left and Right Vertical Guide Rails (U-Channels)
+            CreateCube("Rail_L", new Vector3(-halfWidth, height * 0.5f, 0f), new Vector3(0.12f, height, 0.16f), steelMat, true, default, transform);
+            CreateCube("Rail_R", new Vector3(halfWidth, height * 0.5f, 0f), new Vector3(0.12f, height, 0.16f), steelMat, true, default, transform);
+
+            // 2. Top Cylindrical Drum Roll Housing Box (Ceiling Canister)
+            CreateCylinder("Drum_Canister", new Vector3(0f, height + 0.12f, 0f), new Vector3(0.22f, halfWidth + 0.05f, 0.22f), drumMat, true, Quaternion.Euler(0f, 0f, 90f), transform);
+
+            // 3. Side Mechanical Gearbox (Right rail, waist height y = 1.05m)
+            CreateCube("Gearbox_Housing", new Vector3(halfWidth + 0.08f, 1.05f, 0f), new Vector3(0.18f, 0.32f, 0.26f), steelMat, true, default, transform);
+            // Brass crank sockets on both sides
+            CreateCylinder("Gearbox_Socket_A", new Vector3(halfWidth + 0.08f, 1.05f, -0.14f), new Vector3(0.06f, 0.02f, 0.06f), brassMat, false, Quaternion.Euler(90f, 0f, 0f), transform);
+            CreateCylinder("Gearbox_Socket_B", new Vector3(halfWidth + 0.08f, 1.05f, 0.14f), new Vector3(0.06f, 0.02f, 0.06f), brassMat, false, Quaternion.Euler(90f, 0f, 0f), transform);
+
+            // 4. Moving Grate Root
+            GameObject movingObj = new GameObject("Grate_MovingRoot");
+            movingObj.transform.SetParent(transform, false);
+            movingObj.transform.localPosition = Vector3.zero;
+            grateMovingRoot = movingObj.transform;
+
+            // Moving Grate Bars:
+            // Top crossbar at y = 2.3f
+            CreateCube("Crossbar_Top", new Vector3(0f, 2.3f, 0f), new Vector3(halfWidth * 2f - 0.08f, 0.06f, 0.06f), steelMat, false, default, grateMovingRoot);
+            // Middle crossbar at y = 1.45f
+            CreateCube("Crossbar_Mid", new Vector3(0f, 1.45f, 0f), new Vector3(halfWidth * 2f - 0.08f, 0.05f, 0.05f), steelMat, false, default, grateMovingRoot);
+            // Bottom heavy reinforced footer beam at y = 0.72m
+            CreateCube("Footer_Beam", new Vector3(0f, 0.72f, 0f), new Vector3(halfWidth * 2f - 0.08f, 0.08f, 0.08f), hazardMat, false, default, grateMovingRoot);
+
+            // 9 Vertical Cold-Rolled Steel Bars (spaced across 1.68m)
+            float rodSpan = 1.68f;
+            int rodCount = 9;
+            float rodStep = rodSpan / (rodCount - 1);
+            float rodH = 2.3f - 0.72f;
+            float rodMidY = 0.72f + rodH * 0.5f;
+            for (int r = 0; r < rodCount; r++)
+            {
+                float rx = -rodSpan * 0.5f + r * rodStep;
+                CreateCylinder("Grate_Rod_" + r, new Vector3(rx, rodMidY, 0f), new Vector3(0.035f, rodH * 0.5f, 0.035f), steelMat, false, default, grateMovingRoot);
+            }
+
+            // Grate Solid Collider (Spans from y = 0.72m up to y = 2.45m; leaving 0m..0.72m clear for sliding!)
+            GameObject colObj = new GameObject("Grate_Collider");
+            colObj.transform.SetParent(grateMovingRoot, false);
+            colObj.transform.localPosition = new Vector3(0f, 1.58f, 0f);
+            BoxCollider grateCol = colObj.AddComponent<BoxCollider>();
+            grateCol.size = new Vector3(halfWidth * 2f - 0.05f, 1.72f, 0.12f);
+            colObj.layer = GrayboxLayers.TallWall;
+        }
+
+        private void UpdateRollupGrate()
+        {
+            if (IsGrateLifted) return;
+
+            PlayerRig closestRig = null;
+            PlayerController closestPc = null;
+            float closestDist = float.MaxValue;
+
+            PruneDeadBodies();
+            for (int i = 0; i < bodies.Count; i++)
+            {
+                if (bodies[i] is PlayerController pc)
+                {
+                    float d = Vector3.Distance(pc.transform.position, Midpoint);
+                    if (d < 2.5f && d < closestDist)
+                    {
+                        closestDist = d;
+                        closestPc = pc;
+                        closestRig = pc.GetComponent<PlayerRig>();
+                    }
+                }
+            }
+
+            if (closestRig == null && GrayboxGame.Instance != null && GrayboxGame.Instance.Players != null)
+            {
+                foreach (PlayerRig rig in GrayboxGame.Instance.Players)
+                {
+                    if (rig != null && rig.IsActive && rig.Controller != null)
+                    {
+                        float d = Vector3.Distance(rig.transform.position, Midpoint);
+                        if (d < 2.5f && d < closestDist)
+                        {
+                            closestDist = d;
+                            closestRig = rig;
+                            closestPc = rig.Controller;
+                        }
+                    }
+                }
+            }
+
+            if (closestRig != null)
+            {
+                bool hasCrank = closestRig.Inventory != null && closestRig.Inventory.HasKeyItem(PickupType.ManualCrank);
+                bool isPressingE = Input.GetKey(KeyCode.E) || (closestPc != null && closestPc.CurrentFrame.Interact);
+
+                if (hasCrank && isPressingE)
+                {
+                    crankInteractionTimer += Time.deltaTime;
+                    grateLiftProgress = Mathf.Clamp01(crankInteractionTimer / CrankDuration);
+                    if (grateMovingRoot != null)
+                    {
+                        grateMovingRoot.localPosition = Vector3.up * (grateLiftProgress * 1.8f);
+                        Physics.SyncTransforms();
+                    }
+
+                    if (Time.time >= nextCrankSoundTime)
+                    {
+                        nextCrankSoundTime = Time.time + 0.22f;
+                        if (GrayboxAudio.Instance != null)
+                        {
+                            GrayboxAudio.Instance.PlayLockpickTick();
+                        }
+                        noiseLog?.Add(RoomA, RoomB, 0.45f, Midpoint, closestPc);
+                    }
+
+                    if (grateLiftProgress >= 1.0f)
+                    {
+                        if (GrayboxAudio.Instance != null)
+                        {
+                            GrayboxAudio.Instance.PlayDoorBarricade();
+                        }
+                        noiseLog?.Add(RoomA, RoomB, 0.7f, Midpoint, closestPc);
+                    }
+                }
+            }
+            else
+            {
+                // Debug log why closestRig is null
+                // Debug.Log($"[Door] UpdateRollupGrate closestRig is null! bodies count={bodies.Count}");
             }
         }
 
