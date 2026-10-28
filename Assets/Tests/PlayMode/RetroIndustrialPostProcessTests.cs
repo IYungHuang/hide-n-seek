@@ -60,5 +60,18 @@ namespace HideNSeek.Tests
                 Assert.AreSame(effect, rig.PostProcess);
             }
         }
+
+        [UnityTest]
+        public IEnumerator GlitchBurstCanBeTriggeredProgrammatically()
+        {
+            yield return Load(1);
+
+            PlayerRig rig = Object.FindObjectOfType<PlayerRig>();
+            RetroIndustrialCameraEffect effect = rig.Camera.GetComponent<RetroIndustrialCameraEffect>();
+            Assert.NotNull(effect);
+
+            Assert.Greater(effect.GlitchIntensity, 0f, "Glitch intensity should be greater than zero");
+            Assert.DoesNotThrow(() => effect.TriggerGlitchBurst(0.85f, 0.2f), "TriggerGlitchBurst should execute without error");
+        }
     }
 }

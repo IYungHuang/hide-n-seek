@@ -23,6 +23,12 @@ Shader "HideNSeek/RetroIndustrialPostProcess"
         _Vignette ("Tube Edge Vignette", Range(0.0, 1.0)) = 0.45
         _FilmGrain ("Analog Sensor Noise", Range(0.0, 0.1)) = 0.032
 
+        [Header(Intermittent Static Glitch)]
+        _GlitchBurstIntensity ("Intermittent Glitch Burst Intensity", Range(0.0, 1.0)) = 0.0
+        _GlitchLineY ("Glitch Scanline Y Position", Range(0.0, 1.0)) = 0.5
+        _GlitchLineHeight ("Glitch Scanline Band Height", Range(0.01, 0.25)) = 0.08
+        _GlitchHorizontalShift ("Glitch Horizontal Shift", Range(-0.1, 0.1)) = 0.03
+
         [Header(Surveillance Color Grading)]
         _Contrast ("Contrast", Range(0.8, 1.8)) = 1.15
         _Saturation ("Saturation", Range(0.4, 1.4)) = 0.86
@@ -62,6 +68,11 @@ Shader "HideNSeek/RetroIndustrialPostProcess"
             float _Flicker60Hz;
             float _Vignette;
             float _FilmGrain;
+
+            float _GlitchBurstIntensity;
+            float _GlitchLineY;
+            float _GlitchLineHeight;
+            float _GlitchHorizontalShift;
 
             float _Contrast;
             float _Saturation;
@@ -122,7 +133,22 @@ Shader "HideNSeek/RetroIndustrialPostProcess"
                     return fixed4(0.015, 0.016, 0.019, 1.0); // Dark monitor housing
                 }
 
-                // 2. Analog Line Jitter (rare micro-twitch)
+                // 2. Intermittent Static Glitch Burst & Horizontal Scanline Tear
+                float glitchBand = 0.0;
+                if (_GlitchBurstIntensity > 0.001)
+                {
+                    glitchBand = smoothstep(_GlitchLineHeight, 0.0, abs(uv.y - _GlitchLineY));
+                    uv.x += glitchBand * _GlitchHorizontalShift * _GlitchBurstIntensity;
+
+                    // Re-evaluate bezel if UV shifted outside
+                    bezel = BezelMask(uv, _CornerRoundness, _BezelSmoothness);
+                    if (bezel <= 0.0001)
+                    {
+                        return fixed4(0.015, 0.016, 0.019, 1.0);
+                    }
+                }
+
+                // Analog Line Jitter (rare micro-twitch)
                 float twitch = (sin(uv.y * 280.0 + _Time.y * 35.0) > 0.985 ? 1.0 : 0.0) * 0.0012;
                 uv.x += twitch;
 
@@ -135,22 +161,29 @@ Shader "HideNSeek/RetroIndustrialPostProcess"
 
                 // Phosphor halation bloom on bright highlights
                 float luma = dot(col, float3(0.299, 0.587, 0.114));
-                float3 brightCol = saturate(col - 0.45) * 1.8;
                 float3 bleedTap = tex2D(_MainTex, uv + hSmear * 3.5).rgb;
                 col += bleedTap * saturate(dot(bleedTap, float3(0.3, 0.6, 0.1)) - 0.5) * 0.22;
 
-                // 4. Dynamic Scanlines with Beam Blooming
+                // 4. Intermittent Static Snow / White Noise Burst
+                if (_GlitchBurstIntensity > 0.001)
+                {
+                    float staticSnow = Hash(uv * 18.0 + frac(_Time.y * 67.0));
+                    float snowAmount = _GlitchBurstIntensity * (0.35 + 0.65 * glitchBand);
+                    col = lerp(col, float3(staticSnow, staticSnow * 1.08, staticSnow * 0.96), snowAmount * 0.75);
+                }
+
+                // 5. Dynamic Scanlines with Beam Blooming
                 float scanPos = uv.y * _ScanlineCount;
                 float beam = sin(scanPos * 6.2831853) * 0.5 + 0.5;
                 float bloomGap = lerp(_ScanlineDarkness, _ScanlineDarkness * (1.0 - _BeamBloom), saturate(luma * 1.3));
                 float scanline = 1.0 - bloomGap * (1.0 - beam);
                 col *= scanline;
 
-                // 5. RGB Phosphor Aperture Grille Mask
+                // 6. RGB Phosphor Aperture Grille Mask
                 float3 phosphor = PhosphorTriad(i.pos.x, _PhosphorMask);
                 col *= phosphor;
 
-                // 6. Surveillance Contrast, Saturation & Cold Phosphor Tint
+                // 7. Surveillance Contrast, Saturation & Cold Phosphor Tint
                 col = ((col - 0.5) * _Contrast) + 0.5;
                 luma = dot(col, float3(0.299, 0.587, 0.114));
                 col = lerp(float3(luma, luma, luma), col, _Saturation);
@@ -163,13 +196,13 @@ Shader "HideNSeek/RetroIndustrialPostProcess"
                 // Lift deep blacks to cold surveillance steel
                 col = max(col, float3(0.014, 0.018, 0.022));
 
-                // 7. Glass Specular Glare (Overhead reflection on convex surface)
+                // 8. Glass Specular Glare (Overhead reflection on convex surface)
                 float2 glarePos = float2(0.5, 0.28);
                 float glareDist = length((uv - glarePos) * float2(1.0, 2.0));
                 float glare = smoothstep(0.45, 0.08, glareDist) * _GlassReflection;
                 col += float3(glare * 0.85, glare * 0.95, glare * 1.05);
 
-                // 8. 60Hz Power Hum & Rolling Sync Tracking Noise
+                // 9. 60Hz Power Hum & Rolling Sync Tracking Noise
                 float hum = 1.0 - _Flicker60Hz * sin(_Time.y * 120.0 * 3.14159265);
                 col *= hum;
 
@@ -178,7 +211,7 @@ Shader "HideNSeek/RetroIndustrialPostProcess"
                 float rollBand = smoothstep(0.035, 0.0, bandDist) * _TapeRollNoise;
                 col += float3(rollBand, rollBand * 1.1, rollBand * 1.2);
 
-                // 9. Edge Vignette & Analog Noise
+                // 10. Edge Vignette & Analog Noise
                 float2 centerDir = (uv - 0.5) * 2.0;
                 float vigDist = dot(centerDir, centerDir) * 0.5;
                 float vig = 1.0 - saturate(vigDist * _Vignette);
@@ -187,14 +220,14 @@ Shader "HideNSeek/RetroIndustrialPostProcess"
                 float grain = (Hash(uv + frac(_Time.y * 4.3)) - 0.5) * _FilmGrain;
                 col += grain;
 
-                // 10. Dynamic Damage & Alarm Flash Overlays
+                // 11. Dynamic Damage & Alarm Flash Overlays
                 float activeFlash = _DamageFlash;
                 if (activeFlash > 0.001)
                 {
                     col = lerp(col, _DamageColor.rgb, activeFlash * (1.0 - vig * 0.6));
                 }
 
-                // 11. Bezel Border Outer Frame Blend
+                // 12. Bezel Border Outer Frame Blend
                 col = lerp(fixed3(0.015, 0.016, 0.019), col, bezel);
 
                 return fixed4(saturate(col), 1.0);

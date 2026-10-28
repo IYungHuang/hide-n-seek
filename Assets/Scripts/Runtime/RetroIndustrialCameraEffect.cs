@@ -7,7 +7,8 @@ namespace HideNSeek
     /// Renders an authentic vintage color surveillance CRT monitor effect (B-018).
     /// Features spherical thick convex glass distortion, rounded bezel mask,
     /// Trinitron RGB phosphor triads, dynamic beam blooming scanlines,
-    /// horizontal composite chroma smearing, and glass specular glare.
+    /// horizontal composite chroma smearing, glass specular glare, and
+    /// intermittent analog static noise glitches & EMI tracking bursts.
     /// </summary>
     [RequireComponent(typeof(Camera))]
     public class RetroIndustrialCameraEffect : MonoBehaviour
@@ -53,6 +54,13 @@ namespace HideNSeek
         [Tooltip("High-frequency analog sensor grain.")]
         [Range(0.0f, 0.1f)] public float FilmGrain = 0.032f;
 
+        [Header("Intermittent Static Glitch")]
+        [Tooltip("Frequency multiplier for occasional static burst glitches.")]
+        [Range(0.0f, 2.0f)] public float GlitchFrequency = 1.0f;
+
+        [Tooltip("Strength of periodic analog snow & horizontal tear bursts.")]
+        [Range(0.0f, 1.0f)] public float GlitchIntensity = 0.68f;
+
         [Header("Surveillance Color Grading")]
         [Range(0.8f, 1.8f)] public float Contrast = 1.15f;
         [Range(0.4f, 1.4f)] public float Saturation = 0.86f;
@@ -69,6 +77,16 @@ namespace HideNSeek
         private int lastHealth = -1;
         private float dynamicDamagePulse = 0f;
 
+        private float glitchTimer = 0f;
+        private float nextGlitchInterval = 5.0f;
+        private bool isGlitching = false;
+        private float glitchDuration = 0.16f;
+        private float glitchProgress = 0f;
+        private float currentGlitchY = 0.5f;
+        private float currentGlitchHeight = 0.08f;
+        private float currentGlitchShift = 0.025f;
+        private float activeGlitchStrength = 0f;
+
         public void Setup(PlayerRig playerRig)
         {
             rig = playerRig;
@@ -76,11 +94,13 @@ namespace HideNSeek
             {
                 lastHealth = rig.Health.CurrentHealth;
             }
+            nextGlitchInterval = GetNextGlitchInterval();
         }
 
         private void OnEnable()
         {
             EnsureMaterial();
+            nextGlitchInterval = GetNextGlitchInterval();
         }
 
         private void OnDisable()
@@ -120,14 +140,56 @@ namespace HideNSeek
             }
         }
 
+        public void TriggerGlitchBurst(float strength = 0.8f, float duration = 0.18f)
+        {
+            isGlitching = true;
+            glitchProgress = 0f;
+            glitchDuration = duration;
+            currentGlitchY = Random.Range(0.15f, 0.85f);
+            currentGlitchHeight = Random.Range(0.04f, 0.12f);
+            currentGlitchShift = Random.Range(-0.035f, 0.035f);
+            activeGlitchStrength = strength;
+        }
+
+        private float GetNextGlitchInterval()
+        {
+            float baseInterval = Random.Range(4.0f, 7.5f);
+
+            // Frequent EMI interference when escape purge alarm is active
+            if (ExitGate.Instance != null && ExitGate.Instance.State.IsAlarmActive)
+            {
+                baseInterval = Random.Range(1.0f, 2.2f);
+            }
+            // EMI interference when an Oni is stalking nearby
+            else if (rig != null && GrayboxGame.Instance != null && GrayboxGame.Instance.Onis != null)
+            {
+                foreach (var oni in GrayboxGame.Instance.Onis)
+                {
+                    if (oni != null && oni.enabled)
+                    {
+                        float dist = Vector3.Distance(rig.transform.position, oni.transform.position);
+                        if (dist < 8.0f)
+                        {
+                            baseInterval = Mathf.Lerp(1.5f, 3.8f, dist / 8.0f);
+                            break;
+                        }
+                    }
+                }
+            }
+
+            return baseInterval / Mathf.Max(0.1f, GlitchFrequency);
+        }
+
         private void Update()
         {
+            // Health drop detection triggers immediate violent glitch burst & red flash
             if (rig != null && rig.Health != null)
             {
                 int hp = rig.Health.CurrentHealth;
                 if (lastHealth >= 0 && hp < lastHealth)
                 {
                     dynamicDamagePulse = 0.85f;
+                    TriggerGlitchBurst(0.95f, 0.26f);
                 }
                 lastHealth = hp;
             }
@@ -135,6 +197,29 @@ namespace HideNSeek
             if (dynamicDamagePulse > 0f)
             {
                 dynamicDamagePulse = Mathf.MoveTowards(dynamicDamagePulse, 0f, Time.deltaTime * 2.2f);
+            }
+
+            // Periodic intermittent glitch simulation
+            if (GlitchFrequency > 0.01f)
+            {
+                glitchTimer += Time.deltaTime;
+                if (!isGlitching && glitchTimer >= nextGlitchInterval)
+                {
+                    glitchTimer = 0f;
+                    TriggerGlitchBurst(Random.Range(0.55f, 0.85f) * GlitchIntensity, Random.Range(0.12f, 0.22f));
+                    nextGlitchInterval = GetNextGlitchInterval();
+                }
+            }
+
+            if (isGlitching)
+            {
+                glitchProgress += Time.deltaTime;
+                if (glitchProgress >= glitchDuration)
+                {
+                    isGlitching = false;
+                    glitchProgress = 0f;
+                    activeGlitchStrength = 0f;
+                }
             }
         }
 
@@ -166,6 +251,14 @@ namespace HideNSeek
                 extraCurvature = 0.015f;
             }
 
+            // Glitch envelope (sine curve for smooth burst onset and decay)
+            float glitchEnvelope = 0f;
+            if (isGlitching && glitchDuration > 0f)
+            {
+                float t = glitchProgress / glitchDuration;
+                glitchEnvelope = Mathf.Sin(t * Mathf.PI) * activeGlitchStrength;
+            }
+
             material.SetFloat("_Curvature", Curvature + extraCurvature);
             material.SetFloat("_CornerRoundness", CornerRoundness);
             material.SetFloat("_BezelSmoothness", BezelSmoothness);
@@ -181,6 +274,11 @@ namespace HideNSeek
             material.SetFloat("_Flicker60Hz", Flicker60Hz);
             material.SetFloat("_Vignette", Vignette);
             material.SetFloat("_FilmGrain", FilmGrain);
+
+            material.SetFloat("_GlitchBurstIntensity", glitchEnvelope);
+            material.SetFloat("_GlitchLineY", currentGlitchY);
+            material.SetFloat("_GlitchLineHeight", currentGlitchHeight);
+            material.SetFloat("_GlitchHorizontalShift", currentGlitchShift);
 
             material.SetFloat("_Contrast", Contrast);
             material.SetFloat("_Saturation", Saturation);
