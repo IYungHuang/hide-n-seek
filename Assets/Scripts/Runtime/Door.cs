@@ -759,6 +759,7 @@ namespace HideNSeek
 
             if (targetPlayer != null)
             {
+                IgnorePlayerCollisionWithOniBlocker(targetPlayer);
                 Vector3 localPos = transform.InverseTransformPoint(targetPlayer.transform.position);
                 float fwdVel = Vector3.Dot(targetPlayer.Velocity, Normal);
 

@@ -71,7 +71,7 @@ namespace HideNSeek
             // --- 1. Fortified Perimeter Blast Bulkhead (Spanning 7.5m Hexagon Wall Edge) ---
             // Left Bulkhead Wall (from x = -1.45 to x = -3.75)
             GameObject wallL = GameObject.CreatePrimitive(PrimitiveType.Cube);
-            wallL.name = "Bulkhead_Left";
+            wallL.name = "Wall_ExitBulkhead_Left";
             wallL.transform.SetParent(transform, false);
             wallL.transform.localPosition = new Vector3(-2.60f, 1.8f, 0f);
             wallL.transform.localScale = new Vector3(2.30f, 3.6f, 0.6f);
@@ -80,7 +80,7 @@ namespace HideNSeek
 
             // Right Bulkhead Wall (from x = 1.45 to x = 3.75)
             GameObject wallR = GameObject.CreatePrimitive(PrimitiveType.Cube);
-            wallR.name = "Bulkhead_Right";
+            wallR.name = "Wall_ExitBulkhead_Right";
             wallR.transform.SetParent(transform, false);
             wallR.transform.localPosition = new Vector3(2.60f, 1.8f, 0f);
             wallR.transform.localScale = new Vector3(2.30f, 3.6f, 0.6f);
@@ -89,7 +89,7 @@ namespace HideNSeek
 
             // Transom Header (top to ceiling across full 7.5m edge)
             GameObject header = GameObject.CreatePrimitive(PrimitiveType.Cube);
-            header.name = "Bulkhead_Header";
+            header.name = "Wall_ExitBulkhead_Header";
             header.transform.SetParent(transform, false);
             header.transform.localPosition = new Vector3(0f, 3.7f, 0f);
             header.transform.localScale = new Vector3(7.5f, 0.4f, 0.65f);
@@ -99,7 +99,7 @@ namespace HideNSeek
             // --- 2. Fortified Blast Gate Posts & Lintel ---
             // Left Post
             GameObject postL = GameObject.CreatePrimitive(PrimitiveType.Cube);
-            postL.name = "Post_Left";
+            postL.name = "DoorPost_Left";
             postL.transform.SetParent(transform, false);
             postL.transform.localPosition = new Vector3(-1.45f, 1.75f, 0f);
             postL.transform.localScale = new Vector3(0.5f, 3.5f, 0.8f);
@@ -108,7 +108,7 @@ namespace HideNSeek
 
             // Right Post
             GameObject postR = GameObject.CreatePrimitive(PrimitiveType.Cube);
-            postR.name = "Post_Right";
+            postR.name = "DoorPost_Right";
             postR.transform.SetParent(transform, false);
             postR.transform.localPosition = new Vector3(1.45f, 1.75f, 0f);
             postR.transform.localScale = new Vector3(0.5f, 3.5f, 0.8f);
@@ -117,7 +117,7 @@ namespace HideNSeek
 
             // Lintel Beam
             GameObject lintel = GameObject.CreatePrimitive(PrimitiveType.Cube);
-            lintel.name = "Lintel";
+            lintel.name = "DoorPost_Lintel";
             lintel.transform.SetParent(transform, false);
             lintel.transform.localPosition = new Vector3(0f, 3.55f, 0f);
             lintel.transform.localScale = new Vector3(3.4f, 0.45f, 0.85f);
@@ -133,7 +133,7 @@ namespace HideNSeek
             slidingGateTransform = gateObj.transform;
 
             GameObject doorMesh = GameObject.CreatePrimitive(PrimitiveType.Cube);
-            doorMesh.name = "DoorMesh";
+            doorMesh.name = "Wall_ExitBlastDoorMesh";
             doorMesh.transform.SetParent(gateObj.transform, false);
             doorMesh.transform.localScale = new Vector3(2.45f, 3.2f, 0.22f);
             doorMesh.GetComponent<Renderer>().sharedMaterial = metalMat;
@@ -154,7 +154,7 @@ namespace HideNSeek
             // --- 3. Fortified Escape Airlock Tunnel Behind Gate ---
             // Tunnel Left Wall
             GameObject tunL = GameObject.CreatePrimitive(PrimitiveType.Cube);
-            tunL.name = "Tunnel_Left";
+            tunL.name = "Wall_Tunnel_Left";
             tunL.transform.SetParent(transform, false);
             tunL.transform.localPosition = new Vector3(-1.65f, 1.75f, 4.0f);
             tunL.transform.localScale = new Vector3(0.4f, 3.5f, 8.0f);
@@ -163,7 +163,7 @@ namespace HideNSeek
 
             // Tunnel Right Wall
             GameObject tunR = GameObject.CreatePrimitive(PrimitiveType.Cube);
-            tunR.name = "Tunnel_Right";
+            tunR.name = "Wall_Tunnel_Right";
             tunR.transform.SetParent(transform, false);
             tunR.transform.localPosition = new Vector3(1.65f, 1.75f, 4.0f);
             tunR.transform.localScale = new Vector3(0.4f, 3.5f, 8.0f);
@@ -172,7 +172,7 @@ namespace HideNSeek
 
             // Tunnel Ceiling
             GameObject tunCeil = GameObject.CreatePrimitive(PrimitiveType.Cube);
-            tunCeil.name = "Tunnel_Ceiling";
+            tunCeil.name = "Wall_Tunnel_Ceiling";
             tunCeil.transform.SetParent(transform, false);
             tunCeil.transform.localPosition = new Vector3(0f, 3.55f, 4.0f);
             tunCeil.transform.localScale = new Vector3(3.6f, 0.4f, 8.0f);

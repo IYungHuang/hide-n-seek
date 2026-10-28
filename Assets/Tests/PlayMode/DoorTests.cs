@@ -743,5 +743,96 @@ namespace HideNSeek.Tests
             Object.Destroy(floor);
             Object.Destroy(bulkheadObj);
         }
+
+        [UnityTest]
+        public IEnumerator OniCannotPassThroughClosedRollupGrate()
+        {
+            yield return Setup();
+
+            Vector3 mid = new Vector3(60f, 0f, 60f);
+            Vector3 dir = Vector3.right;
+            Vector3 norm = Vector3.forward;
+
+            GameObject grateObj = new GameObject("TestRollupGrate");
+            GameObject floor = GameObject.CreatePrimitive(PrimitiveType.Plane);
+            floor.transform.position = mid;
+            floor.transform.localScale = new Vector3(3f, 1f, 3f);
+            Door grate = grateObj.AddComponent<Door>();
+            DoorDefinition def = new DoorDefinition { OpeningWidth = 1.9f };
+
+            grate.BuildRollupGrate(def, new RoomId(2, 0), new RoomId(2, 1), mid, dir, norm, 2.7f, map.NoiseLog);
+            Assert.IsTrue(grate.IsClosed);
+            Assert.IsFalse(grate.IsGrateLifted);
+
+            // Find oni and activate it
+            OniController oni = Object.FindObjectsOfType<OniController>(true)[0];
+            Assert.IsNotNull(oni);
+            oni.gameObject.SetActive(true);
+            oni.enabled = true;
+
+            // Place Oni at z = 58.2f (Room A)
+            oni.transform.position = new Vector3(60f, 0.1f, 58.2f);
+            oni.transform.rotation = Quaternion.LookRotation(Vector3.forward, Vector3.up);
+
+            // Place Player at z = 62.0f (Room B, behind grate)
+            player.Teleport(new Vector3(60f, 0.1f, 62f));
+            yield return null;
+
+            // Tick for 45 frames while grate is closed
+            yield return Frames(45);
+
+            // Verify Oni was stopped by the upper grate collider (cannot slide under 0.72m)
+            Assert.Less(oni.transform.position.z, 60.0f, "Oni is blocked by closed rollup grate");
+
+            Object.Destroy(floor);
+            Object.Destroy(grateObj);
+        }
+
+        [UnityTest]
+        public IEnumerator OniCannotPassThroughTurnstileGate()
+        {
+            yield return Setup();
+
+            Vector3 mid = new Vector3(60f, 0f, 60f);
+            Vector3 dir = Vector3.right;
+            Vector3 norm = Vector3.forward;
+
+            GameObject turnstileObj = new GameObject("TestTurnstile");
+            GameObject floor = GameObject.CreatePrimitive(PrimitiveType.Plane);
+            floor.transform.position = mid;
+            floor.transform.localScale = new Vector3(3f, 1f, 3f);
+            Door turnstile = turnstileObj.AddComponent<Door>();
+            DoorDefinition def = new DoorDefinition { OpeningWidth = 1.8f };
+
+            turnstile.BuildTurnstile(def, new RoomId(2, 0), new RoomId(2, 1), mid, dir, norm, 2.7f, map.NoiseLog);
+            Assert.IsTrue(turnstile.IsOneWay);
+
+            // Find oni and activate it
+            OniController oni = Object.FindObjectsOfType<OniController>(true)[0];
+            Assert.IsNotNull(oni);
+            oni.gameObject.SetActive(true);
+            oni.enabled = true;
+
+            // 1. Oni attempts to push from Room A (z = 58.2f) into Room B (player at z = 62f)
+            oni.transform.position = new Vector3(60f, 0.1f, 58.2f);
+            oni.transform.rotation = Quaternion.LookRotation(Vector3.forward, Vector3.up);
+            player.Teleport(new Vector3(60f, 0.1f, 62f));
+            yield return null;
+
+            yield return Frames(45);
+            Assert.Less(oni.transform.position.z, 60.0f, "Oni is blocked by turnstile barrier from Room A");
+
+            // 2. Oni attempts to push from Room B (z = 61.8f) into Room A (player at z = 58f)
+            oni.transform.position = new Vector3(60f, 0.1f, 61.8f);
+            oni.transform.rotation = Quaternion.LookRotation(-Vector3.forward, Vector3.up);
+            player.Teleport(new Vector3(60f, 0.1f, 58f));
+            yield return null;
+
+            yield return Frames(45);
+            Assert.Greater(oni.transform.position.z, 60.0f, "Oni is blocked by turnstile barrier from Room B");
+
+            Object.Destroy(floor);
+            Object.Destroy(turnstileObj);
+        }
     }
 }
