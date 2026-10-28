@@ -31,6 +31,8 @@ namespace HideNSeek
         public Core.PickupType LastAcquiredItem { get; set; } = Core.PickupType.None;
         public float LastAcquiredTime { get; set; } = -999f;
         public PickupItem NearbyPickup { get; set; }
+        public int HairpinCount { get; set; } = 0;
+        public bool HasLockpickKit => Inventory != null && Inventory.Slot == Core.PickupType.LockpickKit;
 
         public PlayerView View { get; private set; }
 
@@ -219,6 +221,7 @@ namespace HideNSeek
             Pressure.ResetAll();
             Health.ResetHealth();
             Stamina.ResetStamina();
+            HairpinCount = 0;
             if (Body != null)
             {
                 Body.SetActive(true);

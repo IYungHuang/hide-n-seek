@@ -264,6 +264,7 @@ namespace HideNSeek
 
             if (GrayboxAudio.Instance != null)
             {
+                GrayboxAudio.Instance.StopAlarmSiren();
                 GrayboxAudio.Instance.PlayWin();
             }
         }
@@ -309,6 +310,15 @@ namespace HideNSeek
                     door.ForceClose();
                 }
                 Map.NoiseLog.Clear();
+            }
+
+            if (ExitGate.Instance != null)
+            {
+                ExitGate.Instance.ResetGate();
+            }
+            if (GrayboxAudio.Instance != null)
+            {
+                GrayboxAudio.Instance.StopAlarmSiren();
             }
 
             foreach (PlayerRig rig in Players)
@@ -357,6 +367,7 @@ namespace HideNSeek
             Message = message;
             if (GrayboxAudio.Instance != null)
             {
+                GrayboxAudio.Instance.StopAlarmSiren();
                 if (won)
                 {
                     GrayboxAudio.Instance.PlayWin();
@@ -555,6 +566,15 @@ namespace HideNSeek
                 }
 
                 Map.NoiseLog.Clear();
+            }
+
+            if (ExitGate.Instance != null)
+            {
+                ExitGate.Instance.ResetGate();
+            }
+            if (GrayboxAudio.Instance != null)
+            {
+                GrayboxAudio.Instance.StopAlarmSiren();
             }
 
             foreach (PlayerRig rig in Players)

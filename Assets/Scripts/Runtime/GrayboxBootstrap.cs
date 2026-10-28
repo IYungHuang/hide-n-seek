@@ -1261,30 +1261,7 @@ namespace HideNSeek
         private void CreateExit()
         {
             Room exitRoom = rooms[ExitCoord];
-
-            GameObject exitRoot = new GameObject("Exit");
-            exitRoot.transform.position = exitRoom.Center;
-            exitRoot.transform.SetParent(mazeRoot, true);
-
-            GameObject visual = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
-            visual.name = "ExitMarker";
-            visual.transform.SetParent(exitRoot.transform, false);
-            visual.transform.localPosition = new Vector3(0f, 0.05f, 0f);
-            visual.transform.localScale = new Vector3(2f, 0.08f, 2f);
-            visual.GetComponent<Renderer>().sharedMaterial = exitMaterial;
-            visual.layer = GrayboxLayers.MapExit;
-
-            Collider visualCollider = visual.GetComponent<Collider>();
-            if (visualCollider != null)
-            {
-                Destroy(visualCollider);
-            }
-
-            BoxCollider trigger = exitRoot.AddComponent<BoxCollider>();
-            trigger.isTrigger = true;
-            trigger.size = new Vector3(3f, 3f, 3f);
-            trigger.center = new Vector3(0f, 1.5f, 0f);
-            exitRoot.AddComponent<ExitTrigger>();
+            ExitGate.Create(exitRoom.Center, exitRoom, mazeRoot, wallMaterial, exitMaterial);
         }
 
         private void CreateLighting()
@@ -1807,15 +1784,41 @@ namespace HideNSeek
             }
 
             IRandom rng = new SeededRandom(floor.FloorSeed ^ 0xFEEDFACEUL);
-            int count = Mathf.Min(floor.PickupCount, candidates.Count);
 
+            // 1. Spawn Collectible Lockpick Hairpins across rooms (guaranteed 2 to 3 per floor)
+            List<Room> pinCandidates = new List<Room>(candidates);
+            int hairpinCount = Mathf.Min(3, pinCandidates.Count);
+            for (int p = 0; p < hairpinCount && pinCandidates.Count > 0; p++)
+            {
+                int pIdx = rng.NextInt(pinCandidates.Count);
+                Room room = pinCandidates[pIdx];
+                pinCandidates.RemoveAt(pIdx);
+
+                float angle = (float)rng.NextInt(360) * Mathf.Deg2Rad;
+                float dist = 1.6f + (float)rng.NextInt(80) * 0.01f;
+                Vector3 pos = room.Center + new Vector3(Mathf.Cos(angle) * dist, 0f, Mathf.Sin(angle) * dist);
+                HairpinPickup.Create(pos, mazeRoot);
+            }
+
+            // 2. Spawn Tactical Items with chance of Lockpick Toolkit
+            int count = Mathf.Min(floor.PickupCount, candidates.Count);
             for (int i = 0; i < count; i++)
             {
                 int rIdx = rng.NextInt(candidates.Count);
                 Room room = candidates[rIdx];
                 candidates.RemoveAt(rIdx);
 
-                PickupType type = (PickupType)(1 + rng.NextInt(3));
+                PickupType type;
+                int roll = rng.NextInt(100);
+                if (i == 0 && roll < 35)
+                {
+                    type = PickupType.LockpickKit;
+                }
+                else
+                {
+                    type = (PickupType)(1 + rng.NextInt(3));
+                }
+
                 float angle = (float)rng.NextInt(360) * Mathf.Deg2Rad;
                 float dist = 2.0f;
                 Vector3 pos = room.Center + new Vector3(Mathf.Cos(angle) * dist, 0f, Mathf.Sin(angle) * dist);

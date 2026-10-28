@@ -22,6 +22,7 @@ namespace HideNSeek
         private const int SampleRate = 44100;
 
         private AudioSource source;
+        private AudioSource sirenSource;
         private AudioClip footstepWalk;
         private AudioClip footstepSprint;
         private AudioClip jump;
@@ -31,6 +32,10 @@ namespace HideNSeek
         private AudioClip alert;
         private AudioClip win;
         private AudioClip lose;
+        private AudioClip lockpickTick;
+        private AudioClip lockSuccess;
+        private AudioClip alarmSiren;
+        private AudioClip gateOpened;
         private float nextFootstepAt;
 
         private void Awake()
@@ -59,8 +64,19 @@ namespace HideNSeek
             BreathClip = CreateBreath();
             OniStepClip = CreateOniStep();
             OniScrapeClip = CreateOniScrape();
+            lockpickTick = CreateLockpickTick();
+            lockSuccess = CreateLockSuccess();
+            alarmSiren = CreateAlarmSiren();
+            gateOpened = CreateGateOpened();
 
-            Debug.Log("Graybox audio ready: 12 procedural clips.");
+            sirenSource = gameObject.AddComponent<AudioSource>();
+            sirenSource.playOnAwake = false;
+            sirenSource.loop = true;
+            sirenSource.spatialBlend = 0f;
+            sirenSource.volume = 0.38f;
+            sirenSource.clip = alarmSiren;
+
+            Debug.Log("Graybox audio ready: 16 procedural clips.");
         }
 
         private void Update()
@@ -77,6 +93,10 @@ namespace HideNSeek
             if (source != null)
             {
                 source.mute = muted;
+            }
+            if (sirenSource != null)
+            {
+                sirenSource.mute = muted;
             }
         }
 
@@ -98,6 +118,10 @@ namespace HideNSeek
             DestroyClip(BreathClip);
             DestroyClip(OniStepClip);
             DestroyClip(OniScrapeClip);
+            DestroyClip(lockpickTick);
+            DestroyClip(lockSuccess);
+            DestroyClip(alarmSiren);
+            DestroyClip(gateOpened);
         }
 
         public void PlayFootstep(bool sprinting)
@@ -144,6 +168,38 @@ namespace HideNSeek
         public void PlayLose()
         {
             Play(lose, 0.5f);
+        }
+
+        public void PlayLockpickTick()
+        {
+            Play(lockpickTick, 0.45f);
+        }
+
+        public void PlayLockSuccess()
+        {
+            Play(lockSuccess, 0.65f);
+        }
+
+        public void PlayAlarmSiren()
+        {
+            if (Muted || sirenSource == null) return;
+            if (!sirenSource.isPlaying)
+            {
+                sirenSource.Play();
+            }
+        }
+
+        public void StopAlarmSiren()
+        {
+            if (sirenSource != null && sirenSource.isPlaying)
+            {
+                sirenSource.Stop();
+            }
+        }
+
+        public void PlayGateOpened()
+        {
+            Play(gateOpened, 0.7f);
         }
 
         private void Play(AudioClip clip, float volume)
@@ -316,6 +372,59 @@ namespace HideNSeek
                 float noise = (float)(random.NextDouble() * 2.0 - 1.0);
                 smoothed += (noise - smoothed) * 0.22f;
                 return smoothed * envelope * 1.4f;
+            });
+        }
+
+        private static AudioClip CreateLockpickTick()
+        {
+            const float duration = 0.05f;
+            System.Random rand = new System.Random(991);
+            return CreateClip("LockpickTick", duration, time =>
+            {
+                float env = Mathf.Exp(-time * 110f);
+                float noise = (float)(rand.NextDouble() * 2.0 - 1.0);
+                float click = Mathf.Sin(2f * Mathf.PI * 2200f * time);
+                return (click * 0.7f + noise * 0.3f) * env;
+            });
+        }
+
+        private static AudioClip CreateLockSuccess()
+        {
+            const float duration = 0.35f;
+            return CreateClip("LockSuccess", duration, time =>
+            {
+                float env1 = Mathf.Exp(-time * 12f);
+                float env2 = time > 0.08f ? Mathf.Exp(-(time - 0.08f) * 15f) : 0f;
+                float ping = Mathf.Sin(2f * Mathf.PI * 1450f * time) * env1 * 0.5f;
+                float clank = Mathf.Sin(2f * Mathf.PI * 480f * time) * env2 * 0.7f;
+                return ping + clank;
+            });
+        }
+
+        private static AudioClip CreateAlarmSiren()
+        {
+            const float duration = 1.2f;
+            return CreateClip("AlarmSiren", duration, time =>
+            {
+                // Sweeping two-tone emergency siren
+                float sirenFreq = 780f + 200f * Mathf.Sin(2f * Mathf.PI * (1f / duration) * time);
+                float wave = Mathf.Sin(2f * Mathf.PI * sirenFreq * time);
+                // Slight harmonic overtones for harsh industrial bite
+                float overtone = Mathf.Sin(2f * Mathf.PI * sirenFreq * 2f * time) * 0.3f;
+                return (wave + overtone) * 0.55f;
+            });
+        }
+
+        private static AudioClip CreateGateOpened()
+        {
+            const float duration = 0.85f;
+            return CreateClip("GateOpened", duration, time =>
+            {
+                float env = Mathf.Exp(-time * 3.5f);
+                float c = Mathf.Sin(2f * Mathf.PI * 523.25f * time);
+                float e = Mathf.Sin(2f * Mathf.PI * 659.25f * time);
+                float g = Mathf.Sin(2f * Mathf.PI * 783.99f * time);
+                return (c + e + g) * 0.33f * env;
             });
         }
 

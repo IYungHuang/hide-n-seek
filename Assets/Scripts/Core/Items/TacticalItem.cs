@@ -5,7 +5,8 @@ namespace HideNSeek.Core
         None = 0,
         MedicalInjector = 1,
         AdrenalineShot = 2,
-        DecoyBeacon = 3
+        DecoyBeacon = 3,
+        LockpickKit = 4
     }
 
     public static class TacticalItemInfo
@@ -20,6 +21,8 @@ namespace HideNSeek.Core
                     return "腎上腺素";
                 case PickupType.DecoyBeacon:
                     return "誘餌信標";
+                case PickupType.LockpickKit:
+                    return "開鎖工具包";
                 default:
                     return "無道具";
             }
@@ -35,6 +38,8 @@ namespace HideNSeek.Core
                     return "8 秒內移動速度 +25% 且體力快速回復";
                 case PickupType.DecoyBeacon:
                     return "部署聲東擊西信標，發出巨響將全場魔王吸引至此";
+                case PickupType.LockpickKit:
+                    return "專業開鎖工具，開鎖速度提升 2.5 倍且不消耗髮夾";
                 default:
                     return "";
             }

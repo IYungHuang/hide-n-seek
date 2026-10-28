@@ -193,7 +193,7 @@ namespace HideNSeek
         }
 
         private const float PanelWidth = 440f;
-        private const float BasePanelHeight = 160f;
+        private const float BasePanelHeight = 196f;
 
         /// <summary>A player's HUD panel, kept inside their half of the screen.</summary>
         public static Rect PanelRect(Rect half)
@@ -266,6 +266,8 @@ namespace HideNSeek
                     return "⚡";
                 case Core.PickupType.DecoyBeacon:
                     return "📡";
+                case Core.PickupType.LockpickKit:
+                    return "🧰";
                 default:
                     return "📦";
             }
@@ -281,6 +283,8 @@ namespace HideNSeek
                     return "[F] 使用 · 8 秒衝刺加速 +25%";
                 case Core.PickupType.DecoyBeacon:
                     return "[F] 部署 · 聲東擊西誘餌吸引魔王";
+                case Core.PickupType.LockpickKit:
+                    return "[被動] 開鎖速度提升 2.5 倍且不消耗髮夾";
                 default:
                     return "";
             }
@@ -373,8 +377,19 @@ namespace HideNSeek
                 GUI.Label(new Rect(panel.xMax - 16f - 110f, y, 110f, 26f), "⚠ 負傷 x" + injuries, injStyle);
             }
 
-            // Row 3: Tactical Item Slot ("吃到什麼" - Large & Punchy)
-            y += 38f;
+            // Row 3: Lockpicking Equipment / Hairpins
+            y += 34f;
+            string pinStr = "🔑 開鎖髮夾：x" + rig.HairpinCount;
+            if (rig.HasLockpickKit)
+            {
+                pinStr += "  |  🧰 開鎖工具組 (極速/免耗)";
+            }
+            Color pinColor = (rig.HasLockpickKit || rig.HairpinCount > 0) ? TacticalUI.GoldAccent : TacticalUI.TextMuted;
+            GUIStyle pinStyle = new GUIStyle(labelStyle) { normal = { textColor = pinColor } };
+            GUI.Label(new Rect(x, y, inner, 24f), pinStr, pinStyle);
+
+            // Row 4: Tactical Item Slot ("吃到什麼" - Large & Punchy)
+            y += 34f;
             bool hasItem = rig.Inventory != null && rig.Inventory.HasItem;
             Rect itemRect = new Rect(x, y, inner, 62f);
             Color itemBorder = hasItem ? TacticalUI.CyanAccent : TacticalUI.BorderSubtle;
@@ -441,6 +456,83 @@ namespace HideNSeek
                 GUI.Label(new Rect(toastRect.x + 8f, toastRect.y + 38f, toastRect.width - 16f, 24f), tDesc + "  [按 F 使用]", toastDescStyle);
 
                 GUI.color = oldGuiColor;
+            }
+            else if (Time.time - rig.LastAcquiredTime < 3.2f && rig.HairpinCount > 0)
+            {
+                float elapsed = Time.time - rig.LastAcquiredTime;
+                float alpha = elapsed < 2.5f ? 1f : Mathf.Clamp01((3.2f - elapsed) / 0.7f);
+                Color oldGuiColor = GUI.color;
+                GUI.color = new Color(1f, 1f, 1f, alpha);
+
+                float toastW = Mathf.Min(560f, half.width - 40f);
+                Rect toastRect = new Rect(half.center.x - toastW * 0.5f, half.yMax - 130f, toastW, 68f);
+                TacticalUI.DrawGlassPanel(toastRect, new Color(0.05f, 0.12f, 0.08f, 0.96f), TacticalUI.GoldAccent, 2.0f);
+
+                GUI.Label(new Rect(toastRect.x + 8f, toastRect.y + 6f, toastRect.width - 16f, 32f), "【 拾獲開鎖物資 】🔑 開鎖髮夾 +1", toastTitleStyle);
+                GUI.Label(new Rect(toastRect.x + 8f, toastRect.y + 38f, toastRect.width - 16f, 24f), "可用於解鎖逃生防爆大門 (目前持有: x" + rig.HairpinCount + ")", toastDescStyle);
+
+                GUI.color = oldGuiColor;
+            }
+
+            // Exit Gate Holdout & Lockpicking Interaction Overlays
+            if (ExitGate.Instance != null)
+            {
+                var gate = ExitGate.Instance;
+                var state = gate.State;
+
+                // 1. Top Emergency Alarm Holdout Banner
+                if (state.Stage == Core.ExtractionStage.Opening)
+                {
+                    float bannerW = Mathf.Min(620f, half.width - 40f);
+                    Rect bannerRect = new Rect(half.center.x - bannerW * 0.5f, half.y + 18f, bannerW, 68f);
+                    TacticalUI.DrawGlassPanel(bannerRect, new Color(0.24f, 0.04f, 0.04f, 0.96f), TacticalUI.RedAccent, 2.5f);
+                    string secStr = state.RemainingGateSeconds.ToString("0.0") + "s";
+                    GUI.Label(new Rect(bannerRect.x, bannerRect.y + 6f, bannerRect.width, 28f), "🚨 逃生警報已觸發！魔王正在逼近！", toastTitleStyle);
+                    GUI.Label(new Rect(bannerRect.x, bannerRect.y + 34f, bannerRect.width, 24f), "防爆閘門液壓開啟中：" + secStr + "  [就地掩護！]", toastDescStyle);
+                }
+                else if (state.Stage == Core.ExtractionStage.Escaping)
+                {
+                    float bannerW = Mathf.Min(520f, half.width - 40f);
+                    Rect bannerRect = new Rect(half.center.x - bannerW * 0.5f, half.y + 18f, bannerW, 56f);
+                    TacticalUI.DrawGlassPanel(bannerRect, new Color(0.04f, 0.20f, 0.08f, 0.96f), TacticalUI.GreenAccent, 2.0f);
+                    GUI.Label(new Rect(bannerRect.x, bannerRect.y + 6f, bannerRect.width, 26f), "🚪 閘門已開啟 — 立即撤離！", toastTitleStyle);
+                    GUI.Label(new Rect(bannerRect.x, bannerRect.y + 30f, bannerRect.width, 20f), "穿過閘門進入撤離光圈", toastDescStyle);
+                }
+
+                // 2. Lockpicking & Locked Prompt near gate
+                if (gate.IsPlayerInRange(rig))
+                {
+                    if (state.Stage == Core.ExtractionStage.Lockpicking)
+                    {
+                        float pickW = Mathf.Min(480f, half.width - 40f);
+                        Rect pickRect = new Rect(half.center.x - pickW * 0.5f, half.center.y + 45f, pickW, 68f);
+                        TacticalUI.DrawGlassPanel(pickRect, new Color(0.06f, 0.12f, 0.18f, 0.96f), TacticalUI.AmberAccent, 2.0f);
+                        int pct = Mathf.RoundToInt(state.PickProgress * 100f);
+                        string pickTitle = rig.HasLockpickKit ? ("🧰 專業工具包開鎖中... " + pct + "%") : ("🔑 撥動鎖芯開鎖中... " + pct + "%");
+                        GUI.Label(new Rect(pickRect.x, pickRect.y + 8f, pickRect.width, 24f), pickTitle, itemTitleStyle);
+                        TacticalUI.DrawProgressBar(new Rect(pickRect.x + 24f, pickRect.y + 38f, pickRect.width - 48f, 16f), state.PickProgress, TacticalUI.AmberAccent);
+                    }
+                    else if (state.Stage == Core.ExtractionStage.Locked)
+                    {
+                        float promptW = Mathf.Min(560f, half.width - 40f);
+                        Rect promptRect = new Rect(half.center.x - promptW * 0.5f, half.center.y + 55f, promptW, 60f);
+                        if (rig.HasLockpickKit || rig.HairpinCount > 0)
+                        {
+                            TacticalUI.DrawGlassPanel(promptRect, new Color(0.04f, 0.14f, 0.10f, 0.96f), TacticalUI.CyanAccent, 2.0f);
+                            string toolText = rig.HasLockpickKit
+                                ? "【長按 E】使用專業工具包開鎖 (極速 1.5s)"
+                                : ("【長按 E】使用開鎖髮夾開鎖 (持有髮夾: x" + rig.HairpinCount + ")");
+                            GUI.Label(new Rect(promptRect.x, promptRect.y + 6f, promptRect.width, 24f), "🔒 逃生閘門已加鎖鎖死", toastTitleStyle);
+                            GUI.Label(new Rect(promptRect.x, promptRect.y + 32f, promptRect.width, 22f), toolText, toastDescStyle);
+                        }
+                        else
+                        {
+                            TacticalUI.DrawGlassPanel(promptRect, new Color(0.18f, 0.04f, 0.04f, 0.96f), TacticalUI.RedAccent, 2.0f);
+                            GUI.Label(new Rect(promptRect.x, promptRect.y + 6f, promptRect.width, 24f), "❌ 逃生閘門已鎖死！", toastTitleStyle);
+                            GUI.Label(new Rect(promptRect.x, promptRect.y + 32f, promptRect.width, 22f), "需要在迷宮房間中搜尋【開鎖髮夾】或【開鎖工具包】！", toastDescStyle);
+                        }
+                    }
+                }
             }
 
             // Swap Item Prompt if standing on another item

@@ -73,6 +73,10 @@ namespace HideNSeek
                     themeColor = new Color(0.2f, 0.8f, 1f); // Cyan
                     CreateBeaconVisual(visual.transform, themeColor);
                     break;
+                case PickupType.LockpickKit:
+                    themeColor = new Color(1f, 0.78f, 0.15f); // Amber / Brass
+                    CreateLockpickKitVisual(visual.transform, themeColor);
+                    break;
                 default:
                     themeColor = Color.white;
                     break;
@@ -142,6 +146,36 @@ namespace HideNSeek
             ring.transform.localScale = new Vector3(0.28f, 0.02f, 0.28f);
             ring.GetComponent<MeshRenderer>().sharedMaterial = mat;
             Destroy(ring.GetComponent<Collider>());
+        }
+
+        private void CreateLockpickKitVisual(Transform parent, Color color)
+        {
+            Material mat = MakeGlowMaterial("LockpickKitMat", color);
+            Material metalMat = MakeGlowMaterial("LockpickMetalMat", new Color(0.9f, 0.92f, 0.95f));
+
+            // Tool pouch/case
+            GameObject pouch = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            pouch.transform.SetParent(parent, false);
+            pouch.transform.localScale = new Vector3(0.25f, 0.05f, 0.18f);
+            pouch.GetComponent<MeshRenderer>().sharedMaterial = mat;
+            Destroy(pouch.GetComponent<Collider>());
+
+            // Metallic pick handles protruding
+            GameObject pick1 = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+            pick1.transform.SetParent(parent, false);
+            pick1.transform.localPosition = new Vector3(-0.06f, 0.03f, 0f);
+            pick1.transform.localScale = new Vector3(0.015f, 0.14f, 0.015f);
+            pick1.transform.localRotation = Quaternion.Euler(0f, 0f, 90f);
+            pick1.GetComponent<MeshRenderer>().sharedMaterial = metalMat;
+            Destroy(pick1.GetComponent<Collider>());
+
+            GameObject pick2 = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+            pick2.transform.SetParent(parent, false);
+            pick2.transform.localPosition = new Vector3(0.06f, 0.03f, 0f);
+            pick2.transform.localScale = new Vector3(0.015f, 0.14f, 0.015f);
+            pick2.transform.localRotation = Quaternion.Euler(0f, 0f, 90f);
+            pick2.GetComponent<MeshRenderer>().sharedMaterial = metalMat;
+            Destroy(pick2.GetComponent<Collider>());
         }
 
         private Material MakeGlowMaterial(string name, Color color)
