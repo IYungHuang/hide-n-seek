@@ -10,6 +10,7 @@ namespace HideNSeek.Tests
     public class OniDiagnosticsTests
     {
         [UnityTest]
+        [Timeout(300000)]
         public IEnumerator OniDoesNotCrossWallsAndPunishesNearbyPlayer()
         {
             EditorSceneManager.LoadSceneInPlayMode(

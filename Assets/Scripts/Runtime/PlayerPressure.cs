@@ -59,6 +59,7 @@ namespace HideNSeek
         private SpikeCycle cycle;
         private PlayerHealth health;
         private PlayerStamina stamina;
+        private PlayerRig rig;
         private float nextDamageAt;
 
         private SpikeCycle Cycle => cycle ?? (cycle = new SpikeCycle(SafeSeconds, RaisedSeconds));
@@ -67,6 +68,7 @@ namespace HideNSeek
         {
             health = GetComponent<PlayerHealth>();
             stamina = GetComponent<PlayerStamina>();
+            rig = GetComponent<PlayerRig>();
         }
 
         public void EnterRoom(Room room)
@@ -95,6 +97,27 @@ namespace HideNSeek
             {
                 SetHazard(room, false);
                 return;
+            }
+
+            if (rig == null)
+            {
+                rig = GetComponent<PlayerRig>();
+            }
+
+            // If we have a map, verify whether we are actually still closest to this room
+            if (rig != null && rig.Map != null)
+            {
+                Room actualRoom = rig.Map.Nearest(transform.position);
+                if (actualRoom == room)
+                {
+                    // False exit event from trigger boundary / doorway edge; ignore
+                    return;
+                }
+                else if (actualRoom != null)
+                {
+                    EnterRoom(actualRoom);
+                    return;
+                }
             }
 
             ReleaseCurrentRoom();
@@ -133,6 +156,20 @@ namespace HideNSeek
 
         private void Update()
         {
+            if (rig == null)
+            {
+                rig = GetComponent<PlayerRig>();
+            }
+
+            if (rig != null && rig.Map != null)
+            {
+                Room actualRoom = rig.Map.Nearest(transform.position);
+                if (actualRoom != null && actualRoom != CurrentRoom)
+                {
+                    EnterRoom(actualRoom);
+                }
+            }
+
             if (CurrentRoom == null ||
                 (GrayboxGame.Instance != null && !GrayboxGame.Instance.IsSimulationRunning))
             {

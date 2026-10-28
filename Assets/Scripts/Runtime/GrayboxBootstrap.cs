@@ -490,6 +490,114 @@ namespace HideNSeek
             return false;
         }
 
+        private bool IsMazeSafeAndTraversable(
+            IMapLayout layout,
+            RoomId spawn,
+            RoomId exit,
+            HashSet<Vector2Int> turnstileKeys,
+            Dictionary<Vector2Int, (RoomId from, RoomId to)> turnstileOrientations,
+            HashSet<Vector2Int> bulkheadKeys,
+            Dictionary<Vector2Int, (RoomId a, RoomId b)> allDoorEdges)
+        {
+            Dictionary<RoomId, List<RoomId>> graph = new Dictionary<RoomId, List<RoomId>>();
+            foreach (RoomId r in layout.Rooms)
+            {
+                graph[r] = new List<RoomId>();
+            }
+
+            foreach (var kvp in allDoorEdges)
+            {
+                Vector2Int key = kvp.Key;
+                RoomId a = kvp.Value.a;
+                RoomId b = kvp.Value.b;
+
+                if (bulkheadKeys.Contains(key))
+                {
+                    // Locked bulkhead: not traversable in base solvability check
+                    continue;
+                }
+
+                if (turnstileKeys.Contains(key))
+                {
+                    if (turnstileOrientations.TryGetValue(key, out var ori))
+                    {
+                        graph[ori.from].Add(ori.to);
+                    }
+                }
+                else
+                {
+                    graph[a].Add(b);
+                    graph[b].Add(a);
+                }
+            }
+
+            // 1. Check if Exit is reachable from Spawn
+            HashSet<RoomId> reachableFromSpawn = new HashSet<RoomId>();
+            Queue<RoomId> q = new Queue<RoomId>();
+            q.Enqueue(spawn);
+            reachableFromSpawn.Add(spawn);
+
+            while (q.Count > 0)
+            {
+                RoomId curr = q.Dequeue();
+                if (graph.TryGetValue(curr, out var neighbors))
+                {
+                    foreach (RoomId next in neighbors)
+                    {
+                        if (reachableFromSpawn.Add(next))
+                        {
+                            q.Enqueue(next);
+                        }
+                    }
+                }
+            }
+
+            if (!reachableFromSpawn.Contains(exit))
+            {
+                return false;
+            }
+
+            // 2. Check that EVERY room reachable from Spawn can reach Exit (no softlock traps)
+            foreach (RoomId fromRoom in reachableFromSpawn)
+            {
+                if (fromRoom == exit) continue;
+
+                HashSet<RoomId> visited = new HashSet<RoomId>();
+                Queue<RoomId> qCheck = new Queue<RoomId>();
+                qCheck.Enqueue(fromRoom);
+                visited.Add(fromRoom);
+                bool canReachExit = false;
+
+                while (qCheck.Count > 0)
+                {
+                    RoomId curr = qCheck.Dequeue();
+                    if (curr == exit)
+                    {
+                        canReachExit = true;
+                        break;
+                    }
+
+                    if (graph.TryGetValue(curr, out var neighbors))
+                    {
+                        foreach (RoomId next in neighbors)
+                        {
+                            if (visited.Add(next))
+                            {
+                                qCheck.Enqueue(next);
+                            }
+                        }
+                    }
+                }
+
+                if (!canReachExit)
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
         private void BuildWalls()
         {
             HashSet<Vector2Int> builtEdges = new HashSet<Vector2Int>();
@@ -497,17 +605,29 @@ namespace HideNSeek
             HashSet<Vector2Int> turnstileDoorEdges = new HashSet<Vector2Int>();
             HashSet<Vector2Int> rollupGrateDoorEdges = new HashSet<Vector2Int>();
             HashSet<Vector2Int> bulkheadDoorEdges = new HashSet<Vector2Int>();
+            Dictionary<Vector2Int, (RoomId a, RoomId b)> edgeToRooms = new Dictionary<Vector2Int, (RoomId a, RoomId b)>();
+            Dictionary<Vector2Int, (RoomId from, RoomId to)> turnstileOrientations = new Dictionary<Vector2Int, (RoomId from, RoomId to)>();
+
             bool hasExitEdge = FindExitPerimeterEdge(out Vector3 exitMidpoint, out Vector3 exitDir, out Vector3 exitNormal, out Vector2Int exitEdgeKey);
 
             IRandom rng = new SeededRandom(runSeed ^ 0x0D00F4A1UL);
             if (PropsEnabled)
             {
-                List<Vector2Int> doorCandidates = new List<Vector2Int>();
+                RoomId spawnId = mazeTopology != null ? mazeTopology.SpawnCoord : new RoomId(0, 0);
+                RoomId exitId = mazeTopology != null ? mazeTopology.ExitCoord : new RoomId(0, 0);
+                Dictionary<RoomId, int> distFromSpawn = mazeTopology != null ? ComputeDistances(mazeTopology, spawnId) : new Dictionary<RoomId, int>();
+                Dictionary<RoomId, int> distFromExit = mazeTopology != null ? ComputeDistances(mazeTopology, exitId) : new Dictionary<RoomId, int>();
+
+                List<Vector2Int> allDoorCandidates = new List<Vector2Int>();
+                List<Vector2Int> turnstileCandidates = new List<Vector2Int>();
+                List<Vector2Int> generalSpecialCandidates = new List<Vector2Int>();
+
                 foreach (Room room in rooms.Values)
                 {
+                    RoomId rId = new RoomId(room.Coord.x, room.Coord.y);
                     for (int edgeIndex = 0; edgeIndex < 6; edgeIndex++)
                     {
-                        if (layout.TryGetNeighbor(new RoomId(room.Coord.x, room.Coord.y), edgeIndex, out _))
+                        if (layout.TryGetNeighbor(rId, edgeIndex, out RoomId neighborId))
                         {
                             Vector2Int adjacentCoord = room.Coord + AxialEdgeOffsets[edgeIndex];
                             if (rooms.ContainsKey(adjacentCoord))
@@ -518,45 +638,156 @@ namespace HideNSeek
                                     Mathf.RoundToInt(midpoint.x * 10f),
                                     Mathf.RoundToInt(midpoint.z * 10f)
                                 );
-                                if (!doorCandidates.Contains(edgeKey))
+
+                                if (!edgeToRooms.ContainsKey(edgeKey))
                                 {
-                                    doorCandidates.Add(edgeKey);
+                                    edgeToRooms[edgeKey] = (rId, neighborId);
+                                    allDoorCandidates.Add(edgeKey);
+
+                                    int dSpawnA = distFromSpawn.TryGetValue(rId, out int sa) ? sa : 0;
+                                    int dSpawnB = distFromSpawn.TryGetValue(neighborId, out int sb) ? sb : 0;
+                                    bool touchesSpawn = (rId == spawnId || neighborId == spawnId);
+                                    bool spawnZone = touchesSpawn || (dSpawnA <= 1 && dSpawnB <= 1);
+                                    bool touchesExit = (rId == exitId || neighborId == exitId);
+
+                                    // Spawn zone is protected: standard or breached swing doors only
+                                    if (!spawnZone)
+                                    {
+                                        if (!touchesExit)
+                                        {
+                                            generalSpecialCandidates.Add(edgeKey);
+                                        }
+
+                                        // Turnstile eligibility: forward progression, not touching exit, to-room has exits
+                                        if (!touchesExit && dSpawnA != dSpawnB)
+                                        {
+                                            RoomId fromId = (dSpawnA < dSpawnB) ? rId : neighborId;
+                                            RoomId toId = (fromId == rId) ? neighborId : rId;
+                                            int dExitFrom = distFromExit.TryGetValue(fromId, out int ef) ? ef : 0;
+                                            int dExitTo = distFromExit.TryGetValue(toId, out int et) ? et : 0;
+
+                                            // Count neighbors of to-room to ensure it's not a dead-end
+                                            int toNeighborCount = 0;
+                                            foreach (RoomId _ in layout.Neighbors(toId))
+                                            {
+                                                toNeighborCount++;
+                                            }
+
+                                            if (toNeighborCount >= 2 && dExitTo <= dExitFrom)
+                                            {
+                                                turnstileCandidates.Add(edgeKey);
+                                                turnstileOrientations[edgeKey] = (fromId, toId);
+                                            }
+                                        }
+                                    }
                                 }
                             }
                         }
                     }
                 }
 
-                if (doorCandidates.Count > 0)
+                int currentFloor = GrayboxGame.Instance?.Run != null ? GrayboxGame.Instance.Run.CurrentFloor : 1;
+
+                // 1. Breached doors (1 on Floor 1, 1-2 on Floor 2+)
+                if (allDoorCandidates.Count > 0)
                 {
-                    for (int i = doorCandidates.Count - 1; i > 0; i--)
+                    for (int i = allDoorCandidates.Count - 1; i > 0; i--)
                     {
                         int j = rng.NextInt(i + 1);
-                        (doorCandidates[i], doorCandidates[j]) = (doorCandidates[j], doorCandidates[i]);
+                        (allDoorCandidates[i], allDoorCandidates[j]) = (allDoorCandidates[j], allDoorCandidates[i]);
                     }
-
-                    int countToBreach = Mathf.Min(rng.NextInt(2) + 1, doorCandidates.Count);
-                    for (int i = 0; i < countToBreach; i++)
+                    int countBreached = (currentFloor >= 2) ? Mathf.Min(rng.NextInt(2) + 1, allDoorCandidates.Count) : 1;
+                    for (int i = 0; i < countBreached && i < allDoorCandidates.Count; i++)
                     {
-                        breachedDoorEdges.Add(doorCandidates[i]);
+                        breachedDoorEdges.Add(allDoorCandidates[i]);
                     }
+                }
 
-                    int countTurnstiles = Mathf.Min(rng.NextInt(2) + 1, Mathf.Max(0, doorCandidates.Count - countToBreach));
-                    for (int i = countToBreach; i < countToBreach + countTurnstiles; i++)
+                // 2. Turnstiles (at most 1 on Floor 1, 1-2 on Floor 2+)
+                List<Vector2Int> validTurnstileCandidates = new List<Vector2Int>();
+                foreach (Vector2Int k in turnstileCandidates)
+                {
+                    if (!breachedDoorEdges.Contains(k))
                     {
-                        turnstileDoorEdges.Add(doorCandidates[i]);
+                        validTurnstileCandidates.Add(k);
                     }
-
-                    int countRollupGrates = Mathf.Min(rng.NextInt(2) + 1, Mathf.Max(0, doorCandidates.Count - countToBreach - countTurnstiles));
-                    for (int i = countToBreach + countTurnstiles; i < countToBreach + countTurnstiles + countRollupGrates; i++)
+                }
+                if (validTurnstileCandidates.Count > 0)
+                {
+                    for (int i = validTurnstileCandidates.Count - 1; i > 0; i--)
                     {
-                        rollupGrateDoorEdges.Add(doorCandidates[i]);
+                        int j = rng.NextInt(i + 1);
+                        (validTurnstileCandidates[i], validTurnstileCandidates[j]) = (validTurnstileCandidates[j], validTurnstileCandidates[i]);
                     }
-
-                    int countBulkhead = Mathf.Min(rng.NextInt(2) + 1, Mathf.Max(0, doorCandidates.Count - countToBreach - countTurnstiles - countRollupGrates));
-                    for (int i = countToBreach + countTurnstiles + countRollupGrates; i < countToBreach + countTurnstiles + countRollupGrates + countBulkhead; i++)
+                    int countTurnstiles = (currentFloor >= 2) ? Mathf.Min(rng.NextInt(2) + 1, validTurnstileCandidates.Count) : Mathf.Min(1, validTurnstileCandidates.Count);
+                    for (int i = 0; i < countTurnstiles && i < validTurnstileCandidates.Count; i++)
                     {
-                        bulkheadDoorEdges.Add(doorCandidates[i]);
+                        turnstileDoorEdges.Add(validTurnstileCandidates[i]);
+                    }
+                }
+
+                // 3. Rollup grates (at most 1 on Floor 1, 1-2 on Floor 2+)
+                List<Vector2Int> validGeneralCandidates = new List<Vector2Int>();
+                foreach (Vector2Int k in generalSpecialCandidates)
+                {
+                    if (!breachedDoorEdges.Contains(k) && !turnstileDoorEdges.Contains(k))
+                    {
+                        validGeneralCandidates.Add(k);
+                    }
+                }
+                if (validGeneralCandidates.Count > 0)
+                {
+                    for (int i = validGeneralCandidates.Count - 1; i > 0; i--)
+                    {
+                        int j = rng.NextInt(i + 1);
+                        (validGeneralCandidates[i], validGeneralCandidates[j]) = (validGeneralCandidates[j], validGeneralCandidates[i]);
+                    }
+                    int countRollup = (currentFloor >= 2) ? Mathf.Min(rng.NextInt(2) + 1, validGeneralCandidates.Count) : Mathf.Min(1, validGeneralCandidates.Count);
+                    for (int i = 0; i < countRollup && i < validGeneralCandidates.Count; i++)
+                    {
+                        rollupGrateDoorEdges.Add(validGeneralCandidates[i]);
+                    }
+                }
+
+                // 4. Bulkhead blast doors (at most 1 on Floor 1, 1-2 on Floor 2+)
+                List<Vector2Int> validBulkheadCandidates = new List<Vector2Int>();
+                foreach (Vector2Int k in validGeneralCandidates)
+                {
+                    if (!rollupGrateDoorEdges.Contains(k))
+                    {
+                        validBulkheadCandidates.Add(k);
+                    }
+                }
+                if (validBulkheadCandidates.Count > 0)
+                {
+                    int countBulkhead = (currentFloor >= 2) ? Mathf.Min(rng.NextInt(2) + 1, validBulkheadCandidates.Count) : Mathf.Min(1, validBulkheadCandidates.Count);
+                    for (int i = 0; i < countBulkhead && i < validBulkheadCandidates.Count; i++)
+                    {
+                        bulkheadDoorEdges.Add(validBulkheadCandidates[i]);
+                    }
+                }
+
+                // 5. Rigorous Solvability & Anti-Softlock Verification
+                // Ensure the exit is always reachable from spawn, and NO room is an inescapable trap.
+                while (!IsMazeSafeAndTraversable(layout, spawnId, exitId, turnstileDoorEdges, turnstileOrientations, bulkheadDoorEdges, edgeToRooms))
+                {
+                    // Fall back blocking bulkheads first so paths stay open
+                    if (bulkheadDoorEdges.Count > 0)
+                    {
+                        var it = bulkheadDoorEdges.GetEnumerator();
+                        it.MoveNext();
+                        bulkheadDoorEdges.Remove(it.Current);
+                    }
+                    // Then fall back turnstiles if any trap still remains
+                    else if (turnstileDoorEdges.Count > 0)
+                    {
+                        var it = turnstileDoorEdges.GetEnumerator();
+                        it.MoveNext();
+                        turnstileDoorEdges.Remove(it.Current);
+                    }
+                    else
+                    {
+                        break;
                     }
                 }
             }
@@ -597,7 +828,17 @@ namespace HideNSeek
                     {
                         if (turnstileDoorEdges.Contains(edgeKey))
                         {
-                            CreateTurnstileDoor(new RoomId(room.Coord.x, room.Coord.y), neighborId, midpoint, (b - a).normalized, normal);
+                            if (turnstileOrientations.TryGetValue(edgeKey, out var ori))
+                            {
+                                Vector3 expectedNormal = (rooms[new Vector2Int(ori.to.Q, ori.to.R)].Center - rooms[new Vector2Int(ori.from.Q, ori.from.R)].Center).normalized;
+                                Vector3 fwdNormal = Vector3.Dot(normal, expectedNormal) > 0 ? normal : -normal;
+                                Vector3 fwdTangent = Vector3.Cross(Vector3.up, fwdNormal);
+                                CreateTurnstileDoor(ori.from, ori.to, midpoint, fwdTangent, fwdNormal);
+                            }
+                            else
+                            {
+                                CreateTurnstileDoor(new RoomId(room.Coord.x, room.Coord.y), neighborId, midpoint, (b - a).normalized, normal);
+                            }
                         }
                         else if (rollupGrateDoorEdges.Contains(edgeKey))
                         {
@@ -605,8 +846,8 @@ namespace HideNSeek
                         }
                         else if (bulkheadDoorEdges.Contains(edgeKey))
                         {
-                            bool requiresFuse = rng.NextInt(2) == 1;
                             int currentFloor = GrayboxGame.Instance?.Run != null ? GrayboxGame.Instance.Run.CurrentFloor : 1;
+                            bool requiresFuse = (currentFloor >= 2) && (rng.NextInt(2) == 1);
                             PickupType keyType = (currentFloor >= 2 && rng.NextInt(2) == 1) ? PickupType.RedKeycard : PickupType.BlueKeycard;
                             CreateBulkheadDoor(new RoomId(room.Coord.x, room.Coord.y), neighborId, midpoint, (b - a).normalized, normal, keyType, requiresFuse);
                         }

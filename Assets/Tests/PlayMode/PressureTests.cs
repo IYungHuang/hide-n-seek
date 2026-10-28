@@ -96,5 +96,59 @@ namespace HideNSeek.Tests
 
             Object.Destroy(prop);
         }
+
+        [UnityTest]
+        public IEnumerator PressureRestartsAfterSpikeCycleCompletes()
+        {
+            EditorSceneManager.LoadSceneInPlayMode(
+                "Assets/Scenes/Graybox.unity",
+                new UnityEngine.SceneManagement.LoadSceneParameters(UnityEngine.SceneManagement.LoadSceneMode.Single));
+            yield return null;
+            yield return null;
+
+            foreach (OniController oni in Object.FindObjectsOfType<OniController>())
+            {
+                oni.enabled = false;
+            }
+
+            PlayerPressure pressure = Object.FindObjectOfType<PlayerPressure>();
+            PlayerController player = Object.FindObjectOfType<PlayerController>();
+            player.InputSource = new ScriptedPlayerInput();
+            Time.captureFramerate = 60;
+
+            pressure.SetSafeSeconds(0.5f);
+
+            // Advance 0.6s (36 frames) -> spikes rise
+            for (int i = 0; i < 36; i++) yield return null;
+            Assert.IsTrue(pressure.IsOverstay, "Spikes triggered first time");
+
+            // Advance RaisedSeconds (2.0s = 120 frames) + 15 frames -> spikes retract and cycle restarts
+            for (int i = 0; i < 135; i++) yield return null;
+            Assert.IsFalse(pressure.IsOverstay, "Spikes retracted after raised phase");
+            Assert.NotNull(pressure.CurrentRoom, "CurrentRoom is still tracked");
+            Assert.Greater(pressure.CurrentRoomTime, 0f, "Timer restarted counting from 0");
+            Assert.Less(pressure.CurrentRoomTime, pressure.SafeSeconds + 0.1f, "Timer is actively counting safe time");
+        }
+
+        [UnityTest]
+        public IEnumerator DoorwayBoundaryExitDoesNotLeaveCurrentRoomNull()
+        {
+            EditorSceneManager.LoadSceneInPlayMode(
+                "Assets/Scenes/Graybox.unity",
+                new UnityEngine.SceneManagement.LoadSceneParameters(UnityEngine.SceneManagement.LoadSceneMode.Single));
+            yield return null;
+            yield return null;
+
+            PlayerPressure pressure = Object.FindObjectOfType<PlayerPressure>();
+            Assert.NotNull(pressure.CurrentRoom, "Initial room is set");
+            Room initial = pressure.CurrentRoom;
+
+            // Simulate dropped or spurious trigger exit event
+            pressure.ExitRoom(initial);
+            yield return null;
+
+            Assert.NotNull(pressure.CurrentRoom, "CurrentRoom self-heals and is never null while inside the maze");
+            Assert.AreEqual(initial, pressure.CurrentRoom);
+        }
     }
 }

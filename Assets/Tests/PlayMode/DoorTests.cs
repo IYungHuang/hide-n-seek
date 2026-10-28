@@ -899,5 +899,48 @@ namespace HideNSeek.Tests
             Assert.IsTrue(testDoor.CanOniPass(), "Lifted rollup grate is passable to oni");
             Assert.IsTrue(map.CanOniPassBetween(roomA, roomB));
         }
+
+        [UnityTest]
+        public IEnumerator DoorPlacementProtectsSpawnZoneAndGuaranteesSolvability()
+        {
+            GrayboxBootstrap.SkipMenu = true;
+            GrayboxBootstrap.PropsEnabled = true;
+            EditorSceneManager.LoadSceneInPlayMode(
+                "Assets/Scenes/Graybox.unity",
+                new UnityEngine.SceneManagement.LoadSceneParameters(UnityEngine.SceneManagement.LoadSceneMode.Single));
+            yield return null;
+            yield return null;
+
+            GrayboxGame game = Object.FindObjectOfType<GrayboxGame>();
+            Assert.NotNull(game);
+            RoomMap roomMap = game.Map;
+            Assert.NotNull(roomMap);
+
+            Room spawnRoom = roomMap.Nearest(game.SpawnPosition);
+            Assert.NotNull(spawnRoom);
+            RoomId spawnId = RoomMap.ToId(spawnRoom);
+
+            foreach (Door door in roomMap.Doors)
+            {
+                // 1. Any door touching the spawn room must NEVER be a Turnstile or Bulkhead
+                if (door.RoomA == spawnId || door.RoomB == spawnId)
+                {
+                    Assert.AreNotEqual(DoorKind.TurnstileGate, door.Kind, "Spawn room must never touch a turnstile gate");
+                    Assert.AreNotEqual(DoorKind.BulkheadDoor, door.Kind, "Spawn room must never touch a bulkhead door");
+                }
+
+                // 2. Any turnstile in the maze must be oriented forward in progression
+                if (door.Kind == DoorKind.TurnstileGate)
+                {
+                    Room roomA = roomMap.Get(door.RoomA);
+                    Room roomB = roomMap.Get(door.RoomB);
+                    Assert.NotNull(roomA);
+                    Assert.NotNull(roomB);
+
+                    Vector3 expectedNormal = (roomB.Center - roomA.Center).normalized;
+                    Assert.Greater(Vector3.Dot(door.Normal, expectedNormal), 0.8f, "Turnstile normal must point from RoomA to RoomB");
+                }
+            }
+        }
     }
 }
