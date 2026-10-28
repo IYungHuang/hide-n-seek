@@ -122,5 +122,65 @@ namespace HideNSeek.Core
             GrabHigh = 2.0f,
             PostureSeconds = 0.5f
         };
+
+        public static BodySpec Breaker() => new BodySpec
+        {
+            Radius = 0.48f,
+            Height = 2.3f,
+            EyeHeight = 0.85f,
+            EyeForward = 0f,
+            SightTargetHeight = 1.6f,
+            ChestHeight = 1.1f,
+            CatchReach = 1.6f,
+            CameraHeight = 1.65f,
+            Mass = 220f,
+            DriveForce = 660f,
+            BrakeForce = 880f,
+            CrouchHeight = 1.6f, // Too tall to crawl in 1.2m low passage
+            SlideHeight = 1.6f,
+            GrabLow = 0.8f,
+            GrabHigh = 2.2f,
+            PostureSeconds = 0.6f,
+            VulnerableToFloorSpikes = false, // Immune to spikes
+            SpikeSlowFactor = 1.0f,
+            SpikeSlowDuration = 0f,
+            VulnerableToFlashlightStun = true,
+            FlashlightStunDuration = 1.2f // Heavy resistance to stun
+        };
+
+        public static BodySpec Stalker() => new BodySpec
+        {
+            Radius = 0.32f,
+            Height = 1.75f,
+            EyeHeight = 0.75f,
+            EyeForward = 0f,
+            SightTargetHeight = 1.3f,
+            ChestHeight = 0.85f,
+            CatchReach = 1.3f,
+            CameraHeight = 1.5f,
+            Mass = 65f,
+            DriveForce = 455f,
+            BrakeForce = 650f,
+            CrouchHeight = 0.85f, // Fits easily into 1.2m low passage
+            SlideHeight = 0.85f,
+            GrabLow = 0.5f,
+            GrabHigh = 1.8f,
+            PostureSeconds = 0.2f,
+            VulnerableToFloorSpikes = true,
+            SpikeSlowFactor = 0.4f, // Severely hurt by spikes
+            SpikeSlowDuration = 5.0f,
+            VulnerableToFlashlightStun = true,
+            FlashlightStunDuration = 3.5f // Extremely vulnerable to light
+        };
+
+        public static BodySpec ForArchetype(OniArchetype archetype)
+        {
+            switch (archetype)
+            {
+                case OniArchetype.Breaker: return Breaker();
+                case OniArchetype.Stalker: return Stalker();
+                default: return Oni();
+            }
+        }
     }
 }

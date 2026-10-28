@@ -102,9 +102,10 @@ namespace HideNSeek.Core
         /// <summary>
         /// Picks Follow or Flank for this player. Seeing an ally already inside forces Flank; seeing one at the far
         /// mouth forces Follow; otherwise the oni's own habits of this player set the odds.
+        /// When <paramref name="canEnter"/> is false (e.g. heavy brute), it must Flank and never crawl in.
         /// </summary>
         public PassagePlan Begin(
-            int passage, int playerId, int entryMouth, AllySeen ally, PassageHabits habits, IRandom random)
+            int passage, int playerId, int entryMouth, AllySeen ally, PassageHabits habits, IRandom random, bool canEnter = true)
         {
             if (Active)
             {
@@ -116,6 +117,12 @@ namespace HideNSeek.Core
             this.entryMouth = entryMouth;
             waited = 0f;
             flankSeconds = 0f;
+
+            if (!canEnter)
+            {
+                Plan = PassagePlan.Flank;
+                return Plan;
+            }
 
             bool flank;
             switch (ally)
@@ -136,7 +143,7 @@ namespace HideNSeek.Core
         }
 
         /// <summary>Time passes. A flank only waits while it is at the far mouth, and gives up either way.</summary>
-        public void Tick(float deltaTime, bool atFarMouth)
+        public void Tick(float deltaTime, bool atFarMouth, bool canEnter = true)
         {
             if (Plan != PassagePlan.Flank)
             {
@@ -151,7 +158,7 @@ namespace HideNSeek.Core
 
             bool waitedOut = waited >= tuning.WaitSeconds;
             bool couldNotArrive = waited <= 0f && flankSeconds >= tuning.FlankTravelSeconds;
-            if (waitedOut || couldNotArrive)
+            if ((waitedOut || couldNotArrive) && canEnter)
             {
                 // Go in from this side after all: the mouth the oni is at becomes its way in.
                 Plan = PassagePlan.Follow;

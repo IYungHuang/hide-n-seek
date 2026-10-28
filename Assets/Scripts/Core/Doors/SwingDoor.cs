@@ -53,11 +53,11 @@ namespace HideNSeek.Core
             Angle = 0f;
         }
 
-        public bool HitBarricade()
+        public bool HitBarricade(int damage = 1)
         {
             if (BarricadeHealth > 0)
             {
-                BarricadeHealth--;
+                BarricadeHealth = Math.Max(0, BarricadeHealth - damage);
                 return BarricadeHealth <= 0;
             }
             return true;

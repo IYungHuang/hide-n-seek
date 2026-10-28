@@ -14,6 +14,7 @@ namespace HideNSeek.Tests
         {
             GrayboxBootstrap.SkipMenu = true;
             GrayboxBootstrap.PropsEnabled = false;
+            GrayboxBootstrap.ArchetypesEnabled = false;
         }
 
         [OneTimeTearDown]
@@ -21,6 +22,7 @@ namespace HideNSeek.Tests
         {
             GrayboxBootstrap.SkipMenu = false;
             GrayboxBootstrap.PropsEnabled = true;
+            GrayboxBootstrap.ArchetypesEnabled = true;
         }
     }
 }

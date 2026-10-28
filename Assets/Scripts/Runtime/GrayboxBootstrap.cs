@@ -35,6 +35,9 @@ namespace HideNSeek
         /// <summary>Put crates, pillars and low passages in the rooms. PlayMode tests turn this off and spawn their own.</summary>
         public static bool PropsEnabled = true;
 
+        /// <summary>Spawn heterogeneous oni archetypes (Breaker / Stalker). PlayMode regression tests can turn this off to test baseline oni.</summary>
+        public static bool ArchetypesEnabled = true;
+
         /// <summary>The cooling tower model the scene builder assigns; without it the spawn room has no centrepiece.</summary>
         public GameObject CoolingTowerModel;
 
@@ -221,7 +224,7 @@ namespace HideNSeek
             doorMaterial = MakeMaterial("DoorFrame", new Color(0.95f, 0.72f, 0.15f));
             spikeMaterial = MakeMaterial("Spike", new Color(0.75f, 0.1f, 0.08f));
             oniMaterial = MakeMaterial("Oni", new Color(0.85f, 0.08f, 0.06f));
-            oniMaterialAlt = MakeMaterial("OniAlt", new Color(0.95f, 0.38f, 0.05f));
+            oniMaterialAlt = MakeMaterial("OniAlt", new Color(0.15f, 0.75f, 0.7f));
             exitMaterial = MakeMaterial("Exit", new Color(0.1f, 0.95f, 0.45f));
             doorLeafMaterial = MakeMaterial("DoorLeaf", new Color(0.45f, 0.28f, 0.12f));
             oniEyeMaterial = MakeMaterial("OniEye", new Color(1f, 0.92f, 0.2f));
@@ -1031,6 +1034,11 @@ namespace HideNSeek
                 controller.Setup(
                     game.Players, roomMap, startRoom, SeededRandom.Derive(runSeed, (ulong)i),
                     null, i);
+                if (ArchetypesEnabled)
+                {
+                    OniArchetype archetype = (i % 2 == 0) ? OniArchetype.Breaker : OniArchetype.Stalker;
+                    controller.ApplyArchetype(archetype);
+                }
                 GrayboxCharacterView grayboxView = oni.AddComponent<GrayboxCharacterView>();
                 grayboxView.Build(
                     GrayboxCharacterView.Kind.Oni, controller.Body,
@@ -1718,8 +1726,8 @@ namespace HideNSeek
                 {
                     if (oni != null)
                     {
-                        oni.PatrolSpeed = 2.52f * floor.OniSpeedMultiplier;
-                        oni.ChaseSpeed = 4.59f * floor.OniSpeedMultiplier;
+                        oni.PatrolSpeed *= floor.OniSpeedMultiplier;
+                        oni.ChaseSpeed *= floor.OniSpeedMultiplier;
                     }
                 }
 

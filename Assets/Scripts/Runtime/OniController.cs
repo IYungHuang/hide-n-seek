@@ -49,6 +49,10 @@ namespace HideNSeek
         /// <summary>The oni currently sees at least one player.</summary>
         public bool CanSeePlayer => canSeePlayer;
         public int OniId { get; private set; }
+        public OniArchetype Archetype { get; private set; } = OniArchetype.Standard;
+        public int BarricadeBashDamage => Archetype == OniArchetype.Breaker ? 2 : 1;
+        public float DoorBashCooldown => Archetype == OniArchetype.Breaker ? 1.0f : 1.35f;
+        public bool CanEnterPassages => Body != null && Body.CrouchHeight <= 1.2f;
         public bool IsScanning { get; private set; }
 
         /// <summary>Standing still on purpose at an ambush spot.</summary>
@@ -148,6 +152,7 @@ namespace HideNSeek
         private Planar planar;
         private Vector3 pressing;
         private PostureState posture;
+        private IRandom brainRandom;
         private readonly Dictionary<Room, RoomNavGrid> grids = new Dictionary<Room, RoomNavGrid>();
         private int gridVersion = -1;
         private float gridRadius;
@@ -203,6 +208,7 @@ namespace HideNSeek
             seen = new bool[playerRigs.Count];
             map = roomMap;
             startingRoom = startRoom;
+            brainRandom = random;
             brain = new OniBrain(roomMap.Layout, random, Tuning, intel, oniId);
             PassagePlay = new PassageGame(Passage);
             ulong passageSeed = (ulong)(uint)random.NextInt(int.MaxValue) * 0x9E3779B97F4A7C15UL ^ (ulong)(oniId + 1);
@@ -214,6 +220,36 @@ namespace HideNSeek
             bodyShape.radius = Body.Radius;
             bodyShape.height = Body.Height;
             ResetOni();
+        }
+
+        public void ApplyArchetype(OniArchetype archetype)
+        {
+            Archetype = archetype;
+            Body = BodySpec.ForArchetype(archetype);
+            Tuning = OniTuning.ForArchetype(archetype);
+            if (brain != null)
+            {
+                brain.Tuning = Tuning;
+            }
+            if (bodyShape != null)
+            {
+                bodyShape.radius = Body.Radius;
+                bodyShape.height = Body.Height;
+            }
+            if (archetype == OniArchetype.Breaker)
+            {
+                PatrolSpeed = 2.15f;
+                InvestigateSpeed = 2.85f;
+                ChaseSpeed = 4.15f;
+            }
+            else if (archetype == OniArchetype.Stalker)
+            {
+                PatrolSpeed = 2.65f;
+                InvestigateSpeed = 3.45f;
+                ChaseSpeed = 4.85f;
+            }
+            posture = new PostureState(Body);
+            appliedHeight = CurrentHeight;
         }
 
         public void ResetOni()
@@ -908,7 +944,7 @@ namespace HideNSeek
 
                 bool atFarMouth = PassagePlay.Plan == PassagePlan.Flank &&
                                   AtMouth(passages[PassagePlay.Passage], PassagePlay.FarMouth);
-                PassagePlay.Tick(deltaTime, atFarMouth);
+                PassagePlay.Tick(deltaTime, atFarMouth, CanEnterPassages);
                 return;
             }
 
@@ -933,7 +969,7 @@ namespace HideNSeek
             PassageInfo passage = passages[index];
             int entry = passage.NearerMouth(transform.position.x, transform.position.z);
             PassagePlay.Begin(
-                index, intent.TargetPlayerId, entry, JudgeAlly(passage, entry), Intel.Passages, passageRandom);
+                index, intent.TargetPlayerId, entry, JudgeAlly(index, passage, entry), Intel.Passages, passageRandom, CanEnterPassages);
         }
 
         /// <summary>Is this oni standing at the waiting spot outside one mouth?</summary>
@@ -946,7 +982,7 @@ namespace HideNSeek
         }
 
         /// <summary>What this oni itself can see of its allies around this passage.</summary>
-        private AllySeen JudgeAlly(PassageInfo passage, int entry)
+        private AllySeen JudgeAlly(int passageIndex, PassageInfo passage, int entry)
         {
             GrayboxGame game = GrayboxGame.Instance;
             if (game == null || game.Onis == null)
@@ -959,15 +995,25 @@ namespace HideNSeek
             foreach (OniController ally in game.Onis)
             {
                 // A body still in the scene counts, even if its own thinking is switched off (tests do that).
-                if (ally == null || ally == this || !ally.gameObject.activeInHierarchy || !CanSeeAlly(ally))
+                if (ally == null || ally == this || !ally.gameObject.activeInHierarchy)
                 {
                     continue;
                 }
 
                 Vector3 at = ally.transform.position;
-                if (passage.InZone(at.x, at.z, Passage.ZoneMargin))
+                bool allyInPassage = passage.InZone(at.x, at.z, Passage.ZoneMargin) ||
+                    (ally.PassagePlay != null && ally.PassagePlay.Active &&
+                     ally.PassagePlay.Passage == passageIndex &&
+                     ally.PassagePlay.Plan == PassagePlan.Follow);
+
+                if (allyInPassage)
                 {
                     return AllySeen.InPassage;
+                }
+
+                if (!CanSeeAlly(ally))
+                {
+                    continue;
                 }
 
                 float dx = at.x - fx;
@@ -1105,7 +1151,7 @@ namespace HideNSeek
                     Vector3 toDoor = diff.normalized;
                     if (Vector3.Dot(transform.forward, toDoor) > 0.15f)
                     {
-                        if (Time.time - lastDoorBashTime >= 1.15f)
+                        if (Time.time - lastDoorBashTime >= DoorBashCooldown)
                         {
                             lastDoorBashTime = Time.time;
                             TriggerAttack();
@@ -1114,7 +1160,7 @@ namespace HideNSeek
                             {
                                 GrayboxAudio.Instance.PlayDoorBash();
                             }
-                            door.TakeBarricadeHit();
+                            door.TakeBarricadeHit(BarricadeBashDamage);
                         }
                         return true;
                     }

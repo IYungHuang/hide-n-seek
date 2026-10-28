@@ -83,10 +83,10 @@ namespace HideNSeek
             }
         }
 
-        public bool TakeBarricadeHit()
+        public bool TakeBarricadeHit(int damage = 1)
         {
             if (Model == null || !Model.IsBarricaded) return true;
-            bool broken = Model.HitBarricade();
+            bool broken = Model.HitBarricade(damage);
             UpdateBarricadeVisual();
             if (broken)
             {

@@ -29,6 +29,37 @@ namespace HideNSeek
             {
                 animator = GetComponentInChildren<Animator>();
             }
+
+            if (controller != null)
+            {
+                Color tintColor = Color.white;
+                if (controller.Archetype == OniArchetype.Breaker)
+                {
+                    transform.localScale = Vector3.one * 1.18f;
+                    tintColor = new Color(0.9f, 0.5f, 0.5f);
+                }
+                else if (controller.Archetype == OniArchetype.Stalker)
+                {
+                    transform.localScale = new Vector3(0.78f, 0.88f, 0.78f);
+                    tintColor = new Color(0.65f, 0.95f, 0.9f);
+                }
+
+                if (tintColor != Color.white)
+                {
+                    Renderer[] renderers = GetComponentsInChildren<Renderer>();
+                    for (int i = 0; i < renderers.Length; i++)
+                    {
+                        if (renderers[i] != null)
+                        {
+                            Material mat = renderers[i].material;
+                            if (mat != null)
+                            {
+                                mat.color = mat.color * tintColor;
+                            }
+                        }
+                    }
+                }
+            }
         }
 
         public void TriggerAttack()

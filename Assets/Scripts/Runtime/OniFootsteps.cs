@@ -49,6 +49,27 @@ namespace HideNSeek
             Source.volume = 1f;
         }
 
+        private void Start()
+        {
+            if (oni != null)
+            {
+                if (oni.Archetype == OniArchetype.Breaker)
+                {
+                    StrideMetres = 1.6f;
+                    PatrolVolume = 0.55f;
+                    ChaseVolume = 1.0f;
+                    Source.pitch = 0.82f;
+                }
+                else if (oni.Archetype == OniArchetype.Stalker)
+                {
+                    StrideMetres = 1.15f;
+                    PatrolVolume = 0.35f;
+                    ChaseVolume = 0.75f;
+                    Source.pitch = 1.22f;
+                }
+            }
+        }
+
         private void Update()
         {
             if (oni == null)

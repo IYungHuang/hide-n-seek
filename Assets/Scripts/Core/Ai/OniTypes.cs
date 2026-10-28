@@ -8,6 +8,14 @@ namespace HideNSeek.Core
         Ambush
     }
 
+    /// <summary>Distinct demon archetype classifying physical attributes, movement, perception, and abilities.</summary>
+    public enum OniArchetype
+    {
+        Standard = 0,
+        Breaker = 1,
+        Stalker = 2
+    }
+
     /// <summary>Raw facts about one player, measured by the engine layer. The brain derives hearing and sensing from these.</summary>
     public struct PlayerObservation
     {
@@ -94,5 +102,41 @@ namespace HideNSeek.Core
         public int PatrolMinRooms = 2;
         public int PatrolMaxRooms = 6;
         public int SearchRadiusRooms = 2;
+
+        public static OniTuning Breaker() => new OniTuning
+        {
+            ChaseMemorySeconds = 4.0f,
+            SearchSeconds = 6.0f,
+            VisionRange = 28f,
+            VisionHalfAngleDegrees = 65f,
+            LoudHearingRange = 24f,
+            NoisyHearingRange = 14f,
+            QuietHearingRange = 4f,
+            DirectPursuitRange = 9f,
+            CloseSenseRange = 1.6f
+        };
+
+        public static OniTuning Stalker() => new OniTuning
+        {
+            ChaseMemorySeconds = 7.5f,
+            SearchSeconds = 8.5f,
+            VisionRange = 34f,
+            VisionHalfAngleDegrees = 55f,
+            LoudHearingRange = 32f,
+            NoisyHearingRange = 20f,
+            QuietHearingRange = 7f,
+            DirectPursuitRange = 11f,
+            CloseSenseRange = 1.35f
+        };
+
+        public static OniTuning ForArchetype(OniArchetype archetype)
+        {
+            switch (archetype)
+            {
+                case OniArchetype.Breaker: return Breaker();
+                case OniArchetype.Stalker: return Stalker();
+                default: return new OniTuning();
+            }
+        }
     }
 }

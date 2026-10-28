@@ -10,7 +10,7 @@ namespace HideNSeek.Core
     {
         private readonly IMapLayout layout;
         private readonly IRandom random;
-        private readonly OniTuning tuning;
+        private OniTuning tuning;
         private readonly List<RoomId> scratch = new List<RoomId>();
         private readonly List<int> sensedThisTick = new List<int>();
         private readonly List<int> sensedLastTick = new List<int>();
@@ -47,6 +47,12 @@ namespace HideNSeek.Core
 
         /// <summary>What this brain knows: shared when one was given, otherwise this oni's own.</summary>
         public OniIntel Intel => intel;
+
+        public OniTuning Tuning
+        {
+            get => tuning;
+            set => tuning = value ?? new OniTuning();
+        }
 
         /// <summary>
         /// Set by the engine layer: is the oni standing at its exact ambush spot? The hold timer only runs while true.
