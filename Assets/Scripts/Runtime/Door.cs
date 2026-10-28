@@ -727,7 +727,7 @@ namespace HideNSeek
             }
 
             // Oni Blocker: Solid collider blocking Oni from entering the human-sized turnstile cage
-            GameObject oniObj = new GameObject("OniTurnstileBarrier");
+            GameObject oniObj = new GameObject("Wall_OniTurnstileBarrier");
             oniObj.transform.SetParent(transform, false);
             oniObj.transform.localPosition = new Vector3(0f, height * 0.5f, 0f);
             BoxCollider oniCol = oniObj.AddComponent<BoxCollider>();
@@ -865,11 +865,11 @@ namespace HideNSeek
             }
 
             // Grate Solid Collider (Spans from y = 0.72m up to y = 2.45m; leaving 0m..0.72m clear for sliding!)
-            GameObject colObj = new GameObject("Grate_Collider");
+            GameObject colObj = new GameObject("Wall_Grate_Collider");
             colObj.transform.SetParent(grateMovingRoot, false);
             colObj.transform.localPosition = new Vector3(0f, 1.58f, 0f);
             BoxCollider grateCol = colObj.AddComponent<BoxCollider>();
-            grateCol.size = new Vector3(halfWidth * 2f - 0.05f, 1.72f, 0.12f);
+            grateCol.size = new Vector3(halfWidth * 2f - 0.05f, 1.72f, 0.24f);
             colObj.layer = GrayboxLayers.TallWall;
         }
 
@@ -1009,11 +1009,11 @@ namespace HideNSeek
             float height = 2.5f;
 
             // 1. Reinforced Outer Archway / Frame Posts
-            CreateCube("Post_L", new Vector3(-halfWidth - 0.08f, height * 0.5f, 0f), new Vector3(0.18f, height, 0.28f), frameMat, true, default, transform);
-            CreateCube("Post_R", new Vector3(halfWidth + 0.08f, height * 0.5f, 0f), new Vector3(0.18f, height, 0.28f), frameMat, true, default, transform);
+            CreateCube("DoorPost_Bulkhead_L", new Vector3(-halfWidth - 0.08f, height * 0.5f, 0f), new Vector3(0.18f, height, 0.28f), frameMat, true, default, transform);
+            CreateCube("DoorPost_Bulkhead_R", new Vector3(halfWidth + 0.08f, height * 0.5f, 0f), new Vector3(0.18f, height, 0.28f), frameMat, true, default, transform);
 
             // Heavy Chamfered Overhead Lintel
-            CreateCube("Lintel_Top", new Vector3(0f, height + 0.12f, 0f), new Vector3(halfWidth * 2f + 0.36f, 0.24f, 0.32f), frameMat, true, default, transform);
+            CreateCube("Wall_Bulkhead_Lintel", new Vector3(0f, height + 0.12f, 0f), new Vector3(halfWidth * 2f + 0.36f, 0.24f, 0.32f), frameMat, true, default, transform);
             // Threshold Sill on Floor
             CreateCube("Threshold_Sill", new Vector3(0f, 0.02f, 0f), new Vector3(halfWidth * 2f + 0.16f, 0.04f, 0.24f), frameMat, false, default, transform);
 
@@ -1039,7 +1039,7 @@ namespace HideNSeek
             }
 
             // 5. Left Bi-Parting Door Leaf
-            GameObject leftObj = new GameObject("Bulkhead_Leaf_L");
+            GameObject leftObj = new GameObject("Wall_Bulkhead_Leaf_L");
             leftObj.transform.SetParent(transform, false);
             leftObj.transform.localPosition = new Vector3(-0.47f, 1.25f, 0f);
             bulkheadLeftLeaf = leftObj.transform;
@@ -1052,11 +1052,11 @@ namespace HideNSeek
             CreateCylinder("Piston_L", new Vector3(0f, 1.35f, 0f), new Vector3(0.04f, 0.15f, 0.04f), pistonMat, false, Quaternion.Euler(0f, 0f, 90f), bulkheadLeftLeaf);
 
             BoxCollider colL = leftObj.AddComponent<BoxCollider>();
-            colL.size = new Vector3(0.95f, 2.45f, 0.16f);
+            colL.size = new Vector3(0.95f, 2.45f, 0.28f);
             leftObj.layer = GrayboxLayers.TallWall;
 
             // 6. Right Bi-Parting Door Leaf
-            GameObject rightObj = new GameObject("Bulkhead_Leaf_R");
+            GameObject rightObj = new GameObject("Wall_Bulkhead_Leaf_R");
             rightObj.transform.SetParent(transform, false);
             rightObj.transform.localPosition = new Vector3(0.47f, 1.25f, 0f);
             bulkheadRightLeaf = rightObj.transform;
@@ -1069,7 +1069,7 @@ namespace HideNSeek
             CreateCylinder("Piston_R", new Vector3(0f, 1.35f, 0f), new Vector3(0.04f, 0.15f, 0.04f), pistonMat, false, Quaternion.Euler(0f, 0f, 90f), bulkheadRightLeaf);
 
             BoxCollider colR = rightObj.AddComponent<BoxCollider>();
-            colR.size = new Vector3(0.95f, 2.45f, 0.16f);
+            colR.size = new Vector3(0.95f, 2.45f, 0.28f);
             rightObj.layer = GrayboxLayers.TallWall;
         }
 

@@ -643,11 +643,18 @@ namespace HideNSeek
                 for (int i = 0; i < count; i++)
                 {
                     Collider other = sceneryHits[i];
-                    // Walls and posts always stop the oni; a door leaf only does while it is solid (jammed by something behind it).
-                    // An already swung-open leaf is a plank sticking out of the doorway: the oni slides along it. A closed one it still has to push.
+                    // Walls, doorposts and tall wall obstacles (bulkhead doors, roll-up grates, turnstiles) always stop the oni;
+                    // a swinging door leaf only does while it is solid (jammed by something behind it) or opened wide.
                     bool solidLeaf = other.name.StartsWith("Leaf") &&
                                      (other.gameObject.layer != Door.LeafLayer || OpenedWide(other));
-                    if (!other.name.StartsWith("Wall") && !other.name.StartsWith("DoorPost") && !other.name.StartsWith("Prop") && !solidLeaf)
+                    bool isWallObstacle = other.gameObject.layer == GrayboxLayers.TallWall ||
+                                          other.name.StartsWith("Wall") ||
+                                          other.name.StartsWith("DoorPost") ||
+                                          other.name.StartsWith("Bulkhead") ||
+                                          other.name.StartsWith("Grate") ||
+                                          other.name.StartsWith("Turnstile") ||
+                                          other.name.StartsWith("Oni");
+                    if (!isWallObstacle && !other.name.StartsWith("Prop") && !solidLeaf)
                     {
                         continue;
                     }

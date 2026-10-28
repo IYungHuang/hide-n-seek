@@ -686,5 +686,62 @@ namespace HideNSeek.Tests
             Object.Destroy(floor);
             Object.Destroy(bulkheadObj);
         }
+
+        [UnityTest]
+        public IEnumerator OniCannotPassThroughClosedBulkheadDoor()
+        {
+            yield return Setup();
+
+            Vector3 mid = new Vector3(60f, 0f, 60f);
+            Vector3 dir = Vector3.right;
+            Vector3 norm = Vector3.forward;
+
+            GameObject bulkheadObj = new GameObject("TestBulkheadDoor");
+            GameObject floor = GameObject.CreatePrimitive(PrimitiveType.Plane);
+            floor.transform.position = mid;
+            floor.transform.localScale = new Vector3(3f, 1f, 3f);
+            Door bulkhead = bulkheadObj.AddComponent<Door>();
+            DoorDefinition def = new DoorDefinition { OpeningWidth = 1.9f };
+
+            bulkhead.BuildBulkheadDoor(def, new RoomId(2, 0), new RoomId(2, 1), mid, dir, norm, 2.7f, map.NoiseLog, PickupType.BlueKeycard, requiresFuse: false);
+            Assert.IsTrue(bulkhead.IsClosed);
+
+            // Find oni and activate it
+            OniController oni = Object.FindObjectsOfType<OniController>(true)[0];
+            Assert.IsNotNull(oni);
+            oni.gameObject.SetActive(true);
+            oni.enabled = true;
+
+            // Place Oni at z = 58.2f (Room A)
+            oni.transform.position = new Vector3(60f, 0.1f, 58.2f);
+            oni.transform.rotation = Quaternion.LookRotation(Vector3.forward, Vector3.up);
+
+            // Place Player at z = 62.0f (Room B, behind blast door)
+            player.Teleport(new Vector3(60f, 0.1f, 62f));
+            yield return null;
+
+            // Tick for 45 frames while door is closed
+            // Oni pursues player directly toward +Z
+            yield return Frames(45);
+
+            // Verify Oni was stopped by the blast door and did NOT cross z = 60f
+            Assert.Less(oni.transform.position.z, 60.0f, "Oni is blocked by closed bulkhead blast door and cannot pass through");
+
+            // Now open the bulkhead door
+            bulkhead.SetBulkheadOpen(true);
+            while (!bulkhead.IsBulkheadOpen)
+            {
+                yield return null;
+            }
+
+            // Tick for 60 frames while door is open
+            yield return Frames(60);
+
+            // Verify Oni now successfully walks through the open blast door toward the player
+            Assert.Greater(oni.transform.position.z, 60.0f, "Oni walks through the open blast door into the next room");
+
+            Object.Destroy(floor);
+            Object.Destroy(bulkheadObj);
+        }
     }
 }
