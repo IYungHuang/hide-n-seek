@@ -847,6 +847,72 @@ namespace HideNSeek
                 }
             }
 
+            // Prompt when near a Bulkhead Door
+            Door nearBulkhead = null;
+            float nearBulkheadDist = 2.5f;
+            if (Game != null && Game.Map != null && Game.Map.Doors != null)
+            {
+                for (int d = 0; d < Game.Map.Doors.Count; d++)
+                {
+                    Door door = Game.Map.Doors[d];
+                    if (door != null && door.Kind == DoorKind.BulkheadDoor)
+                    {
+                        float dist = Vector3.Distance(rig.transform.position, door.Midpoint);
+                        if (dist < nearBulkheadDist)
+                        {
+                            nearBulkheadDist = dist;
+                            nearBulkhead = door;
+                        }
+                    }
+                }
+            }
+
+            if (nearBulkhead != null)
+            {
+                float promptW = Mathf.Min(560f, half.width - 40f);
+                Rect bhPromptRect = new Rect(half.center.x - promptW * 0.5f, half.yMax - 250f, promptW, 52f);
+
+                if (nearBulkhead.RequiresFuse && !nearBulkhead.HasPower)
+                {
+                    bool hasFuse = rig.Inventory != null && rig.Inventory.HasKeyItem(Core.PickupType.FuseCell);
+                    if (hasFuse)
+                    {
+                        TacticalUI.DrawGlassPanel(bhPromptRect, new Color(0.18f, 0.12f, 0.04f, 0.95f), TacticalUI.AmberAccent, 2.0f);
+                        GUI.Label(new Rect(bhPromptRect.x, bhPromptRect.y + 4f, bhPromptRect.width, 22f), "【⚡ 配電箱保險絲燒毀】按 [E] 裝填【高壓保險絲】", toastTitleStyle);
+                        GUI.Label(new Rect(bhPromptRect.x, bhPromptRect.y + 26f, bhPromptRect.width, 22f), "修復電路以啟動雙開氣動防爆門系統", toastDescStyle);
+                    }
+                    else
+                    {
+                        TacticalUI.DrawGlassPanel(bhPromptRect, new Color(0.20f, 0.06f, 0.06f, 0.95f), TacticalUI.RedAccent, 2.0f);
+                        GUI.Label(new Rect(bhPromptRect.x, bhPromptRect.y + 4f, bhPromptRect.width, 22f), "⛔【防爆門斷電鎖死】配電箱保險絲燒斷", toastTitleStyle);
+                        GUI.Label(new Rect(bhPromptRect.x, bhPromptRect.y + 26f, bhPromptRect.width, 22f), "請搜尋迷宮房間尋找【⚡ 高壓保險絲】更換供電", toastDescStyle);
+                    }
+                }
+                else
+                {
+                    bool hasCard = rig.Inventory != null && rig.Inventory.HasKeyItem(nearBulkhead.RequiredKeycard);
+                    string cardName = Core.TacticalItemInfo.GetName(nearBulkhead.RequiredKeycard);
+                    if (nearBulkhead.IsBulkheadOpen)
+                    {
+                        TacticalUI.DrawGlassPanel(bhPromptRect, new Color(0.04f, 0.16f, 0.10f, 0.95f), TacticalUI.GreenAccent, 2.0f);
+                        GUI.Label(new Rect(bhPromptRect.x, bhPromptRect.y + 4f, bhPromptRect.width, 22f), "【氣壓雙開防爆門 · 通行中】按 [E] 氣密閉鎖", toastTitleStyle);
+                        GUI.Label(new Rect(bhPromptRect.x, bhPromptRect.y + 26f, bhPromptRect.width, 22f), "可關閉防爆門隔絕魔王追擊", toastDescStyle);
+                    }
+                    else if (hasCard)
+                    {
+                        TacticalUI.DrawGlassPanel(bhPromptRect, new Color(0.04f, 0.14f, 0.18f, 0.95f), TacticalUI.CyanAccent, 2.0f);
+                        GUI.Label(new Rect(bhPromptRect.x, bhPromptRect.y + 4f, bhPromptRect.width, 22f), "【氣壓防爆門】按 [E] 感應【💳 " + cardName + "】開啟", toastTitleStyle);
+                        GUI.Label(new Rect(bhPromptRect.x, bhPromptRect.y + 26f, bhPromptRect.width, 22f), "RFID 授權通過 · 氣動活塞雙向卸壓滑動", toastDescStyle);
+                    }
+                    else
+                    {
+                        TacticalUI.DrawGlassPanel(bhPromptRect, new Color(0.20f, 0.06f, 0.06f, 0.95f), TacticalUI.RedAccent, 2.0f);
+                        GUI.Label(new Rect(bhPromptRect.x, bhPromptRect.y + 4f, bhPromptRect.width, 22f), "⛔【需要 💳 " + cardName + "】安全許可不足", toastTitleStyle);
+                        GUI.Label(new Rect(bhPromptRect.x, bhPromptRect.y + 26f, bhPromptRect.width, 22f), "RFID 終端拒絕通行 · 請在迷宮搜尋門禁卡", toastDescStyle);
+                    }
+                }
+            }
+
             if (!rig.IsActive)
             {
                 string state = rig.Status == Core.PlayerStatus.Escaped ? "ESCAPED 撤離成功" : "OUT 倒地失聯";

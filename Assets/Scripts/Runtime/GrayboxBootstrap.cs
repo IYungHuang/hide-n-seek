@@ -496,8 +496,10 @@ namespace HideNSeek
             HashSet<Vector2Int> breachedDoorEdges = new HashSet<Vector2Int>();
             HashSet<Vector2Int> turnstileDoorEdges = new HashSet<Vector2Int>();
             HashSet<Vector2Int> rollupGrateDoorEdges = new HashSet<Vector2Int>();
+            HashSet<Vector2Int> bulkheadDoorEdges = new HashSet<Vector2Int>();
             bool hasExitEdge = FindExitPerimeterEdge(out Vector3 exitMidpoint, out Vector3 exitDir, out Vector3 exitNormal, out Vector2Int exitEdgeKey);
 
+            IRandom rng = new SeededRandom(runSeed ^ 0x0D00F4A1UL);
             if (PropsEnabled)
             {
                 List<Vector2Int> doorCandidates = new List<Vector2Int>();
@@ -527,7 +529,6 @@ namespace HideNSeek
 
                 if (doorCandidates.Count > 0)
                 {
-                    IRandom rng = new SeededRandom(runSeed ^ 0x0D00F4A1UL);
                     for (int i = doorCandidates.Count - 1; i > 0; i--)
                     {
                         int j = rng.NextInt(i + 1);
@@ -550,6 +551,12 @@ namespace HideNSeek
                     for (int i = countToBreach + countTurnstiles; i < countToBreach + countTurnstiles + countRollupGrates; i++)
                     {
                         rollupGrateDoorEdges.Add(doorCandidates[i]);
+                    }
+
+                    int countBulkhead = Mathf.Min(rng.NextInt(2) + 1, Mathf.Max(0, doorCandidates.Count - countToBreach - countTurnstiles - countRollupGrates));
+                    for (int i = countToBreach + countTurnstiles + countRollupGrates; i < countToBreach + countTurnstiles + countRollupGrates + countBulkhead; i++)
+                    {
+                        bulkheadDoorEdges.Add(doorCandidates[i]);
                     }
                 }
             }
@@ -596,6 +603,13 @@ namespace HideNSeek
                         {
                             CreateRollupGrateDoor(new RoomId(room.Coord.x, room.Coord.y), neighborId, midpoint, (b - a).normalized, normal);
                         }
+                        else if (bulkheadDoorEdges.Contains(edgeKey))
+                        {
+                            bool requiresFuse = rng.NextInt(2) == 1;
+                            int currentFloor = GrayboxGame.Instance?.Run != null ? GrayboxGame.Instance.Run.CurrentFloor : 1;
+                            PickupType keyType = (currentFloor >= 2 && rng.NextInt(2) == 1) ? PickupType.RedKeycard : PickupType.BlueKeycard;
+                            CreateBulkheadDoor(new RoomId(room.Coord.x, room.Coord.y), neighborId, midpoint, (b - a).normalized, normal, keyType, requiresFuse);
+                        }
                         else
                         {
                             CreateDoor(new RoomId(room.Coord.x, room.Coord.y), neighborId, midpoint, (b - a).normalized, normal);
@@ -620,6 +634,15 @@ namespace HideNSeek
             doorObject.transform.SetParent(mazeRoot, true);
             Door door = doorObject.AddComponent<Door>();
             door.BuildRollupGrate(doorDefinition, a, b, midpoint, direction, normal, WallHeight, roomMap.NoiseLog);
+            roomMap.Doors.Add(door);
+        }
+
+        private void CreateBulkheadDoor(RoomId a, RoomId b, Vector3 midpoint, Vector3 direction, Vector3 normal, PickupType keyType, bool requiresFuse)
+        {
+            GameObject doorObject = new GameObject("Bulkhead_" + a + "_" + b);
+            doorObject.transform.SetParent(mazeRoot, true);
+            Door door = doorObject.AddComponent<Door>();
+            door.BuildBulkheadDoor(doorDefinition, a, b, midpoint, direction, normal, WallHeight, roomMap.NoiseLog, keyType, requiresFuse);
             roomMap.Doors.Add(door);
         }
 
@@ -1956,6 +1979,23 @@ namespace HideNSeek
                 Room crankRoom = candidates[crankIdx];
                 candidates.RemoveAt(crankIdx);
                 PickupItem.Create(crankRoom.Center + Vector3.right * 1.5f, PickupType.ManualCrank, mazeRoot);
+            }
+
+            Door bulkhead = roomMap?.Doors?.Find(d => d.Kind == DoorKind.BulkheadDoor);
+            if (bulkhead != null && candidates.Count > 0)
+            {
+                int cardIdx = rng.NextInt(candidates.Count);
+                Room cardRoom = candidates[cardIdx];
+                candidates.RemoveAt(cardIdx);
+                PickupItem.Create(cardRoom.Center + Vector3.left * 1.5f, bulkhead.RequiredKeycard, mazeRoot);
+
+                if (bulkhead.RequiresFuse && candidates.Count > 0)
+                {
+                    int fuseIdx = rng.NextInt(candidates.Count);
+                    Room fuseRoom = candidates[fuseIdx];
+                    candidates.RemoveAt(fuseIdx);
+                    PickupItem.Create(fuseRoom.Center + Vector3.forward * 1.5f, PickupType.FuseCell, mazeRoot);
+                }
             }
 
             int count = Mathf.Min(Mathf.Max(3, floor.PickupCount + 1), candidates.Count);

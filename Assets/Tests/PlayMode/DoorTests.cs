@@ -577,5 +577,114 @@ namespace HideNSeek.Tests
             Object.Destroy(floor);
             Object.Destroy(grateObj);
         }
+
+        [UnityTest]
+        public IEnumerator BulkheadDoorRFIDKeycardAndFuseMechanics()
+        {
+            yield return Setup();
+
+            Vector3 mid = new Vector3(60f, 0f, 60f);
+            Vector3 dir = Vector3.right;
+            Vector3 norm = Vector3.forward;
+
+            GameObject bulkheadObj = new GameObject("TestBulkheadDoor");
+            GameObject floor = GameObject.CreatePrimitive(PrimitiveType.Plane);
+            floor.transform.position = mid;
+            floor.transform.localScale = new Vector3(2f, 1f, 2f);
+            Door bulkhead = bulkheadObj.AddComponent<Door>();
+            DoorDefinition def = new DoorDefinition { OpeningWidth = 1.9f };
+
+            bulkhead.BuildBulkheadDoor(def, new RoomId(2, 0), new RoomId(2, 1), mid, dir, norm, 2.7f, map.NoiseLog, PickupType.BlueKeycard, requiresFuse: true);
+            Assert.AreEqual(DoorKind.BulkheadDoor, bulkhead.Kind);
+            Assert.IsTrue(bulkhead.IsClosed);
+            Assert.IsFalse(bulkhead.IsBulkheadOpen);
+            Assert.IsFalse(bulkhead.HasPower, "Starts without power when requiresFuse is true");
+            Assert.AreEqual(0f, bulkhead.BulkheadSlideProgress);
+
+            bulkhead.SetBodies(new IDoorBody[] { player });
+            PlayerRig rig = player.GetComponent<PlayerRig>();
+            Assert.IsNotNull(rig);
+
+            // 1. Standing player is blocked by closed bulkhead door
+            player.Teleport(new Vector3(60f, 0.1f, 58.8f));
+            yield return null;
+
+            input.Current = new PlayerInputFrame { MoveY = 1f };
+            yield return Frames(30);
+
+            Assert.Less(player.transform.position.z, 60f, "Standing player is stopped by closed bulkhead doors");
+
+            // 2. Player has no fuse cell; pressing interact does nothing
+            input.Current = new PlayerInputFrame { Interact = true };
+            yield return Frames(5);
+            input.Current = default;
+            yield return Frames(5);
+
+            Assert.IsFalse(bulkhead.HasPower, "Still no power without fuse cell");
+            Assert.IsFalse(bulkhead.IsBulkheadOpen);
+
+            // 3. Acquire FuseCell and repair the junction box
+            rig.Inventory.AddKeyItem(PickupType.FuseCell);
+            Assert.IsTrue(rig.Inventory.HasKeyItem(PickupType.FuseCell));
+
+            input.Current = new PlayerInputFrame { Interact = true };
+            yield return Frames(5);
+            input.Current = default;
+            yield return Frames(5);
+
+            Assert.IsTrue(bulkhead.HasPower, "Power restored after inserting fuse cell");
+            Assert.IsFalse(rig.Inventory.HasKeyItem(PickupType.FuseCell), "Fuse cell consumed upon repair");
+            Assert.IsFalse(bulkhead.IsBulkheadOpen, "Bulkhead remains closed until RFID swipe");
+
+            // 4. Powered, but player has NO BlueKeycard; swipe rejected
+            input.Current = new PlayerInputFrame { Interact = true };
+            yield return Frames(5);
+            input.Current = default;
+            yield return Frames(5);
+
+            Assert.IsFalse(bulkhead.IsBulkheadOpen, "Bulkhead rejects access without required keycard");
+
+            // 5. Acquire BlueKeycard and swipe at RFID terminal
+            rig.Inventory.AddKeyItem(PickupType.BlueKeycard);
+            Assert.IsTrue(rig.Inventory.HasKeyItem(PickupType.BlueKeycard));
+
+            input.Current = new PlayerInputFrame { Interact = true };
+            yield return Frames(5);
+            input.Current = default;
+
+            // Wait for smooth pneumatic sliding animation to finish
+            float startOpenTime = Time.time;
+            while (!bulkhead.IsBulkheadOpen && Time.time - startOpenTime < 2.0f)
+            {
+                yield return null;
+            }
+
+            Assert.IsTrue(bulkhead.IsBulkheadOpen, "Bulkhead door slides open after RFID authorization");
+            Assert.GreaterOrEqual(bulkhead.BulkheadSlideProgress, 0.95f);
+            Assert.IsFalse(bulkhead.IsClosed);
+
+            // 6. Walk through the open blast doors into the next room
+            input.Current = new PlayerInputFrame { MoveY = 1f };
+            yield return Frames(45);
+
+            Assert.Greater(player.transform.position.z, 60.2f, "Player successfully passes through open bulkhead door");
+
+            // 7. Reseal the door behind player by pressing interact
+            input.Current = new PlayerInputFrame { Interact = true };
+            yield return Frames(5);
+            input.Current = default;
+
+            float startCloseTime = Time.time;
+            while (bulkhead.BulkheadSlideProgress > 0.05f && Time.time - startCloseTime < 2.0f)
+            {
+                yield return null;
+            }
+
+            Assert.IsTrue(bulkhead.IsClosed, "Bulkhead reseals airtightly");
+            Assert.IsFalse(bulkhead.IsBulkheadOpen);
+
+            Object.Destroy(floor);
+            Object.Destroy(bulkheadObj);
+        }
     }
 }

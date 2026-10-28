@@ -8,11 +8,12 @@ namespace HideNSeek
     {
         StandardSwing = 0,
         TurnstileGate = 1,
-        RollupGrate = 2
+        RollupGrate = 2,
+        BulkheadDoor = 3
     }
 
     /// <summary>
-    /// A door in a hex wall: standard two-leaf swing, one-way turnstile, or vertical roll-up security grate.
+    /// A door in a hex wall: standard two-leaf swing, one-way turnstile, roll-up security grate, or pneumatic bulkhead door.
     /// </summary>
     public class Door : MonoBehaviour
     {
@@ -21,6 +22,11 @@ namespace HideNSeek
         public float TurnstileAngle => turnstileAngle;
         public bool IsGrateLifted => Kind == DoorKind.RollupGrate && grateLiftProgress >= 1f;
         public float GrateLiftProgress => grateLiftProgress;
+        public bool IsBulkheadOpen => Kind == DoorKind.BulkheadDoor && bulkheadSlideProgress >= 0.95f;
+        public float BulkheadSlideProgress => bulkheadSlideProgress;
+        public PickupType RequiredKeycard { get; private set; } = PickupType.BlueKeycard;
+        public bool RequiresFuse { get; private set; } = false;
+        public bool HasPower { get; private set; } = true;
 
         /// <summary>Unity layer for leaves while they do not block movement (rays still hit them).</summary>
         public const int LeafLayer = 6;
@@ -70,6 +76,16 @@ namespace HideNSeek
         private float nextCrankSoundTime = 0f;
         private const float CrankDuration = 2.0f;
 
+        // Bulkhead Door fields
+        private Transform bulkheadLeftLeaf;
+        private Transform bulkheadRightLeaf;
+        private float bulkheadSlideProgress = 0f;
+        private bool bulkheadTargetOpen = false;
+        private const float BulkheadSlideSpeed = 2.4f;
+        private Material rfidScreenMat;
+        private Material fuseIndicatorMat;
+        private bool lastBulkheadInteract = false;
+
         public RoomId RoomA { get; private set; }
         public RoomId RoomB { get; private set; }
         public DoorDefinition Definition { get; private set; }
@@ -89,7 +105,7 @@ namespace HideNSeek
         public Vector3 HingeA => (leaves != null && leaves.Count > 0) ? leaves[0].Hinge : Midpoint - Direction * (Definition != null ? Definition.OpeningWidth * 0.5f : 0.9f);
         public Vector3 HingeB => (leaves != null && leaves.Count > 1) ? leaves[1].Hinge : Midpoint + Direction * (Definition != null ? Definition.OpeningWidth * 0.5f : 0.9f);
         public Collider LeafCollider(int index) => (leaves != null && index >= 0 && index < leaves.Count) ? leaves[index].Collider : null;
-        public bool IsClosed => Kind == DoorKind.TurnstileGate ? (turnstileAngle % 90f < 5f) : (Kind == DoorKind.RollupGrate ? (grateLiftProgress < 1f) : (Model != null && Model.IsClosed));
+        public bool IsClosed => Kind == DoorKind.TurnstileGate ? (turnstileAngle % 90f < 5f) : (Kind == DoorKind.RollupGrate ? (grateLiftProgress < 1f) : (Kind == DoorKind.BulkheadDoor ? (bulkheadSlideProgress < 0.95f) : (Model != null && Model.IsClosed)));
         public bool IsBarricaded => Model != null && Model.IsBarricaded;
         public int BarricadeHealth => Model != null ? Model.BarricadeHealth : 0;
 
@@ -348,6 +364,12 @@ namespace HideNSeek
             if (Kind == DoorKind.RollupGrate)
             {
                 UpdateRollupGrate();
+                return;
+            }
+
+            if (Kind == DoorKind.BulkheadDoor)
+            {
+                UpdateBulkheadDoor();
                 return;
             }
 
@@ -926,10 +948,247 @@ namespace HideNSeek
                     }
                 }
             }
+        }
+
+        public void SetBulkheadOpen(bool open)
+        {
+            if (Kind != DoorKind.BulkheadDoor) return;
+            bulkheadTargetOpen = open;
+            if (rfidScreenMat != null)
+            {
+                rfidScreenMat.color = bulkheadTargetOpen ? new Color(0.2f, 1f, 0.4f) :
+                    (RequiredKeycard == PickupType.RedKeycard ? new Color(1f, 0.2f, 0.25f) : new Color(0.1f, 0.8f, 1f));
+                rfidScreenMat.SetColor("_EmissionColor", rfidScreenMat.color * 2.2f);
+            }
+        }
+
+        public void RepairFuse()
+        {
+            if (Kind != DoorKind.BulkheadDoor) return;
+            HasPower = true;
+            if (fuseIndicatorMat != null)
+            {
+                fuseIndicatorMat.color = new Color(0.2f, 1f, 0.4f);
+                fuseIndicatorMat.SetColor("_EmissionColor", fuseIndicatorMat.color * 2.2f);
+            }
+            if (rfidScreenMat != null)
+            {
+                rfidScreenMat.color = RequiredKeycard == PickupType.RedKeycard ? new Color(1f, 0.2f, 0.25f) : new Color(0.1f, 0.8f, 1f);
+                rfidScreenMat.SetColor("_EmissionColor", rfidScreenMat.color * 2.2f);
+            }
+        }
+
+        public void BuildBulkheadDoor(
+            DoorDefinition definition, RoomId a, RoomId b, Vector3 midpoint, Vector3 direction, Vector3 normal,
+            float wallHeight, DoorNoiseLog log, PickupType requiredKey = PickupType.BlueKeycard, bool requiresFuse = false)
+        {
+            Kind = DoorKind.BulkheadDoor;
+            Definition = definition;
+            RoomA = a;
+            RoomB = b;
+            Direction = direction.normalized;
+            Normal = normal.normalized;
+            noiseLog = log;
+            RequiredKeycard = requiredKey;
+            RequiresFuse = requiresFuse;
+            HasPower = !requiresFuse;
+            transform.position = midpoint;
+            transform.rotation = Quaternion.LookRotation(Normal, Vector3.up);
+
+            Material steelMat = MakeSteelMaterial("Mat_BulkheadSteel", new Color(0.18f, 0.20f, 0.23f));
+            Material frameMat = MakeSteelMaterial("Mat_BulkheadFrame", new Color(0.14f, 0.15f, 0.17f));
+            Material pistonMat = MakeSteelMaterial("Mat_BulkheadPiston", new Color(0.72f, 0.75f, 0.80f));
+            Material hazardMat = MakeEmissiveMaterial("Mat_BulkheadHazard", new Color(0.95f, 0.72f, 0.08f));
+
+            Color rfidColor = !HasPower ? new Color(0.85f, 0.45f, 0.05f) :
+                (RequiredKeycard == PickupType.RedKeycard ? new Color(1f, 0.2f, 0.25f) : new Color(0.1f, 0.8f, 1f));
+            rfidScreenMat = MakeEmissiveMaterial("Mat_BulkheadRFID", rfidColor);
+            fuseIndicatorMat = MakeEmissiveMaterial("Mat_BulkheadFuseLED", HasPower ? new Color(0.2f, 1f, 0.4f) : new Color(0.9f, 0.15f, 0.15f));
+
+            float halfWidth = 0.98f;
+            float height = 2.5f;
+
+            // 1. Reinforced Outer Archway / Frame Posts
+            CreateCube("Post_L", new Vector3(-halfWidth - 0.08f, height * 0.5f, 0f), new Vector3(0.18f, height, 0.28f), frameMat, true, default, transform);
+            CreateCube("Post_R", new Vector3(halfWidth + 0.08f, height * 0.5f, 0f), new Vector3(0.18f, height, 0.28f), frameMat, true, default, transform);
+
+            // Heavy Chamfered Overhead Lintel
+            CreateCube("Lintel_Top", new Vector3(0f, height + 0.12f, 0f), new Vector3(halfWidth * 2f + 0.36f, 0.24f, 0.32f), frameMat, true, default, transform);
+            // Threshold Sill on Floor
+            CreateCube("Threshold_Sill", new Vector3(0f, 0.02f, 0f), new Vector3(halfWidth * 2f + 0.16f, 0.04f, 0.24f), frameMat, false, default, transform);
+
+            // 2. Overhead Pneumatic Actuator Cylinder Housing
+            CreateCylinder("Pneumatic_Housing", new Vector3(0f, height + 0.28f, 0f), new Vector3(0.11f, halfWidth + 0.05f, 0.11f), steelMat, false, Quaternion.Euler(0f, 0f, 90f), transform);
+
+            // 3. RFID Card Access Reader Console (Mounted at left post, x = -1.05m, y = 1.25m)
+            for (int side = -1; side <= 1; side += 2)
+            {
+                Vector3 consolePos = new Vector3(-halfWidth - 0.06f, 1.25f, side * 0.16f);
+                CreateCube("RFID_Body_" + side, consolePos, new Vector3(0.14f, 0.26f, 0.06f), frameMat, false, default, transform);
+                CreateCube("RFID_Screen_" + side, consolePos + new Vector3(0f, 0.02f, side * 0.035f), new Vector3(0.09f, 0.14f, 0.015f), rfidScreenMat, false, default, transform);
+                CreateCube("RFID_Slot_" + side, consolePos + new Vector3(0f, -0.07f, side * 0.035f), new Vector3(0.08f, 0.015f, 0.015f), steelMat, false, default, transform);
+            }
+
+            // 4. Power Junction Box / Fuse Box (Mounted at right post, x = 1.05m, y = 1.25m)
+            for (int side = -1; side <= 1; side += 2)
+            {
+                Vector3 boxPos = new Vector3(halfWidth + 0.06f, 1.25f, side * 0.16f);
+                CreateCube("FuseBox_Body_" + side, boxPos, new Vector3(0.16f, 0.30f, 0.07f), steelMat, false, default, transform);
+                CreateCube("FuseBox_LED_" + side, boxPos + new Vector3(0f, 0.08f, side * 0.04f), new Vector3(0.04f, 0.04f, 0.02f), fuseIndicatorMat, false, default, transform);
+                CreateCube("FuseBox_Slot_" + side, boxPos + new Vector3(0f, -0.04f, side * 0.04f), new Vector3(0.07f, 0.12f, 0.02f), frameMat, false, default, transform);
+            }
+
+            // 5. Left Bi-Parting Door Leaf
+            GameObject leftObj = new GameObject("Bulkhead_Leaf_L");
+            leftObj.transform.SetParent(transform, false);
+            leftObj.transform.localPosition = new Vector3(-0.47f, 1.25f, 0f);
+            bulkheadLeftLeaf = leftObj.transform;
+
+            CreateCube("Slab_L", Vector3.zero, new Vector3(0.95f, 2.45f, 0.14f), steelMat, false, default, bulkheadLeftLeaf);
+            CreateCube("Rib_Top_L", new Vector3(0f, 0.85f, 0f), new Vector3(0.93f, 0.08f, 0.18f), frameMat, false, default, bulkheadLeftLeaf);
+            CreateCube("Rib_Mid_L", new Vector3(0f, 0f, 0f), new Vector3(0.93f, 0.08f, 0.18f), frameMat, false, default, bulkheadLeftLeaf);
+            CreateCube("Rib_Bot_L", new Vector3(0f, -0.85f, 0f), new Vector3(0.93f, 0.08f, 0.18f), frameMat, false, default, bulkheadLeftLeaf);
+            CreateCube("Hazard_Trim_L", new Vector3(0.44f, 0f, 0f), new Vector3(0.06f, 2.43f, 0.15f), hazardMat, false, default, bulkheadLeftLeaf);
+            CreateCylinder("Piston_L", new Vector3(0f, 1.35f, 0f), new Vector3(0.04f, 0.15f, 0.04f), pistonMat, false, Quaternion.Euler(0f, 0f, 90f), bulkheadLeftLeaf);
+
+            BoxCollider colL = leftObj.AddComponent<BoxCollider>();
+            colL.size = new Vector3(0.95f, 2.45f, 0.16f);
+            leftObj.layer = GrayboxLayers.TallWall;
+
+            // 6. Right Bi-Parting Door Leaf
+            GameObject rightObj = new GameObject("Bulkhead_Leaf_R");
+            rightObj.transform.SetParent(transform, false);
+            rightObj.transform.localPosition = new Vector3(0.47f, 1.25f, 0f);
+            bulkheadRightLeaf = rightObj.transform;
+
+            CreateCube("Slab_R", Vector3.zero, new Vector3(0.95f, 2.45f, 0.14f), steelMat, false, default, bulkheadRightLeaf);
+            CreateCube("Rib_Top_R", new Vector3(0f, 0.85f, 0f), new Vector3(0.93f, 0.08f, 0.18f), frameMat, false, default, bulkheadRightLeaf);
+            CreateCube("Rib_Mid_R", new Vector3(0f, 0f, 0f), new Vector3(0.93f, 0.08f, 0.18f), frameMat, false, default, bulkheadRightLeaf);
+            CreateCube("Rib_Bot_R", new Vector3(0f, -0.85f, 0f), new Vector3(0.93f, 0.08f, 0.18f), frameMat, false, default, bulkheadRightLeaf);
+            CreateCube("Hazard_Trim_R", new Vector3(-0.44f, 0f, 0f), new Vector3(0.06f, 2.43f, 0.15f), hazardMat, false, default, bulkheadRightLeaf);
+            CreateCylinder("Piston_R", new Vector3(0f, 1.35f, 0f), new Vector3(0.04f, 0.15f, 0.04f), pistonMat, false, Quaternion.Euler(0f, 0f, 90f), bulkheadRightLeaf);
+
+            BoxCollider colR = rightObj.AddComponent<BoxCollider>();
+            colR.size = new Vector3(0.95f, 2.45f, 0.16f);
+            rightObj.layer = GrayboxLayers.TallWall;
+        }
+
+        private void UpdateBulkheadDoor()
+        {
+            PlayerRig closestRig = null;
+            PlayerController closestPc = null;
+            float closestDist = float.MaxValue;
+
+            PruneDeadBodies();
+            for (int i = 0; i < bodies.Count; i++)
+            {
+                if (bodies[i] is PlayerController pc)
+                {
+                    float d = Vector3.Distance(pc.transform.position, Midpoint);
+                    if (d < 2.5f && d < closestDist)
+                    {
+                        closestDist = d;
+                        closestPc = pc;
+                        closestRig = pc.GetComponent<PlayerRig>();
+                    }
+                }
+            }
+
+            if (closestRig == null && GrayboxGame.Instance != null && GrayboxGame.Instance.Players != null)
+            {
+                foreach (PlayerRig rig in GrayboxGame.Instance.Players)
+                {
+                    if (rig != null && rig.IsActive && rig.Controller != null)
+                    {
+                        float d = Vector3.Distance(rig.transform.position, Midpoint);
+                        if (d < 2.5f && d < closestDist)
+                        {
+                            closestDist = d;
+                            closestRig = rig;
+                            closestPc = rig.Controller;
+                        }
+                    }
+                }
+            }
+
+            if (closestRig != null)
+            {
+                bool rawInteract = Input.GetKey(KeyCode.E) || (closestPc != null && closestPc.CurrentFrame.Interact);
+                bool interactJustPressed = rawInteract && !lastBulkheadInteract;
+                lastBulkheadInteract = rawInteract;
+
+                // 1. Repair Fuse if unpowered
+                if (RequiresFuse && !HasPower)
+                {
+                    bool hasFuse = closestRig.Inventory != null && closestRig.Inventory.HasKeyItem(PickupType.FuseCell);
+                    if (hasFuse && interactJustPressed)
+                    {
+                        closestRig.Inventory.RemoveKeyItem(PickupType.FuseCell);
+                        RepairFuse();
+                        if (GrayboxAudio.Instance != null)
+                        {
+                            GrayboxAudio.Instance.PlayLockpickTick();
+                        }
+                        noiseLog?.Add(RoomA, RoomB, 0.35f, Midpoint, closestPc);
+                    }
+                }
+                // 2. Open / Close with RFID keycard
+                else if (HasPower && interactJustPressed)
+                {
+                    bool hasCard = closestRig.Inventory != null && closestRig.Inventory.HasKeyItem(RequiredKeycard);
+                    if (hasCard)
+                    {
+                        bulkheadTargetOpen = !bulkheadTargetOpen;
+                        if (GrayboxAudio.Instance != null)
+                        {
+                            if (bulkheadTargetOpen)
+                            {
+                                GrayboxAudio.Instance.PlayLockSuccess();
+                                GrayboxAudio.Instance.PlaySmokeHiss();
+                            }
+                            else
+                            {
+                                GrayboxAudio.Instance.PlayDoorBarricade();
+                                GrayboxAudio.Instance.PlaySmokeHiss();
+                            }
+                        }
+                        if (rfidScreenMat != null)
+                        {
+                            rfidScreenMat.color = bulkheadTargetOpen ? new Color(0.2f, 1f, 0.4f) :
+                                (RequiredKeycard == PickupType.RedKeycard ? new Color(1f, 0.2f, 0.25f) : new Color(0.1f, 0.8f, 1f));
+                            rfidScreenMat.SetColor("_EmissionColor", rfidScreenMat.color * 2.2f);
+                        }
+                        noiseLog?.Add(RoomA, RoomB, 0.5f, Midpoint, closestPc);
+                    }
+                    else if (!bulkheadTargetOpen)
+                    {
+                        if (GrayboxAudio.Instance != null)
+                        {
+                            GrayboxAudio.Instance.PlayFlashlightClick();
+                        }
+                    }
+                }
+            }
             else
             {
-                // Debug log why closestRig is null
-                // Debug.Log($"[Door] UpdateRollupGrate closestRig is null! bodies count={bodies.Count}");
+                lastBulkheadInteract = false;
+            }
+
+            // Slide Animation
+            float targetProgress = bulkheadTargetOpen ? 1.0f : 0.0f;
+            if (Mathf.Abs(bulkheadSlideProgress - targetProgress) > 0.001f)
+            {
+                bulkheadSlideProgress = Mathf.MoveTowards(bulkheadSlideProgress, targetProgress, Time.deltaTime * BulkheadSlideSpeed);
+                float slideOffset = bulkheadSlideProgress * 0.95f;
+                if (bulkheadLeftLeaf != null)
+                {
+                    bulkheadLeftLeaf.localPosition = new Vector3(-0.47f - slideOffset, 1.25f, 0f);
+                }
+                if (bulkheadRightLeaf != null)
+                {
+                    bulkheadRightLeaf.localPosition = new Vector3(0.47f + slideOffset, 1.25f, 0f);
+                }
+                Physics.SyncTransforms();
             }
         }
 
