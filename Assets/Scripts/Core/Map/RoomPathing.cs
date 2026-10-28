@@ -6,7 +6,8 @@ namespace HideNSeek.Core
     public static class RoomPathing
     {
         /// <summary>First room to enter when walking the shortest path from <paramref name="from"/> to <paramref name="to"/>.</summary>
-        public static bool TryNextStep(IMapLayout layout, RoomId from, RoomId to, out RoomId step)
+        public static bool TryNextStep(
+            IMapLayout layout, RoomId from, RoomId to, out RoomId step, System.Func<RoomId, RoomId, bool> canTraverse = null)
         {
             step = default;
             if (from == to || !layout.Contains(from) || !layout.Contains(to))
@@ -31,6 +32,11 @@ namespace HideNSeek.Core
                 {
                     if (!previous.ContainsKey(neighbor))
                     {
+                        if (canTraverse != null && !canTraverse(current, neighbor))
+                        {
+                            continue;
+                        }
+
                         previous[neighbor] = current;
                         queue.Enqueue(neighbor);
                     }
@@ -54,7 +60,8 @@ namespace HideNSeek.Core
 
         /// <summary>Appends rooms whose walking distance from <paramref name="from"/> is within [min, max].</summary>
         public static void CollectWithin(
-            IMapLayout layout, RoomId from, int minDistance, int maxDistance, List<RoomId> results)
+            IMapLayout layout, RoomId from, int minDistance, int maxDistance, List<RoomId> results,
+            System.Func<RoomId, RoomId, bool> canTraverse = null)
         {
             if (!layout.Contains(from))
             {
@@ -83,6 +90,11 @@ namespace HideNSeek.Core
                 {
                     if (!distance.ContainsKey(neighbor))
                     {
+                        if (canTraverse != null && !canTraverse(room, neighbor))
+                        {
+                            continue;
+                        }
+
                         distance[neighbor] = d + 1;
                         queue.Enqueue(neighbor);
                     }

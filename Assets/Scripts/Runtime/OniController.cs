@@ -210,6 +210,7 @@ namespace HideNSeek
             startingRoom = startRoom;
             brainRandom = random;
             brain = new OniBrain(roomMap.Layout, random, Tuning, intel, oniId);
+            brain.CanTraverseEdge = (a, b) => map != null && map.CanOniPassBetween(a, b);
             PassagePlay = new PassageGame(Passage);
             ulong passageSeed = (ulong)(uint)random.NextInt(int.MaxValue) * 0x9E3779B97F4A7C15UL ^ (ulong)(oniId + 1);
             passageRandom = new SeededRandom(passageSeed);
@@ -405,7 +406,8 @@ namespace HideNSeek
                     if (stuckSeconds > 0.35f)
                     {
                         stuckSeconds = 0f;
-                        unstickTimer = 0.45f;
+                        unstickTimer = 0.5f;
+                        inDoorwayTransit = false;
                         nextReplanAt = 0f;
                         waypointRoom = null;
                         Vector3 side = ((OniId + unstickCount++) % 2 == 0) ? transform.right : -transform.right;
@@ -1239,18 +1241,28 @@ namespace HideNSeek
             if (movingToOtherRoom)
             {
                 Room nextStepRoom = (next != CurrentRoom && next != null) ? next : targetRoom;
-                Vector3 door = (CurrentRoom.Center + nextStepRoom.Center) * 0.5f;
-                Vector3 axis = (nextStepRoom.Center - CurrentRoom.Center).normalized;
+                Door connectingDoor = map != null ? map.GetDoorBetween(RoomMap.ToId(CurrentRoom), RoomMap.ToId(nextStepRoom)) : null;
+                bool doorPassable = connectingDoor == null || connectingDoor.CanOniPass();
 
-                Vector3 toDoor = transform.position - door;
-                float dot = Vector3.Dot(toDoor, axis);
-                float distToDoor = (new Vector2(toDoor.x, toDoor.z)).magnitude;
-
-                if (distToDoor < 2.0f && dot < 0.75f)
+                if (!doorPassable)
                 {
-                    inDoorwayTransit = true;
-                    doorwayMid = door;
-                    doorwayAxis = axis;
+                    inDoorwayTransit = false;
+                }
+                else
+                {
+                    Vector3 door = (CurrentRoom.Center + nextStepRoom.Center) * 0.5f;
+                    Vector3 axis = (nextStepRoom.Center - CurrentRoom.Center).normalized;
+
+                    Vector3 toDoor = transform.position - door;
+                    float dot = Vector3.Dot(toDoor, axis);
+                    float distToDoor = (new Vector2(toDoor.x, toDoor.z)).magnitude;
+
+                    if (distToDoor < 2.0f && dot < 0.75f)
+                    {
+                        inDoorwayTransit = true;
+                        doorwayMid = door;
+                        doorwayAxis = axis;
+                    }
                 }
             }
 

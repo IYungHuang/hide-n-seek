@@ -110,6 +110,25 @@ namespace HideNSeek
         public bool IsBarricaded => Model != null && Model.IsBarricaded;
         public int BarricadeHealth => Model != null ? Model.BarricadeHealth : 0;
 
+        /// <summary>
+        /// Whether the oni can physically pass through this doorway.
+        /// Turnstiles, closed roll-up grates, and sealed bulkhead blast doors are impassable.
+        /// </summary>
+        public bool CanOniPass()
+        {
+            switch (Kind)
+            {
+                case DoorKind.TurnstileGate:
+                    return false;
+                case DoorKind.RollupGrate:
+                    return IsGrateLifted;
+                case DoorKind.BulkheadDoor:
+                    return IsBulkheadOpen || bulkheadTargetOpen;
+                default:
+                    return true;
+            }
+        }
+
         private GameObject barricadeVisual;
 
         public void InstallBarricade(int hits = 3)

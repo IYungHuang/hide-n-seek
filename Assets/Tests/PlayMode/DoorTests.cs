@@ -852,5 +852,52 @@ namespace HideNSeek.Tests
             Object.Destroy(floor);
             Object.Destroy(turnstileObj);
         }
+
+        [UnityTest]
+        public IEnumerator OniPathfindingReroutesAroundImpassableDoors()
+        {
+            yield return Setup();
+
+            // Pick a door between Room A and Room B
+            Door testDoor = map.Doors[0];
+            RoomId roomA = testDoor.RoomA;
+            RoomId roomB = testDoor.RoomB;
+
+            // Initially standard door is passable
+            Assert.IsTrue(testDoor.CanOniPass());
+            Assert.IsTrue(map.CanOniPassBetween(roomA, roomB));
+
+            // Set door to Turnstile (always impassable to Oni)
+            DoorDefinition def = new DoorDefinition { OpeningWidth = 1.9f };
+            testDoor.BuildTurnstile(def, roomA, roomB, testDoor.Midpoint, testDoor.Direction, testDoor.Normal, 2.7f, map.NoiseLog);
+            Assert.IsFalse(testDoor.CanOniPass());
+            Assert.IsFalse(map.CanOniPassBetween(roomA, roomB));
+
+            // Pathfinding from roomA to roomB must NOT return roomB as next step (must detour or return alternate route)
+            bool found = RoomPathing.TryNextStep(map.Layout, roomA, roomB, out RoomId step, (a, b) => map.CanOniPassBetween(a, b));
+            if (found)
+            {
+                Assert.AreNotEqual(roomB, step, "Oni pathfinding must detour around impassable turnstile gate instead of stepping straight through");
+            }
+
+            // Now test RollupGrate: closed vs lifted
+            testDoor.BuildRollupGrate(def, roomA, roomB, testDoor.Midpoint, testDoor.Direction, testDoor.Normal, 2.7f, map.NoiseLog);
+            Assert.IsFalse(testDoor.CanOniPass(), "Closed rollup grate is impassable to oni");
+            Assert.IsFalse(map.CanOniPassBetween(roomA, roomB));
+
+            // Lift grate: becomes passable
+            PlayerRig rig = player.GetComponent<PlayerRig>();
+            testDoor.SetBodies(new IDoorBody[] { player });
+            rig.Inventory.AddKeyItem(PickupType.ManualCrank);
+            player.Teleport(testDoor.Midpoint - testDoor.Normal * 0.8f);
+            float startCrankTime = Time.time;
+            while (!testDoor.IsGrateLifted && Time.time - startCrankTime < 3.0f)
+            {
+                input.Current = new PlayerInputFrame { Interact = true };
+                yield return null;
+            }
+            Assert.IsTrue(testDoor.CanOniPass(), "Lifted rollup grate is passable to oni");
+            Assert.IsTrue(map.CanOniPassBetween(roomA, roomB));
+        }
     }
 }

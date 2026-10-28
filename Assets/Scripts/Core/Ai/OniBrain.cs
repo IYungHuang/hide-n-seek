@@ -60,6 +60,12 @@ namespace HideNSeek.Core
         /// </summary>
         public bool AtAmbushSpot { get; set; } = true;
 
+        /// <summary>
+        /// Optional predicate determining whether an edge between two rooms can be traversed by this oni.
+        /// Used to reroute around closed bulkhead blast doors, turnstiles, or roll-up grates.
+        /// </summary>
+        public System.Func<RoomId, RoomId, bool> CanTraverseEdge { get; set; }
+
         /// <param name="intel">Belief and ambush data shared by every oni; null makes a private one this brain advances itself.</param>
         public OniBrain(IMapLayout layout, IRandom random, OniTuning tuning, OniIntel intel = null, int oniId = 0)
         {
@@ -419,7 +425,10 @@ namespace HideNSeek.Core
             if (State == OniState.Chase && targetIndex >= 0)
             {
                 PlayerObservation target = players[targetIndex];
-                if (IsSameRoom(target) || (target.Visible && target.Distance <= tuning.DirectPursuitRange))
+                bool canDirectPursue = IsSameRoom(target) ||
+                    (target.Visible && target.Distance <= tuning.DirectPursuitRange &&
+                     (CanTraverseEdge == null || CanTraverseEdge(currentRoom, target.Room)));
+                if (canDirectPursue)
                 {
                     intent.PursueDirect = true;
                     return intent;
@@ -560,7 +569,7 @@ namespace HideNSeek.Core
         {
             int steps = 0;
             RoomId at = from;
-            while (at != to && steps < 64 && RoomPathing.TryNextStep(layout, at, to, out at))
+            while (at != to && steps < 64 && RoomPathing.TryNextStep(layout, at, to, out at, CanTraverseEdge))
             {
                 steps++;
             }
@@ -571,7 +580,7 @@ namespace HideNSeek.Core
         private RoomId NextStepToward(RoomId destination)
         {
             if (destination != currentRoom &&
-                RoomPathing.TryNextStep(layout, currentRoom, destination, out RoomId step))
+                RoomPathing.TryNextStep(layout, currentRoom, destination, out RoomId step, CanTraverseEdge))
             {
                 return step;
             }
@@ -582,7 +591,25 @@ namespace HideNSeek.Core
         private RoomId? RandomNeighbor()
         {
             IReadOnlyList<RoomId> neighbors = layout.Neighbors(currentRoom);
-            return neighbors.Count == 0 ? (RoomId?)null : neighbors[random.NextInt(neighbors.Count)];
+            if (neighbors.Count == 0) return null;
+
+            if (CanTraverseEdge != null)
+            {
+                List<RoomId> traversable = new List<RoomId>(neighbors.Count);
+                for (int i = 0; i < neighbors.Count; i++)
+                {
+                    if (CanTraverseEdge(currentRoom, neighbors[i]))
+                    {
+                        traversable.Add(neighbors[i]);
+                    }
+                }
+                if (traversable.Count > 0)
+                {
+                    return traversable[random.NextInt(traversable.Count)];
+                }
+            }
+
+            return neighbors[random.NextInt(neighbors.Count)];
         }
 
         private void NoteSensed(RoomId playerRoom)
@@ -678,7 +705,7 @@ namespace HideNSeek.Core
             }
 
             scratch.Clear();
-            RoomPathing.CollectWithin(layout, searchCenter.Value, 0, tuning.SearchRadiusRooms, scratch);
+            RoomPathing.CollectWithin(layout, searchCenter.Value, 0, tuning.SearchRadiusRooms, scratch, CanTraverseEdge);
             scratch.Remove(currentRoom);
             return scratch.Count == 0 ? (RoomId?)null : scratch[random.NextInt(scratch.Count)];
         }
@@ -695,7 +722,7 @@ namespace HideNSeek.Core
             }
 
             scratch.Clear();
-            RoomPathing.CollectWithin(layout, currentRoom, tuning.PatrolMinRooms, tuning.PatrolMaxRooms, scratch);
+            RoomPathing.CollectWithin(layout, currentRoom, tuning.PatrolMinRooms, tuning.PatrolMaxRooms, scratch, CanTraverseEdge);
             return scratch.Count == 0 ? RandomNeighbor() : scratch[random.NextInt(scratch.Count)];
         }
     }

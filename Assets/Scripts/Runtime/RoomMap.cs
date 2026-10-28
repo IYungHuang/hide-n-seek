@@ -47,6 +47,27 @@ namespace HideNSeek
             }
         }
 
+        /// <summary>Finds the door connecting room A and room B, if one exists.</summary>
+        public Door GetDoorBetween(RoomId a, RoomId b)
+        {
+            for (int i = 0; i < Doors.Count; i++)
+            {
+                Door d = Doors[i];
+                if (d != null && ((d.RoomA == a && d.RoomB == b) || (d.RoomA == b && d.RoomB == a)))
+                {
+                    return d;
+                }
+            }
+            return null;
+        }
+
+        /// <summary>Whether an oni can physically pass through the door connecting room A and room B.</summary>
+        public bool CanOniPassBetween(RoomId a, RoomId b)
+        {
+            Door door = GetDoorBetween(a, b);
+            return door == null || door.CanOniPass();
+        }
+
         /// <summary>The prop blocks standing in a room, in world x/z with heights above the floor.</summary>
         public IReadOnlyList<PropBox> PropsIn(RoomId room) =>
             props.TryGetValue(room, out List<PropBox> list) ? list : NoProps;
