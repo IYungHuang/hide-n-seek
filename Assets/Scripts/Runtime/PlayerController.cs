@@ -501,6 +501,7 @@ namespace HideNSeek
             {
                 character.height = height;
                 character.center = new Vector3(0f, height * 0.5f, 0f);
+                character.stepOffset = Mathf.Min(0.3f, height * 0.15f);
             }
 
             if (Cam != null)

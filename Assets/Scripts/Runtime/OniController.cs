@@ -138,7 +138,7 @@ namespace HideNSeek
         private readonly List<DoorNoise> doorNoises = new List<DoorNoise>();
         private float scanBaseYaw;
         private CapsuleCollider bodyShape;
-        private readonly Collider[] sceneryHits = new Collider[16];
+        private readonly Collider[] sceneryHits = new Collider[64];
         private float scanTime;
         private RoomMap map;
         private OniBrain brain;
@@ -643,17 +643,25 @@ namespace HideNSeek
                 for (int i = 0; i < count; i++)
                 {
                     Collider other = sceneryHits[i];
-                    // Walls, doorposts and tall wall obstacles (bulkhead doors, roll-up grates, turnstiles) always stop the oni;
+                    if (other.name.StartsWith("FallenDoorFrame"))
+                    {
+                        continue;
+                    }
+
+                    if (other.transform.IsChildOf(transform) || other.transform == transform)
+                    {
+                        continue;
+                    }
+
+                    // Walls, doorposts and special door barriers (bulkhead, grate, turnstile) always stop the oni;
                     // a swinging door leaf only does while it is solid (jammed by something behind it) or opened wide.
                     bool solidLeaf = other.name.StartsWith("Leaf") &&
                                      (other.gameObject.layer != Door.LeafLayer || OpenedWide(other));
-                    bool isWallObstacle = other.gameObject.layer == GrayboxLayers.TallWall ||
-                                          other.name.StartsWith("Wall") ||
+                    bool isWallObstacle = other.name.StartsWith("Wall") ||
                                           other.name.StartsWith("DoorPost") ||
                                           other.name.StartsWith("Bulkhead") ||
                                           other.name.StartsWith("Grate") ||
-                                          other.name.StartsWith("Turnstile") ||
-                                          other.name.StartsWith("Oni");
+                                          other.name.StartsWith("Turnstile");
                     if (!isWallObstacle && !other.name.StartsWith("Prop") && !solidLeaf)
                     {
                         continue;

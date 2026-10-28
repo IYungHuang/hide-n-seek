@@ -85,6 +85,7 @@ namespace HideNSeek
         private Material rfidScreenMat;
         private Material fuseIndicatorMat;
         private bool lastBulkheadInteract = false;
+        private BoxCollider bulkheadSolidBarrier;
 
         public RoomId RoomA { get; private set; }
         public RoomId RoomB { get; private set; }
@@ -846,31 +847,31 @@ namespace HideNSeek
             grateMovingRoot = movingObj.transform;
 
             // Moving Grate Bars:
-            // Top crossbar at y = 2.3f
-            CreateCube("Crossbar_Top", new Vector3(0f, 2.3f, 0f), new Vector3(halfWidth * 2f - 0.08f, 0.06f, 0.06f), steelMat, false, default, grateMovingRoot);
-            // Middle crossbar at y = 1.45f
-            CreateCube("Crossbar_Mid", new Vector3(0f, 1.45f, 0f), new Vector3(halfWidth * 2f - 0.08f, 0.05f, 0.05f), steelMat, false, default, grateMovingRoot);
-            // Bottom heavy reinforced footer beam at y = 0.72m
-            CreateCube("Footer_Beam", new Vector3(0f, 0.72f, 0f), new Vector3(halfWidth * 2f - 0.08f, 0.08f, 0.08f), hazardMat, false, default, grateMovingRoot);
+            // Top crossbar at y = 2.35f
+            CreateCube("Crossbar_Top", new Vector3(0f, 2.35f, 0f), new Vector3(halfWidth * 2f - 0.08f, 0.06f, 0.06f), steelMat, false, default, grateMovingRoot);
+            // Middle crossbar at y = 1.90f
+            CreateCube("Crossbar_Mid", new Vector3(0f, 1.90f, 0f), new Vector3(halfWidth * 2f - 0.08f, 0.05f, 0.05f), steelMat, false, default, grateMovingRoot);
+            // Bottom heavy reinforced footer beam at y = 1.45m
+            CreateCube("Footer_Beam", new Vector3(0f, 1.45f, 0f), new Vector3(halfWidth * 2f - 0.08f, 0.08f, 0.08f), hazardMat, false, default, grateMovingRoot);
 
             // 9 Vertical Cold-Rolled Steel Bars (spaced across 1.68m)
             float rodSpan = 1.68f;
             int rodCount = 9;
             float rodStep = rodSpan / (rodCount - 1);
-            float rodH = 2.3f - 0.72f;
-            float rodMidY = 0.72f + rodH * 0.5f;
+            float rodH = 2.35f - 1.45f;
+            float rodMidY = 1.45f + rodH * 0.5f;
             for (int r = 0; r < rodCount; r++)
             {
                 float rx = -rodSpan * 0.5f + r * rodStep;
                 CreateCylinder("Grate_Rod_" + r, new Vector3(rx, rodMidY, 0f), new Vector3(0.035f, rodH * 0.5f, 0.035f), steelMat, false, default, grateMovingRoot);
             }
 
-            // Grate Solid Collider (Spans from y = 0.72m up to y = 2.45m; leaving 0m..0.72m clear for sliding!)
+            // Grate Solid Collider (Spans from y = 1.45m up to y = 2.55m; leaving 0m..1.45m clear for crouch-walk & sliding!)
             GameObject colObj = new GameObject("Wall_Grate_Collider");
             colObj.transform.SetParent(grateMovingRoot, false);
-            colObj.transform.localPosition = new Vector3(0f, 1.58f, 0f);
+            colObj.transform.localPosition = new Vector3(0f, 2.00f, 0f);
             BoxCollider grateCol = colObj.AddComponent<BoxCollider>();
-            grateCol.size = new Vector3(halfWidth * 2f - 0.05f, 1.72f, 0.24f);
+            grateCol.size = new Vector3(halfWidth * 2f - 0.05f, 1.10f, 0.40f);
             colObj.layer = GrayboxLayers.TallWall;
         }
 
@@ -925,7 +926,7 @@ namespace HideNSeek
                     grateLiftProgress = Mathf.Clamp01(crankInteractionTimer / CrankDuration);
                     if (grateMovingRoot != null)
                     {
-                        grateMovingRoot.localPosition = Vector3.up * (grateLiftProgress * 1.8f);
+                        grateMovingRoot.localPosition = Vector3.up * (grateLiftProgress * 1.35f);
                         Physics.SyncTransforms();
                     }
 
@@ -955,6 +956,10 @@ namespace HideNSeek
         {
             if (Kind != DoorKind.BulkheadDoor) return;
             bulkheadTargetOpen = open;
+            if (bulkheadSolidBarrier != null)
+            {
+                bulkheadSolidBarrier.enabled = !open;
+            }
             if (rfidScreenMat != null)
             {
                 rfidScreenMat.color = bulkheadTargetOpen ? new Color(0.2f, 1f, 0.4f) :
@@ -1072,6 +1077,15 @@ namespace HideNSeek
             BoxCollider colR = rightObj.AddComponent<BoxCollider>();
             colR.size = new Vector3(0.95f, 2.45f, 0.28f);
             rightObj.layer = GrayboxLayers.TallWall;
+
+            // 7. Unified Solid Barrier Collider across the entire door opening (No center seam, 0.8m thick!)
+            GameObject barrierObj = new GameObject("Wall_Bulkhead_Barrier");
+            barrierObj.transform.SetParent(transform, false);
+            barrierObj.transform.localPosition = new Vector3(0f, height * 0.5f, 0f);
+            BoxCollider barrierCol = barrierObj.AddComponent<BoxCollider>();
+            barrierCol.size = new Vector3(halfWidth * 2f + 0.1f, height, 0.8f);
+            barrierObj.layer = GrayboxLayers.TallWall;
+            bulkheadSolidBarrier = barrierCol;
         }
 
         private void UpdateBulkheadDoor()
@@ -1189,6 +1203,10 @@ namespace HideNSeek
                 {
                     bulkheadRightLeaf.localPosition = new Vector3(0.47f + slideOffset, 1.25f, 0f);
                 }
+                if (bulkheadSolidBarrier != null)
+                {
+                    bulkheadSolidBarrier.enabled = bulkheadSlideProgress < 0.95f;
+                }
                 Physics.SyncTransforms();
             }
         }
@@ -1202,7 +1220,16 @@ namespace HideNSeek
             obj.transform.localScale = localScale;
             if (localRot != default) obj.transform.localRotation = localRot;
             obj.GetComponent<Renderer>().sharedMaterial = mat;
-            if (!addCollider) Destroy(obj.GetComponent<Collider>());
+            Collider col = obj.GetComponent<Collider>();
+            if (col != null)
+            {
+                if (!addCollider)
+                {
+                    col.enabled = false;
+                    if (Application.isPlaying) Destroy(col);
+                    else DestroyImmediate(col);
+                }
+            }
             return obj;
         }
 
@@ -1215,7 +1242,16 @@ namespace HideNSeek
             obj.transform.localScale = localScale;
             if (localRot != default) obj.transform.localRotation = localRot;
             obj.GetComponent<Renderer>().sharedMaterial = mat;
-            if (!addCollider) Destroy(obj.GetComponent<Collider>());
+            Collider col = obj.GetComponent<Collider>();
+            if (col != null)
+            {
+                if (!addCollider)
+                {
+                    col.enabled = false;
+                    if (Application.isPlaying) Destroy(col);
+                    else DestroyImmediate(col);
+                }
+            }
             return obj;
         }
 

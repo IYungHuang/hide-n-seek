@@ -836,14 +836,14 @@ namespace HideNSeek
                     {
                         TacticalUI.DrawGlassPanel(gratePromptRect, new Color(0.04f, 0.14f, 0.18f, 0.95f), TacticalUI.CyanAccent, 2.0f);
                         GUI.Label(new Rect(gratePromptRect.x, gratePromptRect.y + 4f, gratePromptRect.width, 22f), "【長按 E】插入手動曲柄旋轉齒輪升起捲門", toastTitleStyle);
-                        GUI.Label(new Rect(gratePromptRect.x, gratePromptRect.y + 26f, gratePromptRect.width, 22f), "或在衝刺中按跳【滑行鑽過門底】逃生！", toastDescStyle);
+                        GUI.Label(new Rect(gratePromptRect.x, gratePromptRect.y + 26f, gratePromptRect.width, 22f), "或【蹲下 C】/ 衝刺按跳【滑行鑽過門底】逃生！", toastDescStyle);
                     }
                 }
                 else
                 {
                     TacticalUI.DrawGlassPanel(gratePromptRect, new Color(0.18f, 0.08f, 0.02f, 0.95f), TacticalUI.AmberAccent, 2.0f);
                     GUI.Label(new Rect(gratePromptRect.x, gratePromptRect.y + 4f, gratePromptRect.width, 22f), "【重型格柵捲門】需搜尋【⚙️ 手動曲柄】升起", toastTitleStyle);
-                    GUI.Label(new Rect(gratePromptRect.x, gratePromptRect.y + 26f, gratePromptRect.width, 22f), "或在衝刺中按跳【滑行鑽過門底 0.6m 縫隙】脫逃！", toastDescStyle);
+                    GUI.Label(new Rect(gratePromptRect.x, gratePromptRect.y + 26f, gratePromptRect.width, 22f), "或【蹲下 C】/ 衝刺按跳【滑行鑽過門底 1.2m 縫隙】脫逃！", toastDescStyle);
                 }
             }
 

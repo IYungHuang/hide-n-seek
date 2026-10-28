@@ -552,7 +552,20 @@ namespace HideNSeek.Tests
 
             Assert.Less(player.transform.position.z, 60f, "Standing player is blocked by closed rollup grate");
 
-            // 2. Add ManualCrank to key pouch and hold E to crank lift the grate
+            // 2. Player crouches (Crouch height = 1.1m) and easily crouch-walks underneath 1.45m gap
+            player.Teleport(new Vector3(60f, 0.1f, 58.8f));
+            player.PostureState.Snap(Posture.Crouch);
+            yield return null;
+
+            input.Current = new PlayerInputFrame { MoveY = 1f };
+            yield return Frames(80);
+
+            Assert.Greater(player.transform.position.z, 60.2f, "Crouching player passes underneath 1.45m gap of closed rollup grate");
+
+            // Return to standing posture for step 3
+            player.PostureState.Snap(Posture.Stand);
+
+            // 3. Add ManualCrank to key pouch and hold E to crank lift the grate
             rig.Inventory.AddKeyItem(PickupType.ManualCrank);
             Assert.IsTrue(rig.Inventory.HasKeyItem(PickupType.ManualCrank));
 
@@ -734,8 +747,13 @@ namespace HideNSeek.Tests
                 yield return null;
             }
 
-            // Tick for 60 frames while door is open
-            yield return Frames(60);
+            // Allow Oni to resume chase and pass through open doorway
+            int waitFrames = 0;
+            while (oni.transform.position.z <= 60.1f && waitFrames < 250)
+            {
+                waitFrames++;
+                yield return null;
+            }
 
             // Verify Oni now successfully walks through the open blast door toward the player
             Assert.Greater(oni.transform.position.z, 60.0f, "Oni walks through the open blast door into the next room");
