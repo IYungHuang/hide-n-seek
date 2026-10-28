@@ -409,7 +409,7 @@
 ## B-018：復古工業監控視角與後處理風格化（Retro Industrial CRT & Atmospheric Visual Pipeline）
 
 - 日期：2026-10-28
-- 狀態：待排程（Backlog）
+- 狀態：已實作（已整合 `RetroIndustrialPostProcess.shader` 與 `RetroIndustrialCameraEffect.cs`，支援動態受傷心跳暗角與 10 秒警報色差放大，待實機試玩感受）
 - 來源：借鑑《Iron Curtain Call》獨特美學風格（30年代橡皮管卡通 / 1965荒誕冷戰）
 - 目標：為目前簡約純淨的灰盒與 PBR 迷宮注入濃烈的「冷戰廢土 / 絕密地下研究基地」視覺靈魂。
 

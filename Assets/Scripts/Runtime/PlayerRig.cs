@@ -15,6 +15,7 @@ namespace HideNSeek
         public PlayerStamina Stamina;
         public PlayerPeek Peek;
         public Camera Camera;
+        public RetroIndustrialCameraEffect PostProcess;
         public RoomMap Map;
         public Vector3 Spawn;
 

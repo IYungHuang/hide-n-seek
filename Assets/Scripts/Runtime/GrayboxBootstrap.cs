@@ -983,6 +983,9 @@ namespace HideNSeek
             rig.Stamina = player.GetComponent<PlayerStamina>();
             rig.Peek = peek;
             rig.Camera = camera;
+            RetroIndustrialCameraEffect postProcess = cameraObject.AddComponent<RetroIndustrialCameraEffect>();
+            postProcess.Setup(rig);
+            rig.PostProcess = postProcess;
             rig.Map = roomMap;
             rig.Spawn = spawn;
 
@@ -1005,6 +1008,8 @@ namespace HideNSeek
                 spectateCamera.rect = half;
                 spectateCamera.enabled = false;
                 rig.SpectateCamera = spectateCamera;
+                var spectatePost = spectate.AddComponent<RetroIndustrialCameraEffect>();
+                spectatePost.Setup(rig);
             }
 
             return rig;
