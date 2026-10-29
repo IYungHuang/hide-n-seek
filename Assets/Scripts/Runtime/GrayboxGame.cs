@@ -53,6 +53,7 @@ namespace HideNSeek
 
         private CoopRound round;
         private Coroutine resetRoutine;
+        private bool metricsWritten;
         private int leftIntermissionFrame = -1;
 
         /// <summary>The intermission closed this frame; the key press that closed it must not also ready up the preview.</summary>
@@ -176,6 +177,7 @@ namespace HideNSeek
 
         public void QuitGame()
         {
+            FinishFloor(FloorOutcome.Abandoned);
             Time.timeScale = 1f;
 #if UNITY_EDITOR
             UnityEditor.EditorApplication.isPlaying = false;
@@ -258,6 +260,7 @@ namespace HideNSeek
 
         private void TriggerFloorClear(string outcomeMessage = null)
         {
+            FinishFloor(FloorOutcome.Cleared);
             RoundOver = true;
             if (Run != null)
             {
@@ -478,6 +481,7 @@ namespace HideNSeek
             RoundOver = false;
             round = null;
             Stats.Reset();
+            metricsWritten = false;
 
             if (Map != null)
             {
@@ -517,6 +521,27 @@ namespace HideNSeek
             }
         }
 
+        /// <summary>Records how the floor ended and appends its CSV row, once per floor. Floors nobody played (no seconds) write nothing.</summary>
+        private void FinishFloor(FloorOutcome outcome)
+        {
+            if (metricsWritten || Stats.Seconds <= 0f)
+            {
+                return;
+            }
+
+            metricsWritten = true;
+            Stats.SetOutcome(outcome);
+            FloorMetricsContext context = new FloorMetricsContext
+            {
+                Timestamp = System.DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ssZ", System.Globalization.CultureInfo.InvariantCulture),
+                RunSeed = Run != null ? Run.MasterSeed : 0UL,
+                Floor = Run != null ? Run.CurrentFloor : 1,
+                Difficulty = Run != null ? Run.Difficulty.Id : string.Empty,
+                Players = Mathf.Max(1, Players.Count),
+            };
+            FloorMetricsLog.Append(FloorMetricsCsv.Header, FloorMetricsCsv.Row(Stats, context));
+        }
+
         private void FinishCoopRound()
         {
             switch (Round.Outcome)
@@ -539,6 +564,7 @@ namespace HideNSeek
 
         private void EndRound(string message, bool won, float resetDelay)
         {
+            FinishFloor(won ? FloorOutcome.Cleared : FloorOutcome.Died);
             RoundOver = true;
             Message = message;
             if (GrayboxAudio.Instance != null)
@@ -586,6 +612,7 @@ namespace HideNSeek
                 return;
             }
 
+            FinishFloor(FloorOutcome.Abandoned);
             if (resetRoutine != null)
             {
                 StopCoroutine(resetRoutine);
@@ -732,6 +759,7 @@ namespace HideNSeek
 
         public void ResetRound()
         {
+            FinishFloor(FloorOutcome.Abandoned);
             if (resetRoutine != null)
             {
                 StopCoroutine(resetRoutine);
@@ -775,6 +803,7 @@ namespace HideNSeek
 
             round = null;
             Stats.Reset();
+            metricsWritten = false;
 
             if (Map != null)
             {

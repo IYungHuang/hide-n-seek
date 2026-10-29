@@ -82,6 +82,11 @@ namespace HideNSeek
             ReleaseCurrentRoom();
 
             CurrentRoom = room;
+            if (GrayboxGame.Instance != null)
+            {
+                GrayboxGame.Instance.Stats.EnterRoom(room.Coord.x * 10007 + room.Coord.y);
+            }
+
             Cycle.Reset();
             nextDamageAt = 0f;
         }

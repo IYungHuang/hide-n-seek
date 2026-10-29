@@ -286,5 +286,59 @@ namespace HideNSeek.Tests
             Assert.AreEqual(0f, pool.Current);
             Assert.AreEqual(0f, pool.Drain(-5f));
         }
+
+        /// <summary>Playtest 2026-10-29: nobody could get free. A rested player pushing the right way must manage it, even without sprint.</summary>
+        [Test]
+        public void ARestedPlayerWalkingAwayEscapesAStandardOni()
+        {
+            var tuning = new GrabTuning();
+            var s = new GrabStruggle(tuning.FullGrip(BodySpec.Oni().DriveForce), tuning);
+            while (s.Phase == GrabPhase.Holding)
+            {
+                s.Step(Input(Away, force: BodySpec.Player().DriveForce));
+            }
+
+            Assert.AreEqual(GrabPhase.Escaped, s.Phase);
+        }
+
+        [Test]
+        public void ASpentPlayerWalkingIsKnockedDown()
+        {
+            var tuning = new GrabTuning();
+            var s = new GrabStruggle(tuning.FullGrip(BodySpec.Oni().DriveForce), tuning);
+            while (s.Phase == GrabPhase.Holding)
+            {
+                s.Step(Input(Away, force: Effort.DriveForce(BodySpec.Player().DriveForce, 0f)));
+            }
+
+            Assert.AreEqual(GrabPhase.KnockedDown, s.Phase);
+        }
+
+        [Test]
+        public void ASpentPlayerSprintingAwayStillEscapes()
+        {
+            var tuning = new GrabTuning();
+            var s = new GrabStruggle(tuning.FullGrip(BodySpec.Oni().DriveForce), tuning);
+            while (s.Phase == GrabPhase.Holding)
+            {
+                s.Step(Input(Away, true, Effort.DriveForce(BodySpec.Player().DriveForce, 0.2f)));
+            }
+
+            Assert.AreEqual(GrabPhase.Escaped, s.Phase);
+        }
+
+        [Test]
+        public void ProgressRateIsZeroWhenPushingTowardTheOni()
+        {
+            var s = Make();
+            s.Step(Input(new Planar(0f, -1f), true));
+            Assert.AreEqual(0f, s.ProgressRate);
+            for (int i = 0; i < 30; i++)
+            {
+                s.Step(Input(Away, true));
+            }
+
+            Assert.Greater(s.ProgressRate, 0f);
+        }
     }
 }

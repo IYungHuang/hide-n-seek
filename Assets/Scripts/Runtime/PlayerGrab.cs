@@ -50,6 +50,16 @@ namespace HideNSeek
         /// <summary>How many times the oni's grip went loose in this grab (each one is marked by a sound and a rumble).</summary>
         public int LooseCues { get; private set; }
 
+        /// <summary>Strained-breath cues played this grab (pushing that gains ground).</summary>
+        public int EffortCues { get; private set; }
+
+        public const float EffortCueSeconds = 0.25f;
+
+        /// <summary>How far past neutral the view leans away from the oni when escape is near (share of the pull drift).</summary>
+        public const float EscapeLean = 0.6f;
+
+        private float nextEffortCueAt;
+
         /// <summary>The player was nearly out of breath when grabbed: a knockdown will not get up (shown on the panel).</summary>
         public bool TooTired { get; private set; }
 
@@ -112,9 +122,11 @@ namespace HideNSeek
 
             GrabbedBy = oni;
             LooseCues = 0;
+            EffortCues = 0;
+            nextEffortCueAt = 0f;
             wasLoose = false;
             Style = GrabStyleRules.For(oni.Body, oni.GrabStyleTuning);
-            Struggle = new GrabStruggle(oni.Body.DriveForce, Tuning, Style);
+            Struggle = new GrabStruggle(Tuning.FullGrip(oni.Body.DriveForce), Tuning, Style);
             LastFlung = false;
             dragTellCued = false;
             dragStarted = false;
@@ -122,6 +134,7 @@ namespace HideNSeek
             IsKnockedDown = false;
             PullDirection = FlatToward(oni);
             oni.BeginHolding(player);
+            GrayboxGame.Instance?.Stats.AddGrab();
             return true;
         }
 
@@ -144,7 +157,7 @@ namespace HideNSeek
 
             Struggle.BreakFree();
             player.Health.Apply(DamageEvent.FromContact(DamageTier.Graze, 0f, "oni", GrabbedBy.DamageTuning));
-            Escape();
+            Escape(true);
             return true;
         }
 
@@ -248,8 +261,11 @@ namespace HideNSeek
                 Pull(GrabbedBy);
             }
 
-            SetPull(transform.InverseTransformDirection(PullDirection) * (PlayerCameraBob.PullDrift * (1f - Struggle.Progress)));
+            // As the player wins the view swings from the oni's pull to a lean away from it (spec 5.1: direction on the camera).
+            float lean = Mathf.Max(-EscapeLean, 1f - (1f + EscapeLean) * Struggle.Progress);
+            SetPull(transform.InverseTransformDirection(PullDirection) * (PlayerCameraBob.PullDrift * lean));
             MarkLooseMoment(player);
+            MarkEffort(player);
 
             if (Struggle.Phase == GrabPhase.Escaped)
             {
@@ -362,6 +378,7 @@ namespace HideNSeek
             }
 
             health.Apply(blow);
+            GrayboxGame.Instance?.Stats.AddFling();
             LastFlung = true;
             bool alive = player.IsActive;
             Clear();
@@ -391,6 +408,27 @@ namespace HideNSeek
             wasLoose = loose;
         }
 
+        /// <summary>
+        /// Pushing that gains ground is heard: a strained breath every <see cref="EffortCueSeconds"/>, louder as escape nears.
+        /// Silence means the push gets nothing (wrong way, or too weak against the grip). No on-screen prompt.
+        /// </summary>
+        private void MarkEffort(PlayerRig player)
+        {
+            if (Struggle.ProgressRate <= 0f || Time.time < nextEffortCueAt)
+            {
+                return;
+            }
+
+            nextEffortCueAt = Time.time + EffortCueSeconds;
+            EffortCues++;
+            if (GrayboxAudio.Instance != null)
+            {
+                GrayboxAudio.Instance.PlayStruggleEffort(player.Id, PlayerCount(), 0.25f + 0.6f * Struggle.Progress);
+            }
+
+            Pad()?.Rumble(0.15f + 0.35f * Struggle.Progress, 0.1f, 0.1f);
+        }
+
         private static int PlayerCount() => GrayboxGame.Instance != null ? GrayboxGame.Instance.Players.Count : 1;
 
         private PadSlotInput Pad() => Rig != null && Rig.Controller != null ? Rig.Controller.InputSource as PadSlotInput : null;
@@ -408,8 +446,9 @@ namespace HideNSeek
             }
         }
 
-        private void Escape()
+        private void Escape(bool byItem = false)
         {
+            GrayboxGame.Instance?.Stats.AddEscape(byItem);
             PlayerRig player = Rig;
             OniController oni = GrabbedBy;
             if (player != null && player.IsActive)
@@ -428,6 +467,7 @@ namespace HideNSeek
 
         private void KnockDown(PlayerRig player)
         {
+            GrayboxGame.Instance?.Stats.AddKnockdown();
             PlayerHealth health = player.Health;
             Stamina pool = player.Stamina.EnsurePool();
             KnockdownOutcome outcome = tutorialGrab

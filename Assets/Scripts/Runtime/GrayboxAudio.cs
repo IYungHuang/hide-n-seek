@@ -47,6 +47,7 @@ namespace HideNSeek
         private AudioClip itemPickup;
         private AudioClip elevatorStart;
         private AudioClip gripStrain;
+        private AudioClip struggleEffort;
         private AudioClip knockdown;
         private AudioClip dragTell;
         private AudioClip shoveThud;
@@ -93,6 +94,7 @@ namespace HideNSeek
             itemPickup = CreateItemPickup();
             elevatorStart = CreateElevatorStart();
             gripStrain = CreateGripStrain();
+            struggleEffort = CreateStruggleEffort();
             knockdown = CreateKnockdown();
             dragTell = CreateDragTell();
             shoveThud = CreateShoveThud();
@@ -109,7 +111,7 @@ namespace HideNSeek
             sirenSource.volume = 0.38f;
             sirenSource.clip = alarmSiren;
 
-            Debug.Log("Graybox audio ready: 16 procedural clips.");
+            Debug.Log("Graybox audio ready: 17 procedural clips.");
         }
 
         private void Update()
@@ -295,6 +297,12 @@ namespace HideNSeek
             PlayForPlayer(gripStrain, 0.6f, playerId, playerCount);
         }
 
+        /// <summary>The player's own strained breath while a push gains ground; <paramref name="volume"/> rises toward escape.</summary>
+        public void PlayStruggleEffort(int playerId, int playerCount, float volume)
+        {
+            PlayForPlayer(struggleEffort, Mathf.Clamp01(volume), playerId, playerCount);
+        }
+
         /// <summary>The heavy thud of being knocked down.</summary>
         public void PlayKnockdown(int playerId, int playerCount)
         {
@@ -342,6 +350,18 @@ namespace HideNSeek
                 float tone = Mathf.Sin(2f * Mathf.PI * 78f * wobble * time) * 0.55f + Mathf.Sin(2f * Mathf.PI * 156f * time) * 0.2f;
                 float noise = (float)(random.NextDouble() * 2.0 - 1.0) * 0.18f;
                 return (tone + noise) * envelope;
+            });
+        }
+
+        private static AudioClip CreateStruggleEffort()
+        {
+            System.Random random = new System.Random(217);
+            return CreateClip("StruggleEffort", 0.22f, time =>
+            {
+                float envelope = Mathf.Clamp01(time * 20f) * Mathf.Exp(-time * 9f);
+                float breath = (float)(random.NextDouble() * 2.0 - 1.0) * 0.5f;
+                float voice = Mathf.Sin(2f * Mathf.PI * 140f * time) * 0.25f;
+                return (breath + voice) * envelope;
             });
         }
 

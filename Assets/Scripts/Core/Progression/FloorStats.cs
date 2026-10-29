@@ -1,8 +1,12 @@
 using System;
+using System.Collections.Generic;
 
 namespace HideNSeek.Core
 {
     public enum DebriefGrade { S, A, B }
+
+    /// <summary>How a floor ended, for the playtest CSV.</summary>
+    public enum FloorOutcome { None, Cleared, Died, Abandoned }
 
     /// <summary>What happened on one floor, shown in the intermission's debrief. Cleared when a floor starts.</summary>
     public sealed class FloorStats
@@ -19,6 +23,31 @@ namespace HideNSeek.Core
         /// <summary>Items and key items picked up.</summary>
         public int ItemsCollected { get; private set; }
 
+        /// <summary>Distinct rooms any player entered, the spawn room included.</summary>
+        public int RoomsEntered => visitedRooms.Count;
+
+        public int ItemsUsed { get; private set; }
+
+        /// <summary>Oni touches that only grazed.</summary>
+        public int Grazes { get; private set; }
+
+        public int Grabs { get; private set; }
+
+        public int Knockdowns { get; private set; }
+
+        /// <summary>Struggle escapes, item escapes included.</summary>
+        public int Escapes { get; private set; }
+
+        public int ItemEscapes { get; private set; }
+
+        public int Flings { get; private set; }
+
+        public int Shoves { get; private set; }
+
+        public FloorOutcome Outcome { get; private set; }
+
+        readonly HashSet<int> visitedRooms = new HashSet<int>();
+
         public void Tick(float deltaTime)
         {
             if (deltaTime > 0f)
@@ -33,8 +62,50 @@ namespace HideNSeek.Core
 
         public void AddItem() => ItemsCollected++;
 
+        public void EnterRoom(int roomKey) => visitedRooms.Add(roomKey);
+
+        public void AddItemUsed() => ItemsUsed++;
+
+        public void AddGraze() => Grazes++;
+
+        public void AddGrab() => Grabs++;
+
+        public void AddKnockdown() => Knockdowns++;
+
+        public void AddEscape(bool byItem)
+        {
+            Escapes++;
+            if (byItem)
+            {
+                ItemEscapes++;
+            }
+        }
+
+        public void AddFling() => Flings++;
+
+        public void AddShove() => Shoves++;
+
+        /// <summary>The first outcome wins; later ones are ignored.</summary>
+        public void SetOutcome(FloorOutcome outcome)
+        {
+            if (Outcome == FloorOutcome.None)
+            {
+                Outcome = outcome;
+            }
+        }
+
         public void Reset()
         {
+            visitedRooms.Clear();
+            ItemsUsed = 0;
+            Grazes = 0;
+            Grabs = 0;
+            Knockdowns = 0;
+            Escapes = 0;
+            ItemEscapes = 0;
+            Flings = 0;
+            Shoves = 0;
+            Outcome = FloorOutcome.None;
             Seconds = 0f;
             Chases = 0;
             SpikeHits = 0;

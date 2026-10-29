@@ -69,6 +69,12 @@ namespace HideNSeek
         private float lastRatchetClickAngle;
         private BoxCollider turnstileOniBlocker;
 
+        /// <summary>Every solid bar of the turnstile (posts, comb, cage, wings); the oni blocker is separate.</summary>
+        private readonly List<Collider> turnstileBars = new List<Collider>();
+
+        /// <summary>Players who stepped in from the entry side and are still inside: the bars let them through.</summary>
+        private readonly HashSet<PlayerController> turnstilePassing = new HashSet<PlayerController>();
+
         // Rollup Grate fields
         private Transform grateMovingRoot;
         private float grateLiftProgress = 0f;
@@ -754,11 +760,20 @@ namespace HideNSeek
             oniCol.size = new Vector3(2.0f, height, 0.6f);
             oniObj.layer = GrayboxLayers.TallWall;
             turnstileOniBlocker = oniCol;
+            turnstileBars.Clear();
+            foreach (Collider bar in GetComponentsInChildren<Collider>(true))
+            {
+                if (bar != oniCol)
+                {
+                    turnstileBars.Add(bar);
+                }
+            }
         }
 
         private void UpdateTurnstile()
         {
             PruneDeadBodies();
+            UpdateTurnstilePassage();
 
             PlayerController targetPlayer = null;
             float closestDist = float.MaxValue;
@@ -781,7 +796,8 @@ namespace HideNSeek
             {
                 IgnorePlayerCollisionWithOniBlocker(targetPlayer);
                 Vector3 localPos = transform.InverseTransformPoint(targetPlayer.transform.position);
-                float fwdVel = Vector3.Dot(targetPlayer.Velocity, Normal);
+                // What the player presses with, not what it achieves: the bars stop the body until the rotor turns.
+                float fwdVel = Vector3.Dot(((IDoorBody)targetPlayer).Pressing, Normal);
 
                 // Player entering from Room A side (-Z) and pushing towards +Z
                 if (localPos.z < 0.25f && localPos.z > -1.4f && fwdVel > 0.02f)
@@ -820,6 +836,62 @@ namespace HideNSeek
                             GrayboxAudio.Instance.PlayDoorBarricade();
                         }
                     }
+                }
+            }
+        }
+
+        /// <summary>
+        /// One way: a player pressing in from the entry side (room A, -Z) passes through the bars until it is clear on the far
+        /// side; from the exit side the bars stay solid. Without this the wings stop the body before the rotor can turn.
+        /// </summary>
+        private void UpdateTurnstilePassage()
+        {
+            for (int i = 0; i < bodies.Count; i++)
+            {
+                if (!(bodies[i] is PlayerController pc))
+                {
+                    continue;
+                }
+
+                Vector3 local = transform.InverseTransformPoint(pc.transform.position);
+                bool inGate = Mathf.Abs(local.x) < 1.1f && local.z > -1.4f && local.z < TurnstileClearZ;
+                bool passing = turnstilePassing.Contains(pc);
+                if (!passing && inGate && local.z < 0f && Vector3.Dot(((IDoorBody)pc).Pressing, Normal) > 0.02f)
+                {
+                    passing = true;
+                    turnstilePassing.Add(pc);
+                    SetBarsIgnored(pc, true);
+                }
+                else if (passing && (!inGate || (local.z < -0.9f && Vector3.Dot(((IDoorBody)pc).Pressing, Normal) <= 0f)))
+                {
+                    // Out the far side, or backed out of the entry: the bars are solid for this player again.
+                    turnstilePassing.Remove(pc);
+                    SetBarsIgnored(pc, false);
+                }
+                else if (passing)
+                {
+                    // Re-applied every frame: a teleport or a disabled controller resets ignored pairs.
+                    SetBarsIgnored(pc, true);
+                }
+            }
+        }
+
+        /// <summary>Far enough past the gate (local +Z) that the body clears every bar.</summary>
+        private const float TurnstileClearZ = 1.1f;
+
+        private void SetBarsIgnored(PlayerController pc, bool ignored)
+        {
+            Collider body = pc != null ? pc.GetComponent<Collider>() : null;
+            if (body == null)
+            {
+                return;
+            }
+
+            foreach (Collider bar in turnstileBars)
+            {
+                if (bar != null)
+                {
+                    Physics.IgnoreCollision(body, bar, ignored);
                 }
             }
         }

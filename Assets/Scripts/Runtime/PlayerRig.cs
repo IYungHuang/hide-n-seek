@@ -389,6 +389,11 @@ namespace HideNSeek
                     break;
             }
 
+            if (used && GrayboxGame.Instance != null)
+            {
+                GrayboxGame.Instance.Stats.AddItemUsed();
+            }
+
             return used;
         }
 

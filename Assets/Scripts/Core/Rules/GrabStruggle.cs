@@ -19,7 +19,10 @@ namespace HideNSeek.Core
         public float RhythmSeconds = 0.9f;
         public float LowGripFraction = 0.4f;
         public float SprintBurst = 1.8f;
-        public float ProgressForcePerSecond = 300f;
+        public float ProgressForcePerSecond = 250f;
+
+        /// <summary>The oni's full grip as a share of its drive force: a hand holds less than a body pushes.</summary>
+        public float GripOfDrive = 0.8f;
         public float ObstacleGripFactor = 0.5f;
         public float StaminaPerSecond = 10f;
         public float SprintStaminaPerSecond = 25f;
@@ -33,6 +36,8 @@ namespace HideNSeek.Core
         public float ShoveGripFactor = 0.5f;
         public float ShoveGripSeconds = 1f;
         public float ShoveProgressCap = 0.95f;
+
+        public float FullGrip(float oniDriveForce) => oniDriveForce * GripOfDrive;
     }
 
     public struct StruggleInput
@@ -68,6 +73,9 @@ namespace HideNSeek.Core
         public float Elapsed { get; private set; }
         public float Progress { get; private set; }
         public float StaminaSpent { get; private set; }
+
+        /// <summary>Escape progress gained per second on the last step (0 when pushing gets nothing): the feedback reads it.</summary>
+        public float ProgressRate { get; private set; }
 
         public GrabStyle Style { get; }
 
@@ -123,6 +131,7 @@ namespace HideNSeek.Core
             obstacle = input.OniAgainstObstacle;
             float alignment = Alignment(input.Push, input.AwayFromOni);
             float cost = 0f;
+            float before = Progress;
             if (alignment > 0f)
             {
                 float push = input.PushForce * alignment * (input.Sprint ? tuning.SprintBurst : 1f);
@@ -131,6 +140,7 @@ namespace HideNSeek.Core
                 StaminaSpent += cost;
             }
 
+            ProgressRate = (Progress - before) / dt;
             Elapsed += dt;
             shoveTimer = Math.Max(0f, shoveTimer - dt);
             if (Style == GrabStyle.Mixed && !BoreDown && Elapsed >= tuning.MaxSeconds / 2f && Progress < tuning.MixedBearDownProgress)

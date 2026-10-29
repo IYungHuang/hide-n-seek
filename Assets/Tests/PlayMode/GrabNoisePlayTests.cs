@@ -115,7 +115,9 @@ namespace HideNSeek.Tests
             Assert.IsFalse(IsAlert(listener), "calm before the grab");
             oni.enabled = true;
             Assert.IsTrue(rig.Grab.Begin(oni, 0f));
-            yield return Seconds(1.5f);
+            // Short wait: the listener keeps patrolling, and given long enough it walks inside 12 m on its own.
+            yield return Seconds(0.5f);
+            Assert.Greater(Vector3.Distance(listener.transform.position, rig.transform.position), 12.5f, "still out of earshot");
             Assert.IsFalse(IsAlert(listener), "a struggle carries only 12 m");
         }
 

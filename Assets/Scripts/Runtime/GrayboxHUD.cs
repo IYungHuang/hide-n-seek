@@ -1164,7 +1164,7 @@ namespace HideNSeek
             Rect mid = new Rect(left.xMax + gap, bodyTop, colW, bodyH);
             Rect right = new Rect(mid.xMax + gap, bodyTop, colW, bodyH);
 
-            float debriefH = Mathf.Min(300f, bodyH * 0.55f);
+            float debriefH = Mathf.Min(340f, bodyH * 0.6f);
             DrawDebrief(new Rect(left.x, left.y, left.width, debriefH));
             DrawMedical(new Rect(left.x, left.y + debriefH + gap, left.width, left.height - debriefH - gap));
             DrawLoadout(mid);
@@ -1197,7 +1197,10 @@ namespace HideNSeek
             GUI.Label(new Rect(rect.x + 18f, y + line, rect.width - 140f, line), "遭鬼追逐　" + stats.Chases + " 次", pauseItemStyle);
             GUI.Label(new Rect(rect.x + 18f, y + line * 2f, rect.width - 140f, line), "觸發地刺　" + stats.SpikeHits + " 次", pauseItemStyle);
             GUI.Label(new Rect(rect.x + 18f, y + line * 3f, rect.width - 140f, line), "搜集道具　" + stats.ItemsCollected + " 件", pauseItemStyle);
-            GUI.Label(new Rect(rect.x + 18f, y + line * 4f + 6f, rect.width - 36f, line), "戰術評分 " + Mathf.RoundToInt(score) + " / 100", messageStyle);
+            GUI.Label(new Rect(rect.x + 18f, y + line * 4f, rect.width - 140f, line),
+                "被抓住　" + stats.Grabs + " 次（掙脫 " + stats.Escapes + "／撲倒 " + stats.Knockdowns + "）", pauseItemStyle);
+            GUI.Label(new Rect(rect.x + 18f, y + line * 5f, rect.width - 140f, line), "探索房間　" + stats.RoomsEntered + " 間", pauseItemStyle);
+            GUI.Label(new Rect(rect.x + 18f, y + line * 6f + 6f, rect.width - 36f, line), "戰術評分 " + Mathf.RoundToInt(score) + " / 100", messageStyle);
         }
 
         private void DrawMedical(Rect rect)

@@ -181,6 +181,7 @@ namespace HideNSeek
                 rig.Stamina.EnsurePool().Drain(Shove.StaminaCost);
                 rig.Controller.Stagger(Shove.StaggerSeconds, 0.5f);
                 (rig.Controller.InputSource as PadSlotInput)?.Rumble(0.6f, 0.3f, 0.2f);
+                GrayboxGame.Instance?.Stats.AddShove();
                 Holding.Grab.OnShoved(rig, progress);
             }
         }
@@ -1863,6 +1864,7 @@ namespace HideNSeek
                 {
                     if (rig.Health.Apply(DamageEvent.FromContact(DamageTier.Graze, momentum, "oni", DamageTuning)))
                     {
+                        GrayboxGame.Instance?.Stats.AddGraze();
                         rig.Controller.Stagger(0.4f, 0.5f);
                         rig.Controller.EmitNoise(1.5f);
                         // A swipe that only caught fingertips is quick to try again: pull the hand back and reach once more.

@@ -516,6 +516,39 @@ namespace HideNSeek.Tests
             Object.Destroy(turnstileObj);
         }
 
+        /// <summary>Playtest 2026-10-29: a player could not get through a turnstile from its entry side. Walking in must come out.</summary>
+        [UnityTest]
+        public IEnumerator APlayerWalksThroughATurnstileFromItsEntrySide([Values(-0.4f, 0f, 0.4f)] float lateral)
+        {
+            yield return Setup();
+
+            Vector3 mid = new Vector3(70f, 0f, 50f);
+            GameObject turnstileObj = new GameObject("TestTurnstilePass");
+            GameObject floor = GameObject.CreatePrimitive(PrimitiveType.Plane);
+            floor.transform.position = mid;
+            floor.transform.localScale = new Vector3(2f, 1f, 2f);
+            Door turnstile = turnstileObj.AddComponent<Door>();
+            turnstile.BuildTurnstile(new DoorDefinition { OpeningWidth = 1.8f }, new RoomId(0, 0), new RoomId(0, 1), mid, Vector3.right, Vector3.forward, 2.7f, map.NoiseLog);
+            turnstile.SetBodies(new IDoorBody[] { player });
+
+            player.Teleport(new Vector3(mid.x + lateral, 0.1f, mid.z - 1.6f));
+            player.transform.rotation = Quaternion.LookRotation(Vector3.forward);
+            Physics.SyncTransforms();
+            yield return null;
+
+            input.Current = new PlayerInputFrame { MoveY = 1f };
+            float until = Time.time + 5f;
+            while (Time.time < until && player.transform.position.z < mid.z + 1f)
+            {
+                yield return null;
+            }
+
+            Assert.Greater(player.transform.position.z, mid.z + 1f, "came out on the far side (lateral " + lateral + ")");
+
+            Object.Destroy(floor);
+            Object.Destroy(turnstileObj);
+        }
+
         [UnityTest]
         public IEnumerator RollupGrateSlideClearanceAndCrankLiftMechanics()
         {

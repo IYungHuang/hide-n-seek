@@ -16,6 +16,7 @@ namespace HideNSeek.Tests
             GrayboxBootstrap.PropsEnabled = false;
             GrayboxBootstrap.ArchetypesEnabled = false;
             PlayerCameraBob.Enabled = false;
+            FloorMetricsLog.PathOverride = System.IO.Path.Combine(UnityEngine.Application.temporaryCachePath, "test-playtest-metrics.csv");
         }
 
         [OneTimeTearDown]
@@ -25,6 +26,7 @@ namespace HideNSeek.Tests
             GrayboxBootstrap.PropsEnabled = true;
             GrayboxBootstrap.ArchetypesEnabled = true;
             PlayerCameraBob.Enabled = true;
+            FloorMetricsLog.PathOverride = null;
         }
     }
 }

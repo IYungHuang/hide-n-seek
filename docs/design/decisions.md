@@ -446,6 +446,7 @@
   - **一次一人**：一隻魔王同時只抓一位玩家（抓握中站著不動、面向玩家）；被抓或倒地的玩家不會被別的魔王抓；被抓者被拿出迷宮、回合重置或魔王消失，抓握都會乾淨結束。
   - **第一次被抓是教學**（§6.7）：每局第一次被抓會在畫面提示「被抓住了！往反方向推，在牠鬆手的瞬間衝刺」4 秒，撲倒傷害減半且一定爬得起來（不會因此歸零）；`RunState.HasBeenGrabbed` 記錄，新局重置。
 - 起始數值（都在調整類別 `GrabTuning`／`ContactTuning` 裡，待試玩與計畫 4 量測再調）：時限 2.5 秒、握力週期 0.9 秒、握力低點 40%、衝刺爆發 ×1.8、進度力 300、障礙握力 ×0.5（0.6 公尺內）、掙扎體力 10／衝刺 +25 每秒、最低體力成本 30、起身延遲 1.2 秒、魔王踉蹌 1.0／1.2 秒、擦撞踉蹌 0.4 秒／50% 速度、出手時間 0.25 秒、牢抓距離 1.0 公尺、橫越撕脫速度 3 m/s、擦撞後再出手 0.5 秒。魔王握力全力 = `BodySpec.DriveForce`，玩家推力 = `Effort.DriveForce`。
+- **試玩調整（2026-10-29，使用者同意方案 A＋B）**：試玩時一次都掙脫不了。改為魔王握力全力 = 0.8 × `BodySpec.DriveForce`（`GrabTuning.GripOfDrive`），進度力 300 → 250：體力充足、方向正確時不衝刺也掙脫得了，體力見底只走路會被撲倒，體力低但衝刺仍有機會。回饋：推力有進展時每 0.25 秒一聲用力的喘息（越接近掙脫越大聲）並輕震，推錯方向或推不動時沒有聲音；鏡頭從被拉向魔王逐漸變成往反方向傾。仍然沒有畫面按鍵提示。
 - 結構：Core `ContactRules`、`GrabStruggle`、`KnockdownRules`、`CaptureItemEffect`；Runtime `PlayerGrab`（掙扎與撲倒的場景轉接層，在 `PlayerController` 之後執行）、`OniController.TryCatch`（分級後擦撞或 `PlayerGrab.Begin`）、`PlayerCameraBob.ReduceMotion`／`ExternalPull`。
 - 原因：一次接觸就扣 20–30 HP 沒有張力；抓握讓「被抓」變成玩家還能反擊的局面，而且失敗理由看得見。
 - 備註：壓制階段、拖行、依身體決定的抓法、隊友協助與掙扎噪音額外吸引魔王屬於計畫 3；量測屬於計畫 4。
@@ -466,6 +467,17 @@
 - 結構：Core `GrabStyle`／`GrabStyleRules`／`GrabStyleTuning`、`GrabStruggle`（樣式、加壓、拖行階段、`Shove`）、`ShoveRules`／`ShoveTuning`、`OniBrain.FeelContact`；Runtime `PlayerGrab`（拖行、甩出、`OnShoved`、連鎖防護）、`OniController`（`DetectShoves`、`NoteHeldEscaped`、`DragMove`）、`GrayboxAudio.PlayDragTell/PlayShoveThud`。
 - 原因：不同身體的魔王該有不同的抓法，雙人時隊友要能出手但不能一推就救人，掙扎要有代價（被別隻魔王聽見）。
 - 備註：被抓者鏡頭受推撞的震動、依抓法的 HUD 提示尚未做；量測屬於計畫 4。
+
+### D-053：每層試玩數據（CSV）與存活估算
+
+- 日期：2026-10-29
+- 狀態：已確認並實作（捕捉機制設計文件 §6.8、§6.9，使用者 2026-10-29 同意「依照建議」），計畫 4 已實作
+- 內容：
+  - 每打完一層寫一列到存檔資料夾的 `playtest-metrics.csv`（Mac 版在 `Application.persistentDataPath`）：時間、進入房間數、撿與用道具數、追逐、地刺、擦過／抓住／撲倒／掙脫／道具脫困／甩出／推撞次數、結局（cleared／died／abandoned）、評分。每層只寫一次；沒玩過的層（選單、預覽）不寫；寫檔失敗只記警告、遊戲照常。
+  - 整理室戰報多顯示「被抓住 N 次（掙脫／撲倒）」與「探索房間 N 間」；**評分與評級公式不變**。
+  - 存活估算只是報告（`SurvivalEstimateReport`，寫到 `Logs/survival-estimate.md`），不用來決定數值。
+  - 手機觸控只做審閱文件，不寫觸控程式。
+- 原因：這次要解決的是「很快就結束」的節奏問題，需要看得到被抓是否仍是少數時刻、玩家是否更常探索。
 
 ## 暫緩
 
