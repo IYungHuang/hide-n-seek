@@ -31,6 +31,10 @@ namespace HideNSeek.Core
         private long handledNoiseId = -1;
         private bool alertPending;
         private int targetPlayerId = -1;
+        private int feltPlayerId = -1;
+        private int feltNow = -1;
+        private RoomId feltRoom;
+        private readonly List<PlayerObservation> feltScratch = new List<PlayerObservation>();
 
         private readonly OniIntel intel;
         private readonly bool ownsIntel;
@@ -96,6 +100,8 @@ namespace HideNSeek.Core
             handledNoiseId = -1;
             alertPending = false;
             targetPlayerId = -1;
+            feltPlayerId = -1;
+            feltNow = -1;
             sensedLastTick.Clear();
             sensedThisTick.Clear();
 
@@ -121,6 +127,16 @@ namespace HideNSeek.Core
             return pending;
         }
 
+        /// <summary>
+        /// This oni was touched by this player (a shove): for the next tick only it counts as having seen them, in the room
+        /// given. It never hands out later positions, and no other oni learns of it.
+        /// </summary>
+        public void FeelContact(int playerId, RoomId room)
+        {
+            feltPlayerId = playerId;
+            feltRoom = room;
+        }
+
         private static readonly List<DoorNoise> NoDoorNoises = new List<DoorNoise>();
 
         public OniIntent Tick(float deltaTime, RoomId oniRoom, IReadOnlyList<PlayerObservation> players)
@@ -133,6 +149,7 @@ namespace HideNSeek.Core
         {
             clock += deltaTime;
             currentRoom = oniRoom;
+            players = WithFeltContact(players);
             if (ownsIntel)
             {
                 intel.Advance(deltaTime);
@@ -180,6 +197,36 @@ namespace HideNSeek.Core
             }
 
             return intent;
+        }
+
+        private IReadOnlyList<PlayerObservation> WithFeltContact(IReadOnlyList<PlayerObservation> players)
+        {
+            feltNow = feltPlayerId;
+            if (feltPlayerId < 0)
+            {
+                return players;
+            }
+
+            feltScratch.Clear();
+            for (int i = 0; i < players.Count; i++)
+            {
+                if (players[i].PlayerId != feltPlayerId)
+                {
+                    feltScratch.Add(players[i]);
+                }
+            }
+
+            // Within arm's reach, in the room it was felt in: nothing about where the player goes next.
+            feltScratch.Add(new PlayerObservation
+            {
+                PlayerId = feltPlayerId,
+                Room = feltRoom,
+                Distance = 1f,
+                Visible = true,
+                NoiseLevel = 1f
+            });
+            feltPlayerId = -1;
+            return feltScratch;
         }
 
         private bool IsSameRoom(PlayerObservation p) => p.Room == currentRoom;
@@ -240,6 +287,9 @@ namespace HideNSeek.Core
                 int score = 0;
                 if (!sensedLastTick.Contains(p.PlayerId)) score += 2;
                 if (p.PlayerId == targetPlayerId) score += 1;
+
+                // A body just felt outranks anything merely noticed this tick.
+                if (p.PlayerId == feltNow) score += 4;
                 if (best < 0 || score > bestScore ||
                     (score == bestScore && p.Distance < players[best].Distance))
                 {

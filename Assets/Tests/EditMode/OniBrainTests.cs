@@ -28,6 +28,21 @@ namespace HideNSeek.Tests
         private static List<PlayerObservation> One(PlayerObservation p) => new List<PlayerObservation> { p };
 
         [Test]
+        public void FeltContactIsPursued()
+        {
+            OniBrain brain = NewBrain(1, new RoomId(1, 1));
+            brain.FeelContact(1, new RoomId(1, 1));
+            OniIntent intent = brain.Tick(Dt, new RoomId(1, 1), new List<PlayerObservation>());
+            Assert.AreEqual(OniState.Chase, intent.State);
+            Assert.AreEqual(1, intent.TargetPlayerId);
+
+            // It is a single moment: the next tick knows nothing more.
+            intent = brain.Tick(Dt, new RoomId(1, 1), new List<PlayerObservation>());
+            Assert.AreEqual(1, intent.TargetPlayerId);
+            Assert.IsFalse(intent.PursueDirect);
+        }
+
+        [Test]
         public void PlayerInSameRoomIsPursuedDirectly()
         {
             OniBrain brain = NewBrain(1, new RoomId(1, 1));

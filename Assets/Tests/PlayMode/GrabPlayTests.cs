@@ -447,7 +447,8 @@ namespace HideNSeek.Tests
             Assert.AreEqual(PlayerStatus.Alive, rig.Status, "stamina 10 would fail a real grab; the first one gets up");
             Assert.Greater(rig.Health.CurrentHealth, 50, "and hurts half as much");
 
-            // The second grab is a real one.
+            // The second grab is a real one (after the one-second guard that follows getting up).
+            yield return Seconds(1.1f);
             rig.Stamina.Pool.Drain(100f);
             Stand(rig, 1f, 0f);
             Assert.IsTrue(rig.Grab.Begin(oni, 0f));

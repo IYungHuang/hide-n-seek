@@ -31,6 +31,8 @@ namespace HideNSeek
         public BodySpec Body = BodySpec.Oni();
         public DamageTuning DamageTuning = new DamageTuning();
         public ContactTuning ContactTuning = new ContactTuning();
+        public GrabStyleTuning GrabStyleTuning = new GrabStyleTuning();
+        public ShoveTuning Shove = new ShoveTuning();
 
         /// <summary>Seconds after a graze before the next reach (a full grab uses <see cref="CatchCooldown"/>).</summary>
         public float GrazeCooldown = 0.5f;
@@ -63,7 +65,8 @@ namespace HideNSeek
         /// <summary>Standing still on purpose at an ambush spot.</summary>
         public bool IsHolding { get; private set; }
 
-        public OniIntent LastIntent { get; private set; }
+        /// <summary>What the brain last asked for (a grab reads its next room for the drag; tests may set it).</summary>
+        public OniIntent LastIntent { get; set; }
 
         /// <summary>True once the oni stands at its exact ambush spot (the hold timer runs from then).</summary>
         public bool IsAtAmbushSpot { get; private set; }
@@ -84,6 +87,102 @@ namespace HideNSeek
             planar = default;
             pressing = Vector3.zero;
             TriggerAttack();
+        }
+
+        /// <summary>The teammate who last shoved this oni while it held someone, and when.</summary>
+        public PlayerRig LastShover { get; private set; }
+
+        public float LastShoveAt { get; private set; } = -999f;
+
+        private readonly Dictionary<int, float> nextShoveAt = new Dictionary<int, float>();
+        private const float ShoveSlack = 0.2f;
+
+        /// <summary>
+        /// The held player got free: if a teammate shoved this oni a moment ago, the oni felt that body and turns on them.
+        /// Its own evidence only (the shover's room at this moment), and only while the shover is still in the maze.
+        /// </summary>
+        public void NoteHeldEscaped()
+        {
+            PlayerRig shover = LastShover;
+            LastShover = null;
+            if (shover == null || !shover.IsActive || brain == null || map == null ||
+                Time.time - LastShoveAt > Shove.RetargetWindowSeconds)
+            {
+                return;
+            }
+
+            brain.FeelContact(shover.Id, RoomMap.ToId(map.Nearest(shover.transform.position)));
+        }
+
+        /// <summary>The room the oni was heading for (its own next step), or null when that is the room it stands in.</summary>
+        public Room DragRoom()
+        {
+            if (map == null || CurrentRoom == null)
+            {
+                return null;
+            }
+
+            Room next = map.Get(LastIntent.NextRoom);
+            return next == null || next == CurrentRoom ? null : next;
+        }
+
+        /// <summary>Moves the oni along while it drags (walls and props still stop it); returns what it really moved.</summary>
+        public Vector3 DragMove(Vector3 delta)
+        {
+            Vector3 before = transform.position;
+            transform.position += delta;
+            ResolveScenery();
+            Vector3 moved = transform.position - before;
+            moved.y = 0f;
+            return moved;
+        }
+
+        /// <summary>Teammates running into the oni while it holds someone else shove it: it never frees by itself.</summary>
+        private void DetectShoves()
+        {
+            if (players == null || Holding == null || Holding.Grab == null)
+            {
+                return;
+            }
+
+            for (int i = 0; i < players.Count; i++)
+            {
+                PlayerRig rig = players[i];
+                if (rig == Holding || !rig.IsActive || (rig.Grab != null && rig.Grab.IsBusy) ||
+                    (nextShoveAt.TryGetValue(rig.Id, out float readyAt) && Time.time < readyAt))
+                {
+                    continue;
+                }
+
+                Vector3 toOni = transform.position - rig.transform.position;
+                toOni.y = 0f;
+                float distance = toOni.magnitude;
+                if (distance < 1e-4f || distance > Body.Radius + rig.Controller.Body.Radius + ShoveSlack)
+                {
+                    continue;
+                }
+
+                // The contact cancels the speed into the oni on the frame it lands: the impact speed is what the shover carried.
+                float closing = Vector3.Dot(rig.Controller.PlanarVelocity, toOni / distance);
+                if (rig.Controller.LastOniImpact == this && Time.time - rig.Controller.LastOniImpactAt <= 0.1f)
+                {
+                    closing = Mathf.Max(closing, rig.Controller.LastOniImpactSpeed);
+                }
+
+                float progress = ShoveRules.Progress(rig.Controller.Body.Mass, closing, Body.Mass, Shove);
+                if (progress <= 0f)
+                {
+                    continue;
+                }
+
+                nextShoveAt[rig.Id] = Time.time + Shove.CooldownSeconds;
+                LastShover = rig;
+                LastShoveAt = Time.time;
+                rig.Stamina.EnsurePool().Drain(Shove.StaminaCost);
+                rig.Controller.Stagger(Shove.StaggerSeconds, 0.5f);
+                (rig.Controller.InputSource as PadSlotInput)?.Rumble(0.6f, 0.3f, 0.2f);
+                Holding.Grab.OnShoved(rig, progress);
+            }
         }
 
         public void ReleaseHolding(PlayerRig rig)
@@ -290,6 +389,8 @@ namespace HideNSeek
             LastIntent = default;
             nextCatchAt = 0f;
             Holding = null;
+            LastShover = null;
+            nextShoveAt.Clear();
             nextVisionAt = 0f;
             canSeePlayer = false;
             PostureState.Snap(Posture.Stand);
@@ -490,6 +591,7 @@ namespace HideNSeek
         /// <summary>Holding a player: stand still, face them, and keep breathing hard (a grab is work).</summary>
         private void HoldPlayer()
         {
+            DetectShoves();
             Vector3 toHeld = Holding.transform.position - transform.position;
             toHeld.y = 0f;
             if (toHeld.sqrMagnitude > 1e-4f)
@@ -563,6 +665,7 @@ namespace HideNSeek
                 }
 
                 PlayerController player = rig.Controller;
+                bool struggleHeard = player.IsStruggleNoisy && FlatDistance(rig.transform.position) <= Tuning.StruggleHearingRange;
                 PlayerObservation observation = new PlayerObservation
                 {
                     PlayerId = rig.Id,
@@ -573,9 +676,10 @@ namespace HideNSeek
                     Moving = player.IsMoving,
                     MovingRecently = MovesAudibly(player),
                     Sprinting = player.IsSprinting,
-                    LandingNoisy = IsLoudMoment(player),
+                    LandingNoisy = player.IsLandingNoisy || player.IsSlideNoisy || struggleHeard,
                     Overstay = rig.Pressure.IsOverstay,
-                    NoiseLevel = player.NoiseLevel
+                    // A struggle or a graze carries only to StruggleHearingRange; beyond it only the movement is heard.
+                    NoiseLevel = struggleHeard ? player.NoiseLevel : player.MovementNoiseLevel
                 };
                 observations.Add(observation);
 
@@ -592,7 +696,8 @@ namespace HideNSeek
             observation.Visible ||
             (!observation.Walled && observation.Distance <= Tuning.CloseSenseRange) ||
             (MovesAudibly(player) && observation.Distance <= Tuning.NoisyHearingRange) ||
-            (IsLoudMoment(player) && observation.Distance <= Tuning.LoudHearingRange);
+            ((player.IsLandingNoisy || player.IsSlideNoisy) && observation.Distance <= Tuning.LoudHearingRange) ||
+            (player.IsStruggleNoisy && observation.Distance <= Tuning.StruggleHearingRange);
 
         /// <summary>
         /// Moving in a way the oni can hear nearby. Walking and creeping crouched are silent: they must not trigger the
@@ -602,8 +707,8 @@ namespace HideNSeek
             (player.IsMoving && player.CurrentGait != Gait.Walk && player.CurrentGait != Gait.Crouch) ||
             player.IsSliding || player.WasMovingRecently;
 
-        /// <summary>A sudden loud moment that carries far: a landing, or the start of a slide.</summary>
-        public static bool IsLoudMoment(PlayerController player) => player.IsLandingNoisy || player.IsSlideNoisy;
+        /// <summary>A sudden loud moment: a landing or the start of a slide carry far, a struggle only to <see cref="OniTuning.StruggleHearingRange"/>.</summary>
+        public static bool IsLoudMoment(PlayerController player) => player.IsLandingNoisy || player.IsSlideNoisy || player.IsStruggleNoisy;
 
         private float FlatDistance(Vector3 other)
         {
@@ -1753,7 +1858,8 @@ namespace HideNSeek
                 }
 
                 float momentum = ContactMomentum(rig);
-                if (contact.Grade == ContactGrade.Graze)
+                // Just free (or up): no new grab for a moment, the hand only grazes (spec 6.3: not invulnerable).
+                if (contact.Grade == ContactGrade.Graze || !rig.Grab.CanBeGrabbed)
                 {
                     if (rig.Health.Apply(DamageEvent.FromContact(DamageTier.Graze, momentum, "oni", DamageTuning)))
                     {

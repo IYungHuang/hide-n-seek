@@ -60,11 +60,14 @@ namespace HideNSeek
         /// <summary>Moved at an audible gait (run or sprint) within the last 0.8 s. Walking is silent.</summary>
         public bool WasMovingRecently => Time.time - lastMoveTime <= 0.8f;
 
-        public float NoiseLevel
+        public float NoiseLevel => IsStruggleNoisy ? 1f : MovementNoiseLevel;
+
+        /// <summary>How loud the body's own movement is, leaving out a forced noise (a graze, a struggle).</summary>
+        public float MovementNoiseLevel
         {
             get
             {
-                if (IsSprinting || IsLandingNoisy || IsSlideNoisy || Time.time < noiseUntil)
+                if (IsSprinting || IsLandingNoisy || IsSlideNoisy)
                 {
                     return 1f;
                 }
@@ -89,6 +92,9 @@ namespace HideNSeek
         }
 
         public bool IsMoving { get; private set; }
+
+        /// <summary>A forced noise (a grab struggle, a graze) is sounding: other onis hear it as a loud moment nearby.</summary>
+        public bool IsStruggleNoisy => Time.time < noiseUntil;
 
         /// <summary>Knocked off stride (a graze): slower for a moment.</summary>
         public bool IsStaggered => Time.time < staggerUntil;
@@ -656,6 +662,13 @@ namespace HideNSeek
             }
         }
 
+        /// <summary>The oni this body last ran into, the speed it carried into it (before the contact cancelled it) and when.</summary>
+        public OniController LastOniImpact { get; private set; }
+
+        public float LastOniImpactSpeed { get; private set; }
+
+        public float LastOniImpactAt { get; private set; } = -999f;
+
         private void ResolveWithOni(OniController oni)
         {
             if (IsSliding || Posture == Posture.Crouch)
@@ -677,6 +690,9 @@ namespace HideNSeek
                 float dot = planar.X * -pushDir.x + planar.Z * -pushDir.z;
                 if (dot > 0f)
                 {
+                    LastOniImpact = oni;
+                    LastOniImpactSpeed = dot;
+                    LastOniImpactAt = Time.time;
                     planar = new Planar(planar.X + pushDir.x * dot, planar.Z + pushDir.z * dot);
                 }
             }

@@ -1,0 +1,147 @@
+using System.Collections;
+using HideNSeek.Core;
+using NUnit.Framework;
+using UnityEngine;
+using UnityEngine.TestTools;
+
+namespace HideNSeek.Tests
+{
+    public class GrabStylePlayTests : GrabArenaTests
+    {
+        private Room NeighbourOfOni()
+        {
+            Room here = game.Map.Nearest(oni.transform.position);
+            Assert.IsNotEmpty(here.Neighbors);
+            return here.Neighbors[0];
+        }
+
+        private void HeadFor(Room room)
+        {
+            oni.LastIntent = new OniIntent { State = OniState.Patrol, NextRoom = RoomMap.ToId(room) };
+        }
+
+        [UnityTest]
+        public IEnumerator ABreakerPins()
+        {
+            yield return Arena();
+            oni.ApplyArchetype(OniArchetype.Breaker);
+            Stand(rig, 1f, 0f);
+            Assert.IsTrue(rig.Grab.Begin(oni, 0f));
+            Assert.AreEqual(GrabStyle.Pin, rig.Grab.Style);
+            int afterGraze = rig.Health.CurrentHealth;
+            yield return Until(() => rig.Grab.IsKnockedDown, 3.5f);
+            Assert.IsTrue(rig.Grab.IsKnockedDown);
+            int lost = Lost(rig, afterGraze);
+            Assert.GreaterOrEqual(lost, 45);
+            Assert.LessOrEqual(lost, 65);
+        }
+
+        [UnityTest]
+        public IEnumerator AStalkerDragsTowardItsNextRoom()
+        {
+            yield return Arena();
+            oni.ApplyArchetype(OniArchetype.Stalker);
+            Stand(rig, 1f, 0f);
+            Room target = NeighbourOfOni();
+            HeadFor(target);
+            Vector3 start = rig.transform.position;
+            float before = Vector3.Distance(new Vector3(start.x, 0f, start.z), new Vector3(target.Center.x, 0f, target.Center.z));
+            Assert.IsTrue(rig.Grab.Begin(oni, 0f));
+            Assert.AreEqual(GrabStyle.Drag, rig.Grab.Style);
+            yield return Seconds(1.2f);
+            Vector3 now = rig.transform.position;
+            float after = Vector3.Distance(new Vector3(now.x, 0f, now.z), new Vector3(target.Center.x, 0f, target.Center.z));
+            Assert.GreaterOrEqual(before - after, 1f, "dragged toward the oni's own next room");
+        }
+
+        [UnityTest]
+        public IEnumerator ADragEndsInAFlingNotAKnockdown()
+        {
+            yield return Arena();
+            oni.ApplyArchetype(OniArchetype.Stalker);
+            Stand(rig, 1f, 0f);
+            HeadFor(NeighbourOfOni());
+            rig.Inventory.Slots[0] = PickupType.DecoyBeacon;
+            Assert.IsTrue(rig.Grab.Begin(oni, 0f));
+            int afterGraze = rig.Health.CurrentHealth;
+            yield return Until(() => rig.Grab.LastFlung, 3f);
+            Assert.IsTrue(rig.Grab.LastFlung);
+            yield return null;
+            Assert.IsFalse(rig.Grab.IsBusy);
+            Assert.IsFalse(rig.Grab.IsKnockedDown);
+            Assert.IsTrue(rig.Controller.IsStaggered);
+            Assert.GreaterOrEqual(Lost(rig, afterGraze), 20);
+            Assert.LessOrEqual(Lost(rig, afterGraze), 30);
+            Assert.AreEqual(PickupType.DecoyBeacon, rig.Inventory.Slot, "a throw does not jar the item loose");
+            Assert.IsFalse(oni.IsStunned);
+        }
+
+        [UnityTest]
+        public IEnumerator ADragStopsWhenSpikesRiseAhead()
+        {
+            yield return Arena();
+            oni.ApplyArchetype(OniArchetype.Stalker);
+            Stand(rig, 1f, 0f);
+            Room target = NeighbourOfOni();
+            HeadFor(target);
+            Assert.IsTrue(rig.Grab.Begin(oni, 0f));
+            yield return Until(() => rig.Grab.Struggle != null && rig.Grab.Struggle.IsDragging, 1.5f);
+            yield return Seconds(0.2f);
+            Assert.IsFalse(rig.Grab.LastFlung, "still dragging");
+            target.Hazard.SetActiveState(true);
+            yield return Until(() => rig.Grab.LastFlung, 0.2f);
+            Assert.IsTrue(rig.Grab.LastFlung, "thrown at once, not carried onto the spikes");
+            target.Hazard.SetActiveState(false);
+        }
+
+        [UnityTest]
+        public IEnumerator ADragIntoAWallStopsAtTheWall()
+        {
+            yield return Arena();
+            oni.ApplyArchetype(OniArchetype.Stalker);
+            Room target = NeighbourOfOni();
+            HeadFor(target);
+            Vector3 dir = target.Center - oni.transform.position;
+            dir.y = 0f;
+            dir.Normalize();
+
+            // The player is the one ahead on the way, with a wall 1 m further on.
+            Teleport(rig.Controller, oni.transform.position + dir * 1f + new Vector3(0f, -0.9f, 0f));
+            rig.transform.rotation = Quaternion.LookRotation(-dir);
+            Vector3 wallAt = oni.transform.position + dir * 2f;
+            GameObject wall = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            wall.name = "Wall_TestBlock";
+            wall.transform.position = new Vector3(wallAt.x, rig.transform.position.y + 1f, wallAt.z);
+            wall.transform.rotation = Quaternion.LookRotation(dir);
+            wall.transform.localScale = new Vector3(8f, 3f, 0.2f);
+            Physics.SyncTransforms();
+
+            Assert.IsTrue(rig.Grab.Begin(oni, 0f));
+            float deepest = -999f;
+            float start = Time.time;
+            while (Time.time - start < 3f && !rig.Grab.LastFlung)
+            {
+                deepest = Mathf.Max(deepest, Vector3.Dot(rig.transform.position - wallAt, dir));
+                yield return null;
+            }
+
+            Assert.IsTrue(rig.Grab.LastFlung, "the drag time still ends in a throw");
+            Assert.Less(deepest, 0f, "the player never passed the wall plane");
+            Object.Destroy(wall);
+        }
+
+        [UnityTest]
+        public IEnumerator NoDragWhenTheNextRoomIsThisRoom()
+        {
+            yield return Arena();
+            oni.ApplyArchetype(OniArchetype.Stalker);
+            Stand(rig, 1f, 0f);
+            HeadFor(game.Map.Nearest(oni.transform.position));
+            Vector3 start = rig.transform.position;
+            Assert.IsTrue(rig.Grab.Begin(oni, 0f));
+            yield return Until(() => rig.Grab.LastFlung, 1.5f);
+            Assert.IsTrue(rig.Grab.LastFlung, "thrown in place when the tell ends");
+            Assert.Less(Vector3.Distance(start, rig.transform.position), 0.3f);
+        }
+    }
+}

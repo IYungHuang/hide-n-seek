@@ -48,6 +48,8 @@ namespace HideNSeek
         private AudioClip elevatorStart;
         private AudioClip gripStrain;
         private AudioClip knockdown;
+        private AudioClip dragTell;
+        private AudioClip shoveThud;
         private AudioSource earSource;
         private float nextFootstepAt;
 
@@ -92,6 +94,8 @@ namespace HideNSeek
             elevatorStart = CreateElevatorStart();
             gripStrain = CreateGripStrain();
             knockdown = CreateKnockdown();
+            dragTell = CreateDragTell();
+            shoveThud = CreateShoveThud();
             earSource = gameObject.AddComponent<AudioSource>();
             earSource.playOnAwake = false;
             earSource.spatialBlend = 0f;
@@ -162,6 +166,8 @@ namespace HideNSeek
             DestroyClip(elevatorStart);
             DestroyClip(gripStrain);
             DestroyClip(knockdown);
+            DestroyClip(dragTell);
+            DestroyClip(shoveThud);
         }
 
         public void PlayFootstep(bool sprinting)
@@ -295,6 +301,18 @@ namespace HideNSeek
             PlayForPlayer(knockdown, 0.9f, playerId, playerCount);
         }
 
+        /// <summary>A low growl as a light oni starts to drag: the warning before it moves. Heard in this player's half only.</summary>
+        public void PlayDragTell(int playerId, int playerCount)
+        {
+            PlayForPlayer(dragTell, 0.7f, playerId, playerCount);
+        }
+
+        /// <summary>A teammate's body hitting the oni.</summary>
+        public void PlayShoveThud()
+        {
+            Play(shoveThud, 0.8f);
+        }
+
         /// <summary>One player's own sound: centred for one player, panned into that player's half with two.</summary>
         private void PlayForPlayer(AudioClip clip, float volume, int playerId, int playerCount)
         {
@@ -324,6 +342,31 @@ namespace HideNSeek
                 float tone = Mathf.Sin(2f * Mathf.PI * 78f * wobble * time) * 0.55f + Mathf.Sin(2f * Mathf.PI * 156f * time) * 0.2f;
                 float noise = (float)(random.NextDouble() * 2.0 - 1.0) * 0.18f;
                 return (tone + noise) * envelope;
+            });
+        }
+
+        private static AudioClip CreateDragTell()
+        {
+            System.Random random = new System.Random(211);
+            return CreateClip("DragTell", 0.5f, time =>
+            {
+                float envelope = Mathf.Clamp01(time * 12f) * Mathf.Exp(-time * 3.5f);
+                float rumble = 1f + 0.25f * Mathf.Sin(2f * Mathf.PI * 9f * time);
+                float tone = Mathf.Sin(2f * Mathf.PI * 52f * rumble * time) * 0.6f + Mathf.Sin(2f * Mathf.PI * 104f * time) * 0.2f;
+                float noise = (float)(random.NextDouble() * 2.0 - 1.0) * 0.12f;
+                return (tone + noise) * envelope;
+            });
+        }
+
+        private static AudioClip CreateShoveThud()
+        {
+            System.Random random = new System.Random(213);
+            return CreateClip("ShoveThud", 0.25f, time =>
+            {
+                float envelope = Mathf.Exp(-time * 16f);
+                float body = Mathf.Sin(2f * Mathf.PI * Mathf.Lerp(95f, 55f, Mathf.Clamp01(time * 8f)) * time) * 0.85f;
+                float slap = (float)(random.NextDouble() * 2.0 - 1.0) * Mathf.Exp(-time * 55f) * 0.5f;
+                return (body + slap) * envelope;
             });
         }
 

@@ -22,6 +22,9 @@ namespace HideNSeek
 
         public const float HintSeconds = 4f;
 
+        /// <summary>After getting free, getting up or being thrown the player cannot be grabbed again for this long (grazes still land).</summary>
+        public float GrabImmuneSeconds = 1.0f;
+
         public float EscapeStunSeconds = 1.0f;
         public float GetUpStunSeconds = 1.2f;
 
@@ -29,6 +32,17 @@ namespace HideNSeek
         public OniController GrabbedBy { get; private set; }
 
         public GrabStruggle Struggle { get; private set; }
+
+        /// <summary>How the current grab holds (set from the oni's body when it begins).</summary>
+        public GrabStyle Style { get; private set; }
+
+        /// <summary>Where a dragging oni is taking the pair (the centre of its own next room); valid while dragging.</summary>
+        public Vector3 DragTarget { get; private set; }
+
+        /// <summary>The last grab ended with the oni throwing the player (kept for tests and the HUD).</summary>
+        public bool LastFlung { get; private set; }
+
+        public bool CanBeGrabbed => Time.time >= grabImmuneUntil;
         public bool IsKnockedDown { get; private set; }
         public bool IsHolding => Struggle != null && GrabbedBy != null && !IsKnockedDown;
         public bool IsBusy => IsHolding || IsKnockedDown;
@@ -55,6 +69,10 @@ namespace HideNSeek
         private float getUpAt;
         private bool tutorialGrab;
         private bool wasLoose;
+        private float grabImmuneUntil;
+        private bool dragTellCued;
+        private bool dragStarted;
+        private Room dragRoom;
         private PlayerCameraBob bob;
         private readonly RaycastHit[] behindHits = new RaycastHit[8];
 
@@ -67,7 +85,7 @@ namespace HideNSeek
         public bool Begin(OniController oni, float momentum)
         {
             PlayerRig player = Rig;
-            if (IsBusy || oni == null || player == null || !player.IsActive || oni.IsGrabbing)
+            if (IsBusy || oni == null || player == null || !player.IsActive || oni.IsGrabbing || !CanBeGrabbed)
             {
                 return false;
             }
@@ -95,7 +113,12 @@ namespace HideNSeek
             GrabbedBy = oni;
             LooseCues = 0;
             wasLoose = false;
-            Struggle = new GrabStruggle(oni.Body.DriveForce, Tuning);
+            Style = GrabStyleRules.For(oni.Body, oni.GrabStyleTuning);
+            Struggle = new GrabStruggle(oni.Body.DriveForce, Tuning, Style);
+            LastFlung = false;
+            dragTellCued = false;
+            dragStarted = false;
+            dragRoom = null;
             IsKnockedDown = false;
             PullDirection = FlatToward(oni);
             oni.BeginHolding(player);
@@ -205,7 +228,26 @@ namespace HideNSeek
 
             pool.Drain(Struggle.Step(in input));
             controller.EmitNoise(0.5f);
-            Pull(GrabbedBy);
+            if (Struggle.IsDragTell && !dragTellCued)
+            {
+                dragTellCued = true;
+                if (GrayboxAudio.Instance != null)
+                {
+                    GrayboxAudio.Instance.PlayDragTell(player.Id, PlayerCount());
+                }
+
+                Pad()?.Rumble(0.5f, 0.3f, 0.2f);
+            }
+
+            if (Struggle.IsDragging)
+            {
+                Drag(player);
+            }
+            else
+            {
+                Pull(GrabbedBy);
+            }
+
             SetPull(transform.InverseTransformDirection(PullDirection) * (PlayerCameraBob.PullDrift * (1f - Struggle.Progress)));
             MarkLooseMoment(player);
 
@@ -216,6 +258,118 @@ namespace HideNSeek
             else if (Struggle.Phase == GrabPhase.KnockedDown)
             {
                 KnockDown(player);
+            }
+            else if (Struggle.Phase == GrabPhase.Flung)
+            {
+                Fling(player);
+            }
+        }
+
+        /// <summary>A teammate's shove landed on the oni holding this player.</summary>
+        public void OnShoved(PlayerRig shover, float progress)
+        {
+            if (!IsHolding)
+            {
+                return;
+            }
+
+            Struggle.Shove(progress);
+            if (GrayboxAudio.Instance != null)
+            {
+                GrayboxAudio.Instance.PlayShoveThud();
+            }
+
+            Pad()?.Rumble(0.4f, 0.4f, 0.15f);
+        }
+
+        /// <summary>
+        /// Moves the pair toward the centre of the oni's own next room. Whichever of the two is ahead on the way leads and
+        /// feels the walls; the other follows what the leader really moved, so nobody is dragged through a wall.
+        /// </summary>
+        private void Drag(PlayerRig player)
+        {
+            OniController oni = GrabbedBy;
+            if (!dragStarted)
+            {
+                dragStarted = true;
+                dragRoom = oni.DragRoom();
+                if (dragRoom == null)
+                {
+                    // Nowhere to go but where it stands: throw at once.
+                    Struggle.CancelDrag();
+                    return;
+                }
+
+                DragTarget = dragRoom.Center;
+            }
+
+            if (dragRoom == null || (dragRoom.Hazard != null && dragRoom.Hazard.IsActive))
+            {
+                // The spikes in the way came up: never finish the drag on them.
+                Struggle.CancelDrag();
+                return;
+            }
+
+            Vector3 toTarget = DragTarget - oni.transform.position;
+            toTarget.y = 0f;
+            float remaining = toTarget.magnitude;
+            if (remaining < 0.3f)
+            {
+                Struggle.CancelDrag();
+                return;
+            }
+
+            Vector3 direction = toTarget / remaining;
+            Vector3 step = direction * Mathf.Min(remaining, Tuning.DragSpeed * Time.deltaTime);
+            Vector3 toPlayer = transform.position - oni.transform.position;
+            toPlayer.y = 0f;
+            bool playerLeads = Vector3.Dot(toPlayer, direction) > 0f;
+            CharacterController character = GetComponent<CharacterController>();
+            Vector3 leaderMoved;
+            Vector3 followerMoved;
+            if (playerLeads && character != null && character.enabled)
+            {
+                Vector3 before = transform.position;
+                character.Move(step);
+                leaderMoved = transform.position - before;
+                leaderMoved.y = 0f;
+                followerMoved = oni.DragMove(leaderMoved);
+            }
+            else
+            {
+                leaderMoved = oni.DragMove(step);
+                Vector3 before = transform.position;
+                if (character != null && character.enabled)
+                {
+                    character.Move(leaderMoved);
+                }
+
+                followerMoved = transform.position - before;
+                followerMoved.y = 0f;
+            }
+
+            Struggle.Travelled(Mathf.Min(leaderMoved.magnitude, followerMoved.magnitude));
+        }
+
+        /// <summary>The drag ends in a throw: a hit, a stagger, no knockdown, no dropped item, and the oni is not stunned.</summary>
+        private void Fling(PlayerRig player)
+        {
+            PlayerHealth health = player.Health;
+            DamageEvent blow = DamageEvent.FromContact(DamageTier.Hit, grabMomentum, "oni", GrabbedBy.DamageTuning);
+            if (tutorialGrab)
+            {
+                blow.Amount = Mathf.Min(blow.Amount / 2, health.CurrentHealth - 1);
+            }
+
+            health.Apply(blow);
+            LastFlung = true;
+            bool alive = player.IsActive;
+            Clear();
+            if (alive)
+            {
+                grabImmuneUntil = Time.time + GrabImmuneSeconds;
+                player.Controller.Stagger(0.4f, 0.5f);
+                player.Controller.EmitNoise(0.5f);
             }
         }
 
@@ -264,9 +418,11 @@ namespace HideNSeek
             }
 
             Clear();
+            grabImmuneUntil = Time.time + GrabImmuneSeconds;
             if (oni != null)
             {
                 oni.ApplyStun(EscapeStunSeconds);
+                oni.NoteHeldEscaped();
             }
         }
 
@@ -295,7 +451,7 @@ namespace HideNSeek
                 return;
             }
 
-            DamageTier tier = WallBehind() ? DamageTier.Slam : DamageTier.Tackle;
+            DamageTier tier = Struggle.KnockdownTier == DamageTier.Slam || WallBehind() ? DamageTier.Slam : DamageTier.Tackle;
             DamageEvent blow = DamageEvent.FromContact(tier, grabMomentum, KnockdownRules.Describe(KnockdownOutcome.TooHurt), GrabbedBy.DamageTuning);
             if (tutorialGrab)
             {
@@ -322,6 +478,7 @@ namespace HideNSeek
         {
             OniController oni = GrabbedBy;
             Clear();
+            grabImmuneUntil = Time.time + GrabImmuneSeconds;
             Rig.Controller.PostureState.Set(Posture.Stand);
             if (oni != null)
             {

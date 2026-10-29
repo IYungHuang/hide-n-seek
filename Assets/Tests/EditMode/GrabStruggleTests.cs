@@ -126,6 +126,156 @@ namespace HideNSeek.Tests
             Assert.IsFalse(float.IsNaN(s.Progress));
         }
 
+        private static GrabStruggle Make(GrabStyle style) => new GrabStruggle(525f, new GrabTuning(), style);
+
+        private static float MinGripOverTwoRhythms(GrabStruggle s)
+        {
+            float min = float.MaxValue;
+            while (s.Elapsed < 1.8f && s.Phase == GrabPhase.Holding)
+            {
+                s.Step(Input(new Planar(0f, 0f), dt: 0.01f));
+                min = System.Math.Min(min, s.Grip);
+            }
+
+            return min;
+        }
+
+        [Test]
+        public void APinGripNeverDropsBelowSixtyPercent()
+        {
+            var s = Make(GrabStyle.Pin);
+            Assert.GreaterOrEqual(MinGripOverTwoRhythms(s), 0.6f * 525f - 1e-3f);
+            Assert.IsFalse(s.BoreDown);
+        }
+
+        [Test]
+        public void AMixedGripBearsDownWithoutProgress()
+        {
+            var s = Make(GrabStyle.Mixed);
+            while (s.Elapsed < 1.3f)
+            {
+                s.Step(Input(new Planar(0f, 0f), dt: 0.01f));
+            }
+
+            Assert.IsTrue(s.BoreDown);
+            float min = float.MaxValue;
+            while (s.Phase == GrabPhase.Holding)
+            {
+                s.Step(Input(new Planar(0f, 0f), dt: 0.01f));
+                min = System.Math.Min(min, s.Grip);
+            }
+
+            Assert.GreaterOrEqual(min, 0.6f * 525f - 1e-3f);
+        }
+
+        [Test]
+        public void AMixedGripStaysLooseWithProgress()
+        {
+            var s = Make(GrabStyle.Mixed);
+            s.Shove(0.5f);
+            while (s.Elapsed < 1.3f && s.Phase == GrabPhase.Holding)
+            {
+                s.Step(Input(new Planar(0f, 0f), dt: 0.01f));
+            }
+
+            Assert.IsFalse(s.BoreDown);
+            Assert.AreEqual(GrabStyle.Mixed, s.Style);
+        }
+
+        [Test]
+        public void PinAndBoreDownKnockDownWithSlam()
+        {
+            var pin = Make(GrabStyle.Pin);
+            Assert.AreEqual(DamageTier.Slam, pin.KnockdownTier);
+
+            var mixed = Make(GrabStyle.Mixed);
+            Assert.AreEqual(DamageTier.Tackle, mixed.KnockdownTier);
+            while (mixed.Phase == GrabPhase.Holding)
+            {
+                mixed.Step(Input(new Planar(0f, 0f)));
+            }
+
+            Assert.AreEqual(DamageTier.Slam, mixed.KnockdownTier);
+        }
+
+        [Test]
+        public void ADragTellsThenDragsThenFlings()
+        {
+            var s = Make(GrabStyle.Drag);
+            while (s.Elapsed < 0.2f) s.Step(Input(new Planar(0f, 0f), dt: 0.01f));
+            Assert.IsTrue(s.IsDragTell);
+            Assert.IsFalse(s.IsDragging);
+            while (s.Elapsed < 0.8f) s.Step(Input(new Planar(0f, 0f), dt: 0.01f));
+            Assert.IsTrue(s.IsDragging);
+            Assert.IsFalse(s.IsDragTell);
+            while (s.Phase == GrabPhase.Holding) s.Step(Input(new Planar(0f, 0f), dt: 0.01f));
+            Assert.AreEqual(GrabPhase.Flung, s.Phase);
+            Assert.AreEqual(2.0f, s.Elapsed, 0.02f);
+        }
+
+        [Test]
+        public void ADragEndsAfterThreeMeters()
+        {
+            var s = Make(GrabStyle.Drag);
+            while (s.Elapsed < 1.0f) s.Step(Input(new Planar(0f, 0f), dt: 0.01f));
+            Assert.AreEqual(GrabPhase.Holding, s.Phase);
+            s.Travelled(3f);
+            s.Step(Input(new Planar(0f, 0f), dt: 0.01f));
+            Assert.AreEqual(GrabPhase.Flung, s.Phase);
+        }
+
+        [Test]
+        public void CancelDragFlings()
+        {
+            var s = Make(GrabStyle.Drag);
+            s.Step(Input(new Planar(0f, 0f), dt: 0.01f));
+            s.CancelDrag();
+            Assert.AreEqual(GrabPhase.Flung, s.Phase);
+        }
+
+        [Test]
+        public void EscapeBeatsTheDrag()
+        {
+            var s = Make(GrabStyle.Drag);
+            while (s.Phase == GrabPhase.Holding)
+            {
+                s.Step(Input(Away, true));
+            }
+
+            Assert.AreEqual(GrabPhase.Escaped, s.Phase);
+        }
+
+        [Test]
+        public void ShovesAloneNeverFree()
+        {
+            var s = Make();
+            for (int i = 0; i < 10; i++)
+            {
+                s.Shove(0.9f);
+            }
+
+            Assert.AreEqual(0.95f, s.Progress, 1e-5f);
+            Assert.AreEqual(GrabPhase.Holding, s.Phase);
+            s.Step(Input(new Planar(0f, 0f), dt: 0.01f));
+            Assert.AreEqual(GrabPhase.Holding, s.Phase);
+        }
+
+        [Test]
+        public void AShoveLoosensTheGripForASecond()
+        {
+            var plain = Make();
+            var shoved = Make();
+            shoved.Shove(0.1f);
+            Assert.AreEqual(plain.Grip * 0.5f, shoved.Grip, 1e-2f);
+            for (int i = 0; i < 110; i++)
+            {
+                plain.Step(Input(new Planar(0f, 0f), dt: 0.01f));
+                shoved.Step(Input(new Planar(0f, 0f), dt: 0.01f));
+            }
+
+            Assert.AreEqual(plain.Grip, shoved.Grip, 1e-2f);
+        }
+
         [Test]
         public void StaminaDrainRemovesAndClamps()
         {

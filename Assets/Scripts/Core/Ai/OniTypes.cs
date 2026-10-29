@@ -82,6 +82,9 @@ namespace HideNSeek.Core
         public float NoiseThreshold = 0.2f;
         public float LoudHearingRange = 26f;
         public float NoisyHearingRange = 16f;
+
+        /// <summary>How far another oni hears a grab struggle as a loud moment (D-052).</summary>
+        public float StruggleHearingRange = 12f;
         public float QuietHearingRange = 5f;
         public float OverstayHearingRange = 40f;
         public float AdjacentMovementRange = 18f;
