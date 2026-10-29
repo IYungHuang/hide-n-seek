@@ -40,6 +40,12 @@ namespace HideNSeek
 
         public bool IsPreviewShowing => Preview != null && Preview.Camera != null && Preview.Camera.enabled;
         public bool IsPlaying => Flow.Phase == MatchPhase.Playing;
+
+        /// <summary>The floor was cleared and the players are in the intermission room (debrief, loadout, perk, medical).</summary>
+        public bool IsInIntermission => Flow.Phase == MatchPhase.Intermission;
+
+        /// <summary>What happened on the current floor; the intermission's debrief reads it.</summary>
+        public FloorStats Stats { get; } = new FloorStats();
         public bool IsSimulationRunning => IsPlaying && !IsPaused && !RoundOver && !IsPreviewShowing;
 
         /// <summary>Who is still in the maze and how the round ended.</summary>
@@ -47,6 +53,10 @@ namespace HideNSeek
 
         private CoopRound round;
         private Coroutine resetRoutine;
+        private int leftIntermissionFrame = -1;
+
+        /// <summary>The intermission closed this frame; the key press that closed it must not also ready up the preview.</summary>
+        public bool JustLeftIntermission => Time.frameCount == leftIntermissionFrame;
 
         private void Awake()
         {
@@ -78,6 +88,17 @@ namespace HideNSeek
 
         private void Update()
         {
+            if (IsSimulationRunning)
+            {
+                Stats.Tick(Time.deltaTime);
+            }
+
+            if (Flow.Phase == MatchPhase.Intermission)
+            {
+                UpdateIntermission();
+                return;
+            }
+
             if (Flow.Phase == MatchPhase.ModeSelect)
             {
                 if (Input.GetKeyDown(KeyCode.Escape) || Input.GetKeyDown(KeyCode.Q))
@@ -104,23 +125,6 @@ namespace HideNSeek
             if ((Input.GetKeyDown(KeyCode.Escape) || padPause) && IsPlaying)
             {
                 TogglePause();
-            }
-
-            if (Run != null && Run.InCardDraft)
-            {
-                if (Input.GetKeyDown(KeyCode.Alpha1) || Input.GetKeyDown(KeyCode.Keypad1))
-                {
-                    SelectPerkAndAdvance(0);
-                }
-                else if (Input.GetKeyDown(KeyCode.Alpha2) || Input.GetKeyDown(KeyCode.Keypad2))
-                {
-                    SelectPerkAndAdvance(1);
-                }
-                else if (Input.GetKeyDown(KeyCode.Alpha3) || Input.GetKeyDown(KeyCode.Keypad3))
-                {
-                    SelectPerkAndAdvance(2);
-                }
-                return;
             }
 
             if (IsPreviewShowing)
@@ -247,19 +251,28 @@ namespace HideNSeek
             RoundOver = true;
             if (Run != null)
             {
+                // Out of the maze and into the intermission room: debrief, status, loadout and perk, then the next floor.
                 Run.TriggerFloorClear(new SeededRandom((ulong)System.DateTime.UtcNow.Ticks));
-                Message = outcomeMessage ?? ("FLOOR " + Run.CurrentFloor + " CLEARED! SELECT A PERK");
+                Message = outcomeMessage ?? ("FLOOR " + Run.CurrentFloor + " CLEARED — 第 " + Run.CurrentFloor + " 層突破！");
+                Flow.EnterIntermission();
+                foreach (PlayerRig rig in Players)
+                {
+                    if (rig.Inventory != null)
+                    {
+                        rig.Inventory.HasBackpack = Run.HasTacticalBackpack;
+                    }
+                }
+
                 Cursor.lockState = CursorLockMode.None;
                 Cursor.visible = true;
             }
             else
             {
                 EndRound(outcomeMessage ?? "ESCAPED — press R to restart", true, 4f);
-            }
-
-            if (Players.Count > 1)
-            {
-                Flow.End();
+                if (Players.Count > 1)
+                {
+                    Flow.End();
+                }
             }
 
             if (GrayboxAudio.Instance != null)
@@ -269,25 +282,177 @@ namespace HideNSeek
             }
         }
 
-        public void SelectPerkAndAdvance(int index)
+        /// <summary>Keyboard side of the intermission (the HUD handles clicks): 1-3 pick a perk, arrows reorder the belt, H bandages (Harsh), Space leaves.</summary>
+        private void UpdateIntermission()
         {
-            if (Run == null || !Run.InCardDraft || index < 0 || index >= Run.CurrentDraft.Count)
+            if (Input.GetKeyDown(KeyCode.Alpha1) || Input.GetKeyDown(KeyCode.Keypad1))
             {
-                return;
+                PickPerk(0);
+            }
+            else if (Input.GetKeyDown(KeyCode.Alpha2) || Input.GetKeyDown(KeyCode.Keypad2))
+            {
+                PickPerk(1);
+            }
+            else if (Input.GetKeyDown(KeyCode.Alpha3) || Input.GetKeyDown(KeyCode.Keypad3))
+            {
+                PickPerk(2);
             }
 
-            CardDefinition card = Run.CurrentDraft[index];
-            Run.SelectDraftCard(index);
+            PlayerRig first = Players.Count > 0 ? Players[0] : null;
+            if (first != null && first.Inventory != null)
+            {
+                if (Input.GetKeyDown(KeyCode.LeftArrow))
+                {
+                    MoveSelectedSlot(first, -1);
+                }
+                else if (Input.GetKeyDown(KeyCode.RightArrow))
+                {
+                    MoveSelectedSlot(first, 1);
+                }
+                else if (Input.GetKeyDown(KeyCode.UpArrow))
+                {
+                    first.Inventory.PrevSlot();
+                }
+                else if (Input.GetKeyDown(KeyCode.DownArrow))
+                {
+                    first.Inventory.NextSlot();
+                }
 
+                if (Input.GetKeyDown(KeyCode.H))
+                {
+                    TreatInjuries(first);
+                }
+            }
+
+            bool padReady = Players.Count > 1 && Players[1].Controller.InputSource is PadSlotInput pad && pad.ReadyPressed();
+            if (Input.GetKeyDown(KeyCode.Space) || Input.GetKeyDown(KeyCode.Return) || Input.GetKeyDown(KeyCode.KeypadEnter) || padReady)
+            {
+                AdvanceFromIntermission();
+            }
+        }
+
+        /// <summary>Marks the perk to take into the next floor; it can still be changed until the players leave.</summary>
+        public bool PickPerk(int index)
+        {
+            return IsInIntermission && Run != null && Run.PickDraftCard(index);
+        }
+
+        /// <summary>Moves the item in the selected slot one slot over (and the selection with it).</summary>
+        public bool MoveSelectedSlot(PlayerRig rig, int direction)
+        {
+            if (!IsInIntermission || rig == null || rig.Inventory == null)
+            {
+                return false;
+            }
+
+            PlayerInventory inventory = rig.Inventory;
+            int from = inventory.SelectedIndex;
+            int to = from + direction;
+            if (!inventory.SwapSlots(from, to))
+            {
+                return false;
+            }
+
+            inventory.SelectSlot(to);
+            return true;
+        }
+
+        /// <summary>Swaps two of a player's belt slots in the intermission.</summary>
+        public bool SwapSlots(PlayerRig rig, int a, int b)
+        {
+            return IsInIntermission && rig != null && rig.Inventory != null && rig.Inventory.SwapSlots(a, b);
+        }
+
+        /// <summary>
+        /// Uses a medical injector from the belt on the player's injuries in the intermission. Only on difficulties that
+        /// carry injuries over; elsewhere the next floor's reset clears them anyway and the injector would be wasted.
+        /// </summary>
+        public bool TreatInjuries(PlayerRig rig)
+        {
+            if (!IsInIntermission || Run == null || !Run.Difficulty.IntermissionTreatment ||
+                rig == null || rig.Inventory == null || rig.Stamina == null || rig.Stamina.InjuryCount == 0)
+            {
+                return false;
+            }
+
+            if (!rig.Inventory.Consume(PickupType.MedicalInjector))
+            {
+                return false;
+            }
+
+            // Same effect as using the injector in the maze (UseTacticalItem).
+            rig.Stamina.Modifiers.RemoveByTag(Injuries.Tag);
+            rig.Stamina.Pool?.Restore(50f);
+            if (rig.Health != null)
+            {
+                rig.Health.Heal(1);
+            }
+
+            if (GrayboxAudio.Instance != null)
+            {
+                GrayboxAudio.Instance.PlayItemPickup();
+            }
+
+            return true;
+        }
+
+        /// <summary>Picks the run's difficulty on the mode select; locked once the run's play begins.</summary>
+        public bool SetDifficulty(DifficultyDefinition difficulty)
+        {
+            return Flow.Phase == MatchPhase.ModeSelect && Run != null && Run.SetDifficulty(difficulty);
+        }
+
+        /// <summary>Leaves the intermission with the picked perk: the elevator starts and the next floor's preview opens.</summary>
+        public bool AdvanceFromIntermission()
+        {
+            if (!IsInIntermission || Run == null || !Run.HasPendingDraft)
+            {
+                return false;
+            }
+
+            Run.ConfirmPendingDraft();
             foreach (PlayerRig rig in Players)
             {
-                card.ApplyToModifiers(rig.Stamina.Modifiers);
+                rig.CarriedInjuries = FloorStart.Carry(rig.Stamina != null ? rig.Stamina.Modifiers : null, Run.Difficulty);
+            }
+
+            Flow.LeaveIntermission();
+            leftIntermissionFrame = Time.frameCount;
+            if (GrayboxAudio.Instance != null)
+            {
+                GrayboxAudio.Instance.PlayElevatorStart();
             }
 
             if (Bootstrap != null)
             {
                 Bootstrap.RebuildFloor(Run.CurrentFloorState);
             }
+            else
+            {
+                PrepareFloorPreview();
+            }
+
+            return true;
+        }
+
+        /// <summary>Picks a perk and leaves the intermission at once (the old one-step choice).</summary>
+        public void SelectPerkAndAdvance(int index)
+        {
+            if (PickPerk(index))
+            {
+                AdvanceFromIntermission();
+            }
+        }
+
+        /// <summary>What a player starts a floor with after the reset cleared every modifier (Core <see cref="FloorStart"/>).</summary>
+        public void ApplyFloorStart(PlayerRig rig)
+        {
+            if (rig == null || rig.Stamina == null)
+            {
+                return;
+            }
+
+            FloorStart.Apply(rig.Stamina.Modifiers, Run, rig.CarriedInjuries);
         }
 
         public void PrepareFloorPreview()
@@ -302,6 +467,7 @@ namespace HideNSeek
             Time.timeScale = 1f;
             RoundOver = false;
             round = null;
+            Stats.Reset();
 
             if (Map != null)
             {
@@ -459,7 +625,32 @@ namespace HideNSeek
             }
 
             Flow.Back();
+            StartFreshRunForMenu();
             ShowPreview();
+        }
+
+        /// <summary>
+        /// Back on the menu after play began, the next match is a new run, so the difficulty can be chosen again. Still on
+        /// floor 1 the maze is kept (same seed); past it, floor 1 of a new seed is built.
+        /// </summary>
+        private void StartFreshRunForMenu()
+        {
+            if (Run == null || !Run.HasStarted)
+            {
+                return;
+            }
+
+            if (Run.CurrentFloor == 1)
+            {
+                Run.Reset(Run.MasterSeed);
+                return;
+            }
+
+            Run.Reset((ulong)System.DateTime.UtcNow.Ticks);
+            if (Bootstrap != null)
+            {
+                Bootstrap.RebuildFloor(Run.CurrentFloorState, forMenu: true);
+            }
         }
 
         /// <summary>A player says they are ready (or not) on the map preview; when everyone is, the match begins.</summary>
@@ -497,6 +688,11 @@ namespace HideNSeek
 
         private void BeginPlay()
         {
+            if (Run != null)
+            {
+                Run.Begin();
+            }
+
             if (Preview != null)
             {
                 Preview.Camera.enabled = false;
@@ -535,6 +731,11 @@ namespace HideNSeek
             if (Run != null && Run.IsRunOver)
             {
                 Run.Reset((ulong)System.DateTime.UtcNow.Ticks);
+                foreach (PlayerRig rig in Players)
+                {
+                    rig.CarriedInjuries.Clear();
+                }
+
                 if (Bootstrap != null)
                 {
                     Bootstrap.RebuildFloor(Run.CurrentFloorState);
@@ -542,7 +743,13 @@ namespace HideNSeek
                 }
             }
 
-            bool restartedFromResult = Flow.Phase == MatchPhase.Over;
+            // From the intermission this replays the same floor and takes no perk.
+            bool restartedFromResult = Flow.Phase == MatchPhase.Over || Flow.Phase == MatchPhase.Intermission;
+            if (Flow.Phase == MatchPhase.Intermission && Run != null)
+            {
+                Run.CancelDraft();
+            }
+
             if (restartedFromResult)
             {
                 Flow.Restart();
@@ -557,6 +764,7 @@ namespace HideNSeek
             Message = "";
 
             round = null;
+            Stats.Reset();
 
             if (Map != null)
             {
@@ -580,6 +788,7 @@ namespace HideNSeek
             foreach (PlayerRig rig in Players)
             {
                 rig.ResetForRound();
+                ApplyFloorStart(rig);
             }
 
             if (restartedFromResult)

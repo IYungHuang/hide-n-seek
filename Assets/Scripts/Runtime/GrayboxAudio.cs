@@ -44,6 +44,7 @@ namespace HideNSeek
         private AudioClip flashlightPop;
         private AudioClip spikeImpale;
         private AudioClip itemPickup;
+        private AudioClip elevatorStart;
         private float nextFootstepAt;
 
         private void Awake()
@@ -84,6 +85,7 @@ namespace HideNSeek
             flashlightPop = CreateFlashlightPop();
             spikeImpale = CreateSpikeImpale();
             itemPickup = CreateItemPickup();
+            elevatorStart = CreateElevatorStart();
 
             sirenSource = gameObject.AddComponent<AudioSource>();
             sirenSource.playOnAwake = false;
@@ -146,6 +148,7 @@ namespace HideNSeek
             DestroyClip(flashlightPop);
             DestroyClip(spikeImpale);
             DestroyClip(itemPickup);
+            DestroyClip(elevatorStart);
         }
 
         public void PlayFootstep(bool sprinting)
@@ -219,6 +222,12 @@ namespace HideNSeek
             {
                 sirenSource.Stop();
             }
+        }
+
+        /// <summary>Leaving the intermission: an air valve vents and heavy gears engage.</summary>
+        public void PlayElevatorStart()
+        {
+            Play(elevatorStart, 0.75f);
         }
 
         public void PlayGateOpened()
@@ -605,6 +614,31 @@ namespace HideNSeek
                 float stab = Mathf.Sin(2f * Mathf.PI * 160f * time) * env;
                 float crunch = (float)(rand.NextDouble() * 2.0 - 1.0) * env * 0.7f;
                 return (stab * 0.65f + crunch * 0.75f) * 0.85f;
+            });
+        }
+
+        private static AudioClip CreateElevatorStart()
+        {
+            const float duration = 1.6f;
+            System.Random rand = new System.Random(733);
+            return CreateClip("ElevatorStart", duration, time =>
+            {
+                // Valve hiss that fades out over the first second.
+                float hiss = (float)(rand.NextDouble() * 2.0 - 1.0) * Mathf.Exp(-time * 2.2f) * 0.45f;
+                // Three gear clunks, each a low knock that dies quickly.
+                float clunk = 0f;
+                for (int i = 0; i < 3; i++)
+                {
+                    float t = time - (0.35f + i * 0.32f);
+                    if (t >= 0f)
+                    {
+                        clunk += Mathf.Sin(2f * Mathf.PI * (95f - i * 12f) * t) * Mathf.Exp(-t * 22f);
+                    }
+                }
+
+                // Motor hum swelling in under it.
+                float hum = Mathf.Sin(2f * Mathf.PI * 55f * time) * Mathf.Clamp01(time * 1.2f) * Mathf.Exp(-Mathf.Max(0f, time - 1.1f) * 4f) * 0.3f;
+                return hiss + clunk * 0.7f + hum;
             });
         }
 

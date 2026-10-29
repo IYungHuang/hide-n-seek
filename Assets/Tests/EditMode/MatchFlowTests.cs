@@ -163,5 +163,80 @@ namespace HideNSeek.Tests
             Assert.IsFalse(flow.ReadyOf(1));
             Assert.IsFalse(flow.AllReady);
         }
+
+        private static MatchFlow Playing(int players)
+        {
+            MatchFlow flow = new MatchFlow();
+            flow.SelectPlayers(players);
+            for (int i = 0; i < players; i++)
+            {
+                flow.SetReady(i, true);
+            }
+
+            flow.Tick();
+            return flow;
+        }
+
+        [Test]
+        public void ClearingAFloorOpensTheIntermissionAndLeavingItOpensTheNextPreview()
+        {
+            MatchFlow flow = Playing(2);
+            flow.EnterIntermission();
+            Assert.AreEqual(MatchPhase.Intermission, flow.Phase);
+
+            flow.Tick();
+            Assert.AreEqual(MatchPhase.Intermission, flow.Phase, "ticking does not leave by itself");
+
+            flow.LeaveIntermission();
+            Assert.AreEqual(MatchPhase.MapPreview, flow.Phase);
+            Assert.AreEqual(2, flow.PlayerCount);
+            Assert.IsFalse(flow.ReadyOf(0), "everyone readies up again for the new floor");
+            Assert.IsFalse(flow.ReadyOf(1));
+
+            flow.SetReady(0, true);
+            flow.SetReady(1, true);
+            flow.Tick();
+            Assert.AreEqual(MatchPhase.Playing, flow.Phase, "and the loop goes round again");
+            flow.EnterIntermission();
+            Assert.AreEqual(MatchPhase.Intermission, flow.Phase);
+        }
+
+        [Test]
+        public void TheIntermissionOnlyOpensFromPlay()
+        {
+            MatchFlow flow = new MatchFlow();
+            flow.EnterIntermission();
+            Assert.AreEqual(MatchPhase.ModeSelect, flow.Phase);
+
+            flow.SelectPlayers(1);
+            flow.EnterIntermission();
+            Assert.AreEqual(MatchPhase.MapPreview, flow.Phase);
+
+            flow.LeaveIntermission();
+            Assert.AreEqual(MatchPhase.MapPreview, flow.Phase, "leaving is ignored outside the intermission");
+        }
+
+        [Test]
+        public void TheIntermissionCannotBeEndedOrBackedOutOf()
+        {
+            MatchFlow flow = Playing(1);
+            flow.EnterIntermission();
+            flow.End();
+            Assert.AreEqual(MatchPhase.Intermission, flow.Phase);
+            flow.Back();
+            Assert.AreEqual(MatchPhase.Intermission, flow.Phase);
+            flow.Tick();
+            Assert.AreEqual(MatchPhase.Intermission, flow.Phase, "old readiness does not start anything");
+        }
+
+        [Test]
+        public void RestartFromTheIntermissionReplaysTheFloorPreview()
+        {
+            MatchFlow flow = Playing(1);
+            flow.EnterIntermission();
+            flow.Restart();
+            Assert.AreEqual(MatchPhase.MapPreview, flow.Phase);
+            Assert.IsFalse(flow.ReadyOf(0));
+        }
     }
 }

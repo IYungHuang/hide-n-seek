@@ -88,7 +88,7 @@ namespace HideNSeek.Tests
             yield return Load(2);
             AudioListener[] listeners = Object.FindObjectsOfType<AudioListener>();
             Assert.AreEqual(1, listeners.Length);
-            Assert.AreSame(GrayboxGame.Instance.Players[0].transform, listeners[0].transform.parent);
+            Assert.AreSame(GrayboxGame.Instance.Players[0].Camera.transform, listeners[0].transform, "on player 1's camera (under the head-bob pivot)");
         }
 
         [UnityTest]

@@ -213,6 +213,11 @@ namespace HideNSeek
                 {
                     stamina.ApplyInjury("spikes");
                 }
+
+                if (GrayboxGame.Instance != null)
+                {
+                    GrayboxGame.Instance.Stats.AddSpikeHit();
+                }
             }
         }
     }

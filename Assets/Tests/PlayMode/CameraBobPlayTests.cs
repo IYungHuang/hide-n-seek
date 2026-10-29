@@ -1,0 +1,123 @@
+using System.Collections;
+using HideNSeek.Core;
+using NUnit.Framework;
+using UnityEditor.SceneManagement;
+using UnityEngine;
+using UnityEngine.TestTools;
+
+namespace HideNSeek.Tests
+{
+    /// <summary>The head bob runs on the camera pivot; the camera's own pose (height, lean, pitch) stays the controller's.</summary>
+    public class CameraBobPlayTests
+    {
+        private PlayerController player;
+        private PlayerCameraBob bob;
+        private ScriptedPlayerInput input;
+
+        private IEnumerator Setup()
+        {
+            PlayerCameraBob.Enabled = true;
+            EditorSceneManager.LoadSceneInPlayMode(
+                "Assets/Scenes/Graybox.unity",
+                new UnityEngine.SceneManagement.LoadSceneParameters(UnityEngine.SceneManagement.LoadSceneMode.Single));
+            yield return null;
+            yield return null;
+
+            foreach (OniController oni in Object.FindObjectsOfType<OniController>())
+            {
+                oni.enabled = false;
+            }
+
+            player = Object.FindObjectOfType<PlayerController>();
+            bob = player.GetComponent<PlayerCameraBob>();
+            input = new ScriptedPlayerInput();
+            player.InputSource = input;
+            Time.captureFramerate = 60;
+        }
+
+        [TearDown]
+        public void TearDown()
+        {
+            PlayerCameraBob.Enabled = false;
+            Time.captureFramerate = 0;
+        }
+
+        private struct Sample
+        {
+            public float MinX, MaxX, MinY, MaxY, MaxStep;
+        }
+
+        private IEnumerator Record(int frames, Sample[] result)
+        {
+            Sample s = new Sample { MinX = float.MaxValue, MaxX = float.MinValue, MinY = float.MaxValue, MaxY = float.MinValue };
+            Vector3 prev = bob.Pivot.localPosition;
+            for (int i = 0; i < frames; i++)
+            {
+                yield return null;
+                Vector3 p = bob.Pivot.localPosition;
+                Assert.IsFalse(float.IsNaN(p.x) || float.IsNaN(p.y) || float.IsNaN(p.z), "no NaN");
+                Assert.IsFalse(float.IsNaN(bob.Pivot.localRotation.x), "no NaN rotation");
+                Vector3 bobbed = p - (player.Cam.transform.localPosition - bob.Pivot.localRotation * player.Cam.transform.localPosition);
+                s.MinX = Mathf.Min(s.MinX, bobbed.x);
+                s.MaxX = Mathf.Max(s.MaxX, bobbed.x);
+                s.MinY = Mathf.Min(s.MinY, bobbed.y);
+                s.MaxY = Mathf.Max(s.MaxY, bobbed.y);
+                s.MaxStep = Mathf.Max(s.MaxStep, (p - prev).magnitude);
+                prev = p;
+            }
+
+            result[0] = s;
+        }
+
+        [UnityTest]
+        public IEnumerator TheCameraSitsUnderAPivotTheBobMoves()
+        {
+            yield return Setup();
+            Assert.IsNotNull(bob);
+            Assert.AreSame(bob.Pivot, player.Cam.transform.parent);
+            Assert.AreSame(player.transform, bob.Pivot.parent);
+
+            Sample[] idle = new Sample[1];
+            yield return Record(240, idle);
+            Assert.AreEqual(player.Body.CameraHeight, player.Cam.transform.localPosition.y, 1e-4f,
+                "the camera keeps its own height; the bob only moves the pivot");
+            Assert.Greater(idle[0].MaxY - idle[0].MinY, 0.01f, "breathing at rest");
+            Assert.Less(idle[0].MaxY - idle[0].MinY, 0.04f);
+            Assert.Less(idle[0].MaxX - idle[0].MinX, 0.002f, "no stride at rest");
+            Assert.Less(idle[0].MaxStep, 0.005f);
+        }
+
+        [UnityTest]
+        public IEnumerator WalkingAndSprintingSwayWithinRangeWithoutJumps()
+        {
+            yield return Setup();
+            Sample[] walk = new Sample[1];
+            input.Current = new PlayerInputFrame { MoveY = 1f, Walk = true, Sprint = true };
+            yield return Record(60, walk);
+            Assert.Greater(walk[0].MaxX - walk[0].MinX, 0.015f, "figure-8 sway while walking");
+            Assert.Less(walk[0].MaxX - walk[0].MinX, 0.06f);
+            Assert.Less(walk[0].MaxStep, 0.03f);
+
+            player.Teleport(GrayboxGame.Instance.SpawnPosition);
+            Sample[] sprint = new Sample[1];
+            input.Current = new PlayerInputFrame { MoveY = 1f, Sprint = true };
+            yield return Record(50, sprint);
+            // How wide a sprint sways depends on how far it gets before a wall; the curves are checked in EditMode.
+            Assert.Greater(sprint[0].MaxX - sprint[0].MinX, 0.015f, "sprinting sways too");
+            Assert.Less(sprint[0].MaxX - sprint[0].MinX, 0.12f);
+            Assert.Less(sprint[0].MaxY - sprint[0].MinY, 0.12f);
+            Assert.Less(sprint[0].MaxStep, 0.04f, "no jumps");
+        }
+
+        [UnityTest]
+        public IEnumerator DisabledLeavesThePivotAtRest()
+        {
+            yield return Setup();
+            yield return null;
+            PlayerCameraBob.Enabled = false;
+            yield return null;
+            Assert.AreEqual(Vector3.zero, bob.Pivot.localPosition);
+            Assert.AreEqual(Quaternion.identity, bob.Pivot.localRotation);
+        }
+    }
+}

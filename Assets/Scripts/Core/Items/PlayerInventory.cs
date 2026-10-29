@@ -116,6 +116,50 @@ namespace HideNSeek.Core
             return false;
         }
 
+        /// <summary>
+        /// Swaps what two unlocked quick slots hold (reordering the belt between floors). The selection stays on its slot
+        /// index, so the item in hands changes if one of the two is the selected slot.
+        /// </summary>
+        public bool SwapSlots(int a, int b)
+        {
+            if (a < 0 || b < 0 || a >= UnlockedSlots || b >= UnlockedSlots || a == b)
+            {
+                return false;
+            }
+
+            PickupType held = Slots[a];
+            Slots[a] = Slots[b];
+            Slots[b] = held;
+            return true;
+        }
+
+        /// <summary>Index of the first unlocked slot holding <paramref name="item"/>, or -1.</summary>
+        public int IndexOf(PickupType item)
+        {
+            for (int i = 0; i < UnlockedSlots; i++)
+            {
+                if (Slots[i] == item)
+                {
+                    return i;
+                }
+            }
+
+            return -1;
+        }
+
+        /// <summary>Takes <paramref name="item"/> out of the first unlocked slot holding it.</summary>
+        public bool Consume(PickupType item)
+        {
+            int index = item == PickupType.None ? -1 : IndexOf(item);
+            if (index < 0)
+            {
+                return false;
+            }
+
+            Slots[index] = PickupType.None;
+            return true;
+        }
+
         /// <summary>Swaps the item in the currently selected slot.</summary>
         public PickupType SwapCurrent(PickupType newItem)
         {

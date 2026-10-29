@@ -35,6 +35,9 @@ namespace HideNSeek
         /// <summary>Put crates, pillars and low passages in the rooms. PlayMode tests turn this off and spawn their own.</summary>
         public static bool PropsEnabled = true;
 
+        /// <summary>Difficulty the run starts on (the menu can still change it). Tests set this before the scene loads.</summary>
+        public static DifficultyDefinition StartDifficulty = DifficultyCatalog.Default;
+
         /// <summary>Spawn heterogeneous oni archetypes (Breaker / Stalker). PlayMode regression tests can turn this off to test baseline oni.</summary>
         public static bool ArchetypesEnabled = true;
 
@@ -1266,6 +1269,7 @@ namespace HideNSeek
             GrayboxGame game = gameObject.AddComponent<GrayboxGame>();
             game.Bootstrap = this;
             game.Run = new RunState(runSeed);
+            game.Run.SetDifficulty(StartDifficulty);
             game.Map = roomMap;
             game.SpawnPosition = rooms[SpawnCoord].Center + Vector3.up * 0.1f;
             game.Preview = MapView.Create("PreviewMap", new Rect(0f, 0f, 1f, 1f), mazeBounds, false);
@@ -1331,8 +1335,11 @@ namespace HideNSeek
                 controller.InputSource = new PadSlotInput();
             }
 
+            // The camera sits under a pivot at the feet: the controller owns the camera's local pose, the head bob owns the pivot's.
+            GameObject cameraPivot = new GameObject("PlayerCameraPivot");
+            cameraPivot.transform.SetParent(player.transform, false);
             GameObject cameraObject = new GameObject("PlayerCamera");
-            cameraObject.transform.SetParent(player.transform, false);
+            cameraObject.transform.SetParent(cameraPivot.transform, false);
             Camera camera = cameraObject.AddComponent<Camera>();
             camera.nearClipPlane = 0.05f;
             camera.farClipPlane = 200f;
@@ -1348,6 +1355,8 @@ namespace HideNSeek
             camera.cullingMask &= ~(1 << GrayboxLayers.MapWall);
             controller.Cam = camera;
             controller.ApplyBody();
+            PlayerCameraBob bob = player.AddComponent<PlayerCameraBob>();
+            bob.Pivot = cameraPivot.transform;
 
             rig.Id = index;
             rig.Controller = controller;
@@ -2044,7 +2053,11 @@ namespace HideNSeek
             return cube;
         }
 
-        public void RebuildFloor(FloorState floor)
+        /// <summary>
+        /// Replaces the maze with <paramref name="floor"/>'s. With <paramref name="forMenu"/> nobody is in the match: only
+        /// the maze and its pickups are built (players and onis come with the next match) and the flow is left alone.
+        /// </summary>
+        public void RebuildFloor(FloorState floor, bool forMenu = false)
         {
             if (floor == null)
             {
@@ -2118,6 +2131,11 @@ namespace HideNSeek
                     game.Preview.ApplyIntel(game.Run != null ? game.Run.Intel : default);
                 }
 
+                if (forMenu)
+                {
+                    return;
+                }
+
                 CreateOnis();
                 RegisterAllDoorBodies();
 
@@ -2160,16 +2178,10 @@ namespace HideNSeek
                         rig.Pressure.SetSafeSeconds(floor.SpikeSafeSeconds + spikePerkBonus);
                     }
 
-                    if (game.Run != null && game.Run.ActiveCards.Exists(c => c.EffectKind == CardEffectKind.CleanseInjuryOnFloorStart))
-                    {
-                        if (rig.Stamina != null)
-                        {
-                            rig.Stamina.Modifiers.RemoveByTag(Injuries.Tag);
-                        }
-                    }
-
                     rig.Spawn = game.SpawnPosition;
                     rig.ResetForRound();
+                    // The reset cleared every modifier: perks come back, and so do carried injuries on Harsh.
+                    game.ApplyFloorStart(rig);
                 }
 
                 game.PrepareFloorPreview();

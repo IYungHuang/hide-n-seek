@@ -33,6 +33,9 @@ namespace HideNSeek
         public float LastAcquiredTime { get; set; } = -999f;
         public PickupItem NearbyPickup { get; set; }
         public int HairpinCount { get; set; } = 0;
+
+        /// <summary>Injuries this player started the current floor with (only on difficulties that carry them over).</summary>
+        public System.Collections.Generic.List<InjuryRecord> CarriedInjuries { get; set; } = new System.Collections.Generic.List<InjuryRecord>();
         public bool HasLockpickKit => Inventory != null && Inventory.Slot == Core.PickupType.LockpickKit;
         public TacticalFlashlight Flashlight { get; private set; }
 
@@ -246,6 +249,12 @@ namespace HideNSeek
 
             Controller.Teleport(Spawn);
             transform.rotation = Quaternion.identity;
+            PlayerCameraBob bob = GetComponent<PlayerCameraBob>();
+            if (bob != null)
+            {
+                bob.ResetBob();
+            }
+
             ExitToFirstPerson();
         }
 

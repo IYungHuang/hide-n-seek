@@ -4,7 +4,7 @@ namespace HideNSeek.Tests
 {
     /// <summary>
     /// PlayMode tests drive the maze directly, so the start menu and map preview are skipped for the whole run. Rooms
-    /// are built empty; a test that wants props turns them on or spawns its own.
+    /// are built empty; a test that wants props turns them on or spawns its own. The head bob is off so camera checks are exact.
     /// </summary>
     [SetUpFixture]
     public class PlayModeSetUp
@@ -15,6 +15,7 @@ namespace HideNSeek.Tests
             GrayboxBootstrap.SkipMenu = true;
             GrayboxBootstrap.PropsEnabled = false;
             GrayboxBootstrap.ArchetypesEnabled = false;
+            PlayerCameraBob.Enabled = false;
         }
 
         [OneTimeTearDown]
@@ -23,6 +24,7 @@ namespace HideNSeek.Tests
             GrayboxBootstrap.SkipMenu = false;
             GrayboxBootstrap.PropsEnabled = true;
             GrayboxBootstrap.ArchetypesEnabled = true;
+            PlayerCameraBob.Enabled = true;
         }
     }
 }

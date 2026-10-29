@@ -233,16 +233,16 @@ namespace HideNSeek
 
             EnsureStyles();
 
-            if (Game.Run != null && Game.Run.InCardDraft)
+            if (Game.IsInIntermission)
             {
-                DrawCardDraft();
+                DrawIntermissionScreen();
                 return;
             }
 
             if (Game.Run != null)
             {
-                string floorText = "◆ 第 " + Game.Run.CurrentFloor + " 層迷宮 // 尋找逃脫出口 ◆";
-                float bannerWidth = 400f;
+                string floorText = "◆ 第 " + Game.Run.CurrentFloor + " 層迷宮 // " + Game.Run.Difficulty.Name + " // 尋找逃脫出口 ◆";
+                float bannerWidth = 460f;
                 Rect bannerRect = new Rect(Screen.width * 0.5f - bannerWidth * 0.5f, 12f, bannerWidth, 40f);
                 TacticalUI.DrawGlassPanel(bannerRect, TacticalUI.BgDark, TacticalUI.CyanAccent, 1.2f);
                 GUI.Label(bannerRect, floorText, messageStyle);
@@ -1083,77 +1083,302 @@ namespace HideNSeek
             }
         }
 
-        private void DrawCardDraft()
+        // Belt slot picked for a swap in the intermission: which player and which slot, -1 when none.
+        private int swapPlayer = -1;
+        private int swapSlot = -1;
+
+        /// <summary>
+        /// The intermission room after a cleared floor: debrief and player status on the left, belt and key pouch in the middle,
+        /// the perk station on the right and the elevator button at the bottom. Keys are read by <see cref="GrayboxGame"/>;
+        /// this only draws and takes clicks.
+        /// </summary>
+        private void DrawIntermissionScreen()
         {
-            if (Game == null || Game.Run == null || !Game.Run.InCardDraft)
+            Core.RunState run = Game.Run;
+            if (run == null)
             {
                 return;
             }
 
             Color old = GUI.color;
-            GUI.color = new Color(0.02f, 0.03f, 0.06f, 0.96f);
+            GUI.color = new Color(0.02f, 0.03f, 0.06f, 0.97f);
             GUI.DrawTexture(new Rect(0f, 0f, Screen.width, Screen.height), TacticalUI.WhiteTexture);
             GUI.color = old;
 
-            float centerX = Screen.width * 0.5f;
-            float topY = Screen.height * 0.07f;
+            float margin = Mathf.Max(16f, Screen.width * 0.02f);
+            float top = 14f;
+            GUI.Label(new Rect(0f, top, Screen.width, 52f), "戰備整理室 // 第 " + run.CurrentFloor + " 層突破 // " + run.Difficulty.Name, pauseTitleStyle);
+            string sub = run.CurrentFloor == 1
+                ? "已解鎖【戰術戰備腰帶（4 格背包）】· 盤點物資、整理背包、裝載模組後啟動電梯"
+                : "盤點物資、整理背包、裝載模組後啟動電梯前往第 " + (run.CurrentFloor + 1) + " 層";
+            GUI.Label(new Rect(0f, top + 52f, Screen.width, 30f), sub, pauseTextStyle);
 
-            if (Game.Run.CurrentFloor == 1)
+            float bodyTop = top + 92f;
+            float footer = 92f;
+            float bodyH = Screen.height - bodyTop - footer;
+            float gap = 16f;
+            float colW = (Screen.width - margin * 2f - gap * 2f) / 3f;
+            Rect left = new Rect(margin, bodyTop, colW, bodyH);
+            Rect mid = new Rect(left.xMax + gap, bodyTop, colW, bodyH);
+            Rect right = new Rect(mid.xMax + gap, bodyTop, colW, bodyH);
+
+            float debriefH = Mathf.Min(300f, bodyH * 0.55f);
+            DrawDebrief(new Rect(left.x, left.y, left.width, debriefH));
+            DrawMedical(new Rect(left.x, left.y + debriefH + gap, left.width, left.height - debriefH - gap));
+            DrawLoadout(mid);
+            DrawPerkStation(right, run);
+            DrawAdvanceButton(new Rect(Screen.width * 0.5f - 260f, Screen.height - footer + 12f, 520f, 64f), run);
+        }
+
+        private void DrawDebrief(Rect rect)
+        {
+            TacticalUI.DrawGlassPanel(rect, TacticalUI.BgCard, TacticalUI.CyanAccent, 1.5f);
+            Core.FloorStats stats = Game.Stats;
+            Core.DebriefGrade grade = Core.Debrief.Grade(stats);
+            float score = Core.Debrief.Score(stats, null);
+            GUI.Label(new Rect(rect.x + 14f, rect.y + 10f, rect.width - 28f, 30f), "生還戰報 DEBRIEF", pauseHeaderStyle);
+
+            Color gradeColor = grade == Core.DebriefGrade.S ? TacticalUI.GoldAccent : grade == Core.DebriefGrade.A ? TacticalUI.CyanAccent : TacticalUI.TextMuted;
+            Color oldTitle = cardTitleStyle.normal.textColor;
+            int oldSize = cardTitleStyle.fontSize;
+            cardTitleStyle.normal.textColor = gradeColor;
+            cardTitleStyle.fontSize = 64;
+            GUI.Label(new Rect(rect.xMax - 110f, rect.y + 36f, 96f, 80f), grade.ToString(), cardTitleStyle);
+            cardTitleStyle.fontSize = oldSize;
+            cardTitleStyle.normal.textColor = oldTitle;
+
+            int minutes = Mathf.FloorToInt(stats.Seconds / 60f);
+            int seconds = Mathf.FloorToInt(stats.Seconds % 60f);
+            float y = rect.y + 48f;
+            float line = 34f;
+            GUI.Label(new Rect(rect.x + 18f, y, rect.width - 140f, line), "逃脫耗時　" + minutes + ":" + seconds.ToString("00"), pauseItemStyle);
+            GUI.Label(new Rect(rect.x + 18f, y + line, rect.width - 140f, line), "遭鬼追逐　" + stats.Chases + " 次", pauseItemStyle);
+            GUI.Label(new Rect(rect.x + 18f, y + line * 2f, rect.width - 140f, line), "觸發地刺　" + stats.SpikeHits + " 次", pauseItemStyle);
+            GUI.Label(new Rect(rect.x + 18f, y + line * 3f, rect.width - 140f, line), "搜集道具　" + stats.ItemsCollected + " 件", pauseItemStyle);
+            GUI.Label(new Rect(rect.x + 18f, y + line * 4f + 6f, rect.width - 36f, line), "戰術評分 " + Mathf.RoundToInt(score) + " / 100", messageStyle);
+        }
+
+        private void DrawMedical(Rect rect)
+        {
+            TacticalUI.DrawGlassPanel(rect, TacticalUI.BgCard, TacticalUI.GreenAccent, 1.5f);
+            GUI.Label(new Rect(rect.x + 14f, rect.y + 10f, rect.width - 28f, 30f), "醫療與狀態 STATUS", pauseHeaderStyle);
+            float y = rect.y + 48f;
+            for (int i = 0; i < Game.Players.Count; i++)
             {
-                GUI.Label(new Rect(0f, topY, Screen.width, 58f), "第 1 層突破！解鎖【戰術戰備腰帶 (4格背包)】！", pauseTitleStyle);
-                GUI.Label(new Rect(0f, topY + 62f, Screen.width, 34f), "背包已擴充至 4 格快捷裝備欄 · 請選擇 1 項戰術模組進入第 2 層：", pauseTextStyle);
-            }
-            else
-            {
-                GUI.Label(new Rect(0f, topY, Screen.width, 58f), "第 " + Game.Run.CurrentFloor + " 層迷宮突破成功！ // PERK REWARD", pauseTitleStyle);
-                GUI.Label(new Rect(0f, topY + 62f, Screen.width, 34f), "請選擇 1 項被動戰術模組，即刻突入第 " + (Game.Run.CurrentFloor + 1) + " 層迷宮：", pauseTextStyle);
-            }
-
-            var draft = Game.Run.CurrentDraft;
-            int count = draft.Count;
-            float cardWidth = 360f;
-            float cardHeight = 350f;
-            float gap = 36f;
-            float totalWidth = count * cardWidth + (count - 1) * gap;
-            float startX = centerX - totalWidth * 0.5f;
-            float cardY = topY + 115f;
-
-            for (int i = 0; i < count; i++)
-            {
-                Core.CardDefinition card = draft[i];
-                Rect cardRect = new Rect(startX + i * (cardWidth + gap), cardY, cardWidth, cardHeight);
-
-                // Card Rarity/Type Styling
-                bool isIntel = card.Id.Contains("Radar") || card.Id.Contains("Sensor") || card.Id.Contains("Scanner") || card.Id.Contains("Blueprint");
-                Color borderColor = isIntel ? TacticalUI.CyanAccent : TacticalUI.GoldAccent;
-
-                // Dark framed glass card box
-                TacticalUI.DrawGlassPanel(cardRect, TacticalUI.BgCard, borderColor, 2f);
-
-                // Module Tag
-                string modTag = isIntel ? "【 戰術情報模組 RECON 】" : "【 核心強化模組 PERK 】";
-                GUI.Label(new Rect(cardRect.x + 14f, cardRect.y + 16f, cardRect.width - 28f, 28f), modTag, pauseTextStyle);
-
-                // Card Name (Large & Golden/Cyan)
-                Color oldTitleColor = cardTitleStyle.normal.textColor;
-                cardTitleStyle.normal.textColor = borderColor;
-                GUI.Label(new Rect(cardRect.x + 14f, cardRect.y + 48f, cardRect.width - 28f, 42f), card.Name, cardTitleStyle);
-                cardTitleStyle.normal.textColor = oldTitleColor;
-
-                // Card Description
-                GUI.Label(new Rect(cardRect.x + 18f, cardRect.y + 108f, cardRect.width - 36f, 120f), card.Description, cardDescStyle);
-
-                // Big prominent select button
-                Rect btnRect = new Rect(cardRect.x + 24f, cardRect.y + 255f, cardRect.width - 48f, 64f);
-                if (GUI.Button(btnRect, "裝載此模組 [" + (i + 1) + "]", cardButtonStyle))
+                PlayerRig rig = Game.Players[i];
+                if (y + 60f > rect.yMax)
                 {
-                    Game.SelectPerkAndAdvance(i);
-                    GUIUtility.ExitGUI();
-                    return;
+                    break;
+                }
+
+                int hp = rig.Health != null ? rig.Health.CurrentHealth : 0;
+                int maxHp = rig.Health != null ? rig.Health.MaxHealth : 3;
+                int injuries = rig.Stamina != null ? rig.Stamina.InjuryCount : 0;
+                string who = Game.Players.Count > 1 ? "P" + (i + 1) + "　" : "";
+                GUI.Label(new Rect(rect.x + 18f, y, rect.width - 36f, 28f), who + "HP " + hp + "/" + maxHp + "　傷勢 " + injuries + " 層", pauseItemStyle);
+                y += 34f;
+
+                // Only Harsh carries injuries to the next floor, so only there is bandaging worth an injector.
+                bool canTreat = Game.Run != null && Game.Run.Difficulty.IntermissionTreatment;
+                if (!canTreat || injuries == 0)
+                {
+                    continue;
+                }
+
+                bool hasInjector = rig.Inventory != null && rig.Inventory.IndexOf(Core.PickupType.MedicalInjector) >= 0;
+                if (hasInjector && y + 40f <= rect.yMax)
+                {
+                    string key = i == 0 ? " [H]" : "";
+                    if (GUI.Button(new Rect(rect.x + 18f, y, rect.width - 36f, 36f), "💉 使用急救針劑包紮" + key, pauseButtonStyle))
+                    {
+                        Game.TreatInjuries(rig);
+                    }
+
+                    y += 42f;
+                }
+                else if (y + 26f <= rect.yMax)
+                {
+                    GUI.Label(new Rect(rect.x + 18f, y, rect.width - 36f, 24f), "背包內沒有急救針劑，傷勢會帶到下一層", slotTabStyle);
+                    y += 28f;
                 }
             }
 
-            GUI.Label(new Rect(0f, cardY + cardHeight + 35f, Screen.width, 34f), "點選上方按鈕，或按鍵盤數字鍵 [1] / [2] / [3] 快速裝載出發", messageStyle);
+            if (y + 50f <= rect.yMax && Game.Run != null)
+            {
+                string note = Game.Run.Difficulty.Name + "：" + Game.Run.Difficulty.Summary;
+                GUI.Label(new Rect(rect.x + 18f, y + 6f, rect.width - 36f, 50f), note, slotTabStyle);
+            }
+        }
+
+        private void DrawLoadout(Rect rect)
+        {
+            TacticalUI.DrawGlassPanel(rect, TacticalUI.BgCard, TacticalUI.AmberAccent, 1.5f);
+            GUI.Label(new Rect(rect.x + 14f, rect.y + 10f, rect.width - 28f, 30f), "戰術背包整頓 LOADOUT", pauseHeaderStyle);
+            GUI.Label(new Rect(rect.x + 14f, rect.y + 40f, rect.width - 28f, 24f), "點兩格互換 · [←][→] 移動手上道具 · [↑][↓] 選格", slotTabStyle);
+
+            int count = Game.Players.Count;
+            float blockTop = rect.y + 70f;
+            float blockH = (rect.height - 80f) / Mathf.Max(1, count);
+            for (int p = 0; p < count; p++)
+            {
+                PlayerRig rig = Game.Players[p];
+                if (rig.Inventory == null)
+                {
+                    continue;
+                }
+
+                Core.PlayerInventory inv = rig.Inventory;
+                float y = blockTop + p * blockH;
+                if (count > 1)
+                {
+                    GUI.Label(new Rect(rect.x + 14f, y, rect.width - 28f, 26f), "玩家 " + (p + 1), pauseItemStyle);
+                    y += 28f;
+                }
+
+                float slotGap = 8f;
+                float slotW = (rect.width - 28f - slotGap * (Core.PlayerInventory.SlotCount - 1)) / Core.PlayerInventory.SlotCount;
+                float slotH = Mathf.Min(92f, blockH * 0.4f);
+                for (int s = 0; s < Core.PlayerInventory.SlotCount; s++)
+                {
+                    Rect slot = new Rect(rect.x + 14f + s * (slotW + slotGap), y, slotW, slotH);
+                    bool unlocked = s < inv.UnlockedSlots;
+                    bool picked = swapPlayer == p && swapSlot == s;
+                    bool inHands = inv.SelectedIndex == s;
+                    Color border = !unlocked ? TacticalUI.BorderSubtle : picked ? TacticalUI.GoldAccent : inHands ? TacticalUI.CyanAccent : TacticalUI.BorderSubtle;
+                    TacticalUI.DrawGlassPanel(slot, unlocked ? TacticalUI.BgDark : new Color(0.03f, 0.03f, 0.04f, 0.9f), border, picked || inHands ? 2f : 1f);
+
+                    Core.PickupType item = inv.Slots[s];
+                    string label = !unlocked ? "🔒" : item == Core.PickupType.None ? "空" : GetItemIcon(item) + "\n" + Core.TacticalItemInfo.GetName(item);
+                    GUI.Label(new Rect(slot.x, slot.y + 4f, slot.width, slot.height - 24f), label, inHands ? slotTabSelectedStyle : slotTabStyle);
+                    GUI.Label(new Rect(slot.x, slot.yMax - 24f, slot.width, 22f), "[" + (s + 1) + "]", slotTabStyle);
+
+                    if (unlocked && GUI.Button(slot, GUIContent.none, GUIStyle.none))
+                    {
+                        ClickSlot(rig, p, s);
+                    }
+                }
+
+                // Key pouch: mission items do not take a belt slot.
+                float keyY = y + slotH + 10f;
+                GUI.Label(new Rect(rect.x + 14f, keyY, rect.width - 28f, 26f), "任務鑰匙袋 KEY POUCH", pauseItemStyle);
+                string keys = KeyLine(inv, Core.PickupType.BlueKeycard) + "　" + KeyLine(inv, Core.PickupType.RedKeycard) + "\n" +
+                              KeyLine(inv, Core.PickupType.ManualCrank) + "　" + KeyLine(inv, Core.PickupType.FuseCell) + "\n" +
+                              "📎 髮夾 ×" + rig.HairpinCount;
+                GUI.Label(new Rect(rect.x + 18f, keyY + 28f, rect.width - 36f, 80f), keys, cardDescStyle);
+            }
+        }
+
+        private static string KeyLine(Core.PlayerInventory inv, Core.PickupType type)
+        {
+            return GetItemIcon(type) + Core.TacticalItemInfo.GetName(type) + (inv.HasKeyItem(type) ? " ✔" : " —");
+        }
+
+        private void ClickSlot(PlayerRig rig, int player, int slot)
+        {
+            if (swapPlayer == player && swapSlot >= 0 && swapSlot != slot)
+            {
+                Game.SwapSlots(rig, swapSlot, slot);
+                swapPlayer = -1;
+                swapSlot = -1;
+                return;
+            }
+
+            if (swapPlayer == player && swapSlot == slot)
+            {
+                // A second click on the same slot puts it in hands.
+                rig.Inventory.SelectSlot(slot);
+                swapPlayer = -1;
+                swapSlot = -1;
+                return;
+            }
+
+            swapPlayer = player;
+            swapSlot = slot;
+        }
+
+        private void DrawPerkStation(Rect rect, Core.RunState run)
+        {
+            TacticalUI.DrawGlassPanel(rect, TacticalUI.BgCard, TacticalUI.GoldAccent, 1.5f);
+            GUI.Label(new Rect(rect.x + 14f, rect.y + 10f, rect.width - 28f, 30f), "被動模組裝載台 PERKS", pauseHeaderStyle);
+
+            var draft = run.CurrentDraft;
+            float cardGap = 10f;
+            float synergyH = 96f;
+            float listTop = rect.y + 48f;
+            float cardH = Mathf.Min(120f, (rect.height - 58f - synergyH - cardGap * draft.Count) / Mathf.Max(1, draft.Count));
+            for (int i = 0; i < draft.Count; i++)
+            {
+                Core.CardDefinition card = draft[i];
+                Rect cardRect = new Rect(rect.x + 12f, listTop + i * (cardH + cardGap), rect.width - 24f, cardH);
+                bool picked = run.PendingDraftIndex == i;
+                TacticalUI.DrawGlassPanel(cardRect, picked ? TacticalUI.BgCardHover : TacticalUI.BgDark, picked ? TacticalUI.GoldAccent : TacticalUI.BorderSubtle, picked ? 2.5f : 1f);
+
+                Color oldTitle = cardTitleStyle.normal.textColor;
+                int oldSize = cardTitleStyle.fontSize;
+                cardTitleStyle.normal.textColor = picked ? TacticalUI.GoldAccent : TacticalUI.TextWhite;
+                cardTitleStyle.fontSize = 22;
+                GUI.Label(new Rect(cardRect.x + 10f, cardRect.y + 6f, cardRect.width - 20f, 30f), "[" + (i + 1) + "] " + card.Name + (picked ? "　✔" : ""), cardTitleStyle);
+                cardTitleStyle.fontSize = oldSize;
+                cardTitleStyle.normal.textColor = oldTitle;
+                GUI.Label(new Rect(cardRect.x + 12f, cardRect.y + 38f, cardRect.width - 24f, cardRect.height - 42f), card.Description, slotTabStyle);
+
+                if (GUI.Button(cardRect, GUIContent.none, GUIStyle.none))
+                {
+                    Game.PickPerk(i);
+                }
+            }
+
+            // Loadout preview: what is already fitted and how the picked card stacks with it.
+            Rect syn = new Rect(rect.x + 12f, rect.yMax - synergyH - 10f, rect.width - 24f, synergyH);
+            TacticalUI.DrawGlassPanel(syn, TacticalUI.BgDark, TacticalUI.BorderSubtle, 1f);
+            GUI.Label(new Rect(syn.x + 10f, syn.y + 4f, syn.width - 20f, syn.height - 8f), SynergyText(run), slotTabStyle);
+        }
+
+        private static string SynergyText(Core.RunState run)
+        {
+            string fitted = run.ActiveCards.Count == 0 ? "尚未裝載任何模組" : "已裝載：" + string.Join("、", run.ActiveCards.ConvertAll(c => c.Name));
+            if (!run.HasPendingDraft)
+            {
+                return fitted + "\n選一張模組以預覽聯動";
+            }
+
+            Core.CardDefinition card = run.CurrentDraft[run.PendingDraftIndex];
+            var overlap = Core.CardSynergy.Overlapping(card, run.ActiveCards);
+            string link;
+            if (overlap.Count == 0)
+            {
+                link = "與現有模組無重疊，獨立生效";
+            }
+            else if (card.EffectKind == Core.CardEffectKind.StatMultiplier)
+            {
+                float total = Core.CardSynergy.CombinedMultiplier(card, run.ActiveCards, card.TargetStat);
+                link = "與「" + overlap[0].Name + "」疊加：總倍率 ×" + total.ToString("0.00");
+            }
+            else
+            {
+                link = "與「" + overlap[0].Name + "」同類效果疊加";
+            }
+
+            return fitted + "\n聯動：" + link;
+        }
+
+        private void DrawAdvanceButton(Rect rect, Core.RunState run)
+        {
+            bool ready = run.HasPendingDraft;
+            bool oldEnabled = GUI.enabled;
+            GUI.enabled = ready;
+            string label = ready ? "啟動電梯 · 出發準備就緒 [Space]" : "請先選擇一項被動模組";
+            if (GUI.Button(rect, label, cardButtonStyle))
+            {
+                swapPlayer = -1;
+                swapSlot = -1;
+                Game.AdvanceFromIntermission();
+                GUI.enabled = oldEnabled;
+                GUIUtility.ExitGUI();
+                return;
+            }
+
+            GUI.enabled = oldEnabled;
         }
     }
 }

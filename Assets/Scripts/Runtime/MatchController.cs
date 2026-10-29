@@ -37,6 +37,11 @@ namespace HideNSeek
                 Cursor.visible = true;
             }
 
+            if (Game.JustLeftIntermission)
+            {
+                return;
+            }
+
             if (phase == MatchPhase.ModeSelect)
             {
                 if (Input.GetKeyDown(KeyCode.Escape) || Input.GetKeyDown(KeyCode.Q))
@@ -69,6 +74,10 @@ namespace HideNSeek
                     {
                         Game.SelectPlayers(2);
                     }
+                    else if (Input.GetKeyDown(KeyCode.D))
+                    {
+                        ToggleDifficulty();
+                    }
                     break;
 
                 case MatchPhase.MapPreview:
@@ -82,6 +91,16 @@ namespace HideNSeek
                     }
                     break;
             }
+        }
+
+        private void ToggleDifficulty()
+        {
+            if (Game.Run == null)
+            {
+                return;
+            }
+
+            Game.SetDifficulty(DifficultyCatalog.Next(Game.Run.Difficulty));
         }
 
         private PadSlotInput SecondPad => Game.Players.Count > 1 ? Game.Players[1].Controller.InputSource as PadSlotInput : null;
@@ -270,7 +289,7 @@ namespace HideNSeek
 
             // Bottom Mode Select Deck
             float deckWidth = Mathf.Min(820f, Screen.width - 40f);
-            float deckHeight = 205f;
+            float deckHeight = 265f;
             float deckX = cx - deckWidth * 0.5f;
             float deckY = Screen.height - deckHeight - 20f;
 
@@ -302,10 +321,23 @@ namespace HideNSeek
                 textStyle
             );
 
+            // Difficulty for the whole run (DifficultyCatalog); locked once play begins.
+            float diffY = tipY + 30f;
+            if (Game.Run != null)
+            {
+                DifficultyDefinition difficulty = Game.Run.Difficulty;
+                Rect diffRect = new Rect(cx - 300f, diffY, 600f, 44f);
+                string diffLabel = "難度：" + difficulty.Name + "（" + difficulty.Summary + "）· 切換 [D]";
+                if (GUI.Button(diffRect, diffLabel, buttonStyle))
+                {
+                    ToggleDifficulty();
+                }
+            }
+
             // Quit Button at bottom
             float quitW = 280f;
             float quitH = 40f;
-            Rect quitRect = new Rect(cx - quitW * 0.5f, tipY + 28f, quitW, quitH);
+            Rect quitRect = new Rect(cx - quitW * 0.5f, diffY + 56f, quitW, quitH);
             Event currentEvent = Event.current;
             bool quitClicked = GUI.Button(quitRect, "退出遊戲 QUIT (Esc / Q)", buttonStyle) ||
                 (currentEvent != null && currentEvent.type == EventType.MouseDown && quitRect.Contains(currentEvent.mousePosition));

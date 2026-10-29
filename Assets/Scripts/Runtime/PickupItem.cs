@@ -410,6 +410,11 @@ namespace HideNSeek
                 rig.Inventory.AddKeyItem(Type);
                 rig.LastAcquiredItem = Type;
                 rig.LastAcquiredTime = Time.time;
+                if (GrayboxGame.Instance != null)
+                {
+                    GrayboxGame.Instance.Stats.AddItem();
+                }
+
                 if (rig.NearbyPickup == this)
                 {
                     rig.NearbyPickup = null;
@@ -429,6 +434,11 @@ namespace HideNSeek
             {
                 rig.LastAcquiredItem = Type;
                 rig.LastAcquiredTime = Time.time;
+                if (GrayboxGame.Instance != null)
+                {
+                    GrayboxGame.Instance.Stats.AddItem();
+                }
+
                 if (rig.NearbyPickup == this)
                 {
                     rig.NearbyPickup = null;
@@ -450,6 +460,11 @@ namespace HideNSeek
                 PickupType oldType = rig.Inventory.SwapCurrent(Type);
                 rig.LastAcquiredItem = Type;
                 rig.LastAcquiredTime = Time.time;
+                if (GrayboxGame.Instance != null)
+                {
+                    GrayboxGame.Instance.Stats.AddItem();
+                }
+
                 Type = oldType;
                 BuildVisuals();
                 if (GrayboxAudio.Instance != null)

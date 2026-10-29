@@ -64,6 +64,14 @@ namespace HideNSeek.Core
             return modifiers.RemoveAll(m => m.Tag == tag);
         }
 
+        public void ForEach(System.Action<Modifier> visit)
+        {
+            for (int i = 0; i < modifiers.Count; i++)
+            {
+                visit(modifiers[i]);
+            }
+        }
+
         public void Clear() => modifiers.Clear();
     }
 

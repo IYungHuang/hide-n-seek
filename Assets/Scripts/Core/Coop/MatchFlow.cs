@@ -1,8 +1,11 @@
 namespace HideNSeek.Core
 {
-    public enum MatchPhase { ModeSelect, MapPreview, Playing, Over }
+    public enum MatchPhase { ModeSelect, MapPreview, Playing, Intermission, Over }
 
-    /// <summary>Mode select, then a map preview everyone has to ready up in, then play, then the result.</summary>
+    /// <summary>
+    /// Mode select, then a map preview everyone has to ready up in, then play, then either the intermission (the floor was
+    /// cleared; it leads to the next floor's preview) or the result.
+    /// </summary>
     public sealed class MatchFlow
     {
         private bool[] ready = new bool[0];
@@ -72,6 +75,27 @@ namespace HideNSeek.Core
             }
         }
 
+        /// <summary>The floor was cleared: play stops and the intermission room opens. Only from play.</summary>
+        public void EnterIntermission()
+        {
+            if (Phase == MatchPhase.Playing)
+            {
+                Phase = MatchPhase.Intermission;
+            }
+        }
+
+        /// <summary>Everyone left the intermission for the next floor: its map preview, nobody ready yet.</summary>
+        public void LeaveIntermission()
+        {
+            if (Phase != MatchPhase.Intermission)
+            {
+                return;
+            }
+
+            ready = new bool[PlayerCount];
+            Phase = MatchPhase.MapPreview;
+        }
+
         /// <summary>Back to the mode select from the map preview or the result; ignored while playing.</summary>
         public void Back()
         {
@@ -85,9 +109,10 @@ namespace HideNSeek.Core
             Phase = MatchPhase.ModeSelect;
         }
 
+        /// <summary>Plays the floor again from its preview: from the result, or from the intermission (taking no perk).</summary>
         public void Restart()
         {
-            if (Phase != MatchPhase.Over)
+            if (Phase != MatchPhase.Over && Phase != MatchPhase.Intermission)
             {
                 return;
             }

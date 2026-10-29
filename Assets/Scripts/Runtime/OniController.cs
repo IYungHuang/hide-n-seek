@@ -311,9 +311,17 @@ namespace HideNSeek
             brain.AtAmbushSpot = IsAtAmbushSpot;
             OniIntent intent = brain.Tick(Time.deltaTime, RoomMap.ToId(CurrentRoom), observations, doorNoises);
 
-            if (brain.TakeAlert() && GrayboxAudio.Instance != null)
+            if (brain.TakeAlert())
             {
-                GrayboxAudio.Instance.PlayAlert();
+                if (GrayboxAudio.Instance != null)
+                {
+                    GrayboxAudio.Instance.PlayAlert();
+                }
+
+                if (GrayboxGame.Instance != null)
+                {
+                    GrayboxGame.Instance.Stats.AddChase();
+                }
             }
 
             LastIntent = intent;

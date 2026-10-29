@@ -158,7 +158,7 @@ namespace HideNSeek.Tests
 
             game.PlayerEscaped(game.Players[0]);
             game.PlayerEscaped(game.Players[1]);
-            Assert.AreEqual(MatchPhase.Over, game.Flow.Phase);
+            Assert.AreEqual(MatchPhase.Intermission, game.Flow.Phase, "a cleared floor opens the intermission room");
             Assert.AreEqual("PERFECT — both escaped", game.Message);
             Assert.IsFalse(game.IsSimulationRunning);
 
@@ -189,8 +189,9 @@ namespace HideNSeek.Tests
 
             game.OnPlayerDown(a, "test");
             game.PlayerEscaped(b);
-            Assert.AreEqual(MatchPhase.Over, game.Flow.Phase);
+            Assert.AreEqual(MatchPhase.Intermission, game.Flow.Phase);
 
+            // Replaying from the intermission takes no perk and goes back to the same floor's preview.
             game.ResetRound();
             yield return null;
 
