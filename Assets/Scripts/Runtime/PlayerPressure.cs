@@ -8,7 +8,7 @@ namespace HideNSeek
         public float SafeSeconds = 16f;
         public float RaisedSeconds = 2f;
         public float DamageInterval = 1.5f;
-        public int DamagePerTick = 1;
+        public int DamagePerTick = 15;
 
         public Room CurrentRoom { get; private set; }
 

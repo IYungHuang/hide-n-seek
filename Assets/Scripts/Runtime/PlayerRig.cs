@@ -277,7 +277,7 @@ namespace HideNSeek
                     }
                     if (Health != null)
                     {
-                        Health.Heal(1);
+                        Health.Heal(ItemTuning.MedicalInjectorHeal);
                     }
                     break;
 

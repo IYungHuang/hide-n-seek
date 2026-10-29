@@ -180,8 +180,13 @@ namespace HideNSeek
             return baseInterval / Mathf.Max(0.1f, GlitchFrequency);
         }
 
+        /// <summary>True while the owning player is in the critical zone (heartbeat pulse on screen).</summary>
+        public bool HeartbeatActive { get; private set; }
+
         private void Update()
         {
+            HeartbeatActive = rig != null && rig.Health != null && rig.Health.IsCritical && rig.IsActive;
+
             // Health drop detection triggers immediate violent glitch burst & red flash
             if (rig != null && rig.Health != null)
             {
@@ -235,8 +240,8 @@ namespace HideNSeek
 
             float activeFlash = Mathf.Clamp01(DamageFlash + dynamicDamagePulse);
 
-            // Heartbeat pulse at 1 HP
-            if (rig != null && rig.Health != null && rig.Health.CurrentHealth == 1 && rig.IsActive)
+            // Heartbeat pulse in the critical zone (HP at or below a quarter)
+            if (HeartbeatActive)
             {
                 float heartbeat = Mathf.Pow(Mathf.Sin(Time.time * 7f) * 0.5f + 0.5f, 3f);
                 activeFlash = Mathf.Max(activeFlash, heartbeat * 0.40f);

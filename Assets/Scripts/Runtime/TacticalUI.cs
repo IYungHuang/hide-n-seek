@@ -161,6 +161,25 @@ namespace HideNSeek
         }
 
         /// <summary>
+        /// Continuous health bar: green, amber at half or below, pulsing red in the critical zone.
+        /// </summary>
+        public static void DrawHealthBar(Rect rect, float ratio, bool critical)
+        {
+            Color fill = GreenAccent;
+            if (critical)
+            {
+                float pulse = Mathf.Sin(Time.unscaledTime * 8f) * 0.5f + 0.5f;
+                fill = Color.Lerp(new Color(RedAccent.r * 0.6f, RedAccent.g * 0.6f, RedAccent.b * 0.6f, 1f), RedAccent, pulse);
+            }
+            else if (ratio <= 0.5f)
+            {
+                fill = AmberAccent;
+            }
+
+            DrawProgressBar(rect, ratio, fill);
+        }
+
+        /// <summary>
         /// Draws a smooth horizontal progress bar with subtle background and glow fill.
         /// </summary>
         public static void DrawProgressBar(Rect rect, float ratio, Color fillColor, Color? bgColor = null)

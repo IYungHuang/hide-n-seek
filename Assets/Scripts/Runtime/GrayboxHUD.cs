@@ -394,8 +394,18 @@ namespace HideNSeek
             // Row 1: Vital Integrity (HP Pips + Safe Countdown)
             GUI.Label(new Rect(x, y, 46f, 30f), "HP", labelStyle);
             Rect hpBarRect = new Rect(x + 48f, y + 2f, 150f, 26f);
-            TacticalUI.DrawHealthPips(hpBarRect, health.CurrentHealth, health.MaxHealth);
-            GUI.Label(new Rect(x + 206f, y, 60f, 30f), health.CurrentHealth + "/" + health.MaxHealth, labelStyle);
+            TacticalUI.DrawHealthBar(hpBarRect, health.Ratio, health.IsCritical);
+            // Critical: the number turns red and "危急" sits on the bar itself; the room timer owns the right end of this row.
+            Color labelOld = labelStyle.normal.textColor;
+            if (health.IsCritical)
+            {
+                labelStyle.normal.textColor = TacticalUI.RedAccent;
+                GUIStyle onBar = new GUIStyle(labelStyle) { alignment = TextAnchor.MiddleCenter };
+                GUI.Label(hpBarRect, "危急", onBar);
+            }
+
+            GUI.Label(new Rect(x + 206f, y, 70f, 30f), health.CurrentHealth + "/" + health.MaxHealth, labelStyle);
+            labelStyle.normal.textColor = labelOld;
 
             // Sector Safe Time (Clean countdown timer)
             float remainingSafe = Mathf.Max(0f, pressure.SafeSeconds - pressure.CurrentRoomTime);
@@ -1172,7 +1182,7 @@ namespace HideNSeek
                 }
 
                 int hp = rig.Health != null ? rig.Health.CurrentHealth : 0;
-                int maxHp = rig.Health != null ? rig.Health.MaxHealth : 3;
+                int maxHp = rig.Health != null ? rig.Health.MaxHealth : Core.Vitality.DefaultMax;
                 int injuries = rig.Stamina != null ? rig.Stamina.InjuryCount : 0;
                 string who = Game.Players.Count > 1 ? "P" + (i + 1) + "　" : "";
                 GUI.Label(new Rect(rect.x + 18f, y, rect.width - 36f, 28f), who + "HP " + hp + "/" + maxHp + "　傷勢 " + injuries + " 層", pauseItemStyle);

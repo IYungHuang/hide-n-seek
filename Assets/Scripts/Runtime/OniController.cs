@@ -29,6 +29,7 @@ namespace HideNSeek
 
         /// <summary>The numbers the rules use for this character. A model swap changes these, not the code.</summary>
         public BodySpec Body = BodySpec.Oni();
+        public DamageTuning DamageTuning = new DamageTuning();
 
         /// <summary>How tall the body is right now; it crouches to get under low things.</summary>
         public PostureState PostureState => posture ?? (posture = new PostureState(Body));
@@ -1654,6 +1655,18 @@ namespace HideNSeek
                 playerFeetRel, playerFeetRel + rig.Controller.CurrentHeight);
         }
 
+        /// <summary>Oni mass times the speed it closes on the player with; picks the value inside the Hit tier.</summary>
+        private float ContactMomentum(PlayerRig rig)
+        {
+            Vector3 toPlayer = rig.transform.position - transform.position;
+            Vector3 playerVelocity = rig.Controller.PlanarVelocity;
+            return DamageRules.ClosingMomentum(
+                Body.Mass,
+                new Planar(PlanarVelocity.x, PlanarVelocity.z),
+                new Planar(playerVelocity.x, playerVelocity.z),
+                new Planar(toPlayer.x, toPlayer.z));
+        }
+
         private void TryCatch()
         {
             if (Time.time < nextCatchAt)
@@ -1668,7 +1681,7 @@ namespace HideNSeek
                     continue;
                 }
 
-                if (rig.Health.TakeDamage(1, "oni"))
+                if (rig.Health.Apply(DamageEvent.FromContact(DamageTier.Hit, ContactMomentum(rig), "oni", DamageTuning)))
                 {
                     nextCatchAt = Time.time + CatchCooldown;
                     return;

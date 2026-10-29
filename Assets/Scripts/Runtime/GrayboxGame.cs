@@ -385,7 +385,7 @@ namespace HideNSeek
             rig.Stamina.Pool?.Restore(50f);
             if (rig.Health != null)
             {
-                rig.Health.Heal(1);
+                rig.Health.Heal(ItemTuning.MedicalInjectorHeal);
             }
 
             if (GrayboxAudio.Instance != null)

@@ -234,7 +234,7 @@ namespace HideNSeek.Tests
             PlayerRig rig = game.Players[0];
             rig.Stamina.ApplyInjury("spikes");
             rig.Health.InvulnerabilitySeconds = 0f;
-            rig.Health.TakeDamage(1, "test");
+            rig.Health.TakeDamage(50, "test");
 
             Assert.IsFalse(game.TreatInjuries(rig), "only in the intermission");
             game.Win();
@@ -243,7 +243,7 @@ namespace HideNSeek.Tests
             int hp = rig.Health.CurrentHealth;
             Assert.IsTrue(game.TreatInjuries(rig));
             Assert.AreEqual(0, rig.Stamina.InjuryCount);
-            Assert.AreEqual(hp + 1, rig.Health.CurrentHealth, "same as using it in the maze: +1 HP");
+            Assert.AreEqual(hp + ItemTuning.MedicalInjectorHeal, rig.Health.CurrentHealth, "same as using it in the maze: +35 HP");
             Assert.AreEqual(PickupType.None, rig.Inventory.Slots[3], "the injector is used up");
             Assert.IsFalse(game.TreatInjuries(rig), "nothing left to treat");
 
