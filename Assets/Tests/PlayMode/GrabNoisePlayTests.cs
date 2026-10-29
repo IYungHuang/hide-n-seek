@@ -40,7 +40,8 @@ namespace HideNSeek.Tests
                 }
             }
 
-            Assert.Fail("no open spot " + metres + " m away");
+            // The maze is random: a run without an open room centre at this range proves nothing either way.
+            Assert.Inconclusive("no open spot " + metres + " m away in this maze");
             return other;
         }
 

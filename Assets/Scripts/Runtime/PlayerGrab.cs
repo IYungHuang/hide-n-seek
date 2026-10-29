@@ -25,6 +25,9 @@ namespace HideNSeek
         /// <summary>After getting free, getting up or being thrown the player cannot be grabbed again for this long (grazes still land).</summary>
         public float GrabImmuneSeconds = 1.0f;
 
+        /// <summary>After throwing a player the oni steadies itself this long before it can touch anyone again.</summary>
+        public float FlingRecoverSeconds = 1.0f;
+
         public float EscapeStunSeconds = 1.0f;
         public float GetUpStunSeconds = 1.2f;
 
@@ -75,6 +78,9 @@ namespace HideNSeek
 
         private PlayerRig rig;
         private float staminaAtGrab;
+
+        /// <summary>The body's effort when the hand landed: adrenaline, the push keeps it for the whole struggle.</summary>
+        private float effortAtGrab;
         private float grabMomentum;
         private float getUpAt;
         private bool tutorialGrab;
@@ -102,6 +108,7 @@ namespace HideNSeek
 
             Stamina pool = player.Stamina.EnsurePool();
             staminaAtGrab = pool.Current;
+            effortAtGrab = pool.Effort;
             grabMomentum = momentum;
             TooTired = staminaAtGrab <= pool.Max / 4f;
             player.Health.Apply(DamageEvent.FromContact(DamageTier.Graze, momentum, "oni", oni.DamageTuning));
@@ -232,8 +239,10 @@ namespace HideNSeek
             {
                 DeltaTime = Time.deltaTime,
                 Push = new Planar(push.x, push.z),
-                Sprint = frame.Sprint && pool.CanSprint,
-                PushForce = Effort.DriveForce(controller.Body.DriveForce, pool.Effort),
+                // Playtest 2026-10-29: draining the pool mid-struggle starved the push, so a chased player never got free.
+                // The struggle still costs its stamina, but the push runs on what the body had when grabbed.
+                Sprint = frame.Sprint && staminaAtGrab > 0f,
+                PushForce = Effort.DriveForce(controller.Body.DriveForce, effortAtGrab),
                 AwayFromOni = new Planar(away.x, away.z),
                 OniAgainstObstacle = OniAgainstObstacle(GrabbedBy, away)
             };
@@ -371,6 +380,8 @@ namespace HideNSeek
         private void Fling(PlayerRig player)
         {
             PlayerHealth health = player.Health;
+            // The throw costs the oni its footing: no touch at all (not even a graze) for a moment.
+            GrabbedBy.HoldOff(FlingRecoverSeconds);
             DamageEvent blow = DamageEvent.FromContact(DamageTier.Hit, grabMomentum, "oni", GrabbedBy.DamageTuning);
             if (tutorialGrab)
             {

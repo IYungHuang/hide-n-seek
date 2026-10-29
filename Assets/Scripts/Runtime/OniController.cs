@@ -35,7 +35,7 @@ namespace HideNSeek
         public ShoveTuning Shove = new ShoveTuning();
 
         /// <summary>Seconds after a graze before the next reach (a full grab uses <see cref="CatchCooldown"/>).</summary>
-        public float GrazeCooldown = 0.5f;
+        public float GrazeCooldown = 1.0f;
 
         /// <summary>How tall the body is right now; it crouches to get under low things.</summary>
         public PostureState PostureState => posture ?? (posture = new PostureState(Body));
@@ -184,6 +184,12 @@ namespace HideNSeek
                 GrayboxGame.Instance?.Stats.AddShove();
                 Holding.Grab.OnShoved(rig, progress);
             }
+        }
+
+        /// <summary>No catch and no graze for <paramref name="seconds"/> (it is steadying itself after a throw).</summary>
+        public void HoldOff(float seconds)
+        {
+            nextCatchAt = Mathf.Max(nextCatchAt, Time.time + seconds);
         }
 
         public void ReleaseHolding(PlayerRig rig)

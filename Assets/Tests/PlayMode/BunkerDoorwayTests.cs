@@ -93,7 +93,17 @@ namespace HideNSeek.Tests
         {
             yield return Load(propsEnabled: true);
 
-            GameObject fallen = GameObject.Find("FallenDoorFrame");
+            // Only this scene's frame: a frame from the previous test's maze can still be alive for a frame after the load.
+            GameObject fallen = null;
+            foreach (GameObject candidate in Object.FindObjectsOfType<GameObject>())
+            {
+                if (candidate.name == "FallenDoorFrame" && candidate.scene == UnityEngine.SceneManagement.SceneManager.GetActiveScene())
+                {
+                    fallen = candidate;
+                    break;
+                }
+            }
+
             Assert.IsNotNull(fallen, "FallenDoorFrame must exist when PropsEnabled is true");
 
             PlayerController player = Object.FindObjectOfType<PlayerController>();
@@ -119,7 +129,17 @@ namespace HideNSeek.Tests
         {
             yield return Load(propsEnabled: true);
 
-            GameObject fallen = GameObject.Find("FallenDoorFrame");
+            // Only this scene's frame: a frame from the previous test's maze can still be alive for a frame after the load.
+            GameObject fallen = null;
+            foreach (GameObject candidate in Object.FindObjectsOfType<GameObject>())
+            {
+                if (candidate.name == "FallenDoorFrame" && candidate.scene == UnityEngine.SceneManagement.SceneManager.GetActiveScene())
+                {
+                    fallen = candidate;
+                    break;
+                }
+            }
+
             Assert.IsNotNull(fallen, "FallenDoorFrame must exist when PropsEnabled is true");
 
             OniController oni = Object.FindObjectOfType<OniController>();
@@ -130,9 +150,12 @@ namespace HideNSeek.Tests
             oni.transform.position = target;
             Physics.SyncTransforms();
 
-            // Run physics for several frames so ResolveGround adapts
+            // Run physics for several frames so ResolveGround adapts. Hold the oni over the frame: its AI keeps steering, and
+            // in a long full run (bigger frame steps) it used to walk off the frame and land on the floor before the check.
             for (int i = 0; i < 15; i++)
             {
+                oni.transform.position = new Vector3(target.x, oni.transform.position.y, target.z);
+                Physics.SyncTransforms();
                 yield return null;
             }
 
