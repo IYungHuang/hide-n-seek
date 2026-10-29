@@ -20,6 +20,10 @@ namespace HideNSeek
             }
         }
 
+        public void Rumble(float low, float high, float seconds) => Pad?.Rumble(low, high, seconds);
+
+        public void StopRumble() => pad?.StopRumble();
+
         public bool PausePressed()
         {
             GamepadInput current = Pad;

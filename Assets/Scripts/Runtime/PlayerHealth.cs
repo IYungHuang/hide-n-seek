@@ -10,7 +10,7 @@ namespace HideNSeek
     public class PlayerHealth : MonoBehaviour
     {
         public int MaxHealth = Vitality.DefaultMax;
-        public float InvulnerabilitySeconds = 1.2f;
+        public float InvulnerabilitySeconds = 0f;
 
         public int CurrentHealth => vitality.Current;
         public bool IsCritical => vitality.IsCritical;

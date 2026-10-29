@@ -105,6 +105,19 @@ namespace HideNSeek.Core
             Current = Math.Min(tuning.Max, Math.Max(0f, Current + delta * deltaTime));
         }
 
+        /// <summary>Takes stamina out of the pool (clamped at 0) and returns how much was actually removed.</summary>
+        public float Drain(float amount)
+        {
+            if (!(amount > 0f))
+            {
+                return 0f;
+            }
+
+            float removed = Math.Min(Current, amount);
+            Current -= removed;
+            return removed;
+        }
+
         /// <summary>Jumping needs some stamina left; the cost is clamped at zero.</summary>
         public bool TrySpendJump() => TrySpend(tuning.JumpCost);
 

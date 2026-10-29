@@ -388,6 +388,8 @@ namespace HideNSeek
                 GUI.color = oldColor;
             }
 
+            DrawGrabCues(rig, half);
+
             // High-Tech Semi-Transparent Glass Container
             TacticalUI.DrawGlassPanel(panel, TacticalUI.BgDark, TacticalUI.BorderSubtle, 1.5f);
 
@@ -962,6 +964,34 @@ namespace HideNSeek
             }
         }
 
+        /// <summary>
+        /// A grab shows the 1/4 stamina threshold (spec 5.3) and, on the first grab of a run, how to get out. Nothing here is a
+        /// button prompt: timing is carried by sound, direction by the camera.
+        /// </summary>
+        private void DrawGrabCues(PlayerRig rig, Rect half)
+        {
+            PlayerGrab grab = rig.Grab;
+            if (grab == null)
+            {
+                return;
+            }
+
+            if (grab.IsBusy && grab.TooTired)
+            {
+                Color old = GUI.color;
+                GUI.color = new Color(0.9f, 0.05f, 0.05f, 0.16f);
+                GUI.DrawTexture(half, TacticalUI.WhiteTexture);
+                GUI.color = old;
+                GUIStyle tired = new GUIStyle(warningStyle) { normal = { textColor = TacticalUI.RedAccent } };
+                GUI.Label(new Rect(half.center.x - 280f, half.yMax - 200f, 560f, 50f), "太累了 · 倒下就爬不起來", tired);
+            }
+
+            if (grab.HasHint)
+            {
+                GUI.Label(new Rect(half.center.x - 320f, half.yMax - 260f, 640f, 50f), grab.Hint, warningStyle);
+            }
+        }
+
         private void DrawPauseOverlay()
         {
             // Dark Backdrop
@@ -975,13 +1005,15 @@ namespace HideNSeek
 
             GUI.Label(new Rect(0f, topY, Screen.width, 52f), "// 任務暫停 · 戰術檔案 TACTICAL DOSSIER //", pauseTitleStyle);
             GUI.Label(new Rect(0f, topY + 52f, Screen.width, 30f), "滑鼠游標已解鎖 · 隨時按 [Esc] 返回遊戲", pauseTextStyle);
+            GUI.Label(new Rect(0f, topY + 76f, Screen.width, 24f),
+                "減少畫面晃動：" + (PlayerCameraBob.ReduceMotion ? "開" : "關") + " [V]", pauseTextStyle);
 
             // Two Information Glass Panels: Controls & Status
             float colWidth = Mathf.Min(480f, Screen.width * 0.44f);
             float colHeight = 350f;
             float gap = 24f;
             float startX = centerX - colWidth - gap * 0.5f;
-            float cardY = topY + 95f;
+            float cardY = topY + 108f;
 
             // Column 1: Controls Manual
             Rect col1 = new Rect(startX, cardY, colWidth, colHeight);

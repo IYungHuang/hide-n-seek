@@ -58,9 +58,12 @@ namespace HideNSeek
         /// <summary>The intermission closed this frame; the key press that closed it must not also ready up the preview.</summary>
         public bool JustLeftIntermission => Time.frameCount == leftIntermissionFrame;
 
+        private const string ReduceMotionPref = "ReduceMotion";
+
         private void Awake()
         {
             Instance = this;
+            PlayerCameraBob.ReduceMotion = PlayerPrefs.GetInt(ReduceMotionPref, 0) == 1;
         }
 
         public void RegisterOni(OniController oni)
@@ -139,7 +142,12 @@ namespace HideNSeek
 
             if (IsPaused)
             {
-                if (Input.GetKeyDown(KeyCode.Q))
+                if (Input.GetKeyDown(KeyCode.V))
+                {
+                    PlayerCameraBob.ReduceMotion = !PlayerCameraBob.ReduceMotion;
+                    PlayerPrefs.SetInt(ReduceMotionPref, PlayerCameraBob.ReduceMotion ? 1 : 0);
+                }
+                else if (Input.GetKeyDown(KeyCode.Q))
                 {
                     QuitGame();
                 }
@@ -203,14 +211,16 @@ namespace HideNSeek
             Round.MarkOut(rig.Id);
             if (Players.Count <= 1)
             {
+                // A knockdown that cannot get up comes with its reason; every other source is a name.
+                string cause = source != null && source.Contains("爬不起來") ? source : "CAUGHT by " + source;
                 if (Run != null)
                 {
                     Run.MarkDefeat();
-                    EndRound("CAUGHT by " + source + " (Floor " + Run.CurrentFloor + ") — press R to restart", false, 0f);
+                    EndRound(cause + " (Floor " + Run.CurrentFloor + ") — press R to restart", false, 0f);
                 }
                 else
                 {
-                    EndRound("CAUGHT by " + source + " — resetting...", false, 2f);
+                    EndRound(cause + " — resetting...", false, 2f);
                 }
             }
             else if (Round.IsOver)

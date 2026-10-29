@@ -7,6 +7,9 @@ namespace HideNSeek
     {
         public PickupType Type = PickupType.None;
 
+        /// <summary>Ignored by pickups until this time (set by whoever drops it, e.g. a knockdown).</summary>
+        public float LockedUntil;
+
         private Transform visualRoot;
         private Light itemLight;
         private Vector3 basePosition;
@@ -398,6 +401,11 @@ namespace HideNSeek
 
         private void HandleInteraction(Collider other)
         {
+            if (Time.time < LockedUntil)
+            {
+                return;
+            }
+
             PlayerRig rig = other.GetComponentInParent<PlayerRig>();
             if (rig == null || !rig.IsActive || rig.Inventory == null)
             {

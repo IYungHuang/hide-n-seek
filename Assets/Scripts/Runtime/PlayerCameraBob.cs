@@ -15,6 +15,23 @@ namespace HideNSeek
         /// <summary>Off for PlayMode tests that check camera positions exactly (set in <c>PlayModeSetUp</c>).</summary>
         public static bool Enabled = true;
 
+        /// <summary>Accessibility: every bob amplitude and the grab pull drift shrink to 30 % (toggled with V on the pause screen).</summary>
+        public static bool ReduceMotion;
+
+        public const float ReducedScale = 0.3f;
+
+        /// <summary>The longest the view drifts toward a pull, in local metres.</summary>
+        public const float PullDrift = 0.06f;
+
+        /// <summary>Degrees of yaw at the full drift.</summary>
+        public const float PullYawDegrees = 2f;
+
+        /// <summary>
+        /// Where a grab is pulling the view, in local metres (right, up, forward); zero when free. Set by
+        /// <see cref="PlayerGrab"/>. It is the direction channel of a struggle; the grip timing goes through sound.
+        /// </summary>
+        public Vector3 ExternalPull;
+
         public CameraBobTuning Tuning = new CameraBobTuning();
 
         /// <summary>The camera's parent; moved here, never the camera itself.</summary>
@@ -28,6 +45,7 @@ namespace HideNSeek
         private CharacterController character;
         private float lastYaw;
         private bool hasYaw;
+        private Vector3 pullShown;
 
         private void Awake()
         {
@@ -40,6 +58,7 @@ namespace HideNSeek
         {
             Bob.Reset();
             hasYaw = false;
+            pullShown = Vector3.zero;
             if (Pivot != null)
             {
                 Pivot.localPosition = Vector3.zero;
@@ -88,11 +107,19 @@ namespace HideNSeek
             };
 
             CameraBobPose pose = Bob.Step(input);
+            float scale = ReduceMotion ? ReducedScale : 1f;
+            pullShown = Vector3.Lerp(pullShown, ExternalPull * scale, 1f - Mathf.Exp(-10f * dt));
+            float drift = PullDrift * scale;
+            pose.X = pose.X * scale + pullShown.x;
+            pose.Y *= scale;
+            pose.Pitch *= scale;
+            pose.Roll *= scale;
+            pose.Yaw = pose.Yaw * scale + (drift > 0f ? pullShown.x / drift * PullYawDegrees * scale : 0f);
             // Turn about the eyes, not the feet: the pivot sits at the feet and the camera above it.
             Quaternion turn = Quaternion.Euler(pose.Pitch, pose.Yaw, pose.Roll);
             Vector3 eyes = controller != null && controller.Cam != null ? controller.Cam.transform.localPosition : Vector3.zero;
             Pivot.localRotation = turn;
-            Pivot.localPosition = new Vector3(pose.X, pose.Y, 0f) + eyes - turn * eyes;
+            Pivot.localPosition = new Vector3(pose.X, pose.Y, pullShown.z) + eyes - turn * eyes;
         }
     }
 }

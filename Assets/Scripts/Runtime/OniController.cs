@@ -30,6 +30,10 @@ namespace HideNSeek
         /// <summary>The numbers the rules use for this character. A model swap changes these, not the code.</summary>
         public BodySpec Body = BodySpec.Oni();
         public DamageTuning DamageTuning = new DamageTuning();
+        public ContactTuning ContactTuning = new ContactTuning();
+
+        /// <summary>Seconds after a graze before the next reach (a full grab uses <see cref="CatchCooldown"/>).</summary>
+        public float GrazeCooldown = 0.5f;
 
         /// <summary>How tall the body is right now; it crouches to get under low things.</summary>
         public PostureState PostureState => posture ?? (posture = new PostureState(Body));
@@ -66,6 +70,29 @@ namespace HideNSeek
 
         /// <summary>The oni's wind: a long chase leaves it spent and slow.</summary>
         public OniStamina Stamina { get; } = new OniStamina();
+
+        /// <summary>The player this oni has in its hands (through the struggle and the knockdown); it stands still meanwhile.</summary>
+        public PlayerRig Holding { get; private set; }
+
+        public bool IsGrabbing => Holding != null;
+
+        /// <summary>Called by <see cref="PlayerGrab.Begin"/>: this oni now holds <paramref name="rig"/> and does nothing else.</summary>
+        public void BeginHolding(PlayerRig rig)
+        {
+            Holding = rig;
+            nextCatchAt = Time.time + CatchCooldown;
+            planar = default;
+            pressing = Vector3.zero;
+            TriggerAttack();
+        }
+
+        public void ReleaseHolding(PlayerRig rig)
+        {
+            if (Holding == rig)
+            {
+                Holding = null;
+            }
+        }
 
         public float SpikeSlowTimer { get; private set; }
         public float StunTimer { get; private set; }
@@ -262,6 +289,7 @@ namespace HideNSeek
             IsAtAmbushSpot = false;
             LastIntent = default;
             nextCatchAt = 0f;
+            Holding = null;
             nextVisionAt = 0f;
             canSeePlayer = false;
             PostureState.Snap(Posture.Stand);
@@ -307,6 +335,17 @@ namespace HideNSeek
 
             // The room comes from where the oni actually is, never from which waypoint it last reached.
             CurrentRoom = map.Nearest(transform.position);
+            if (Holding != null)
+            {
+                if (Holding.Grab != null && Holding.Grab.GrabbedBy == this && Holding.Grab.IsBusy && Holding.IsActive)
+                {
+                    HoldPlayer();
+                    return;
+                }
+
+                Holding = null;
+            }
+
             Observe();
             map.NoiseLog.Collect(transform.position, this, doorNoises);
             brain.AtAmbushSpot = IsAtAmbushSpot;
@@ -444,6 +483,25 @@ namespace HideNSeek
                 Velocity = (transform.position - lastPosition) / Time.deltaTime;
             }
 
+            lastPosition = transform.position;
+            SendPose();
+        }
+
+        /// <summary>Holding a player: stand still, face them, and keep breathing hard (a grab is work).</summary>
+        private void HoldPlayer()
+        {
+            Vector3 toHeld = Holding.transform.position - transform.position;
+            toHeld.y = 0f;
+            if (toHeld.sqrMagnitude > 1e-4f)
+            {
+                transform.rotation = Quaternion.Slerp(
+                    transform.rotation, Quaternion.LookRotation(toHeld.normalized), TurnSharpness * Time.deltaTime);
+            }
+
+            Stamina.Tick(Time.deltaTime, true);
+            pressing = Vector3.zero;
+            planar = default;
+            Velocity = Vector3.zero;
             lastPosition = transform.position;
             SendPose();
         }
@@ -1639,20 +1697,26 @@ namespace HideNSeek
         }
 
         /// <summary>
-        /// Whether a grab would land on this player: within reach, and the body overlaps the heights the grab sweeps.
-        /// Both are measured from the floor. The grab only drops once the oni has (nearly) finished crouching, so a fast
-        /// slide gets under an oni that has only started to bend.
+        /// How a touch on this player lands: a miss, a graze or a grab. Reach and heights are measured from the floor. The
+        /// grab only drops once the oni has (nearly) finished crouching, so a fast slide gets under an oni that has only
+        /// started to bend.
         /// </summary>
-        private bool GrabReaches(PlayerRig rig)
+        private Contact GradeContact(PlayerRig rig)
         {
             bool crouched = CurrentHeight <= Body.CrouchHeight + 0.1f;
             float scale = crouched ? Body.Scale(CurrentHeight) : 1f;
             float oniFeetY = transform.position.y - CurrentHeight * 0.5f;
             float playerFeetRel = rig.transform.position.y - oniFeetY;
-            return CatchRules.InReach(
+            Vector3 forward = rig.transform.forward;
+            Vector3 toOni = transform.position - rig.transform.position;
+            return ContactRules.Classify(
                 FlatDistance(rig.transform.position), Body.CatchReach,
                 Body.GrabLow * scale, Body.GrabHigh * scale,
-                playerFeetRel, playerFeetRel + rig.Controller.CurrentHeight);
+                playerFeetRel, playerFeetRel + rig.Controller.CurrentHeight,
+                rig.Controller.IsSliding,
+                new Planar(forward.x, forward.z), new Planar(toOni.x, toOni.z),
+                new Planar(PlanarVelocity.x, PlanarVelocity.z),
+                new Planar(rig.Controller.PlanarVelocity.x, rig.Controller.PlanarVelocity.z), ContactTuning);
         }
 
         /// <summary>Oni mass times the speed it closes on the player with; picks the value inside the Hit tier.</summary>
@@ -1669,21 +1733,39 @@ namespace HideNSeek
 
         private void TryCatch()
         {
-            if (Time.time < nextCatchAt)
+            if (Time.time < nextCatchAt || IsGrabbing || IsStunned)
             {
                 return;
             }
 
             foreach (PlayerRig rig in players)
             {
-                if (!rig.IsActive || !GrabReaches(rig) || IsWalledOff(rig))
+                // A held or knocked-down player is already someone's; nobody else can take them.
+                if (!rig.IsActive || (rig.Grab != null && rig.Grab.IsBusy))
                 {
                     continue;
                 }
 
-                if (rig.Health.Apply(DamageEvent.FromContact(DamageTier.Hit, ContactMomentum(rig), "oni", DamageTuning)))
+                Contact contact = GradeContact(rig);
+                if (contact.Grade == ContactGrade.Miss || IsWalledOff(rig))
                 {
-                    nextCatchAt = Time.time + CatchCooldown;
+                    continue;
+                }
+
+                float momentum = ContactMomentum(rig);
+                if (contact.Grade == ContactGrade.Graze)
+                {
+                    if (rig.Health.Apply(DamageEvent.FromContact(DamageTier.Graze, momentum, "oni", DamageTuning)))
+                    {
+                        rig.Controller.Stagger(0.4f, 0.5f);
+                        rig.Controller.EmitNoise(1.5f);
+                        // A swipe that only caught fingertips is quick to try again: pull the hand back and reach once more.
+                        nextCatchAt = Time.time + GrazeCooldown;
+                        return;
+                    }
+                }
+                else if (rig.Grab.Begin(this, momentum))
+                {
                     return;
                 }
             }

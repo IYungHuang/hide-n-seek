@@ -64,7 +64,7 @@ namespace HideNSeek
         {
             get
             {
-                if (IsSprinting || IsLandingNoisy || IsSlideNoisy)
+                if (IsSprinting || IsLandingNoisy || IsSlideNoisy || Time.time < noiseUntil)
                 {
                     return 1f;
                 }
@@ -89,6 +89,23 @@ namespace HideNSeek
         }
 
         public bool IsMoving { get; private set; }
+
+        /// <summary>Knocked off stride (a graze): slower for a moment.</summary>
+        public bool IsStaggered => Time.time < staggerUntil;
+
+        /// <summary>Cuts the speed now and caps the top speed at <paramref name="speedFactor"/> for <paramref name="seconds"/>.</summary>
+        public void Stagger(float seconds, float speedFactor)
+        {
+            staggerUntil = Time.time + seconds;
+            staggerFactor = Mathf.Clamp01(speedFactor);
+            planar = new Planar(planar.X * staggerFactor, planar.Z * staggerFactor);
+        }
+
+        /// <summary>Makes <see cref="NoiseLevel"/> read as the loudest for a while (a graze, a struggle).</summary>
+        public void EmitNoise(float seconds)
+        {
+            noiseUntil = Mathf.Max(noiseUntil, Time.time + seconds);
+        }
 
         public Vector3 Velocity { get; private set; }
 
@@ -131,6 +148,9 @@ namespace HideNSeek
         private Vector3 pressing;
         private PostureState posture;
         private float lastSlideTime = -10f;
+        private float staggerUntil;
+        private float staggerFactor = 1f;
+        private float noiseUntil;
         private float slideElapsed;
         private readonly RaycastHit[] roofHits = new RaycastHit[8];
 
@@ -184,7 +204,15 @@ namespace HideNSeek
             PlayerInputFrame frame = InputSource.Read();
             CurrentFrame = frame;
             HandleLook(frame);
-            HandleMove(frame);
+            if (Grab != null && Grab.IsBusy)
+            {
+                HoldStill();
+            }
+            else
+            {
+                HandleMove(frame);
+            }
+
             SendPose(GaitTopSpeed(CurrentGait));
 
             PlayerRig rig = GetComponent<PlayerRig>();
@@ -205,6 +233,40 @@ namespace HideNSeek
             {
                 rig?.UseTacticalItem();
             }
+        }
+
+        private PlayerGrab grab;
+
+        private PlayerGrab Grab => grab != null ? grab : (grab = GetComponent<PlayerGrab>());
+
+        /// <summary>
+        /// Held by an oni or lying knocked down: no steering and no speed of its own (<see cref="PlayerGrab"/> pulls the
+        /// body), but the height still follows the posture and gravity still holds the feet down.
+        /// </summary>
+        private void HoldStill()
+        {
+            peek?.Tick(false);
+            IsMoving = false;
+            IsSprinting = false;
+            CurrentGait = Gait.Idle;
+            StopSlide();
+            planar = default;
+            pressing = Vector3.zero;
+            UpdatePosture();
+            if (controller.isGrounded && verticalVelocity < 0f)
+            {
+                verticalVelocity = -2f;
+            }
+
+            verticalVelocity += Gravity * Time.deltaTime;
+            controller.Move(Vector3.up * (verticalVelocity * Time.deltaTime));
+            wasGrounded = controller.isGrounded;
+            if (Time.deltaTime > 0f)
+            {
+                Velocity = (transform.position - lastPosition) / Time.deltaTime;
+            }
+
+            lastPosition = transform.position;
         }
 
         /// <summary>A wall or post that stopped the body also took the speed it was carrying into it.</summary>
@@ -367,6 +429,11 @@ namespace HideNSeek
             bool winded = CurrentGait == Gait.Run || CurrentGait == Gait.Sprint;
             float effort = winded ? pool.Effort : 1f;
             float speed = Effort.TopSpeed(WalkSpeed, baseSpeed, effort) * stamina.Modifiers.Multiplier(StatId.MoveSpeed);
+            if (IsStaggered)
+            {
+                speed *= staggerFactor;
+            }
+
             Vector3 wanted = (transform.right * input.x + transform.forward * input.z) * speed;
             pressing = wanted;
             planar = BodyMotion.Step(

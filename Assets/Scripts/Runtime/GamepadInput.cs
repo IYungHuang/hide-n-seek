@@ -17,6 +17,29 @@ namespace HideNSeek
             this.pad = pad;
         }
 
+        private float rumbleUntil;
+
+        /// <summary>Shakes the pad (DualSense: low = the heavy motor, high = the light one); it stops by itself after <paramref name="seconds"/>.</summary>
+        public void Rumble(float low, float high, float seconds)
+        {
+            if (!IsConnected)
+            {
+                return;
+            }
+
+            pad.SetMotorSpeeds(Mathf.Clamp01(low), Mathf.Clamp01(high));
+            rumbleUntil = Time.time + seconds;
+        }
+
+        public void StopRumble()
+        {
+            rumbleUntil = 0f;
+            if (IsConnected)
+            {
+                pad.SetMotorSpeeds(0f, 0f);
+            }
+        }
+
         public bool IsConnected => pad != null && pad.added;
 
         public bool Matches(Gamepad other) => pad == other;
@@ -31,6 +54,11 @@ namespace HideNSeek
             if (!IsConnected)
             {
                 return default;
+            }
+
+            if (rumbleUntil > 0f && Time.time >= rumbleUntil)
+            {
+                StopRumble();
             }
 
             Vector2 move = pad.leftStick.ReadValue();

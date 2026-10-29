@@ -7,6 +7,17 @@ namespace HideNSeek.Tests
     public class ProgressionTests
     {
         [Test]
+        public void TheFirstGrabIsRememberedUntilTheRunResets()
+        {
+            RunState run = new RunState(1UL);
+            Assert.IsFalse(run.HasBeenGrabbed);
+            run.MarkGrabbed();
+            Assert.IsTrue(run.HasBeenGrabbed);
+            run.Reset(2UL);
+            Assert.IsFalse(run.HasBeenGrabbed);
+        }
+
+        [Test]
         public void FloorStateDerivesDeterministicallyFromSeed()
         {
             ulong seed = 123456789UL;

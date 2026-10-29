@@ -39,6 +39,7 @@ namespace HideNSeek.Tests
         public void TearDown()
         {
             PlayerCameraBob.Enabled = false;
+            PlayerCameraBob.ReduceMotion = false;
             Time.captureFramerate = 0;
         }
 
@@ -118,6 +119,43 @@ namespace HideNSeek.Tests
             yield return null;
             Assert.AreEqual(Vector3.zero, bob.Pivot.localPosition);
             Assert.AreEqual(Quaternion.identity, bob.Pivot.localRotation);
+        }
+
+        [UnityTest]
+        public IEnumerator AGrabPullsTheViewTowardTheOni()
+        {
+            yield return Setup();
+            OniController oni = Object.FindObjectOfType<OniController>();
+            GrayboxGame.Instance.Run.MarkGrabbed();
+            oni.enabled = true;
+            oni.transform.position = player.transform.position + Vector3.right * 1f + Vector3.up * 0.9f;
+            Physics.SyncTransforms();
+            PlayerRig rig = player.GetComponent<PlayerRig>();
+            Assert.IsTrue(rig.Grab.Begin(oni, 0f));
+
+            yield return Record(30, new Sample[1]);
+            Assert.Greater(bob.Pivot.localPosition.x, 0.01f, "the view drifts toward the oni (to the right)");
+            Assert.LessOrEqual(bob.Pivot.localPosition.x, PlayerCameraBob.PullDrift + 0.02f);
+            Assert.IsTrue(rig.Grab.IsHolding);
+        }
+
+        [UnityTest]
+        public IEnumerator ReduceMotionScalesTheBob()
+        {
+            yield return Setup();
+            Sample[] full = new Sample[1];
+            input.Current = new PlayerInputFrame { MoveY = 1f, Walk = true, Sprint = true };
+            yield return Record(60, full);
+
+            player.Teleport(GrayboxGame.Instance.SpawnPosition);
+            PlayerCameraBob.ReduceMotion = true;
+            Sample[] reduced = new Sample[1];
+            yield return Record(60, reduced);
+
+            float fullWidth = full[0].MaxX - full[0].MinX;
+            float reducedWidth = reduced[0].MaxX - reduced[0].MinX;
+            Assert.Greater(fullWidth, 0.015f);
+            Assert.LessOrEqual(reducedWidth, fullWidth * 0.35f);
         }
     }
 }

@@ -1,0 +1,478 @@
+using HideNSeek.Core;
+using UnityEngine;
+
+namespace HideNSeek
+{
+    /// <summary>
+    /// Runs the struggle when an oni grabs this player (Core <see cref="GrabStruggle"/>) and owns the body while it lasts:
+    /// the player is held and pulled toward the oni, pushes away with the normal move and sprint inputs, and either gets
+    /// free (the oni is stunned) or is knocked down and judged by the 1/4 rule (<see cref="KnockdownRules"/>).
+    /// Runs after <see cref="PlayerController"/> so it reads this frame's input.
+    /// </summary>
+    [DefaultExecutionOrder(10)]
+    public class PlayerGrab : MonoBehaviour
+    {
+        public GrabTuning Tuning = new GrabTuning();
+
+        /// <summary>Seconds the player lies down after a knockdown before getting up.</summary>
+        public float GetUpSeconds = 1.2f;
+
+        /// <summary>The first-grab hint, shown on this player's panel until <see cref="HintUntil"/>.</summary>
+        public const string FirstGrabHint = "被抓住了！往反方向推，在牠鬆手的瞬間衝刺";
+
+        public const float HintSeconds = 4f;
+
+        public float EscapeStunSeconds = 1.0f;
+        public float GetUpStunSeconds = 1.2f;
+
+        /// <summary>The oni holding this player (through the knockdown too); null when free.</summary>
+        public OniController GrabbedBy { get; private set; }
+
+        public GrabStruggle Struggle { get; private set; }
+        public bool IsKnockedDown { get; private set; }
+        public bool IsHolding => Struggle != null && GrabbedBy != null && !IsKnockedDown;
+        public bool IsBusy => IsHolding || IsKnockedDown;
+
+        /// <summary>How many times the oni's grip went loose in this grab (each one is marked by a sound and a rumble).</summary>
+        public int LooseCues { get; private set; }
+
+        /// <summary>The player was nearly out of breath when grabbed: a knockdown will not get up (shown on the panel).</summary>
+        public bool TooTired { get; private set; }
+
+        public string Hint { get; private set; } = "";
+        public float HintUntil { get; private set; }
+        public bool HasHint => !string.IsNullOrEmpty(Hint) && Time.time < HintUntil;
+
+        /// <summary>World direction from the player toward the oni; zero when free.</summary>
+        public Vector3 PullDirection { get; private set; }
+
+        /// <summary>This frame the oni's back is against a wall, door, prop or spike floor, so its grip is halved.</summary>
+        public bool OniBraced { get; private set; }
+
+        private PlayerRig rig;
+        private float staminaAtGrab;
+        private float grabMomentum;
+        private float getUpAt;
+        private bool tutorialGrab;
+        private bool wasLoose;
+        private PlayerCameraBob bob;
+        private readonly RaycastHit[] behindHits = new RaycastHit[8];
+
+        private PlayerRig Rig => rig != null ? rig : (rig = GetComponent<PlayerRig>());
+
+        /// <summary>
+        /// The oni's hand lands. Costs the grab's own price (a graze), then starts the struggle. Refused when this player is
+        /// already held or knocked down, or is not in the maze.
+        /// </summary>
+        public bool Begin(OniController oni, float momentum)
+        {
+            PlayerRig player = Rig;
+            if (IsBusy || oni == null || player == null || !player.IsActive || oni.IsGrabbing)
+            {
+                return false;
+            }
+
+            Stamina pool = player.Stamina.EnsurePool();
+            staminaAtGrab = pool.Current;
+            grabMomentum = momentum;
+            TooTired = staminaAtGrab <= pool.Max / 4f;
+            player.Health.Apply(DamageEvent.FromContact(DamageTier.Graze, momentum, "oni", oni.DamageTuning));
+            if (!player.IsActive)
+            {
+                return false;
+            }
+
+            // The first grab of a run is a safe lesson (spec 6.7): it hints, cannot fail and hurts half.
+            RunState run = GrayboxGame.Instance != null ? GrayboxGame.Instance.Run : null;
+            tutorialGrab = run != null && !run.HasBeenGrabbed;
+            if (tutorialGrab)
+            {
+                run.MarkGrabbed();
+                Hint = FirstGrabHint;
+                HintUntil = Time.time + HintSeconds;
+            }
+
+            GrabbedBy = oni;
+            LooseCues = 0;
+            wasLoose = false;
+            Struggle = new GrabStruggle(oni.Body.DriveForce, Tuning);
+            IsKnockedDown = false;
+            PullDirection = FlatToward(oni);
+            oni.BeginHolding(player);
+            return true;
+        }
+
+        /// <summary>
+        /// Burns the held item to break the grip: only while standing grabbed, only an item whose data says it breaks a grip.
+        /// Returns false and consumes nothing otherwise. Still costs a graze and the stamina the struggle would have.
+        /// </summary>
+        public bool TryItemEscape()
+        {
+            PlayerRig player = Rig;
+            if (!IsHolding || player == null || player.Inventory == null || !player.Inventory.HasItem)
+            {
+                return false;
+            }
+
+            if (TacticalItemInfo.CaptureEffect(player.Inventory.Slot) != CaptureItemEffect.BreakGrip || !player.TryUseCaptureItem())
+            {
+                return false;
+            }
+
+            Struggle.BreakFree();
+            player.Health.Apply(DamageEvent.FromContact(DamageTier.Graze, 0f, "oni", GrabbedBy.DamageTuning));
+            Escape();
+            return true;
+        }
+
+        /// <summary>Ends any grab without side effects (round reset, the oni is gone, the player is out).</summary>
+        public void Clear()
+        {
+            if (GrabbedBy != null)
+            {
+                GrabbedBy.ReleaseHolding(Rig);
+            }
+
+            GrabbedBy = null;
+            Struggle = null;
+            IsKnockedDown = false;
+            PullDirection = Vector3.zero;
+            OniBraced = false;
+            TooTired = false;
+            tutorialGrab = false;
+            SetPull(Vector3.zero);
+            Pad()?.StopRumble();
+            PlayerController controller = Rig != null ? Rig.Controller : null;
+            if (controller != null && controller.PostureState.Target == Posture.Slide)
+            {
+                controller.PostureState.Set(Posture.Stand);
+            }
+        }
+
+        private void Update()
+        {
+            if (!IsBusy || (GrayboxGame.Instance != null && !GrayboxGame.Instance.IsSimulationRunning))
+            {
+                return;
+            }
+
+            PlayerRig player = Rig;
+            bool oniGone = GrabbedBy == null || !GrabbedBy.isActiveAndEnabled;
+            if (player == null || !player.IsActive || (IsHolding && oniGone) || (!oniGone && FlatDistanceTo(GrabbedBy) > LetGoDistance))
+            {
+                // The oni is gone, or the player was moved away from it (a teleport, a reset): nothing holds anyone from afar.
+                Clear();
+                return;
+            }
+
+            if (IsKnockedDown)
+            {
+                player.Controller.EmitNoise(0.5f);
+                SetPull(Vector3.zero);
+                if (Time.time >= getUpAt)
+                {
+                    GetUp();
+                }
+
+                return;
+            }
+
+            StepStruggle(player);
+        }
+
+        private void StepStruggle(PlayerRig player)
+        {
+            PlayerController controller = player.Controller;
+            Stamina pool = player.Stamina.EnsurePool();
+            PlayerInputFrame frame = controller.CurrentFrame;
+            Vector3 push = transform.right * frame.MoveX + transform.forward * frame.MoveY;
+            if (push.sqrMagnitude > 1f)
+            {
+                push.Normalize();
+            }
+
+            Vector3 away = -FlatToward(GrabbedBy);
+            var input = new StruggleInput
+            {
+                DeltaTime = Time.deltaTime,
+                Push = new Planar(push.x, push.z),
+                Sprint = frame.Sprint && pool.CanSprint,
+                PushForce = Effort.DriveForce(controller.Body.DriveForce, pool.Effort),
+                AwayFromOni = new Planar(away.x, away.z),
+                OniAgainstObstacle = OniAgainstObstacle(GrabbedBy, away)
+            };
+            OniBraced = input.OniAgainstObstacle;
+
+            pool.Drain(Struggle.Step(in input));
+            controller.EmitNoise(0.5f);
+            Pull(GrabbedBy);
+            SetPull(transform.InverseTransformDirection(PullDirection) * (PlayerCameraBob.PullDrift * (1f - Struggle.Progress)));
+            MarkLooseMoment(player);
+
+            if (Struggle.Phase == GrabPhase.Escaped)
+            {
+                Escape();
+            }
+            else if (Struggle.Phase == GrabPhase.KnockedDown)
+            {
+                KnockDown(player);
+            }
+        }
+
+        /// <summary>The oni's grip going loose is the timing cue: a creak in the ears and a pulse in the pad, once per cycle.</summary>
+        private void MarkLooseMoment(PlayerRig player)
+        {
+            bool loose = Struggle.IsLoose;
+            if (loose && !wasLoose)
+            {
+                LooseCues++;
+                if (GrayboxAudio.Instance != null)
+                {
+                    GrayboxAudio.Instance.PlayGripStrain(player.Id, PlayerCount());
+                }
+
+                Pad()?.Rumble(0.25f, 0.7f, 0.18f);
+            }
+
+            wasLoose = loose;
+        }
+
+        private static int PlayerCount() => GrayboxGame.Instance != null ? GrayboxGame.Instance.Players.Count : 1;
+
+        private PadSlotInput Pad() => Rig != null && Rig.Controller != null ? Rig.Controller.InputSource as PadSlotInput : null;
+
+        private void SetPull(Vector3 local)
+        {
+            if (bob == null)
+            {
+                bob = GetComponent<PlayerCameraBob>();
+            }
+
+            if (bob != null)
+            {
+                bob.ExternalPull = local;
+            }
+        }
+
+        private void Escape()
+        {
+            PlayerRig player = Rig;
+            OniController oni = GrabbedBy;
+            if (player != null && player.IsActive)
+            {
+                player.Stamina.EnsurePool().Drain(Struggle.RemainingMinimumCost);
+            }
+
+            Clear();
+            if (oni != null)
+            {
+                oni.ApplyStun(EscapeStunSeconds);
+            }
+        }
+
+        private void KnockDown(PlayerRig player)
+        {
+            PlayerHealth health = player.Health;
+            Stamina pool = player.Stamina.EnsurePool();
+            KnockdownOutcome outcome = tutorialGrab
+                ? KnockdownOutcome.GetUp
+                : KnockdownRules.Judge(health.CurrentHealth, health.MaxHealth, staminaAtGrab, pool.Max);
+            if (GrayboxAudio.Instance != null)
+            {
+                GrayboxAudio.Instance.PlayKnockdown(player.Id, PlayerCount());
+            }
+
+            Pad()?.Rumble(0.9f, 0.5f, 0.4f);
+            if (outcome != KnockdownOutcome.GetUp)
+            {
+                string reason = KnockdownRules.Describe(outcome);
+                Clear();
+                if (GrayboxGame.Instance != null)
+                {
+                    GrayboxGame.Instance.OnPlayerDown(player, reason);
+                }
+
+                return;
+            }
+
+            DamageTier tier = WallBehind() ? DamageTier.Slam : DamageTier.Tackle;
+            DamageEvent blow = DamageEvent.FromContact(tier, grabMomentum, KnockdownRules.Describe(KnockdownOutcome.TooHurt), GrabbedBy.DamageTuning);
+            if (tutorialGrab)
+            {
+                // Half the damage, and never the last of the health: a lesson cannot end the run.
+                blow.Amount = Mathf.Min(blow.Amount / 2, health.CurrentHealth - 1);
+            }
+
+            health.Apply(blow);
+            if (!player.IsActive)
+            {
+                // The blow itself took the last HP: the normal down path has run with the reason as its source.
+                Clear();
+                return;
+            }
+
+            player.Stamina.ApplyInjury("oni");
+            DropHeldItem(player);
+            IsKnockedDown = true;
+            getUpAt = Time.time + GetUpSeconds;
+            player.Controller.PostureState.Set(Posture.Slide);
+        }
+
+        private void GetUp()
+        {
+            OniController oni = GrabbedBy;
+            Clear();
+            Rig.Controller.PostureState.Set(Posture.Stand);
+            if (oni != null)
+            {
+                oni.ApplyStun(GetUpStunSeconds);
+            }
+        }
+
+        /// <summary>
+        /// The knock jars the tactical item in hand loose; key items stay in the pouch. It flies 2.5 m the way the blow
+        /// went (clear of the pickup radius, so it is not simply collected again), shorter if a wall is in the way.
+        /// </summary>
+        private void DropHeldItem(PlayerRig player)
+        {
+            PickupType held = player.Inventory.Slot;
+            if (held == PickupType.None || TacticalItemInfo.IsKeyItem(held))
+            {
+                return;
+            }
+
+            player.Inventory.Slot = PickupType.None;
+            Vector3 blow = -PullDirection;
+            blow.y = 0f;
+            blow = blow.sqrMagnitude > 1e-6f ? blow.normalized : -transform.forward;
+            Vector3 spot = DropSpot(blow);
+            GameObject maze = GameObject.Find("Maze");
+            PickupItem pickup = PickupItem.Create(spot, held, maze != null ? maze.transform : null);
+            pickup.LockedUntil = Time.time + 1.0f;
+        }
+
+        private Vector3 DropSpot(Vector3 blow)
+        {
+            Vector3[] directions = { blow, Quaternion.Euler(0f, 90f, 0f) * blow, Quaternion.Euler(0f, -90f, 0f) * blow };
+            float bestDistance = -1f;
+            Vector3 best = blow;
+            foreach (Vector3 direction in directions)
+            {
+                float distance = ClearDistance(direction);
+                if (distance >= DropMinDistance)
+                {
+                    return transform.position + direction * distance;
+                }
+
+                if (distance > bestDistance)
+                {
+                    bestDistance = distance;
+                    best = direction;
+                }
+            }
+
+            return transform.position + best * Mathf.Max(0f, bestDistance);
+        }
+
+        private float ClearDistance(Vector3 direction)
+        {
+            Vector3 origin = transform.position + Vector3.up * 1.0f;
+            int count = Physics.RaycastNonAlloc(origin, direction, behindHits, DropDistance, ~0, QueryTriggerInteraction.Ignore);
+            float nearest = DropDistance + 0.3f;
+            for (int i = 0; i < count; i++)
+            {
+                if (IsScenery(behindHits[i].collider))
+                {
+                    nearest = Mathf.Min(nearest, behindHits[i].distance);
+                }
+            }
+
+            return Mathf.Min(DropDistance, nearest - 0.3f);
+        }
+
+        private const float DropDistance = 2.5f;
+        private const float DropMinDistance = 2.0f;
+
+        private void Pull(OniController oni)
+        {
+            PullDirection = FlatToward(oni);
+            Vector3 toOni = oni.transform.position - transform.position;
+            toOni.y = 0f;
+            float gap = toOni.magnitude - HoldDistance;
+            if (gap <= 0f || Time.deltaTime <= 0f)
+            {
+                return;
+            }
+
+            float step = Mathf.Min(gap, PullSpeed * (1f - Struggle.Progress) * Time.deltaTime);
+            CharacterController character = GetComponent<CharacterController>();
+            if (character != null && character.enabled)
+            {
+                character.Move(PullDirection * step);
+            }
+        }
+
+        private const float HoldDistance = 1.0f;
+        private const float LetGoDistance = 3.0f;
+
+        private float FlatDistanceTo(OniController oni)
+        {
+            Vector3 d = oni.transform.position - transform.position;
+            d.y = 0f;
+            return d.magnitude;
+        }
+        private const float PullSpeed = 0.6f;
+
+        private Vector3 FlatToward(OniController oni)
+        {
+            Vector3 toOni = oni.transform.position - transform.position;
+            toOni.y = 0f;
+            return toOni.sqrMagnitude > 1e-6f ? toOni.normalized : transform.forward;
+        }
+
+        /// <summary>A wall, door, prop or spike floor behind the oni (away from the player) takes half its grip.</summary>
+        private bool OniAgainstObstacle(OniController oni, Vector3 awayFromOni)
+        {
+            if (oni.CurrentRoom != null && oni.CurrentRoom.Hazard != null && oni.CurrentRoom.Hazard.IsActive && oni.Body.VulnerableToFloorSpikes)
+            {
+                return true;
+            }
+
+            // Behind the oni is the side away from the player: cast from the oni toward its own back.
+            Vector3 origin = new Vector3(oni.transform.position.x, transform.position.y + 1.0f, oni.transform.position.z);
+            int count = Physics.SphereCastNonAlloc(origin, 0.3f, -awayFromOni, behindHits, 0.6f, ~0, QueryTriggerInteraction.Ignore);
+            for (int i = 0; i < count; i++)
+            {
+                if (IsScenery(behindHits[i].collider))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        private bool WallBehind()
+        {
+            Vector3 behind = -PullDirection;
+            Vector3 origin = transform.position + Vector3.up * 1.0f;
+            int count = Physics.SphereCastNonAlloc(origin, 0.3f, behind, behindHits, 0.6f, ~0, QueryTriggerInteraction.Ignore);
+            for (int i = 0; i < count; i++)
+            {
+                if (IsScenery(behindHits[i].collider))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        private static bool IsScenery(Collider collider)
+        {
+            return collider != null &&
+                   collider.GetComponentInParent<PlayerRig>() == null &&
+                   collider.GetComponentInParent<OniController>() == null;
+        }
+    }
+}

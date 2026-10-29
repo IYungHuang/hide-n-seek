@@ -118,11 +118,12 @@ namespace HideNSeek.Tests
         }
 
         [UnityTest]
-        public IEnumerator AnOniTouchIsAHitScaledByMomentum()
+        public IEnumerator AnOniTouchGrabsAndCostsAGraze()
         {
             yield return Load(1);
             GrayboxGame game = GrayboxGame.Instance;
             PlayerController player = game.Player;
+            PlayerRig rig = game.Players[0];
             PlayerHealth health = game.Health;
             OniController oni = Object.FindObjectOfType<OniController>();
             Assert.NotNull(oni);
@@ -130,15 +131,16 @@ namespace HideNSeek.Tests
             // In front of the oni so it sees the player, as in OniChaseTests.
             Teleport(player, oni.transform.position + oni.transform.forward * 3f + new Vector3(0f, -0.9f, 0f));
             float start = Time.time;
-            while (Time.time - start < 4f && health.CurrentHealth == health.MaxHealth)
+            while (Time.time - start < 5f && !rig.Grab.IsHolding)
             {
                 yield return null;
             }
 
+            Assert.IsTrue(rig.Grab.IsHolding, "an oni touch is a grab, not a flat hit");
             int removed = health.MaxHealth - health.CurrentHealth;
-            Assert.GreaterOrEqual(removed, 20, "an oni touch is a Hit: 20-30");
-            Assert.LessOrEqual(removed, 30);
-            Assert.AreEqual(DamageTier.Hit, health.LastDamage.Tier);
+            Assert.GreaterOrEqual(removed, 3, "a grab costs a graze");
+            Assert.LessOrEqual(removed, 8, "the hand arrives on a body that is not running: a grab first time, costing only its own graze");
+            Assert.AreEqual(DamageTier.Graze, health.LastDamage.Tier);
             Assert.AreEqual("oni", health.LastDamage.Source);
         }
 

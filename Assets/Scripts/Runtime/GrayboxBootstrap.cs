@@ -1364,6 +1364,7 @@ namespace HideNSeek
             rig.Pressure = pressure;
             rig.Stamina = player.GetComponent<PlayerStamina>();
             rig.Peek = peek;
+            rig.Grab = player.AddComponent<PlayerGrab>();
             rig.Camera = camera;
             RetroIndustrialCameraEffect postProcess = cameraObject.AddComponent<RetroIndustrialCameraEffect>();
             postProcess.Setup(rig);

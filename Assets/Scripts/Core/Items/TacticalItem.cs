@@ -16,8 +16,22 @@ namespace HideNSeek.Core
         FuseCell = 11
     }
 
+    /// <summary>What an item does when its holder is grabbed. Data only: the struggle never switches on item type.</summary>
+    public enum CaptureItemEffect
+    {
+        None,
+        BreakGrip
+    }
+
     public static class TacticalItemInfo
     {
+        public static CaptureItemEffect CaptureEffect(PickupType type)
+        {
+            return type == PickupType.TacticalFlashlight || type == PickupType.SmokeGrenade
+                ? CaptureItemEffect.BreakGrip
+                : CaptureItemEffect.None;
+        }
+
         public static bool IsKeyItem(PickupType type)
         {
             return type == PickupType.BlueKeycard ||

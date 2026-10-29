@@ -14,6 +14,7 @@ namespace HideNSeek
         public PlayerPressure Pressure;
         public PlayerStamina Stamina;
         public PlayerPeek Peek;
+        public PlayerGrab Grab;
         public Camera Camera;
         public RetroIndustrialCameraEffect PostProcess;
         public RoomMap Map;
@@ -70,6 +71,7 @@ namespace HideNSeek
             }
 
             Status = status;
+            Grab?.Clear();
             if (Peek != null)
             {
                 Peek.Tick(false);
@@ -233,6 +235,7 @@ namespace HideNSeek
             Character.enabled = true;
             Pressure.enabled = true;
             Pressure.ResetAll();
+            Grab?.Clear();
             Health.ResetHealth();
             Stamina.ResetStamina();
             HairpinCount = 0;
@@ -265,7 +268,31 @@ namespace HideNSeek
                 return;
             }
 
+            // Held by an oni, an item is only good for breaking the grip; lying knocked down, nothing is.
+            if (Grab != null && Grab.IsBusy)
+            {
+                if (Grab.IsHolding)
+                {
+                    Grab.TryItemEscape();
+                }
+
+                return;
+            }
+
+            ActivateItem();
+        }
+
+        /// <summary>Uses the item whose data says it breaks a grip. False (and nothing consumed) when it did not take effect.</summary>
+        public bool TryUseCaptureItem()
+        {
+            return Inventory != null && Inventory.HasItem && ActivateItem();
+        }
+
+        /// <summary>Runs the selected item's effect. True when it took effect (and was spent where it is spent).</summary>
+        private bool ActivateItem()
+        {
             PickupType item = Inventory.Slot;
+            bool used = true;
             switch (item)
             {
                 case PickupType.MedicalInjector:
@@ -323,12 +350,14 @@ namespace HideNSeek
                     break;
 
                 case PickupType.DoorJammer:
+                    used = false;
                     if (Peek != null)
                     {
                         Door door = Peek.FindDoor();
                         if (door != null && door.IsClosed && !door.IsBarricaded)
                         {
                             Inventory.Use();
+                            used = true;
                             door.InstallBarricade(3);
                             if (GrayboxAudio.Instance != null)
                             {
@@ -346,12 +375,21 @@ namespace HideNSeek
                         {
                             Inventory.Use();
                         }
+
+                        used = strobed;
+                    }
+                    else
+                    {
+                        used = false;
                     }
                     break;
 
-                case PickupType.LockpickKit:
+                default:
+                    used = false;
                     break;
             }
+
+            return used;
         }
 
         private System.Collections.IEnumerator ExpireAdrenaline(float duration)

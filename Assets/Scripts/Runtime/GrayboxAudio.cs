@@ -1,4 +1,5 @@
 using System;
+using HideNSeek.Core;
 using UnityEngine;
 
 namespace HideNSeek
@@ -45,6 +46,9 @@ namespace HideNSeek
         private AudioClip spikeImpale;
         private AudioClip itemPickup;
         private AudioClip elevatorStart;
+        private AudioClip gripStrain;
+        private AudioClip knockdown;
+        private AudioSource earSource;
         private float nextFootstepAt;
 
         private void Awake()
@@ -86,6 +90,13 @@ namespace HideNSeek
             spikeImpale = CreateSpikeImpale();
             itemPickup = CreateItemPickup();
             elevatorStart = CreateElevatorStart();
+            gripStrain = CreateGripStrain();
+            knockdown = CreateKnockdown();
+            earSource = gameObject.AddComponent<AudioSource>();
+            earSource.playOnAwake = false;
+            earSource.spatialBlend = 0f;
+            earSource.dopplerLevel = 0f;
+            earSource.reverbZoneMix = 0f;
 
             sirenSource = gameObject.AddComponent<AudioSource>();
             sirenSource.playOnAwake = false;
@@ -149,6 +160,8 @@ namespace HideNSeek
             DestroyClip(spikeImpale);
             DestroyClip(itemPickup);
             DestroyClip(elevatorStart);
+            DestroyClip(gripStrain);
+            DestroyClip(knockdown);
         }
 
         public void PlayFootstep(bool sprinting)
@@ -268,6 +281,63 @@ namespace HideNSeek
         public void PlaySpikeFleshImpale()
         {
             Play(spikeImpale, 0.75f);
+        }
+
+        /// <summary>A low creak of effort at the oni's loose moment: the timing cue of a grab. Heard in this player's half only.</summary>
+        public void PlayGripStrain(int playerId, int playerCount)
+        {
+            PlayForPlayer(gripStrain, 0.6f, playerId, playerCount);
+        }
+
+        /// <summary>The heavy thud of being knocked down.</summary>
+        public void PlayKnockdown(int playerId, int playerCount)
+        {
+            PlayForPlayer(knockdown, 0.9f, playerId, playerCount);
+        }
+
+        /// <summary>One player's own sound: centred for one player, panned into that player's half with two.</summary>
+        private void PlayForPlayer(AudioClip clip, float volume, int playerId, int playerCount)
+        {
+            if (Muted || clip == null)
+            {
+                return;
+            }
+
+            if (playerCount > 1 && earSource != null)
+            {
+                earSource.mute = Muted;
+                earSource.panStereo = SplitAudio.Pan(playerId, playerCount, 0f);
+                earSource.PlayOneShot(clip, volume);
+                return;
+            }
+
+            Play(clip, volume);
+        }
+
+        private static AudioClip CreateGripStrain()
+        {
+            System.Random random = new System.Random(203);
+            return CreateClip("GripStrain", 0.32f, time =>
+            {
+                float envelope = Mathf.Clamp01(time * 30f) * Mathf.Exp(-time * 7f);
+                float wobble = 1f + 0.35f * Mathf.Sin(2f * Mathf.PI * 14f * time);
+                float tone = Mathf.Sin(2f * Mathf.PI * 78f * wobble * time) * 0.55f + Mathf.Sin(2f * Mathf.PI * 156f * time) * 0.2f;
+                float noise = (float)(random.NextDouble() * 2.0 - 1.0) * 0.18f;
+                return (tone + noise) * envelope;
+            });
+        }
+
+        private static AudioClip CreateKnockdown()
+        {
+            System.Random random = new System.Random(207);
+            return CreateClip("Knockdown", 0.45f, time =>
+            {
+                float envelope = Mathf.Exp(-time * 9f);
+                float drop = Mathf.Lerp(70f, 34f, Mathf.Clamp01(time * 4f));
+                float body = Mathf.Sin(2f * Mathf.PI * drop * time) * 0.8f;
+                float crack = (float)(random.NextDouble() * 2.0 - 1.0) * Mathf.Exp(-time * 40f) * 0.5f;
+                return (body + crack) * envelope;
+            });
         }
 
         public void PlayItemPickup()

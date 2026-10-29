@@ -16,6 +16,11 @@ namespace HideNSeek.Core
         public bool InCardDraft { get; private set; }
         public bool IsRunOver { get; private set; }
 
+        /// <summary>An oni has grabbed someone in this run; the first grab is a safe tutorial one (spec 6.7).</summary>
+        public bool HasBeenGrabbed { get; private set; }
+
+        public void MarkGrabbed() => HasBeenGrabbed = true;
+
         /// <summary>
         /// The tactical utility belt / 4-slot backpack is awarded upon clearing Floor 1, so it is already there in the
         /// intermission after it (before the floor number moves on).
@@ -52,6 +57,7 @@ namespace HideNSeek.Core
             PendingDraftIndex = -1;
             HasStarted = false;
             IsRunOver = false;
+            HasBeenGrabbed = false;
             ActiveCards.Clear();
             CurrentDraft.Clear();
             Intel.Reset();
