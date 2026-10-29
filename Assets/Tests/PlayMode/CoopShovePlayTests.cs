@@ -104,16 +104,26 @@ namespace HideNSeek.Tests
         public IEnumerator ShovesAloneDoNotFree()
         {
             yield return TwoPlayerArena();
-            for (int i = 0; i < 3; i++)
+            // Shoves until the grab's own clock runs out (2.5 s cap): three full run-ups no longer fit inside it once the
+            // shover can be startled by a scream, so count what landed instead of a fixed number.
+            int landed = 0;
+            for (int i = 0; i < 3 && rig.Grab.IsHolding; i++)
             {
                 float last = oni.LastShoveAt;
-                RunAtOni(3f, true);
-                yield return Until(() => oni.LastShoveAt != last, 1.2f);
+                // A short run-up: the whole round of shoves must fit inside the grab's own 2.5 s clock.
+                RunAtOni(2f, true);
+                yield return Until(() => oni.LastShoveAt != last || !rig.Grab.IsHolding, 1.2f);
+                if (oni.LastShoveAt != last)
+                {
+                    landed++;
+                }
+
                 mateInput.Current.MoveY = 0f;
-                yield return Seconds(0.65f);
+                yield return Seconds(0.3f);
             }
 
-            Assert.IsTrue(rig.Grab.IsHolding || rig.Grab.IsKnockedDown, "still held after three shoves");
+            Assert.GreaterOrEqual(landed, 1, "a shove landed (the Core test ShovesAloneNeverFree covers many)");
+            Assert.IsTrue(rig.Grab.IsHolding || rig.Grab.IsKnockedDown, "still held after the shoves");
             Assert.IsTrue(rig.Status == PlayerStatus.Alive);
             Assert.IsFalse(oni.IsStunned, "nobody got free");
             if (rig.Grab.IsHolding)

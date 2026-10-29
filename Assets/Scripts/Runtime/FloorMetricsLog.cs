@@ -10,7 +10,8 @@ namespace HideNSeek
     /// </summary>
     public static class FloorMetricsLog
     {
-        public const string FileName = "playtest-metrics.csv";
+        /// <summary>v2 (2026-10-29) adds grabs and escapes per oni hold style; the old file keeps its own header.</summary>
+        public const string FileName = "playtest-metrics-v2.csv";
 
         /// <summary>Tests point the log at a scratch file so they never touch the real save folder. Null = the default.</summary>
         public static string PathOverride;
@@ -45,7 +46,7 @@ namespace HideNSeek
             }
             catch (Exception e)
             {
-                Debug.LogWarning("playtest-metrics.csv 寫入失敗，遊戲繼續：" + e.Message);
+                Debug.LogWarning("playtest-metrics-v2.csv 寫入失敗，遊戲繼續：" + e.Message);
                 return false;
             }
         }

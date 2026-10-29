@@ -54,8 +54,55 @@ namespace HideNSeek
             character = GetComponent<CharacterController>();
         }
 
+        /// <summary>A short jolt of the view (a fright): <paramref name="strength"/> 0..1 over <paramref name="seconds"/>.</summary>
+        public void Shake(float strength, float seconds) => Shake(strength, seconds, ShakeDegrees);
+
+        /// <summary>As <see cref="Shake(float, float)"/> with its own peak angle; a weaker shake never cuts a stronger one short.</summary>
+        public void Shake(float strength, float seconds, float degrees)
+        {
+            float wanted = Mathf.Clamp01(strength) * degrees;
+            if (wanted < shakeStrength * shakeDegrees * ShakeLeft())
+            {
+                return;
+            }
+
+            shakeStrength = Mathf.Clamp01(strength);
+            shakeDegrees = degrees;
+            shakeSeconds = Mathf.Max(0.01f, seconds);
+            shakeStart = Time.time;
+        }
+
+        private float shakeDegrees = ShakeDegrees;
+
+        /// <summary>
+        /// A steady tremor while something holds the body (a grab): 0 none, 1 full. Set every frame by its owner and read
+        /// as irregular noise, not a swing, so it feels like being gripped rather than rocked.
+        /// </summary>
+        public float HeldTremor;
+
+        /// <summary>Peak tremor angle (degrees) and head jerk (metres) at full <see cref="HeldTremor"/>.</summary>
+        public const float TremorDegrees = 2.2f;
+        public const float TremorMetres = 0.035f;
+
+        /// <summary>Head jerk (metres) at full shake strength, on top of the angle.</summary>
+        public const float ShakeMetres = 0.06f;
+
+        /// <summary>Peak shake angle (degrees) at full strength.</summary>
+        public const float ShakeDegrees = 3.2f;
+
+        private float shakeStrength;
+        private float shakeSeconds = 0.01f;
+        private float shakeStart = -999f;
+
+        private float ShakeLeft() => Mathf.Clamp01(1f - (Time.time - shakeStart) / shakeSeconds);
+
+        /// <summary>Smooth noise in -1..1.</summary>
+        private static float Noise(float t, float seed) => Mathf.PerlinNoise(t, seed) * 2f - 1f;
+
         public void ResetBob()
         {
+            shakeStrength = 0f;
+            HeldTremor = 0f;
             Bob.Reset();
             hasYaw = false;
             pullShown = Vector3.zero;
@@ -114,6 +161,20 @@ namespace HideNSeek
             pose.Y *= scale;
             pose.Pitch *= scale;
             pose.Roll *= scale;
+            // Shakes are irregular (noise), not a sine: a swing reads as rocking, noise reads as being jarred.
+            float left = ShakeLeft();
+            float shake = shakeStrength * left * shakeDegrees * scale;
+            float tremor = Mathf.Clamp01(HeldTremor) * TremorDegrees * scale;
+            float jerk = (shakeStrength * left * ShakeMetres * (shakeDegrees / ShakeDegrees) + Mathf.Clamp01(HeldTremor) * TremorMetres) * scale;
+            if (shake + tremor > 0f)
+            {
+                float t = Time.time;
+                pose.Pitch += shake * Noise(t * 22f, 0.1f) + tremor * Noise(t * 9f, 3.3f);
+                pose.Roll += shake * 0.8f * Noise(t * 19f, 7.7f) + tremor * 0.8f * Noise(t * 8f, 11.1f);
+                pose.Yaw += shake * 0.5f * Noise(t * 17f, 5.5f) + tremor * 0.5f * Noise(t * 7f, 13.3f);
+                pose.X += jerk * Noise(t * 20f, 17.7f);
+                pose.Y += jerk * Noise(t * 18f, 19.9f);
+            }
             pose.Yaw = pose.Yaw * scale + (drift > 0f ? pullShown.x / drift * PullYawDegrees * scale : 0f);
             // Turn about the eyes, not the feet: the pivot sits at the feet and the camera above it.
             Quaternion turn = Quaternion.Euler(pose.Pitch, pose.Yaw, pose.Roll);

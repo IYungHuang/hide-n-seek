@@ -17,7 +17,7 @@ namespace HideNSeek.Core
     public static class FloorMetricsCsv
     {
         public const string Header =
-            "timestamp,run_seed,floor,difficulty,players,outcome,seconds,rooms_entered,items_collected,items_used,chases,spike_hits,grazes,grabs,knockdowns,escapes,item_escapes,flings,shoves,score";
+            "timestamp,run_seed,floor,difficulty,players,outcome,seconds,rooms_entered,items_collected,items_used,chases,spike_hits,grazes,grabs,knockdowns,escapes,item_escapes,flings,shoves,score,grabs_heavy,grabs_standard,grabs_light,escapes_heavy,escapes_standard,escapes_light";
 
         public static string Row(FloorStats stats, FloorMetricsContext context)
         {
@@ -44,6 +44,12 @@ namespace HideNSeek.Core
                 stats.Flings.ToString(c),
                 stats.Shoves.ToString(c),
                 ((int)Math.Round(Debrief.Score(stats, null))).ToString(c),
+                stats.GrabsBy(GrabStyle.Pin).ToString(c),
+                stats.GrabsBy(GrabStyle.Mixed).ToString(c),
+                stats.GrabsBy(GrabStyle.Drag).ToString(c),
+                stats.EscapesBy(GrabStyle.Pin).ToString(c),
+                stats.EscapesBy(GrabStyle.Mixed).ToString(c),
+                stats.EscapesBy(GrabStyle.Drag).ToString(c),
             };
             return string.Join(",", cells);
         }

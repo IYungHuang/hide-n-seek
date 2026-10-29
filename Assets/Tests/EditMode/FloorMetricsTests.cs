@@ -75,9 +75,9 @@ namespace HideNSeek.Tests
         }
 
         [Test]
-        public void HeaderHasTwentyColumns()
+        public void HeaderHasTwentySixColumns()
         {
-            Assert.AreEqual(20, FloorMetricsCsv.Header.Split(',').Length);
+            Assert.AreEqual(26, FloorMetricsCsv.Header.Split(',').Length);
         }
 
         [Test]
@@ -149,6 +149,27 @@ namespace HideNSeek.Tests
             busy.AddShove();
             Assert.AreEqual(Debrief.Score(plain, null), Debrief.Score(busy, null));
             Assert.AreEqual(100f - 12f - 10f - 15f + 3f, Debrief.Score(busy, null));
+        }
+
+        /// <summary>Playtest 2026-10-29: tuning needs to know which oni held the player.</summary>
+        [Test]
+        public void GrabsAndEscapesAreCountedPerStyle()
+        {
+            var stats = new FloorStats();
+            stats.AddGrab(GrabStyle.Pin);
+            stats.AddGrab(GrabStyle.Pin);
+            stats.AddGrab(GrabStyle.Drag);
+            stats.AddEscape(false, GrabStyle.Drag);
+            Assert.AreEqual(3, stats.Grabs);
+            Assert.AreEqual(2, stats.GrabsBy(GrabStyle.Pin));
+            Assert.AreEqual(1, stats.EscapesBy(GrabStyle.Drag));
+            Assert.AreEqual(0, stats.EscapesBy(GrabStyle.Pin));
+            string[] header = FloorMetricsCsv.Header.Split(',');
+            string[] row = FloorMetricsCsv.Row(stats, new FloorMetricsContext()).Split(',');
+            Assert.AreEqual("2", row[System.Array.IndexOf(header, "grabs_heavy")]);
+            Assert.AreEqual("1", row[System.Array.IndexOf(header, "escapes_light")]);
+            stats.Reset();
+            Assert.AreEqual(0, stats.GrabsBy(GrabStyle.Pin));
         }
     }
 }

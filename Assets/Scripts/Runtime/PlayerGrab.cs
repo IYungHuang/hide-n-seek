@@ -61,6 +61,9 @@ namespace HideNSeek
         /// <summary>How far past neutral the view leans away from the oni when escape is near (share of the pull drift).</summary>
         public const float EscapeLean = 0.6f;
 
+        /// <summary>How much harder the view is pulled toward the oni during a drag tell.</summary>
+        public const float TellTug = 5f;
+
         private float nextEffortCueAt;
 
         /// <summary>The player was nearly out of breath when grabbed: a knockdown will not get up (shown on the panel).</summary>
@@ -133,7 +136,7 @@ namespace HideNSeek
             nextEffortCueAt = 0f;
             wasLoose = false;
             Style = GrabStyleRules.For(oni.Body, oni.GrabStyleTuning);
-            Struggle = new GrabStruggle(Tuning.FullGrip(oni.Body.DriveForce), Tuning, Style);
+            Struggle = new GrabStruggle(Tuning.FullGrip(oni.Body.DriveForce), Tuning, Style, run != null ? run.Difficulty.GrabEase : 1f);
             LastFlung = false;
             dragTellCued = false;
             dragStarted = false;
@@ -141,7 +144,9 @@ namespace HideNSeek
             IsKnockedDown = false;
             PullDirection = FlatToward(oni);
             oni.BeginHolding(player);
-            GrayboxGame.Instance?.Stats.AddGrab();
+            GrayboxGame.Instance?.Stats.AddGrab(Style);
+            // The hand lands: the view is yanked and jarred.
+            player.Controller.Jolt(1f, 0.7f, 8f);
             return true;
         }
 
@@ -173,6 +178,7 @@ namespace HideNSeek
         {
             if (GrabbedBy != null)
             {
+                GrabbedBy.Hunched = false;
                 GrabbedBy.ReleaseHolding(Rig);
             }
 
@@ -253,12 +259,15 @@ namespace HideNSeek
             if (Struggle.IsDragTell && !dragTellCued)
             {
                 dragTellCued = true;
+                GrabbedBy.Hunched = true;
                 if (GrayboxAudio.Instance != null)
                 {
                     GrayboxAudio.Instance.PlayDragTell(player.Id, PlayerCount());
                 }
 
                 Pad()?.Rumble(0.5f, 0.3f, 0.2f);
+                // The growl is a fright: the view jolts (no slow-down needed, the body is already held).
+                controller.Scare(1f);
             }
 
             if (Struggle.IsDragging)
@@ -272,6 +281,12 @@ namespace HideNSeek
 
             // As the player wins the view swings from the oni's pull to a lean away from it (spec 5.1: direction on the camera).
             float lean = Mathf.Max(-EscapeLean, 1f - (1f + EscapeLean) * Struggle.Progress);
+            if (Struggle.IsDragTell)
+            {
+                // The tell yanks the view toward the oni as it bends to haul.
+                lean *= TellTug;
+            }
+
             SetPull(transform.InverseTransformDirection(PullDirection) * (PlayerCameraBob.PullDrift * lean));
             MarkLooseMoment(player);
             MarkEffort(player);
@@ -317,30 +332,28 @@ namespace HideNSeek
             if (!dragStarted)
             {
                 dragStarted = true;
+                oni.Hunched = false;
                 dragRoom = oni.DragRoom();
-                if (dragRoom == null)
+                if (dragRoom != null)
                 {
-                    // Nowhere to go but where it stands: throw at once.
-                    Struggle.CancelDrag();
-                    return;
+                    DragTarget = dragRoom.Center;
                 }
-
-                DragTarget = dragRoom.Center;
             }
 
-            if (dragRoom == null || (dragRoom.Hazard != null && dragRoom.Hazard.IsActive))
+            // Playtest 2026-10-29: throwing at once when there was nowhere to drag left 0.5 s to struggle. Now the oni
+            // holds in place instead (nowhere to go, spikes up ahead, or arrived) and throws only when its time is up.
+            if (dragRoom != null && dragRoom.Hazard != null && dragRoom.Hazard.IsActive)
             {
-                // The spikes in the way came up: never finish the drag on them.
-                Struggle.CancelDrag();
-                return;
+                dragRoom = null;
             }
 
             Vector3 toTarget = DragTarget - oni.transform.position;
             toTarget.y = 0f;
             float remaining = toTarget.magnitude;
-            if (remaining < 0.3f)
+            if (dragRoom == null || remaining < 0.3f)
             {
-                Struggle.CancelDrag();
+                dragRoom = null;
+                Pull(oni);
                 return;
             }
 
@@ -398,6 +411,8 @@ namespace HideNSeek
                 grabImmuneUntil = Time.time + GrabImmuneSeconds;
                 player.Controller.Stagger(0.4f, 0.5f);
                 player.Controller.EmitNoise(0.5f);
+                // Thrown: the body loses its footing.
+                player.Controller.Jolt(1f, 1.0f, 9f);
             }
         }
 
@@ -408,6 +423,8 @@ namespace HideNSeek
             if (loose && !wasLoose)
             {
                 LooseCues++;
+                // Each heave of the grip shakes the view: the struggle is felt, not only heard.
+                player.Controller.Jolt(0.8f, 0.35f, 4f);
                 if (GrayboxAudio.Instance != null)
                 {
                     GrayboxAudio.Instance.PlayGripStrain(player.Id, PlayerCount());
@@ -454,12 +471,14 @@ namespace HideNSeek
             if (bob != null)
             {
                 bob.ExternalPull = local;
+                // Held: a steady tremor, harder while the grip is tight; none once free or down.
+                bob.HeldTremor = IsHolding && Struggle != null ? 0.45f + 0.55f * (1f - Struggle.Progress) : 0f;
             }
         }
 
         private void Escape(bool byItem = false)
         {
-            GrayboxGame.Instance?.Stats.AddEscape(byItem);
+            GrayboxGame.Instance?.Stats.AddEscape(byItem, Style);
             PlayerRig player = Rig;
             OniController oni = GrabbedBy;
             if (player != null && player.IsActive)
@@ -490,6 +509,8 @@ namespace HideNSeek
             }
 
             Pad()?.Rumble(0.9f, 0.5f, 0.4f);
+            // Slammed down: the hardest jolt.
+            player.Controller.Jolt(1f, 0.9f, 9f);
             if (outcome != KnockdownOutcome.GetUp)
             {
                 string reason = KnockdownRules.Describe(outcome);

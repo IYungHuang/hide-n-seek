@@ -107,6 +107,53 @@ namespace HideNSeek
             planar = new Planar(planar.X * staggerFactor, planar.Z * staggerFactor);
         }
 
+        /// <summary>A fright lasts this long (seconds) at full strength.</summary>
+        public const float ScareSeconds = 0.6f;
+
+        /// <summary>The speed cap while most frightened (share of normal).</summary>
+        public const float ScareSpeedFactor = 0.6f;
+
+        /// <summary>
+        /// The oni's scream or growl startles this player: the view jolts and the legs hesitate for a moment.
+        /// <paramref name="strength"/> 0..1 (1 = right beside it). A stronger stagger already running is kept.
+        /// </summary>
+        public void Scare(float strength)
+        {
+            strength = Mathf.Clamp01(strength);
+            if (strength <= 0f)
+            {
+                return;
+            }
+
+            ScaredAt = Time.time;
+            ScareStrength = strength;
+            float factor = Mathf.Lerp(1f, ScareSpeedFactor, strength);
+            if (!IsStaggered || staggerFactor > factor)
+            {
+                staggerUntil = Mathf.Max(staggerUntil, Time.time + ScareSeconds * strength);
+                staggerFactor = factor;
+            }
+
+            Jolt(strength, 0.6f);
+        }
+
+        /// <summary>A physical jolt of the view (a fright, a grab, a throw, a fall): shake plus a burst of screen static.</summary>
+        public void Jolt(float strength, float seconds) => Jolt(strength, seconds, PlayerCameraBob.ShakeDegrees);
+
+        /// <summary>A jolt with its own peak shake angle (degrees): a throw or a fall shakes harder than a fright.</summary>
+        public void Jolt(float strength, float seconds, float degrees)
+        {
+            GetComponent<PlayerCameraBob>()?.Shake(strength, seconds, degrees);
+            PlayerRig rig = GetComponent<PlayerRig>();
+            if (rig != null && rig.PostProcess != null && !PlayerCameraBob.ReduceMotion)
+            {
+                rig.PostProcess.TriggerGlitchBurst(Mathf.Lerp(0.35f, 1f, Mathf.Clamp01(strength)), 0.12f + 0.2f * Mathf.Clamp01(strength));
+            }
+        }
+
+        public float ScaredAt { get; private set; } = -999f;
+        public float ScareStrength { get; private set; }
+
         /// <summary>Makes <see cref="NoiseLevel"/> read as the loudest for a while (a graze, a struggle).</summary>
         public void EmitNoise(float seconds)
         {

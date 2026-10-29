@@ -141,10 +141,10 @@ namespace HideNSeek.Tests
         }
 
         [Test]
-        public void APinGripNeverDropsBelowSixtyPercent()
+        public void APinGripNeverDropsBelowHalf()
         {
             var s = Make(GrabStyle.Pin);
-            Assert.GreaterOrEqual(MinGripOverTwoRhythms(s), 0.6f * 525f - 1e-3f);
+            Assert.GreaterOrEqual(MinGripOverTwoRhythms(s), 0.5f * 525f - 1e-3f);
             Assert.IsFalse(s.BoreDown);
         }
 
@@ -165,7 +165,7 @@ namespace HideNSeek.Tests
                 min = System.Math.Min(min, s.Grip);
             }
 
-            Assert.GreaterOrEqual(min, 0.6f * 525f - 1e-3f);
+            Assert.GreaterOrEqual(min, 0.5f * 525f - 1e-3f);
         }
 
         [Test]
@@ -206,18 +206,20 @@ namespace HideNSeek.Tests
             Assert.IsTrue(s.IsDragTell);
             Assert.IsFalse(s.IsDragging);
             while (s.Elapsed < 0.8f) s.Step(Input(new Planar(0f, 0f), dt: 0.01f));
+            Assert.IsTrue(s.IsDragTell, "the tell lasts a full second");
+            while (s.Elapsed < 1.2f) s.Step(Input(new Planar(0f, 0f), dt: 0.01f));
             Assert.IsTrue(s.IsDragging);
             Assert.IsFalse(s.IsDragTell);
             while (s.Phase == GrabPhase.Holding) s.Step(Input(new Planar(0f, 0f), dt: 0.01f));
             Assert.AreEqual(GrabPhase.Flung, s.Phase);
-            Assert.AreEqual(2.0f, s.Elapsed, 0.02f);
+            Assert.AreEqual(2.5f, s.Elapsed, 0.02f);
         }
 
         [Test]
         public void ADragEndsAfterThreeMeters()
         {
             var s = Make(GrabStyle.Drag);
-            while (s.Elapsed < 1.0f) s.Step(Input(new Planar(0f, 0f), dt: 0.01f));
+            while (s.Elapsed < 1.5f) s.Step(Input(new Planar(0f, 0f), dt: 0.01f));
             Assert.AreEqual(GrabPhase.Holding, s.Phase);
             s.Travelled(3f);
             s.Step(Input(new Planar(0f, 0f), dt: 0.01f));
@@ -339,6 +341,29 @@ namespace HideNSeek.Tests
             }
 
             Assert.Greater(s.ProgressRate, 0f);
+        }
+
+        /// <summary>Playtest 2026-10-29: the user asked for more escapes on Standard than on Harsh, as difficulty data.</summary>
+        [Test]
+        public void AnEasierDifficultyBuildsProgressFaster()
+        {
+            var tuning = new GrabTuning();
+            var plain = new GrabStruggle(525f, tuning, GrabStyle.Mixed, 1f);
+            var easy = new GrabStruggle(525f, tuning, GrabStyle.Mixed, 1.5f);
+            for (int i = 0; i < 20; i++)
+            {
+                plain.Step(Input(Away, true));
+                easy.Step(Input(Away, true));
+            }
+
+            Assert.AreEqual(plain.Progress * 1.5f, easy.Progress, 1e-3f);
+        }
+
+        [Test]
+        public void StandardGrabsAreEasierThanHarsh()
+        {
+            Assert.Greater(DifficultyCatalog.Standard.GrabEase, DifficultyCatalog.Harsh.GrabEase);
+            Assert.Greater(DifficultyCatalog.Harsh.GrabEase, 1f);
         }
     }
 }

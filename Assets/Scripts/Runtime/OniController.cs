@@ -186,6 +186,33 @@ namespace HideNSeek
             }
         }
 
+        /// <summary>Beyond this the alert scream startles nobody.</summary>
+        public float ScareRange = 15f;
+
+        /// <summary>The alert scream startles every active player in range, the nearer the harder. Not used for the stun roar.</summary>
+        private void ScarePlayersNearby()
+        {
+            if (players == null)
+            {
+                return;
+            }
+
+            for (int i = 0; i < players.Count; i++)
+            {
+                PlayerRig rig = players[i];
+                if (rig == null || !rig.IsActive || rig.Controller == null)
+                {
+                    continue;
+                }
+
+                float distance = FlatDistance(rig.transform.position);
+                if (distance < ScareRange)
+                {
+                    rig.Controller.Scare(1f - distance / ScareRange);
+                }
+            }
+        }
+
         /// <summary>No catch and no graze for <paramref name="seconds"/> (it is steadying itself after a throw).</summary>
         public void HoldOff(float seconds)
         {
@@ -466,6 +493,8 @@ namespace HideNSeek
                     GrayboxAudio.Instance.PlayAlert();
                 }
 
+                ScarePlayersNearby();
+
                 if (GrayboxGame.Instance != null)
                 {
                     GrayboxGame.Instance.Stats.AddChase();
@@ -596,9 +625,15 @@ namespace HideNSeek
         }
 
         /// <summary>Holding a player: stand still, face them, and keep breathing hard (a grab is work).</summary>
+        /// <summary>Set by <see cref="PlayerGrab"/> during a drag tell: the oni bends low before it hauls (a sign to see).</summary>
+        public bool Hunched { get; set; }
+
         private void HoldPlayer()
         {
             DetectShoves();
+            PostureState.Set(Hunched ? Posture.Crouch : Posture.Stand);
+            PostureState.Tick(Time.deltaTime, float.MaxValue);
+            ApplyHeight();
             Vector3 toHeld = Holding.transform.position - transform.position;
             toHeld.y = 0f;
             if (toHeld.sqrMagnitude > 1e-4f)

@@ -48,7 +48,7 @@ namespace HideNSeek.Tests
             float before = Vector3.Distance(new Vector3(start.x, 0f, start.z), new Vector3(target.Center.x, 0f, target.Center.z));
             Assert.IsTrue(rig.Grab.Begin(oni, 0f));
             Assert.AreEqual(GrabStyle.Drag, rig.Grab.Style);
-            yield return Seconds(1.2f);
+            yield return Seconds(1.8f);
             Vector3 now = rig.transform.position;
             float after = Vector3.Distance(new Vector3(now.x, 0f, now.z), new Vector3(target.Center.x, 0f, target.Center.z));
             Assert.GreaterOrEqual(before - after, 1f, "dragged toward the oni's own next room");
@@ -89,8 +89,13 @@ namespace HideNSeek.Tests
             yield return Seconds(0.2f);
             Assert.IsFalse(rig.Grab.LastFlung, "still dragging");
             target.Hazard.SetActiveState(true);
-            yield return Until(() => rig.Grab.LastFlung, 0.2f);
-            Assert.IsTrue(rig.Grab.LastFlung, "thrown at once, not carried onto the spikes");
+            yield return null;
+            Vector3 stoppedAt = rig.transform.position;
+            yield return Seconds(0.3f);
+            Assert.Less(Vector3.Distance(stoppedAt, rig.transform.position), 0.35f, "the drag stops short of the spikes");
+            Assert.IsFalse(rig.Grab.LastFlung, "held in place, not thrown at once (playtest 2026-10-29)");
+            yield return Until(() => rig.Grab.LastFlung, 2f);
+            Assert.IsTrue(rig.Grab.LastFlung, "thrown when the drag time is up");
             target.Hazard.SetActiveState(false);
         }
 
@@ -131,7 +136,7 @@ namespace HideNSeek.Tests
         }
 
         [UnityTest]
-        public IEnumerator NoDragWhenTheNextRoomIsThisRoom()
+        public IEnumerator NoDragWhenTheNextRoomIsThisRoomHoldsInPlace()
         {
             yield return Arena();
             oni.ApplyArchetype(OniArchetype.Stalker);
@@ -139,8 +144,11 @@ namespace HideNSeek.Tests
             HeadFor(game.Map.Nearest(oni.transform.position));
             Vector3 start = rig.transform.position;
             Assert.IsTrue(rig.Grab.Begin(oni, 0f));
-            yield return Until(() => rig.Grab.LastFlung, 1.5f);
-            Assert.IsTrue(rig.Grab.LastFlung, "thrown in place when the tell ends");
+            yield return Seconds(1.3f);
+            Assert.IsFalse(rig.Grab.LastFlung, "no throw when the tell ends: the struggle goes on (playtest 2026-10-29)");
+            Assert.IsTrue(rig.Grab.IsHolding);
+            yield return Until(() => rig.Grab.LastFlung, 1.6f);
+            Assert.IsTrue(rig.Grab.LastFlung, "thrown in place when the drag time is up");
             Assert.Less(Vector3.Distance(start, rig.transform.position), 0.3f);
         }
     }

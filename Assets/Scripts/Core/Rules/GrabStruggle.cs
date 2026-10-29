@@ -27,9 +27,9 @@ namespace HideNSeek.Core
         public float StaminaPerSecond = 10f;
         public float SprintStaminaPerSecond = 25f;
         public float MinStaminaCost = 30f;
-        public float PinLowGripFraction = 0.6f;
+        public float PinLowGripFraction = 0.5f;
         public float MixedBearDownProgress = 0.3f;
-        public float DragTellSeconds = 0.5f;
+        public float DragTellSeconds = 1.0f;
         public float DragSeconds = 1.5f;
         public float DragMeters = 3f;
         public float DragSpeed = 2f;
@@ -84,11 +84,15 @@ namespace HideNSeek.Core
 
         public float DragTravelled { get; private set; }
 
-        public GrabStruggle(float fullGrip, GrabTuning tuning, GrabStyle style = GrabStyle.Mixed)
+        private readonly float ease;
+
+        /// <param name="ease">The difficulty's <see cref="DifficultyDefinition.GrabEase"/>: scales how fast a push builds progress.</param>
+        public GrabStruggle(float fullGrip, GrabTuning tuning, GrabStyle style = GrabStyle.Mixed, float ease = 1f)
         {
             this.fullGrip = fullGrip;
             this.tuning = tuning;
             Style = style;
+            this.ease = ease > 0f && !float.IsNaN(ease) ? ease : 1f;
         }
 
         /// <summary>A dragger holds still first: the struggle runs but nothing moves, and the tell is the player's warning.</summary>
@@ -135,7 +139,7 @@ namespace HideNSeek.Core
             if (alignment > 0f)
             {
                 float push = input.PushForce * alignment * (input.Sprint ? tuning.SprintBurst : 1f);
-                Progress = Math.Min(1f, Progress + Math.Max(0f, push - Grip) / tuning.ProgressForcePerSecond * dt);
+                Progress = Math.Min(1f, Progress + Math.Max(0f, push - Grip) * ease / tuning.ProgressForcePerSecond * dt);
                 cost = (tuning.StaminaPerSecond + (input.Sprint ? tuning.SprintStaminaPerSecond : 0f)) * dt;
                 StaminaSpent += cost;
             }

@@ -135,7 +135,8 @@ namespace HideNSeek.Tests
 
             yield return Record(30, new Sample[1]);
             Assert.Greater(bob.Pivot.localPosition.x, 0.01f, "the view drifts toward the oni (to the right)");
-            Assert.LessOrEqual(bob.Pivot.localPosition.x, PlayerCameraBob.PullDrift + 0.02f);
+            // Bounded: the pull plus the grab's jolt and the hold's tremor (playtest 2026-10-29), nothing wild.
+            Assert.LessOrEqual(bob.Pivot.localPosition.x, PlayerCameraBob.PullDrift + PlayerCameraBob.ShakeMetres * 2.5f + PlayerCameraBob.TremorMetres + 0.02f);
             Assert.IsTrue(rig.Grab.IsHolding);
         }
 

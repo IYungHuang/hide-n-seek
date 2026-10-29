@@ -70,6 +70,25 @@ namespace HideNSeek.Core
 
         public void AddGrab() => Grabs++;
 
+        /// <summary>Grabs and escapes per hold style (index = (int)GrabStyle: Pin, Drag, Mixed), so tuning can tell onis apart.</summary>
+        private readonly int[] grabsByStyle = new int[3];
+        private readonly int[] escapesByStyle = new int[3];
+
+        public int GrabsBy(GrabStyle style) => grabsByStyle[(int)style];
+        public int EscapesBy(GrabStyle style) => escapesByStyle[(int)style];
+
+        public void AddGrab(GrabStyle style)
+        {
+            AddGrab();
+            grabsByStyle[(int)style]++;
+        }
+
+        public void AddEscape(bool byItem, GrabStyle style)
+        {
+            AddEscape(byItem);
+            escapesByStyle[(int)style]++;
+        }
+
         public void AddKnockdown() => Knockdowns++;
 
         public void AddEscape(bool byItem)
@@ -100,6 +119,8 @@ namespace HideNSeek.Core
             ItemsUsed = 0;
             Grazes = 0;
             Grabs = 0;
+            System.Array.Clear(grabsByStyle, 0, grabsByStyle.Length);
+            System.Array.Clear(escapesByStyle, 0, escapesByStyle.Length);
             Knockdowns = 0;
             Escapes = 0;
             ItemEscapes = 0;

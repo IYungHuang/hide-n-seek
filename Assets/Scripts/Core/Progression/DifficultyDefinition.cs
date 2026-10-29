@@ -21,13 +21,17 @@ namespace HideNSeek.Core
         /// <summary>Medical items on the belt can be used on injuries in the intermission.</summary>
         public bool IntermissionTreatment { get; }
 
+        /// <summary>How readily a push turns into escape progress in a grab (1 = the tuning as written; higher = easier).</summary>
+        public float GrabEase { get; }
+
         public DifficultyDefinition(
             string id,
             string name,
             string summary,
             bool injuriesCarryOver,
             bool refillHealthEachFloor,
-            bool intermissionTreatment)
+            bool intermissionTreatment,
+            float grabEase = 1f)
         {
             Id = id;
             Name = name;
@@ -35,6 +39,7 @@ namespace HideNSeek.Core
             InjuriesCarryOver = injuriesCarryOver;
             RefillHealthEachFloor = refillHealthEachFloor;
             IntermissionTreatment = intermissionTreatment;
+            GrabEase = grabEase > 0f ? grabEase : 1f;
         }
     }
 
@@ -43,11 +48,14 @@ namespace HideNSeek.Core
     {
         public static readonly DifficultyDefinition Standard = new DifficultyDefinition(
             "standard", "標準", "每層開始 HP 回滿、傷勢清除",
-            injuriesCarryOver: false, refillHealthEachFloor: true, intermissionTreatment: false);
+            injuriesCarryOver: false, refillHealthEachFloor: true, intermissionTreatment: false,
+            // Playtest 2026-10-29: escapes were ~9 %; the user wants about +20 points here and +10 on Harsh. Tune by CSV.
+            grabEase: 1.5f);
 
         public static readonly DifficultyDefinition Harsh = new DifficultyDefinition(
             "harsh", "嚴苛", "傷勢跨層保留，只能用醫療道具或卡片移除",
-            injuriesCarryOver: true, refillHealthEachFloor: true, intermissionTreatment: true);
+            injuriesCarryOver: true, refillHealthEachFloor: true, intermissionTreatment: true,
+            grabEase: 1.25f);
 
         private static readonly List<DifficultyDefinition> all = new List<DifficultyDefinition> { Standard, Harsh };
 
