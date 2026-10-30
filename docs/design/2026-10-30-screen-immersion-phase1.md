@@ -227,14 +227,13 @@ HP 與體力數字改成 0.15 s 滾動（顯示值追實際值），像機械計
 三個圖層（shader、HUD、選單）需要看同一個真相，否則會出現「畫面熄了但 HUD 還亮著」。
 
 ```
-Core ── CrtPowerCurve ── 純數學：時間 → { Beam, Collapse, Afterglow }
-                          EditMode 可測，不碰 UnityEngine
+Core（純 C#，照 CameraBob 的前例放這裡，EditMode 可測）
+  ├─ CrtPowerCurve ── 純數學：時間 → { Beam, Collapse, Afterglow, LineY }
+  └─ CrtScreen ────── 一台螢幕的完整狀態（純類別，非 MonoBehaviour）
+        Phase / Frame / SyncLoss / ViewPitch / Simplified / Reduced
+        WarmUp() / BeginCollapse() / SwitchIn() / Tick(dt) / Clear()
 
 Runtime
-  ├─ CrtScreen ── 一台螢幕的完整狀態（純類別，非 MonoBehaviour）
-  │     Power / Collapse / Afterglow / SyncLoss / ViewPitch / Reduced
-  │     WarmUp() / BeginCollapse() / SwitchIn(seconds) / Tick(dt)
-  │
   ├─ 三個擁有者
   │     MenuScreen    全畫面一個（ModeSelect）
   │     MapScreen     全畫面一個（MapPreview，降級版）
@@ -320,7 +319,7 @@ Runtime
 
 ## 13. 施工順序（六個 commit）
 
-1. **純邏輯**：Core `CrtPowerCurve` + Runtime `CrtScreen` + EditMode 測試。不改變任何畫面。
+1. **純邏輯**：Core `CrtPowerCurve` + Core `CrtScreen` + EditMode `CrtScreenTests`。不改變任何畫面。
 2. **訊號源**：`MenuCamera`、地圖相機掛效果、訊號源切換與過場時序；`CrtScreen.Enabled` 接進 `PlayModeSetUp`。
 3. **shader**：電源時序（A1）、外殼與玻璃厚度（A2）、動態反光與污損（A3）、失鎖（A4）、呼吸與交錯（A5）。
 4. **HUD**：機身外框（B1）、資訊角（B2）、POST（B3）、數值滾動（B4）、暫停選項（B5）；外框同時給 `MatchController` 的選單用。
