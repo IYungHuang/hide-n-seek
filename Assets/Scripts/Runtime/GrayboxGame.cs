@@ -232,11 +232,11 @@ namespace HideNSeek
                 if (Run != null)
                 {
                     Run.MarkDefeat();
-                    EndRound(cause + " (Floor " + Run.CurrentFloor + ") — press R to restart", false, 0f);
+                    EndRound(cause + " (Floor " + Run.CurrentFloor + ") — press R to restart", false, DownHoldSeconds(rig));
                 }
                 else
                 {
-                    EndRound(cause + " — resetting...", false, 2f);
+                    EndRound(cause + " — resetting...", false, Mathf.Max(2f, DownHoldSeconds(rig)));
                 }
             }
             else if (Round.IsOver)
@@ -244,6 +244,20 @@ namespace HideNSeek
                 FinishCoopRound();
             }
         }
+
+        /// <summary>Seconds the screen keeps going dark after a single player goes down: the collapse, the afterglow, then NO SIGNAL for a beat.</summary>
+        private static float DownHoldSeconds(PlayerRig rig)
+        {
+            if (!CrtScreen.Enabled || rig == null || rig.Screen == null)
+            {
+                return 0f;
+            }
+
+            float scale = rig.Screen.Simplified || rig.Screen.Reduced ? rig.Screen.Tuning.SimplifiedScale : 1f;
+            return (rig.Screen.Tuning.CollapseSeconds + rig.Screen.Tuning.AfterglowSeconds) * scale + NoSignalHoldSeconds;
+        }
+
+        private const float NoSignalHoldSeconds = 0.9f;
 
         public void Win()
         {
