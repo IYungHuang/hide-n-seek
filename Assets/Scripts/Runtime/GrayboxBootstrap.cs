@@ -1274,6 +1274,26 @@ namespace HideNSeek
             game.SpawnPosition = rooms[SpawnCoord].Center + Vector3.up * 0.1f;
             game.Preview = MapView.Create("PreviewMap", new Rect(0f, 0f, 1f, 1f), mazeBounds, false);
             game.Preview.ApplyIntel(game.Run != null ? game.Run.Intel : default);
+            var mapFx = game.Preview.gameObject.AddComponent<RetroIndustrialCameraEffect>();
+            mapFx.Profile = CrtProfile.Degraded;
+            mapFx.ApplyProfile();
+
+            GameObject menuCamObj = new GameObject("MenuCamera");
+            Camera menuCam = menuCamObj.AddComponent<Camera>();
+            menuCam.clearFlags = CameraClearFlags.SolidColor;
+            menuCam.backgroundColor = new Color(0.012f, 0.014f, 0.018f, 1f);
+            menuCam.cullingMask = 0;
+            menuCam.depth = -10;
+            menuCam.enabled = false;
+            var menuFx = menuCamObj.AddComponent<RetroIndustrialCameraEffect>();
+            menuFx.Profile = CrtProfile.Full;
+            game.MenuCamera = menuCam;
+
+            CrtScreenDirector director = gameObject.AddComponent<CrtScreenDirector>();
+            director.Game = game;
+            director.MenuCamera = menuCam;
+            director.Preview = game.Preview;
+
             game.BuildMatch = CreateMatch;
 
             GrayboxHUD hud = gameObject.AddComponent<GrayboxHUD>();
@@ -1366,9 +1386,13 @@ namespace HideNSeek
             rig.Peek = peek;
             rig.Grab = player.AddComponent<PlayerGrab>();
             rig.Camera = camera;
+            CrtScreen tube = new CrtScreen();
             RetroIndustrialCameraEffect postProcess = cameraObject.AddComponent<RetroIndustrialCameraEffect>();
+            postProcess.Screen = tube;
+            postProcess.TicksScreen = true;
             postProcess.Setup(rig);
             rig.PostProcess = postProcess;
+            rig.Screen = tube;
             rig.Map = roomMap;
             rig.Spawn = spawn;
 
@@ -1392,6 +1416,8 @@ namespace HideNSeek
                 spectateCamera.enabled = false;
                 rig.SpectateCamera = spectateCamera;
                 var spectatePost = spectate.AddComponent<RetroIndustrialCameraEffect>();
+                spectatePost.Screen = tube;
+                spectatePost.TicksScreen = false;
                 spectatePost.Setup(rig);
             }
 

@@ -32,6 +32,9 @@ namespace HideNSeek
         /// <summary>Full-screen map shown behind the menu and during the preview.</summary>
         public MapView Preview;
 
+        /// <summary>Camera showing a dark CRT tube during the mode-select menu (B-024).</summary>
+        public Camera MenuCamera;
+
         /// <summary>Builds the players and onis for the chosen player count. Set by the bootstrap.</summary>
         public System.Action<int> BuildMatch;
 
@@ -210,6 +213,10 @@ namespace HideNSeek
             }
 
             rig.SetOut();
+            if (rig.Screen != null)
+            {
+                rig.Screen.BeginCollapse();
+            }
             Round.MarkOut(rig.Id);
             if (Players.Count <= 1)
             {
@@ -750,6 +757,10 @@ namespace HideNSeek
                 if (rig.Pressure != null)
                 {
                     rig.Pressure.ResetAll();
+                }
+                if (rig.Screen != null)
+                {
+                    rig.Screen.WarmUp();
                 }
             }
 

@@ -3,6 +3,13 @@ using UnityEngine;
 
 namespace HideNSeek
 {
+    /// <summary>How much of the CRT treatment a screen gets. The map channel is the clean one (B-024).</summary>
+    public enum CrtProfile
+    {
+        Full,
+        Degraded
+    }
+
     /// <summary>
     /// Renders an authentic vintage color surveillance CRT monitor effect (B-018).
     /// Features spherical thick convex glass distortion, rounded bezel mask,
@@ -72,6 +79,22 @@ namespace HideNSeek
         public Color DamageColor = new Color(0.85f, 0.05f, 0.05f, 1.0f);
 
         public Shader Shader;
+
+        [Tooltip("How much of the CRT treatment this screen gets; the map channel is the clean one.")]
+        public CrtProfile Profile = CrtProfile.Full;
+
+        [Tooltip("Off for a second camera sharing another camera's tube (the spectate view), so it is not ticked twice.")]
+        public bool TicksScreen = true;
+
+        private CrtScreen screen;
+
+        /// <summary>The tube this camera shows. Created on first use so a hand-placed camera still works.</summary>
+        public CrtScreen Screen
+        {
+            get => screen ?? (screen = new CrtScreen());
+            set => screen = value;
+        }
+
         private Material material;
         private PlayerRig rig;
         private int lastHealth = -1;
@@ -95,6 +118,31 @@ namespace HideNSeek
                 lastHealth = rig.Health.CurrentHealth;
             }
             nextGlitchInterval = GetNextGlitchInterval();
+        }
+
+        /// <summary>
+        /// Turns this screen into the clean map channel: no scanlines, no phosphor mask, no grain, almost no curve, so a
+        /// top-down map stays readable. Runs once, at creation.
+        /// </summary>
+        public void ApplyProfile()
+        {
+            if (Profile != CrtProfile.Degraded)
+            {
+                return;
+            }
+
+            Curvature = 0.02f;
+            ScanlineDarkness = 0f;
+            BeamBloom = 0f;
+            PhosphorMask = 0f;
+            ChromaSmear = 0f;
+            TapeRollNoise = 0f;
+            FilmGrain = 0f;
+            Vignette = 0.2f;
+            GlassReflection = 0.03f;
+            Flicker60Hz = 0.006f;
+            GlitchFrequency = 0f;
+            GlitchIntensity = 0f;
         }
 
         private void OnEnable()
@@ -185,6 +233,14 @@ namespace HideNSeek
 
         private void Update()
         {
+            if (TicksScreen && Screen != null)
+            {
+                Screen.Reduced = PlayerCameraBob.ReduceMotion;
+                float pitch = transform.eulerAngles.x;
+                Screen.ViewPitch = pitch > 180f ? pitch - 360f : pitch;
+                Screen.Tick(Time.deltaTime);
+            }
+
             HeartbeatActive = rig != null && rig.Health != null && rig.Health.IsCritical && rig.IsActive;
 
             // Health drop detection triggers immediate violent glitch burst & red flash

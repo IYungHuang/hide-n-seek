@@ -17,6 +17,7 @@ namespace HideNSeek
         public PlayerGrab Grab;
         public Camera Camera;
         public RetroIndustrialCameraEffect PostProcess;
+        public CrtScreen Screen;
         public RoomMap Map;
         public Vector3 Spawn;
 
