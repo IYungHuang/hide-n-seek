@@ -42,6 +42,109 @@ namespace HideNSeek
             }
         }
 
+        private static Texture2D scanlineTexture;
+
+        /// <summary>1×2 dark/clear rows, point-sampled and tiled; built once so OnGUI never allocates.</summary>
+        public static Texture2D ScanlineTex
+        {
+            get
+            {
+                if (scanlineTexture == null)
+                {
+                    scanlineTexture = new Texture2D(1, 2, TextureFormat.RGBA32, false)
+                    {
+                        filterMode = FilterMode.Point,
+                        wrapMode = TextureWrapMode.Repeat
+                    };
+                    scanlineTexture.SetPixel(0, 0, Color.black);
+                    scanlineTexture.SetPixel(0, 1, new Color(0f, 0f, 0f, 0f));
+                    scanlineTexture.Apply();
+                }
+                return scanlineTexture;
+            }
+        }
+
+        public static readonly Color ChromeOuter = new Color(0.02f, 0.025f, 0.03f, 0.9f);
+        public static readonly Color ChromeInner = new Color(0.30f, 0.38f, 0.44f, 0.55f);
+        public static readonly Color ChromeText = new Color(0.62f, 0.86f, 0.80f, 0.85f);
+
+        /// <summary>A faint dark line on every other row over <paramref name="rect"/>, so the HUD sits inside the tube.</summary>
+        public static void DrawScanlines(Rect rect, float alpha = 0.035f)
+        {
+            Color old = GUI.color;
+            GUI.color = new Color(1f, 1f, 1f, alpha);
+            GUI.DrawTextureWithTexCoords(rect, ScanlineTex, new Rect(0f, 0f, 1f, rect.height * 0.5f));
+            GUI.color = old;
+        }
+
+        /// <summary>
+        /// The machine body around one screen: a dark outer line, a pale inner line, folded corners and a row of
+        /// decorative keys along the bottom. Shared by each player's half and the full-screen menu.
+        /// </summary>
+        public static void DrawDeviceFrame(Rect rect)
+        {
+            Color old = GUI.color;
+            Texture2D white = WhiteTexture;
+
+            GUI.color = ChromeOuter;
+            GUI.DrawTexture(new Rect(rect.x, rect.y, rect.width, 2f), white);
+            GUI.DrawTexture(new Rect(rect.x, rect.yMax - 2f, rect.width, 2f), white);
+            GUI.DrawTexture(new Rect(rect.x, rect.y, 2f, rect.height), white);
+            GUI.DrawTexture(new Rect(rect.xMax - 2f, rect.y, 2f, rect.height), white);
+
+            GUI.color = ChromeInner;
+            Rect inner = new Rect(rect.x + 2f, rect.y + 2f, rect.width - 4f, rect.height - 4f);
+            GUI.DrawTexture(new Rect(inner.x, inner.y, inner.width, 1f), white);
+            GUI.DrawTexture(new Rect(inner.x, inner.yMax - 1f, inner.width, 1f), white);
+            GUI.DrawTexture(new Rect(inner.x, inner.y, 1f, inner.height), white);
+            GUI.DrawTexture(new Rect(inner.xMax - 1f, inner.y, 1f, inner.height), white);
+
+            const float fold = 12f;
+            GUI.DrawTexture(new Rect(inner.x, inner.y, fold, 3f), white);
+            GUI.DrawTexture(new Rect(inner.x, inner.y, 3f, fold), white);
+            GUI.DrawTexture(new Rect(inner.xMax - fold, inner.y, fold, 3f), white);
+            GUI.DrawTexture(new Rect(inner.xMax - 3f, inner.y, 3f, fold), white);
+            GUI.DrawTexture(new Rect(inner.x, inner.yMax - 3f, fold, 3f), white);
+            GUI.DrawTexture(new Rect(inner.x, inner.yMax - fold, 3f, fold), white);
+            GUI.DrawTexture(new Rect(inner.xMax - fold, inner.yMax - 3f, fold, 3f), white);
+            GUI.DrawTexture(new Rect(inner.xMax - 3f, inner.yMax - fold, 3f, fold), white);
+
+            const float keyW = 22f;
+            const float keyGap = 10f;
+            float keysW = keyW * 4f + keyGap * 3f;
+            float keyX = rect.center.x - keysW * 0.5f;
+            for (int i = 0; i < 4; i++)
+            {
+                GUI.DrawTexture(new Rect(keyX + i * (keyW + keyGap), rect.yMax - 8f, keyW, 2f), white);
+            }
+
+            GUI.color = old;
+        }
+
+        /// <summary>A small red square standing in for the recording dot; lit or dark.</summary>
+        public static void DrawRecDot(Rect rect, bool lit)
+        {
+            Color old = GUI.color;
+            GUI.color = lit ? RedAccent : new Color(0.25f, 0.06f, 0.06f, 0.8f);
+            GUI.DrawTexture(rect, WhiteTexture);
+            GUI.color = old;
+        }
+
+        /// <summary>Rising signal bars, <paramref name="lit"/> of <paramref name="total"/> filled.</summary>
+        public static void DrawSignalBars(Rect rect, int lit, int total)
+        {
+            Color old = GUI.color;
+            float step = rect.width / total;
+            float barW = step * 0.6f;
+            for (int i = 0; i < total; i++)
+            {
+                float barH = rect.height * (i + 1f) / total;
+                GUI.color = i < lit ? ChromeText : new Color(ChromeText.r, ChromeText.g, ChromeText.b, 0.2f);
+                GUI.DrawTexture(new Rect(rect.x + i * step, rect.yMax - barH, barW, barH), WhiteTexture);
+            }
+            GUI.color = old;
+        }
+
         public static Texture2D ButtonNormalTex
         {
             get

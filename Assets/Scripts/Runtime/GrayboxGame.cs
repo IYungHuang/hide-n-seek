@@ -63,11 +63,13 @@ namespace HideNSeek
         public bool JustLeftIntermission => Time.frameCount == leftIntermissionFrame;
 
         private const string ReduceMotionPref = "ReduceMotion";
+        private const string CrtFxPref = "CrtFx";
 
         private void Awake()
         {
             Instance = this;
             PlayerCameraBob.ReduceMotion = PlayerPrefs.GetInt(ReduceMotionPref, 0) == 1;
+            CrtScreen.SimplifiedFx = PlayerPrefs.GetInt(CrtFxPref, 0) == 1;
         }
 
         public void RegisterOni(OniController oni)
@@ -150,6 +152,11 @@ namespace HideNSeek
                 {
                     PlayerCameraBob.ReduceMotion = !PlayerCameraBob.ReduceMotion;
                     PlayerPrefs.SetInt(ReduceMotionPref, PlayerCameraBob.ReduceMotion ? 1 : 0);
+                }
+                else if (Input.GetKeyDown(KeyCode.B))
+                {
+                    CrtScreen.SimplifiedFx = !CrtScreen.SimplifiedFx;
+                    PlayerPrefs.SetInt(CrtFxPref, CrtScreen.SimplifiedFx ? 1 : 0);
                 }
                 else if (Input.GetKeyDown(KeyCode.Q))
                 {

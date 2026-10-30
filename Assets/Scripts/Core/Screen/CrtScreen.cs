@@ -51,6 +51,84 @@ namespace HideNSeek.Core
 
         /// <summary>Largest step one tick may advance, so a long frame cannot skip a whole transition.</summary>
         public float MaxFrameStep = 0.1f;
+
+        /// <summary>The power-on self-test text: whole run, from the first line to the end of the fade.</summary>
+        public float PostSeconds = 0.9f;
+
+        /// <summary>One self-test line appears this long after the one before it.</summary>
+        public float PostLineSeconds = 0.2f;
+
+        /// <summary>The last part of the self-test, spent fading out under the normal HUD.</summary>
+        public float PostFadeSeconds = 0.1f;
+    }
+
+    /// <summary>
+    /// What the HUD's device chrome shows: the timecode, the blinking REC dot, the self-test lines. Pure, so the
+    /// numbers are testable without drawing. Look only: no rule reads it (D-039).
+    /// </summary>
+    public static class CrtHudRules
+    {
+        public const int PostLineCount = 3;
+
+        /// <summary>Signal strength is fixed at full in phase one; it joins gameplay in phase two.</summary>
+        public const int SignalBars = 4;
+
+        public const float FramesPerSecond = 30f;
+
+        public const string IdleTimecode = "--:--:--:--";
+
+        /// <summary>Hours, minutes, seconds, frames of play time, as a tape counter would show it.</summary>
+        public static string Timecode(float seconds)
+        {
+            if (!(seconds > 0f) || float.IsInfinity(seconds))
+            {
+                seconds = 0f;
+            }
+
+            int whole = (int)seconds;
+            int frames = (int)((seconds - whole) * FramesPerSecond);
+            if (frames >= (int)FramesPerSecond)
+            {
+                frames = (int)FramesPerSecond - 1;
+            }
+
+            return string.Format("{0:00}:{1:00}:{2:00}:{3:00}", whole / 3600, whole / 60 % 60, whole % 60, frames);
+        }
+
+        /// <summary>The REC dot is lit for the first half of every second.</summary>
+        public static bool RecLit(float time)
+        {
+            return time - (float)Math.Floor(time) < 0.5f;
+        }
+
+        /// <summary>Self-test lines visible this far into the floor. None in simplified mode or once the test is over.</summary>
+        public static int PostLines(float elapsed, bool simplified, CrtScreenTuning tuning)
+        {
+            if (simplified || !(elapsed >= 0f) || elapsed >= tuning.PostSeconds)
+            {
+                return 0;
+            }
+
+            int lines = (int)(elapsed / tuning.PostLineSeconds) + 1;
+            return lines > PostLineCount ? PostLineCount : lines;
+        }
+
+        /// <summary>1 while the self-test is up, falling to 0 over its last <see cref="CrtScreenTuning.PostFadeSeconds"/>.</summary>
+        public static float PostAlpha(float elapsed, bool simplified, CrtScreenTuning tuning)
+        {
+            if (simplified || !(elapsed >= 0f) || elapsed >= tuning.PostSeconds)
+            {
+                return 0f;
+            }
+
+            float fadeStart = tuning.PostSeconds - tuning.PostFadeSeconds;
+            if (elapsed <= fadeStart || tuning.PostFadeSeconds <= 0f)
+            {
+                return 1f;
+            }
+
+            return 1f - (elapsed - fadeStart) / tuning.PostFadeSeconds;
+        }
     }
 
     /// <summary>
@@ -149,6 +227,9 @@ namespace HideNSeek.Core
     {
         /// <summary>Off for PlayMode tests that check the picture exactly (set in <c>PlayModeSetUp</c>).</summary>
         public static bool Enabled = true;
+
+        /// <summary>The pause screen's screen-effect option: shorter transitions, and the HUD keeps only the frame and REC.</summary>
+        public static bool SimplifiedFx;
 
         private readonly CrtScreenTuning tuning;
         private float elapsed;

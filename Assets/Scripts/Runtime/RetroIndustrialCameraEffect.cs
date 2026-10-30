@@ -260,6 +260,7 @@ namespace HideNSeek
             if (TicksScreen && Screen != null)
             {
                 Screen.Reduced = PlayerCameraBob.ReduceMotion;
+                Screen.Simplified = CrtScreen.SimplifiedFx;
                 float pitch = transform.eulerAngles.x;
                 Screen.ViewPitch = pitch > 180f ? pitch - 360f : pitch;
                 Screen.Tick(Time.deltaTime);
@@ -363,7 +364,7 @@ namespace HideNSeek
             material.SetFloat("_GlassReflection", GlassReflection);
             material.SetFloat("_GlareDrift", GlareDrift);
             material.SetFloat("_SecondGlare", SecondGlare);
-            material.SetFloat("_Grime", Profile == CrtProfile.Degraded ? 0f : Grime);
+            material.SetFloat("_Grime", (Profile == CrtProfile.Degraded || CrtScreen.SimplifiedFx) ? 0f : Grime);
 
             material.SetFloat("_ScanlineCount", ScanlineCount);
             material.SetFloat("_ScanlineDarkness", ScanlineDarkness);
@@ -373,8 +374,8 @@ namespace HideNSeek
 
             material.SetFloat("_TapeRollNoise", TapeRollNoise);
             material.SetFloat("_Flicker60Hz", Flicker60Hz);
-            material.SetFloat("_PowerBreath", PlayerCameraBob.ReduceMotion ? PowerBreath * 0.5f : PowerBreath);
-            material.SetFloat("_Interlace", (Profile == CrtProfile.Degraded || PlayerCameraBob.ReduceMotion) ? 0f : Interlace);
+            material.SetFloat("_PowerBreath", CrtScreen.SimplifiedFx ? 0f : PlayerCameraBob.ReduceMotion ? PowerBreath * 0.5f : PowerBreath);
+            material.SetFloat("_Interlace", (Profile == CrtProfile.Degraded || PlayerCameraBob.ReduceMotion || CrtScreen.SimplifiedFx) ? 0f : Interlace);
             material.SetFloat("_Vignette", Vignette);
             material.SetFloat("_FilmGrain", FilmGrain);
 

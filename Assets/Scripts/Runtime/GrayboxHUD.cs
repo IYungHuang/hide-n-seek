@@ -31,6 +31,9 @@ namespace HideNSeek
         private GUIStyle pauseButtonStyle;
         private GUIStyle slotTabStyle;
         private GUIStyle slotTabSelectedStyle;
+        private GUIStyle chromeStyle;
+        private static readonly Core.CrtScreenTuning ChromeTuning = new Core.CrtScreenTuning();
+        private const string ModelTag = "VT-1965";
 
         private void EnsureStyles()
         {
@@ -210,6 +213,15 @@ namespace HideNSeek
                 clipping = TextClipping.Overflow,
                 normal = { textColor = TacticalUI.CyanAccent }
             };
+
+            chromeStyle = new GUIStyle(GUI.skin.label)
+            {
+                fontSize = 13,
+                fontStyle = FontStyle.Bold,
+                alignment = TextAnchor.MiddleLeft,
+                clipping = TextClipping.Overflow,
+                normal = { textColor = TacticalUI.ChromeText }
+            };
         }
 
         private const float PanelWidth = 440f;
@@ -251,7 +263,9 @@ namespace HideNSeek
             int count = Game.Players.Count;
             for (int i = 0; i < count; i++)
             {
-                DrawPlayer(Game.Players[i], SplitScreen.PixelRect(i, count, Screen.width, Screen.height), count > 1);
+                Rect half = SplitScreen.PixelRect(i, count, Screen.width, Screen.height);
+                DrawPlayer(Game.Players[i], half, count > 1);
+                DrawDeviceChrome(Game.Players[i], half);
             }
 
             if (count > 1)
@@ -357,6 +371,71 @@ namespace HideNSeek
                 case "HazardBlueprint": return "地圖標註地刺房間";
                 default: return card.Description;
             }
+        }
+
+        private const float ChromeInset = 14f;
+
+        /// <summary>
+        /// Makes the HUD part of the machine: body frame, scanlines over the HUD, the REC / timecode / channel / signal
+        /// line along the bottom edge (the top is taken by the floor banner), and the power-on self-test. Reads the same
+        /// <see cref="CrtScreen"/> the image effect does, so the HUD never stays lit over a dark tube.
+        /// </summary>
+        private void DrawDeviceChrome(PlayerRig rig, Rect half)
+        {
+            if (!Core.CrtScreen.Enabled)
+            {
+                return;
+            }
+
+            bool simplified = Core.CrtScreen.SimplifiedFx;
+            Rect body = new Rect(half.x + ChromeInset, half.y + ChromeInset, half.width - ChromeInset * 2f, half.height - ChromeInset * 2f);
+            TacticalUI.DrawDeviceFrame(body);
+            if (!simplified)
+            {
+                TacticalUI.DrawScanlines(half);
+            }
+
+            Core.CrtScreen tube = rig.Screen;
+            bool lit = tube == null || tube.Phase == Core.CrtPowerPhase.On || tube.Phase == Core.CrtPowerPhase.WarmUp;
+            if (!lit)
+            {
+                return;
+            }
+
+            float rowY = body.yMax - 36f;
+            Rect dot = new Rect(body.x + 14f, rowY + 5f, 8f, 8f);
+            TacticalUI.DrawRecDot(dot, Core.CrtHudRules.RecLit(Time.unscaledTime));
+            GUI.Label(new Rect(dot.xMax + 6f, rowY, 220f, 18f), "REC  " + Core.CrtHudRules.Timecode(Game.Stats.Seconds), chromeStyle);
+            if (simplified)
+            {
+                return;
+            }
+
+            GUI.Label(new Rect(body.center.x - 36f, rowY, 90f, 18f), ModelTag, chromeStyle);
+            GUI.Label(new Rect(body.xMax - 150f, rowY, 60f, 18f), "CH-0" + (rig.Id + 1), chromeStyle);
+            TacticalUI.DrawSignalBars(new Rect(body.xMax - 80f, rowY + 2f, 30f, 14f), Core.CrtHudRules.SignalBars, Core.CrtHudRules.SignalBars);
+
+            DrawSelfTest(rig, body);
+        }
+
+        /// <summary>SYS OK / CAM 0N / LINK, one line every 0.2 s from the start of the floor, then fading out.</summary>
+        private void DrawSelfTest(PlayerRig rig, Rect body)
+        {
+            float elapsed = Game.Stats.Seconds;
+            int lines = Core.CrtHudRules.PostLines(elapsed, false, ChromeTuning);
+            if (lines == 0)
+            {
+                return;
+            }
+
+            string[] text = { "SYS OK", "CAM 0" + (rig.Id + 1), "LINK ======" };
+            Color old = GUI.color;
+            GUI.color = new Color(1f, 1f, 1f, Core.CrtHudRules.PostAlpha(elapsed, false, ChromeTuning));
+            for (int i = 0; i < lines; i++)
+            {
+                GUI.Label(new Rect(body.center.x - 60f, body.center.y - 24f + i * 20f, 140f, 20f), text[i], chromeStyle);
+            }
+            GUI.color = old;
         }
 
         private void DrawPlayer(PlayerRig rig, Rect half, bool labelled)
@@ -1006,7 +1085,7 @@ namespace HideNSeek
             GUI.Label(new Rect(0f, topY, Screen.width, 52f), "// 任務暫停 · 戰術檔案 TACTICAL DOSSIER //", pauseTitleStyle);
             GUI.Label(new Rect(0f, topY + 52f, Screen.width, 30f), "滑鼠游標已解鎖 · 隨時按 [Esc] 返回遊戲", pauseTextStyle);
             GUI.Label(new Rect(0f, topY + 76f, Screen.width, 24f),
-                "減少畫面晃動：" + (PlayerCameraBob.ReduceMotion ? "開" : "關") + " [V]", pauseTextStyle);
+                "減少畫面晃動：" + (PlayerCameraBob.ReduceMotion ? "開" : "關") + " [V]　　螢幕特效：" + (Core.CrtScreen.SimplifiedFx ? "簡化" : "完整") + " [B]", pauseTextStyle);
 
             // Two Information Glass Panels: Controls & Status
             float colWidth = Mathf.Min(480f, Screen.width * 0.44f);
