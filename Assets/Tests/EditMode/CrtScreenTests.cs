@@ -64,6 +64,36 @@ namespace HideNSeek.Tests
         }
 
         [Test]
+        public void WarmUpWithDelayStaysDarkThenOpens()
+        {
+            CrtScreen screen = Screen();
+            screen.WarmUp(0.1f);
+
+            TickFor(screen, 0.05f);
+            Assert.AreEqual(CrtPowerPhase.Off, screen.Phase, "still the dark beat");
+            Assert.AreEqual(0f, screen.Frame.Beam, 1e-5f);
+
+            TickFor(screen, 0.1f);
+            Assert.AreEqual(CrtPowerPhase.WarmUp, screen.Phase, "beam opening");
+
+            TickFor(screen, 0.6f);
+            Assert.AreEqual(CrtPowerPhase.On, screen.Phase);
+        }
+
+        [Test]
+        public void CollapseCancelsAPendingWarmUp()
+        {
+            CrtScreen screen = Screen();
+            screen.WarmUp(0.1f);
+            screen.BeginCollapse();
+
+            TickFor(screen, 0.2f);
+            Assert.AreNotEqual(CrtPowerPhase.WarmUp, screen.Phase);
+            TickFor(screen, 1.0f);
+            Assert.AreEqual(CrtPowerPhase.Off, screen.Phase, "went dark and stayed dark");
+        }
+
+        [Test]
         public void WarmUpNeverJumpsBetweenFrames()
         {
             CrtScreen screen = Screen();

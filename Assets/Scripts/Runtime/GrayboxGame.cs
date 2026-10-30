@@ -767,7 +767,8 @@ namespace HideNSeek
                 }
                 if (rig.Screen != null)
                 {
-                    rig.Screen.WarmUp();
+                    // The map has gone; a dark beat, then the picture opens from the line. Input is not held back.
+                    rig.Screen.WarmUp(rig.Screen.Tuning.StartBlackSeconds);
                 }
             }
 

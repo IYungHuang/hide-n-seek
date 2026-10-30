@@ -32,6 +32,7 @@ namespace HideNSeek
         private GUIStyle slotTabStyle;
         private GUIStyle slotTabSelectedStyle;
         private GUIStyle chromeStyle;
+        private GUIStyle chromeCenterStyle;
         private static readonly Core.CrtScreenTuning ChromeTuning = new Core.CrtScreenTuning();
         private const string ModelTag = "VT-1965";
 
@@ -222,6 +223,12 @@ namespace HideNSeek
                 clipping = TextClipping.Overflow,
                 normal = { textColor = TacticalUI.ChromeText }
             };
+
+            chromeCenterStyle = new GUIStyle(chromeStyle)
+            {
+                fontSize = 18,
+                alignment = TextAnchor.MiddleCenter
+            };
         }
 
         private const float PanelWidth = 440f;
@@ -396,6 +403,11 @@ namespace HideNSeek
             }
 
             Core.CrtScreen tube = rig.Screen;
+            if (tube != null && tube.Phase == Core.CrtPowerPhase.Off && !rig.IsActive)
+            {
+                GUI.Label(new Rect(half.x, half.center.y - 12f, half.width, 24f), "NO SIGNAL", chromeCenterStyle);
+            }
+
             bool lit = tube == null || tube.Phase == Core.CrtPowerPhase.On || tube.Phase == Core.CrtPowerPhase.WarmUp;
             if (!lit)
             {

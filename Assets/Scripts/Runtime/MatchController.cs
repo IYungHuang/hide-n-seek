@@ -280,12 +280,66 @@ namespace HideNSeek
             }
         }
 
+        private const float ChromeInset = 14f;
+
+        /// <summary>The menu is the same machine: body frame, scanlines, and a STANDBY line instead of a channel.</summary>
+        private void DrawMenuChrome()
+        {
+            if (!CrtScreen.Enabled)
+            {
+                return;
+            }
+
+            Camera menuCamera = Game.MenuCamera;
+            RetroIndustrialCameraEffect fx = menuCamera != null ? menuCamera.GetComponent<RetroIndustrialCameraEffect>() : null;
+            CrtScreen tube = fx != null ? fx.Screen : null;
+
+            Rect body = new Rect(ChromeInset, ChromeInset, Screen.width - ChromeInset * 2f, Screen.height - ChromeInset * 2f);
+            TacticalUI.DrawDeviceFrame(body);
+            if (!CrtScreen.SimplifiedFx)
+            {
+                TacticalUI.DrawScanlines(new Rect(0f, 0f, Screen.width, Screen.height));
+            }
+
+            if (tube != null && tube.Phase != CrtPowerPhase.On && tube.Phase != CrtPowerPhase.WarmUp)
+            {
+                return;
+            }
+
+            if (chromeLabelStyle == null)
+            {
+                chromeLabelStyle = new GUIStyle(GUI.skin.label)
+                {
+                    fontSize = 13,
+                    fontStyle = FontStyle.Bold,
+                    alignment = TextAnchor.MiddleLeft,
+                    clipping = TextClipping.Overflow,
+                    normal = { textColor = TacticalUI.ChromeText }
+                };
+            }
+
+            float rowY = body.y + 12f;
+            Rect dot = new Rect(body.x + 14f, rowY + 5f, 8f, 8f);
+            TacticalUI.DrawRecDot(dot, CrtHudRules.RecLit(Time.unscaledTime));
+            GUI.Label(new Rect(dot.xMax + 6f, rowY, 220f, 18f), "REC  " + CrtHudRules.IdleTimecode, chromeLabelStyle);
+            if (!CrtScreen.SimplifiedFx)
+            {
+                GUI.Label(new Rect(body.xMax - 110f, rowY, 100f, 18f), "STANDBY", chromeLabelStyle);
+                GUI.Label(new Rect(body.x + 14f, body.yMax - 36f, 90f, 18f), "VT-1965", chromeLabelStyle);
+            }
+        }
+
+        private GUIStyle chromeLabelStyle;
+
         private void DrawModeSelect(float cx)
         {
+            DrawMenuChrome();
+
             // Title Header Banner
             float topY = 28f;
             GUI.Label(new Rect(cx - 400f, topY, 800f, 52f), "HIDE - N - SEEK", titleStyle);
             GUI.Label(new Rect(cx - 400f, topY + 52f, 800f, 28f), "// 蜂巢維生迷宮 · 生存撤離戰 // HONEYCOMB PROTOCOL", subTitleStyle);
+            GUI.Label(new Rect(cx - 400f, topY + 78f, 800f, 24f), "// 終端待機 · 等待操作員 //", textStyle);
 
             // Bottom Mode Select Deck
             float deckWidth = Mathf.Min(820f, Screen.width - 40f);

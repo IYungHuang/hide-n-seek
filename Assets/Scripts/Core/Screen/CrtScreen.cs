@@ -60,6 +60,9 @@ namespace HideNSeek.Core
 
         /// <summary>The last part of the self-test, spent fading out under the normal HUD.</summary>
         public float PostFadeSeconds = 0.1f;
+
+        /// <summary>Dark beat between the map and the first-person view when a match starts.</summary>
+        public float StartBlackSeconds = 0.10f;
     }
 
     /// <summary>
@@ -234,6 +237,7 @@ namespace HideNSeek.Core
         private readonly CrtScreenTuning tuning;
         private float elapsed;
         private float syncLossRaw;
+        private float warmUpDelay;
 
         public CrtScreen(CrtScreenTuning tuning = null)
         {
@@ -263,17 +267,26 @@ namespace HideNSeek.Core
         /// <summary>True once the tube has settled after a warm-up.</summary>
         public bool IsOn => Phase == CrtPowerPhase.On;
 
-        /// <summary>Start the cold start from the collapsed line.</summary>
-        public void WarmUp()
+        /// <summary>Start the cold start from the collapsed line, after <paramref name="delaySeconds"/> of dark.</summary>
+        public void WarmUp(float delaySeconds = 0f)
         {
-            Phase = CrtPowerPhase.WarmUp;
             elapsed = 0f;
             Frame = CrtPowerCurve.Dark;
+            if (delaySeconds > 0f)
+            {
+                Phase = CrtPowerPhase.Off;
+                warmUpDelay = delaySeconds;
+                return;
+            }
+
+            warmUpDelay = 0f;
+            Phase = CrtPowerPhase.WarmUp;
         }
 
         /// <summary>Squeeze the picture into a line, then cool off and stay dark.</summary>
         public void BeginCollapse()
         {
+            warmUpDelay = 0f;
             Phase = CrtPowerPhase.Collapse;
             elapsed = 0f;
         }
@@ -290,6 +303,7 @@ namespace HideNSeek.Core
             Phase = CrtPowerPhase.On;
             Frame = CrtPowerCurve.Steady;
             elapsed = 0f;
+            warmUpDelay = 0f;
             syncLossRaw = 0f;
         }
 
@@ -317,6 +331,19 @@ namespace HideNSeek.Core
             if (syncLossRaw > 0f && lossSeconds > 0f)
             {
                 syncLossRaw = Math.Max(0f, syncLossRaw - dt / lossSeconds);
+            }
+
+            if (Phase == CrtPowerPhase.Off && warmUpDelay > 0f)
+            {
+                warmUpDelay -= dt;
+                if (warmUpDelay <= 0f)
+                {
+                    warmUpDelay = 0f;
+                    Phase = CrtPowerPhase.WarmUp;
+                    elapsed = 0f;
+                }
+
+                return;
             }
 
             if (Phase == CrtPowerPhase.On || Phase == CrtPowerPhase.Off)
