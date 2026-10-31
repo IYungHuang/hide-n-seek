@@ -627,13 +627,16 @@ namespace HideNSeek
             PullDirection = FlatToward(oni);
             Vector3 toOni = oni.transform.position - transform.position;
             toOni.y = 0f;
-            float gap = toOni.magnitude - HoldDistance;
-            if (gap <= 0f || Time.deltaTime <= 0f)
+            float gap = toOni.magnitude - HoldDistanceTo(oni);
+            if (Time.deltaTime <= 0f || Mathf.Abs(gap) < 1e-3f)
             {
                 return;
             }
 
-            float step = Mathf.Min(gap, PullSpeed * (1f - Struggle.Progress) * Time.deltaTime);
+            // Closer than the hold distance is pushed out the same way a far player is pulled in, so the oni's body is never in the view.
+            float step = gap > 0f
+                ? Mathf.Min(gap, PullSpeed * (1f - Struggle.Progress) * Time.deltaTime)
+                : -Mathf.Min(-gap, PullSpeed * Time.deltaTime);
             CharacterController character = GetComponent<CharacterController>();
             if (character != null && character.enabled)
             {
@@ -641,7 +644,8 @@ namespace HideNSeek
             }
         }
 
-        private const float HoldDistance = 1.0f;
+        private float HoldDistanceTo(OniController oni) => GrabGeometry.HoldDistance(oni.Body, Rig.Controller.Body);
+
         private const float LetGoDistance = 3.0f;
 
         private float FlatDistanceTo(OniController oni)

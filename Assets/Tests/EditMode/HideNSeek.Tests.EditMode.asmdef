@@ -3,6 +3,8 @@
     "rootNamespace": "HideNSeek.Tests",
     "references": [
         "HideNSeek.Core",
+        "HideNSeek.Runtime",
+        "HideNSeek.Editor",
         "UnityEngine.TestRunner",
         "UnityEditor.TestRunner"
     ],

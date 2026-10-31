@@ -132,14 +132,6 @@ namespace HideNSeek.Core
             CloseSenseRange = 1.35f
         };
 
-        public static OniTuning ForArchetype(OniArchetype archetype)
-        {
-            switch (archetype)
-            {
-                case OniArchetype.Breaker: return Breaker();
-                case OniArchetype.Stalker: return Stalker();
-                default: return new OniTuning();
-            }
-        }
+        public static OniTuning ForArchetype(OniArchetype archetype) => OniArchetypeCatalog.For(archetype).Tuning();
     }
 }

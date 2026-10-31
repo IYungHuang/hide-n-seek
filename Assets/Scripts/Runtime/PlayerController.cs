@@ -5,7 +5,7 @@ namespace HideNSeek
 {
     [RequireComponent(typeof(CharacterController))]
     [RequireComponent(typeof(PlayerStamina))]
-    public class PlayerController : MonoBehaviour, IDoorBody
+    public class PlayerController : MonoBehaviour, IDoorBody, IPhysicalBody
     {
         public float WalkSpeed = 2.8f;
         public float RunSpeed = 4.6f;
@@ -173,6 +173,36 @@ namespace HideNSeek
         Vector3 IDoorBody.Pressing => this != null ? pressing : Vector3.zero;
         float IDoorBody.PushLoudness => this != null && Body != null ? DoorImpact.Loudness(Body.Mass * planar.Length) : 0f;
         float IDoorBody.Radius => this != null && Body != null ? Body.Radius : 0.3f;
+
+        Vector3 IPhysicalBody.Position => this != null ? transform.position : Vector3.zero;
+        float IPhysicalBody.Radius => this != null && Body != null ? Body.Radius : 0.3f;
+        IPhysicalProperties IPhysicalBody.Physical => Body;
+
+        /// <summary>An active player who is not held or knocked down; out, escaped and held bodies are not targets.</summary>
+        public bool TakesContacts
+        {
+            get
+            {
+                PlayerRig owner = Rig;
+                return this != null && !Frozen && owner != null && owner.IsActive && (Grab == null || !Grab.IsBusy);
+            }
+        }
+
+        public void TakeImpulse(Vector3 newtonSeconds, IPhysicalBody from)
+        {
+            if (Body == null || Body.Mass <= 0f)
+            {
+                return;
+            }
+
+            planar = new Planar(planar.X + newtonSeconds.x / Body.Mass, planar.Z + newtonSeconds.z / Body.Mass);
+        }
+
+        private PlayerRig Rig => rig != null ? rig : (rig = GetComponent<PlayerRig>());
+
+        private void OnEnable() => PhysicalBodies.Register(this);
+
+        private void OnDisable() => PhysicalBodies.Unregister(this);
 
         public void TakeDoorImpulse(float newtonSeconds)
         {
@@ -733,14 +763,18 @@ namespace HideNSeek
                 float overlap = minDist - dist;
                 controller.Move(pushDir * overlap);
 
-                // Stop momentum moving directly into oni
+                // Momentum moving directly into the oni. Two bodies in play have already traded it in CharacterContacts; only an
+                // oni that holds someone (not a contact target) still stops this body dead here.
                 float dot = planar.X * -pushDir.x + planar.Z * -pushDir.z;
                 if (dot > 0f)
                 {
                     LastOniImpact = oni;
                     LastOniImpactSpeed = dot;
                     LastOniImpactAt = Time.time;
-                    planar = new Planar(planar.X + pushDir.x * dot, planar.Z + pushDir.z * dot);
+                    if (!(TakesContacts && oni.TakesContacts))
+                    {
+                        planar = new Planar(planar.X + pushDir.x * dot, planar.Z + pushDir.z * dot);
+                    }
                 }
             }
         }

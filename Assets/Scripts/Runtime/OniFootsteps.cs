@@ -53,20 +53,11 @@ namespace HideNSeek
         {
             if (oni != null)
             {
-                if (oni.Archetype == OniArchetype.Breaker)
-                {
-                    StrideMetres = 1.6f;
-                    PatrolVolume = 0.55f;
-                    ChaseVolume = 1.0f;
-                    Source.pitch = 0.82f;
-                }
-                else if (oni.Archetype == OniArchetype.Stalker)
-                {
-                    StrideMetres = 1.15f;
-                    PatrolVolume = 0.35f;
-                    ChaseVolume = 0.75f;
-                    Source.pitch = 1.22f;
-                }
+                OniLook look = OniLooks.For(oni.Archetype);
+                StrideMetres = look.StrideMetres;
+                PatrolVolume = look.PatrolVolume;
+                ChaseVolume = look.ChaseVolume;
+                Source.pitch = look.FootstepPitch;
             }
         }
 

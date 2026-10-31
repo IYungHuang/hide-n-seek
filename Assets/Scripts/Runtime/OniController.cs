@@ -5,7 +5,7 @@ using UnityEngine;
 namespace HideNSeek
 {
     /// <summary>Engine adapter for <see cref="OniBrain"/>: measures the world, executes the brain's intent, applies catch damage.</summary>
-    public class OniController : MonoBehaviour, IDoorBody
+    public class OniController : MonoBehaviour, IDoorBody, IPhysicalBody
     {
         // Speeds are 10% under the original 2.8 / 3.6 / 5.1, so a player who keeps running (4.6 m/s) is not caught up with.
         public float PatrolSpeed = 2.52f;
@@ -57,8 +57,8 @@ namespace HideNSeek
         public bool CanSeePlayer => canSeePlayer;
         public int OniId { get; private set; }
         public OniArchetype Archetype { get; private set; } = OniArchetype.Standard;
-        public int BarricadeBashDamage => Archetype == OniArchetype.Breaker ? 2 : 1;
-        public float DoorBashCooldown => Archetype == OniArchetype.Breaker ? 1.0f : 1.35f;
+        public int BarricadeBashDamage => OniArchetypeCatalog.For(Archetype).BarricadeBashDamage;
+        public float DoorBashCooldown => OniArchetypeCatalog.For(Archetype).DoorBashCooldown;
         public bool CanEnterPassages => Body != null && Body.CrouchHeight <= 1.2f;
         public bool IsScanning { get; private set; }
 
@@ -283,6 +283,27 @@ namespace HideNSeek
         float IDoorBody.PushLoudness => this != null && Body != null ? DoorImpact.Loudness(Body.Mass * planar.Length) : 0f;
         float IDoorBody.Radius => this != null && Body != null ? Body.Radius : 0.3f;
 
+        Vector3 IPhysicalBody.Position => this != null ? transform.position : Vector3.zero;
+        float IPhysicalBody.Radius => this != null && Body != null ? Body.Radius : 0.3f;
+        IPhysicalProperties IPhysicalBody.Physical => Body;
+
+        /// <summary>Everything but an oni that has someone in its hands (it stands still, and breaking the grip is not a contact).</summary>
+        public bool TakesContacts => this != null && isActiveAndEnabled && !IsGrabbing;
+
+        public void TakeImpulse(Vector3 newtonSeconds, IPhysicalBody from)
+        {
+            if (Body == null || Body.Mass <= 0f)
+            {
+                return;
+            }
+
+            planar = new Planar(planar.X + newtonSeconds.x / Body.Mass, planar.Z + newtonSeconds.z / Body.Mass);
+        }
+
+        private void OnEnable() => PhysicalBodies.Register(this);
+
+        private void OnDisable() => PhysicalBodies.Unregister(this);
+
         public void TakeDoorImpulse(float newtonSeconds)
         {
             float speed = planar.Length;
@@ -388,8 +409,9 @@ namespace HideNSeek
         public void ApplyArchetype(OniArchetype archetype)
         {
             Archetype = archetype;
-            Body = BodySpec.ForArchetype(archetype);
-            Tuning = OniTuning.ForArchetype(archetype);
+            OniArchetypeDefinition definition = OniArchetypeCatalog.For(archetype);
+            Body = definition.Body();
+            Tuning = definition.Tuning();
             if (brain != null)
             {
                 brain.Tuning = Tuning;
@@ -399,18 +421,9 @@ namespace HideNSeek
                 bodyShape.radius = Body.Radius;
                 bodyShape.height = Body.Height;
             }
-            if (archetype == OniArchetype.Breaker)
-            {
-                PatrolSpeed = 2.15f;
-                InvestigateSpeed = 2.85f;
-                ChaseSpeed = 4.15f;
-            }
-            else if (archetype == OniArchetype.Stalker)
-            {
-                PatrolSpeed = 2.65f;
-                InvestigateSpeed = 3.45f;
-                ChaseSpeed = 4.85f;
-            }
+            PatrolSpeed = definition.PatrolSpeed;
+            InvestigateSpeed = definition.InvestigateSpeed;
+            ChaseSpeed = definition.ChaseSpeed;
             posture = new PostureState(Body);
             appliedHeight = CurrentHeight;
         }
@@ -1857,6 +1870,8 @@ namespace HideNSeek
             float playerFeetRel = rig.transform.position.y - oniFeetY;
             Vector3 forward = rig.transform.forward;
             Vector3 toOni = transform.position - rig.transform.position;
+            // A grab closes where this oni's hand meets this player's chest, not at a fixed distance.
+            ContactTuning.SolidGrabDistance = GrabGeometry.HoldDistance(Body, rig.Controller.Body);
             return ContactRules.Classify(
                 FlatDistance(rig.transform.position), Body.CatchReach,
                 Body.GrabLow * scale, Body.GrabHigh * scale,

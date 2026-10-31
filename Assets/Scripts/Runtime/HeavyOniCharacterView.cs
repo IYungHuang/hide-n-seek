@@ -32,16 +32,11 @@ namespace HideNSeek
 
             if (controller != null)
             {
-                Color tintColor = Color.white;
-                if (controller.Archetype == OniArchetype.Breaker)
+                OniLook look = OniLooks.For(controller.Archetype);
+                Color tintColor = look.Tint;
+                if (!Mathf.Approximately(look.Scale, 1f))
                 {
-                    transform.localScale = Vector3.one * 1.18f;
-                    tintColor = new Color(0.9f, 0.5f, 0.5f);
-                }
-                else if (controller.Archetype == OniArchetype.Stalker)
-                {
-                    transform.localScale = new Vector3(0.78f, 0.88f, 0.78f);
-                    tintColor = new Color(0.65f, 0.95f, 0.9f);
+                    transform.localScale = Vector3.one * look.Scale;
                 }
 
                 if (tintColor != Color.white)

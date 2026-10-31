@@ -1309,6 +1309,8 @@ namespace HideNSeek
             director.MenuCamera = menuCam;
             director.Preview = game.Preview;
 
+            gameObject.AddComponent<CharacterContacts>();
+
             game.BuildMatch = CreateMatch;
 
             GrayboxHUD hud = gameObject.AddComponent<GrayboxHUD>();
@@ -1506,7 +1508,9 @@ namespace HideNSeek
                     GrayboxCharacterView.Kind.Oni, controller.Body,
                     i % 2 == 0 ? oniMaterial : oniMaterialAlt, oniEyeMaterial, GrayboxLayers.Oni);
 
-                bool hasCustomModel = (controller.Archetype == OniArchetype.Stalker && StalkerOniPrefab != null) || HeavyOniPrefab != null;
+                OniLook look = OniLooks.For(controller.Archetype);
+                bool wantsStalker = look.Prefab == OniLooks.StalkerModel && StalkerOniPrefab != null;
+                bool hasCustomModel = wantsStalker || HeavyOniPrefab != null;
                 if (hasCustomModel)
                 {
                     if (grayboxView.Shape != null)
@@ -1520,16 +1524,16 @@ namespace HideNSeek
                         if (mr != null) mr.enabled = false;
                     }
 
-                    if (controller.Archetype == OniArchetype.Stalker && StalkerOniPrefab != null)
+                    if (wantsStalker)
                     {
                         GameObject visual = Instantiate(StalkerOniPrefab, oni.transform);
                         visual.name = "StalkerOniVisual";
                         visual.transform.localPosition = new Vector3(0f, -controller.Body.Height * 0.5f, 0f);
                         visual.transform.localRotation = Quaternion.identity;
-                        visual.transform.localScale = Vector3.one;
+                        visual.transform.localScale = Vector3.one * look.Scale;
                         visual.AddComponent<StalkerOniCharacterView>().Setup(controller);
                     }
-                    else if (HeavyOniPrefab != null)
+                    else
                     {
                         GameObject visual = Instantiate(HeavyOniPrefab, oni.transform);
                         visual.name = "HeavyOniVisual";

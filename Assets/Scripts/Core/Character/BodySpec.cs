@@ -7,7 +7,7 @@ namespace HideNSeek.Core
     /// pushes against. The look (model, skeleton, animation) is separate and never read by the rules.
     /// </summary>
     [Serializable]
-    public sealed class BodySpec
+    public sealed class BodySpec : IPhysicalProperties
     {
         public float Radius = 0.35f;
         public float Height = 1.8f;
@@ -33,6 +33,13 @@ namespace HideNSeek.Core
         /// <summary>Kilograms. Heavier bodies start, stop and turn more slowly for the same force.</summary>
         public float Mass = 70f;
 
+        /// <summary>How bouncy a hit on this body is. People are soft.</summary>
+        public float Restitution = 0.2f;
+
+        float IPhysicalProperties.Mass => Mass;
+        float IPhysicalProperties.Restitution => Restitution;
+        bool IPhysicalProperties.Anchored => false;
+
         /// <summary>Newtons the legs push with to speed up. 420 N on 70 kg is 6 m/s2: about 0.8 s from standing to a run, like a person.</summary>
         public float DriveForce = 420f;
 
@@ -50,6 +57,15 @@ namespace HideNSeek.Core
 
         /// <summary>Highest point this character's grab reaches while standing, above its feet.</summary>
         public float GrabHigh;
+
+        /// <summary>
+        /// Half the front-to-back depth of the model's torso, measured by <c>BodyMeasure</c> from the model (the rules never
+        /// read a look at run time, D-039). Together with <see cref="ArmReach"/> it sets how far apart a grab holds two bodies.
+        /// </summary>
+        public float TorsoHalfDepth = 0.2f;
+
+        /// <summary>Shoulder joint to the first knuckle of the middle finger along the arm bones, measured by <c>BodyMeasure</c>.</summary>
+        public float ArmReach = 0.65f;
 
         /// <summary>Seconds for a full change between standing and crouching.</summary>
         public float PostureSeconds = 0.25f;
@@ -87,6 +103,9 @@ namespace HideNSeek.Core
 
         public static BodySpec Player() => new BodySpec
         {
+            // Measured from the model (Hide-N-Seek > Measure Bodies).
+            TorsoHalfDepth = 0.16f,
+            ArmReach = 0.65f,
             Radius = 0.35f,
             Height = 1.8f,
             EyeHeight = 1.65f,
@@ -103,6 +122,9 @@ namespace HideNSeek.Core
 
         public static BodySpec Oni() => new BodySpec
         {
+            // Measured from the model (Hide-N-Seek > Measure Bodies).
+            TorsoHalfDepth = 0.67f,
+            ArmReach = 0.97f,
             Radius = 0.45f,
             Height = 2.2f,
             EyeHeight = 0.8f,
@@ -125,6 +147,9 @@ namespace HideNSeek.Core
 
         public static BodySpec Breaker() => new BodySpec
         {
+            // Measured from the model (Hide-N-Seek > Measure Bodies).
+            TorsoHalfDepth = 0.79f,
+            ArmReach = 1.15f,
             Radius = 0.48f,
             Height = 2.3f,
             EyeHeight = 0.85f,
@@ -150,6 +175,9 @@ namespace HideNSeek.Core
 
         public static BodySpec Stalker() => new BodySpec
         {
+            // Measured from the model (Hide-N-Seek > Measure Bodies).
+            TorsoHalfDepth = 0.24f,
+            ArmReach = 0.57f,
             Radius = 0.32f,
             Height = 1.75f,
             EyeHeight = 0.75f,
@@ -173,14 +201,6 @@ namespace HideNSeek.Core
             FlashlightStunDuration = 3.5f // Extremely vulnerable to light
         };
 
-        public static BodySpec ForArchetype(OniArchetype archetype)
-        {
-            switch (archetype)
-            {
-                case OniArchetype.Breaker: return Breaker();
-                case OniArchetype.Stalker: return Stalker();
-                default: return Oni();
-            }
-        }
+        public static BodySpec ForArchetype(OniArchetype archetype) => OniArchetypeCatalog.For(archetype).Body();
     }
 }

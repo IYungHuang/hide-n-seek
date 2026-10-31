@@ -140,7 +140,7 @@ namespace HideNSeek.Tests
         {
             yield return Arena();
             oni.ApplyArchetype(OniArchetype.Stalker);
-            Stand(rig, 1f, 0f);
+            Stand(rig, GrabGeometry.HoldDistance(oni.Body, rig.Controller.Body), 0f); // placed at this oni's hold distance
             HeadFor(game.Map.Nearest(oni.transform.position));
             Vector3 start = rig.transform.position;
             Assert.IsTrue(rig.Grab.Begin(oni, 0f));
