@@ -62,6 +62,7 @@ Editor menus: `Hide-N-Seek > Build Graybox Scene` / `Build macOS App`. The Mac b
 ## Repo notes
 
 - `.opencode/skills/` holds project/third-party Unity agent skills (see its README); `unity-graybox/SKILL.md` documents gameplay contracts and verify steps — keep it in sync when gameplay contracts change.
+- Heavy oni model: `tools/rig_meshy_oni.py` (run inside Blender from the repo root) rebuilds `Assets/Art/Characters/HeavyOni.fbx` and `~/Downloads/3d準備/oni/HeavyOni_Meshy_Rigged.blend` from the Meshy source: automatic weights, then `rigidify_armor` makes each armor plate (told from the cloth by the Meshy metallic map) rigid on its body segment (helmet, chest plate + back tanks, belly plate, groin, pauldrons half shoulder / half upper arm, limbs) and smooths the cloth between; the helmet takes `HELMET_HEAD_SHARE` 0.4 of the head's turn (the clips turn the head up to 74 degrees against the chest; more tears the ring collar). Check deformation with `OniScreenshotTests` (`[Explicit]`, needs graphics, folder in env `HIDENSEEK_SHOTS`): walk, run, attack and roar at four moments, whole body and chest close-ups.
 - Design backlog and decisions: `docs/design/backlog.md`, `docs/design/decisions.md`.
 - `Library/`, `Logs/`, `UserSettings/`, `Builds/` are local/ignored.
 
