@@ -66,15 +66,18 @@ namespace HideNSeek
                 float height = box.Top - box.Bottom;
                 if (modelPrefab == null)
                 {
-                    GameObject block = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                    // A single cylinder is a real round shaft (the primitive brings a capsule collider that rolls once it lies down).
+                    GameObject block = GameObject.CreatePrimitive(kind == PropKind.SingleCylinder ? PrimitiveType.Cylinder : PrimitiveType.Cube);
                     block.name = "Prop_" + kind;
                     block.layer = GrayboxLayers.TallWall;
                     block.transform.SetParent(root.transform, true);
                     block.transform.SetPositionAndRotation(
                         position + root.transform.rotation * new Vector3(box.CenterX - position.x, box.Bottom + height * 0.5f, box.CenterZ - position.z),
                         root.transform.rotation);
-                    block.transform.localScale = new Vector3(box.HalfX * 2f, height, box.HalfZ * 2f);
-                    SetMaterial(block, material);
+                    block.transform.localScale = kind == PropKind.SingleCylinder
+                        ? new Vector3(box.HalfX * 2f, height * 0.5f, box.HalfZ * 2f)
+                        : new Vector3(box.HalfX * 2f, height, box.HalfZ * 2f);
+                    SetMaterial(block, Tinted(kind, material));
                 }
                 else
                 {
@@ -116,6 +119,19 @@ namespace HideNSeek
             }
 
             return root;
+        }
+
+        /// <summary>Loose pieces get their own colour so they read as something to grab: grey-green shaft, brown crate.</summary>
+        private static Material Tinted(PropKind kind, Material material)
+        {
+            if (material == null || (kind != PropKind.SingleCylinder && kind != PropKind.SmallCrate))
+            {
+                return material;
+            }
+
+            Material copy = new Material(material) { name = material.name + "_" + kind };
+            copy.color = kind == PropKind.SingleCylinder ? new Color(0.45f, 0.55f, 0.48f) : new Color(0.5f, 0.36f, 0.2f);
+            return copy;
         }
 
         private static void SetMaterial(GameObject block, Material material)

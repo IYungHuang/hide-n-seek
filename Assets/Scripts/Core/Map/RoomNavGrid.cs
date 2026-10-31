@@ -7,7 +7,9 @@ namespace HideNSeek.Core
     /// Where one body can go inside one room, around its props. Each cell knows the clearance overhead: a solid block
     /// leaves none, a roof leaves the gap under it. A cell is blocked when the body cannot fit even crouched, and needs
     /// a crouch when it cannot stand. Blocks are inflated by the body's radius, so a body that is too wide for a gap
-    /// finds it closed. Points outside the grid count as free (walls and doors are handled elsewhere).
+    /// finds it closed. Points outside the grid count as free (walls and doors are handled elsewhere). A movable prop the
+    /// body is strong enough to shift (its drive beats the prop's static friction) is not a wall but a costly cell: the
+    /// route avoids it when there is another way and goes through it when there is not.
     /// </summary>
     public sealed class RoomNavGrid
     {
@@ -17,6 +19,9 @@ namespace HideNSeek.Core
         private const float Diagonal = 1.41421356f;
         private const float CrouchCost = 2f;
 
+        /// <summary>Walking through a cell a prop stands in costs this many times a free cell (the prop has to be shoved along).</summary>
+        public const float PushableCost = 6f;
+
         private readonly float originX;
         private readonly float originZ;
         private readonly float cell;
@@ -24,6 +29,7 @@ namespace HideNSeek.Core
         private readonly float standHeight;
         private readonly float crouchHeight;
         private readonly float[] clearance;
+        private readonly bool[] costly;
 
         // A* scratch, reused between searches.
         private readonly float[] cost;
@@ -34,7 +40,7 @@ namespace HideNSeek.Core
 
         public RoomNavGrid(
             float centerX, float centerZ, float halfExtent, IReadOnlyList<PropBox> props,
-            float bodyRadius, float standHeight, float crouchHeight, float cellSize = 0.25f)
+            float bodyRadius, float standHeight, float crouchHeight, float cellSize = 0.25f, float driveForce = 0f)
         {
             cell = cellSize;
             size = Math.Max(1, (int)Math.Ceiling(halfExtent * 2f / cellSize));
@@ -45,6 +51,7 @@ namespace HideNSeek.Core
 
             int count = size * size;
             clearance = new float[count];
+            costly = new bool[count];
             cost = new float[count];
             parent = new int[count];
             closed = new bool[count];
@@ -56,6 +63,7 @@ namespace HideNSeek.Core
             foreach (PropBox box in props)
             {
                 float overhead = box.Bottom <= SolidBelow ? 0f : box.Bottom;
+                bool pushable = overhead <= 0f && box.Mass > 0f && driveForce > box.Friction * box.Mass * TipRules.Gravity;
                 int minX = Math.Max(0, (int)Math.Floor((box.CenterX - box.HalfX - bodyRadius - originX) / cell));
                 int maxX = Math.Min(size - 1, (int)Math.Floor((box.CenterX + box.HalfX + bodyRadius - originX) / cell));
                 int minZ = Math.Max(0, (int)Math.Floor((box.CenterZ - box.HalfZ - bodyRadius - originZ) / cell));
@@ -70,11 +78,24 @@ namespace HideNSeek.Core
                             Math.Abs(cz - box.CenterZ) <= box.HalfZ + bodyRadius)
                         {
                             int index = z * size + x;
+                            if (pushable)
+                            {
+                                costly[index] = true;
+                                continue;
+                            }
+
                             clearance[index] = Math.Min(clearance[index], overhead);
                         }
                     }
                 }
             }
+        }
+
+        /// <summary>A prop this body can shove stands here: walkable, but dear.</summary>
+        public bool IsCostly(float x, float z)
+        {
+            int index = IndexOf(x, z);
+            return index >= 0 && costly[index];
         }
 
         /// <summary>Free height over this point (positive infinity-like when nothing is overhead).</summary>
@@ -84,7 +105,7 @@ namespace HideNSeek.Core
             return index < 0 ? float.MaxValue : clearance[index];
         }
 
-        /// <summary>Nothing on the segment stops this body (a low roof it can crouch under does not).</summary>
+        /// <summary>Nothing on the segment stops this body or costs it a shove (a low roof it can crouch under does not).</summary>
         public bool StraightClear(float ax, float az, float bx, float bz) =>
             StraightClear(ax, az, bx, bz, true);
 
@@ -129,7 +150,7 @@ namespace HideNSeek.Core
             {
                 float t = i / (float)steps;
                 int index = IndexOf(ax + dx * t, az + dz * t);
-                if (index >= 0 && BlockedAt(index, allowCrouch))
+                if (index >= 0 && (BlockedAt(index, allowCrouch) || costly[index]))
                 {
                     return false;
                 }
@@ -376,6 +397,11 @@ namespace HideNSeek.Core
                         if (allowCrouch && clearance[next] < standHeight)
                         {
                             step *= CrouchCost;
+                        }
+
+                        if (costly[next])
+                        {
+                            step *= PushableCost;
                         }
 
                         if (hasAvoid)

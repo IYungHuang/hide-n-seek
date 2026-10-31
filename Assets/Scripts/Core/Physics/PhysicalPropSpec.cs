@@ -28,6 +28,9 @@ namespace HideNSeek.Core
         /// </summary>
         public float PivotInertia { get; set; }
 
+        /// <summary>Rolling resistance coefficient (force / weight) for a prop that rolls once it lies down; 0 = nothing extra.</summary>
+        public float RollingResistance { get; set; }
+
         /// <summary>Bolted down: infinite mass, never moves.</summary>
         public bool Anchored { get; set; }
 

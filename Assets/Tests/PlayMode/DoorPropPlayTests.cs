@@ -1,0 +1,203 @@
+using System.Collections;
+using HideNSeek.Core;
+using NUnit.Framework;
+using UnityEngine;
+using UnityEngine.TestTools;
+
+namespace HideNSeek.Tests
+{
+    /// <summary>Spec 5.7 and 7: a door pushes a movable prop standing in its swing through the leaf, with the pusher's force.</summary>
+    public class DoorPropPlayTests : PropArenaTests
+    {
+        private Door door;
+        private Vector3 toward;
+
+        /// <summary>The first door of the spawn room, and the way a body in the spawn room pushes through it.</summary>
+        private void FindDoor()
+        {
+            RoomId spawn = RoomMap.ToId(map.Nearest(game.SpawnPosition));
+            foreach (Door each in map.Doors)
+            {
+                if (each.Kind != DoorKind.StandardSwing)
+                {
+                    continue;
+                }
+
+                if (each.RoomA.Equals(spawn))
+                {
+                    door = each;
+                    toward = each.Normal;
+                    break;
+                }
+
+                if (each.RoomB.Equals(spawn))
+                {
+                    door = each;
+                    toward = -each.Normal;
+                    break;
+                }
+            }
+
+            Assert.IsNotNull(door, "the spawn room has a swing door");
+            toward.y = 0f;
+            toward.Normalize();
+            foreach (Door each in map.Doors)
+            {
+                each.ForceClose();
+            }
+        }
+
+        private void StandBack(float metres)
+        {
+            Vector3 at = door.Midpoint - toward * metres;
+            Teleport(rig.Controller, new Vector3(at.x, 0.05f, at.z));
+            rig.transform.rotation = Quaternion.LookRotation(toward);
+            Physics.SyncTransforms();
+        }
+
+        private PhysicalProp ArrayBehind(float gap = 0.3f)
+        {
+            Vector3 at = door.Midpoint + toward * (gap + PropShapes.GasCylinderHalfZ);
+            float yaw = Mathf.Atan2(toward.x, toward.z) * Mathf.Rad2Deg;
+            return SpawnProp(PropKind.GasCylinder, new Vector3(at.x, 0f, at.z), yaw);
+        }
+
+        /// <summary>Flung means sideways speed; a prop tipping over also falls.</summary>
+        private static float HorizontalSpeed(PhysicalProp prop)
+        {
+            Vector3 v = prop.Body.linearVelocity;
+            return new Vector2(v.x, v.z).magnitude;
+        }
+
+        /// <summary>How fast an array slides along the floor while it still stands; once it rocks over, its own fall is not the door's doing.</summary>
+        private static float SlideSpeed(PhysicalProp prop) => prop.transform.up.y > 0.95f ? HorizontalSpeed(prop) : 0f;
+
+        private IEnumerator Arena()
+        {
+            yield return PropArena(1, true);
+            FindDoor();
+            oni.enabled = false;
+        }
+
+        [UnityTest]
+        public IEnumerator TheArrayBehindADoorJamsItForOnePlayer()
+        {
+            yield return Arena();
+            PhysicalProp array = ArrayBehind();
+            yield return Seconds(1f);
+            Vector3 start = array.transform.position;
+            StandBack(2f);
+            input.Current.MoveY = 1f;
+            float max = 0f;
+            float until = Time.time + 3f;
+            while (Time.time < until)
+            {
+                yield return null;
+                max = Mathf.Max(max, Mathf.Abs(door.Angle));
+            }
+
+            Assert.Less(max, 25f, "the door barely opens");
+            Assert.IsTrue(door.IsJammed);
+            Assert.Less(Vector3.Distance(array.transform.position, start), 0.25f, "and a running player only nudges the array");
+        }
+
+        [UnityTest]
+        public IEnumerator TheBreakerOpensTheDoorAgainstTheArray()
+        {
+            yield return Arena();
+            PhysicalProp array = ArrayBehind();
+            yield return Seconds(1f);
+            oni.enabled = true;
+            oni.ApplyArchetype(OniArchetype.Breaker);
+            oni.PatrolSpeed = 0f;
+            oni.InvestigateSpeed = 0f;
+            oni.ChaseSpeed = 0f;
+            Vector3 at = door.Midpoint - toward * 3f;
+            oni.transform.position = new Vector3(at.x, oni.transform.position.y, at.z);
+            oni.transform.rotation = Quaternion.LookRotation(toward);
+            Teleport(rig.Controller, InSpawnRoom(-4f, -4f) + Vector3.up * 0.05f);
+            Physics.SyncTransforms();
+            oni.ScriptedPress = toward * 4.15f;
+            float max = 0f;
+            float fastest = 0f;
+            bool bodyAtArray = false;
+            float until = Time.time + 5f;
+            while (Time.time < until)
+            {
+                yield return null;
+                max = Mathf.Max(max, Mathf.Abs(door.Angle));
+                // The door's doing only: once the Breaker's own body is at the array, that is an ordinary collision.
+                Vector3 flat = array.ClosestPoint(oni.transform.position) - oni.transform.position;
+                flat.y = 0f;
+                bodyAtArray |= flat.magnitude < oni.Body.Radius + 0.3f;
+                if (!bodyAtArray)
+                {
+                    fastest = Mathf.Max(fastest, SlideSpeed(array));
+                }
+            }
+
+            Debug.Log($"DOORNUM breaker maxAngle={max} fastestProp={fastest} jammed={door.IsJammed}");
+            Assert.Greater(max, 45f, "the Breaker gets the door open");
+            Assert.Less(fastest, 3f, "without flinging the array");
+        }
+
+        /// <summary>Seconds of a push through the door until it first stands open by <paramref name="degrees"/>; 99 if never.</summary>
+        private IEnumerator TimeToOpen(float degrees, System.Action<float> got, PhysicalProp watch = null, System.Action<float> speed = null)
+        {
+            StandBack(2f);
+            input.Current.MoveY = 1f;
+            float start = Time.time;
+            float fastest = 0f;
+            float reached = 99f;
+            while (Time.time - start < 3f)
+            {
+                yield return null;
+                if (watch != null)
+                {
+                    fastest = Mathf.Max(fastest, HorizontalSpeed(watch));
+                }
+
+                if (reached > 98f && Mathf.Abs(door.Angle) >= degrees)
+                {
+                    reached = Time.time - start;
+                }
+            }
+
+            input.Current.MoveY = 0f;
+            got(reached);
+            speed?.Invoke(fastest);
+        }
+
+        [UnityTest]
+        public IEnumerator ASingleCylinderOnlySlowsTheDoor()
+        {
+            yield return Arena();
+            // The same push with nothing behind the door, for comparison.
+            float clear = 0f;
+            yield return TimeToOpen(60f, t => clear = t);
+            door.ForceClose();
+            yield return Seconds(1f);
+
+            float radius = PropShapes.SingleCylinderRadius;
+            Vector3 at = door.Midpoint + toward * (0.3f + radius);
+            PhysicalProp bottle = SpawnProp(PropKind.SingleCylinder, new Vector3(at.x, 0f, at.z));
+            yield return Seconds(0.3f);
+            // Lying along the door, across the swing.
+            bottle.Apply(new PropState
+            {
+                Position = new Vector3(at.x, radius, at.z),
+                Rotation = Quaternion.LookRotation(door.Direction, Vector3.up) * Quaternion.Euler(90f, 0f, 0f),
+                Asleep = true
+            });
+            yield return Seconds(1f);
+            float slowed = 0f;
+            float fastest = 0f;
+            yield return TimeToOpen(60f, t => slowed = t, bottle, f => fastest = f);
+
+            Debug.Log($"DOORNUM bottle tClear={clear} tBottle={slowed} fastestProp={fastest}");
+            Assert.Less(slowed, 2.5f, "the door gets past 60 degrees within two seconds and a half");
+            Assert.Greater(slowed, clear, "but later than with nothing in the way");
+            Assert.Less(fastest, 3f);
+        }
+    }
+}

@@ -54,7 +54,7 @@ namespace HideNSeek.Tests
             yield return Load();
 
             int colliders = 0;
-            foreach (BoxCollider box in Object.FindObjectsOfType<BoxCollider>())
+            foreach (Collider box in Object.FindObjectsOfType<Collider>())
             {
                 if (box.name.StartsWith("Prop_"))
                 {
@@ -75,7 +75,7 @@ namespace HideNSeek.Tests
 
             BoxCollider tower = GameObject.Find("Prop_CoolingTower").GetComponent<BoxCollider>();
             Bounds towerBounds = tower.bounds;
-            foreach (BoxCollider box in Object.FindObjectsOfType<BoxCollider>())
+            foreach (Collider box in Object.FindObjectsOfType<Collider>())
             {
                 if (box != tower && box.name.StartsWith("Prop_"))
                 {

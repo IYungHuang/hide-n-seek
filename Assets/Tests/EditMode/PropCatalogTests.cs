@@ -55,6 +55,21 @@ namespace HideNSeek.Tests.EditMode
         }
 
         [Test]
+        public void TheLooseProps()
+        {
+            PhysicalPropSpec single = PropCatalog.For(PropKind.SingleCylinder);
+            Assert.IsTrue(single.Movable);
+            Assert.AreEqual(70f, single.Mass);
+            Assert.AreEqual(0.70f, single.CenterOfMassHeight);
+            Assert.AreEqual(0.02f, single.RollingResistance);
+            PhysicalPropSpec crate = PropCatalog.For(PropKind.SmallCrate);
+            Assert.IsTrue(crate.Movable);
+            Assert.AreEqual(15f, crate.Mass);
+            Assert.AreEqual(0.20f, crate.CenterOfMassHeight);
+            Assert.AreEqual(0f, crate.RollingResistance);
+        }
+
+        [Test]
         public void GasCylinderToppledReach()
         {
             Assert.AreEqual(0.55f + 1.90f, PropCatalog.For(PropKind.GasCylinder).ToppledReach, 1e-4f);

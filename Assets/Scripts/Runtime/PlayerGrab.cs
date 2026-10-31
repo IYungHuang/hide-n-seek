@@ -109,6 +109,7 @@ namespace HideNSeek
                 return false;
             }
 
+            player.Grip.Release();
             Stamina pool = player.Stamina.EnsurePool();
             staminaAtGrab = pool.Current;
             effortAtGrab = pool.Effort;
@@ -571,6 +572,7 @@ namespace HideNSeek
 
             Pad()?.Rumble(0.9f, 0.5f, 0.4f);
             player.Controller.Jolt(1f, 0.9f, 9f);
+            player.Grip.Release();
             GrabbedBy = null;
             Struggle = null;
             IsKnockedDown = true;

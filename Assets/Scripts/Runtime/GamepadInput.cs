@@ -79,6 +79,7 @@ namespace HideNSeek
                 LeanRight = pad.dpad.right.isPressed,
                 Interact = pad.buttonWest.isPressed,
                 UseItem = pad.rightTrigger.wasPressedThisFrame || pad.buttonNorth.wasPressedThisFrame,
+                GripHeld = pad.leftTrigger.isPressed,
                 UseItemHeld = pad.rightTrigger.isPressed || pad.buttonNorth.isPressed
             };
         }

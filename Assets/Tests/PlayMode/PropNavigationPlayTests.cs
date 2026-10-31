@@ -51,5 +51,38 @@ namespace HideNSeek.Tests
             Assert.LessOrEqual(flat, 1.6f, "the oni got round it to the player");
             Assert.Greater(closest, 0.3f, "and never stood inside it");
         }
+
+        [UnityTest]
+        public IEnumerator TheOniPushesASmallCrateOutOfTheWay()
+        {
+            yield return PropArena(1, true);
+            Vector3 middle = InSpawnRoom(0f, 0f);
+            // A wall of fixed crates across the room with one gap, and a small crate standing in it: the only way through.
+            for (int i = -5; i <= 5; i++)
+            {
+                if (i != 0)
+                {
+                    GrayboxProps.Spawn(PropKind.Crate, new Vector3(middle.x, 0f, middle.z + i * 1.2f), false, map, null);
+                }
+            }
+
+            PhysicalProp crate = SpawnProp(PropKind.SmallCrate, new Vector3(middle.x, 0f, middle.z));
+            yield return Seconds(1f);
+            Vector3 crateStart = crate.transform.position;
+
+            Vector3 start = InSpawnRoom(-4f, 0f);
+            Vector3 goal = InSpawnRoom(4f, 0f);
+            oni.transform.position = new Vector3(start.x, oni.transform.position.y, start.z);
+            oni.transform.rotation = Quaternion.LookRotation(Vector3.right);
+            Teleport(rig.Controller, new Vector3(goal.x, 0.05f, goal.z));
+            rig.transform.rotation = Quaternion.LookRotation(Vector3.left);
+            Physics.SyncTransforms();
+            oni.ChaseSpeed = 3f;
+
+            yield return Until(() => oni.transform.position.x > middle.x + 0.8f, 6f);
+
+            Assert.Greater(oni.transform.position.x, middle.x + 0.8f, "the oni got through the gap");
+            Assert.Greater(Vector3.Distance(crate.transform.position, crateStart), 0.5f, "by shoving the crate along");
+        }
     }
 }

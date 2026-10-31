@@ -188,5 +188,59 @@ namespace HideNSeek.Tests
             Assert.IsTrue(grid.NextWaypoint(-4f, 0f, 4f, 0f, true, out float wx2, out float wz2, 0f, 0f, 1.2f));
             Assert.Greater(Math.Abs(wz2), 0.1f, "diverts laterally away from Z=0 to route around avoid point");
         }
+
+        // ---- props the body can push (plan 3) ----
+
+        private static PropBox Crate(float x, float z, float halfX, float halfZ) =>
+            new PropBox(x, z, halfX, halfZ, 0f, 0.4f) { Mass = 15f, Friction = 0.5f };
+
+        private static RoomNavGrid GridDriving(IReadOnlyList<PropBox> props, float drive) =>
+            new RoomNavGrid(0f, 0f, 4f, props, OniRadius, OniStand, OniCrouch, 0.25f, drive);
+
+        /// <summary>Walks waypoint to waypoint toward the goal; the furthest z it gets to.</summary>
+        private static float WalkNorth(RoomNavGrid grid, float fromZ, float toZ)
+        {
+            float x = 0f;
+            float z = fromZ;
+            for (int i = 0; i < 40; i++)
+            {
+                if (!grid.NextWaypoint(x, z, 0f, toZ, true, out float wx, out float wz))
+                {
+                    break;
+                }
+
+                x = wx;
+                z = wz;
+            }
+
+            return z;
+        }
+
+        [Test]
+        public void APushableBoxIsCostlyNotSolid()
+        {
+            List<PropBox> crate = new List<PropBox> { Crate(0f, 0f, 0.3f, 0.2f) };
+            RoomNavGrid strong = GridDriving(crate, 525f);
+            Assert.IsTrue(strong.IsCostly(0f, 0f));
+            Assert.AreEqual(float.MaxValue, strong.ClearanceAt(0f, 0f), "it does not wall the cell off");
+
+            // A free way round of nearly the same length: the body takes it.
+            Assert.IsTrue(strong.NextWaypoint(-2f, 0f, 2f, 0f, true, out _, out float wz));
+            Assert.Greater(Math.Abs(wz), 0.2f, "the way round is used");
+
+            // A body that cannot shift it sees a wall.
+            RoomNavGrid weak = GridDriving(crate, 50f);
+            Assert.IsFalse(weak.IsCostly(0f, 0f));
+            Assert.Less(weak.ClearanceAt(0f, 0f), 0.01f);
+        }
+
+        [Test]
+        public void TheOnlyWayThroughAPushableBoxIsTaken()
+        {
+            // A box right across the room, wall to wall.
+            List<PropBox> across = new List<PropBox> { Crate(0f, 0f, 5f, 0.2f) };
+            Assert.Greater(WalkNorth(GridDriving(across, 525f), -3f, 3f), 2.5f, "walks through it");
+            Assert.Less(WalkNorth(GridDriving(across, 50f), -3f, 3f), -0.5f, "stops short of a wall");
+        }
     }
 }

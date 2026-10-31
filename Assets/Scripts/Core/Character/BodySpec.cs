@@ -43,6 +43,9 @@ namespace HideNSeek.Core
         float IPhysicalProperties.Restitution => Restitution;
         bool IPhysicalProperties.Anchored => false;
 
+        /// <summary>Heaviest prop (kg) this character can pick up and carry. 0 = cannot lift (spec 5.7: a player lifts 25 kg).</summary>
+        public float LiftLimit;
+
         /// <summary>Newtons the legs push with to speed up. 420 N on 70 kg is 6 m/s2: about 0.8 s from standing to a run, like a person.</summary>
         public float DriveForce = 420f;
 
@@ -117,6 +120,7 @@ namespace HideNSeek.Core
             ChestHeight = 1.0f,
             CameraHeight = 1.65f,
             Mass = 70f,
+            LiftLimit = 25f,
             DriveForce = 420f,
             BrakeForce = 630f,
             CrouchHeight = 1.1f,

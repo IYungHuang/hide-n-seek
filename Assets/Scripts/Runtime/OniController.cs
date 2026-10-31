@@ -5,7 +5,7 @@ using UnityEngine;
 namespace HideNSeek
 {
     /// <summary>Engine adapter for <see cref="OniBrain"/>: measures the world, executes the brain's intent, applies catch damage.</summary>
-    public class OniController : MonoBehaviour, IDoorBody, IPhysicalBody
+    public class OniController : MonoBehaviour, IPushSource, IDoorBody, IPhysicalBody
     {
         // Speeds are 10% under the original 2.8 / 3.6 / 5.1, so a player who keeps running (4.6 m/s) is not caught up with.
         public float PatrolSpeed = 2.52f;
@@ -339,6 +339,12 @@ namespace HideNSeek
         private float lastYaw;
         private Planar planar;
         private Vector3 pressing;
+        private float pushForce;
+
+        float IPushSource.PushForce => pushForce;
+
+        /// <summary>For tests: when set, the oni presses this velocity every frame instead of what its brain wants (it still drives, pushes and catches).</summary>
+        public Vector3? ScriptedPress;
         private PostureState posture;
         private IRandom brainRandom;
         private readonly Dictionary<Room, RoomNavGrid> grids = new Dictionary<Room, RoomNavGrid>();
@@ -346,6 +352,7 @@ namespace HideNSeek
         private float gridRadius;
         private float gridStand;
         private float gridCrouch;
+        private float gridDrive;
         private Vector3 waypoint;
         private Vector3 waypointFor;
         private Room waypointRoom;
@@ -622,6 +629,11 @@ namespace HideNSeek
                 {
                     stuckSeconds = Mathf.Max(0f, stuckSeconds - Time.deltaTime * 2f);
                 }
+            }
+
+            if (ScriptedPress.HasValue)
+            {
+                pressing = ScriptedPress.Value;
             }
 
             UpdatePosture(intent);
@@ -1781,13 +1793,14 @@ namespace HideNSeek
                 return null;
             }
 
-            if (gridVersion != map.PropVersion || gridRadius != Body.Radius || gridStand != Body.Height || gridCrouch != Body.CrouchHeight)
+            if (gridVersion != map.PropVersion || gridRadius != Body.Radius || gridStand != Body.Height || gridCrouch != Body.CrouchHeight || gridDrive != Body.DriveForce)
             {
                 grids.Clear();
                 gridVersion = map.PropVersion;
                 gridRadius = Body.Radius;
                 gridStand = Body.Height;
                 gridCrouch = Body.CrouchHeight;
+                gridDrive = Body.DriveForce;
                 waypointRoom = null;
             }
 
@@ -1799,7 +1812,7 @@ namespace HideNSeek
             IReadOnlyList<PropBox> props = map.PropsIn(RoomMap.ToId(room));
             grid = props.Count == 0
                 ? null
-                : new RoomNavGrid(room.Center.x, room.Center.z, room.Size + 1f, props, Body.Radius, Body.Height, Body.CrouchHeight);
+                : new RoomNavGrid(room.Center.x, room.Center.z, room.Size + 1f, props, Body.Radius, Body.Height, Body.CrouchHeight, 0.25f, Body.DriveForce);
             grids[room] = grid;
             return grid;
         }
@@ -1807,9 +1820,15 @@ namespace HideNSeek
         /// <summary>Inertia: the carried speed chases what the oni wants, and the oni moves by what it carries.</summary>
         private void Drive()
         {
+            float driveForce = Effort.DriveForce(Body.DriveForce, CurrentEffort);
+            pushForce = driveForce;
+            IPhysicalProp pushed = CharacterContacts.PushProps(this, pressing, driveForce, Time.deltaTime);
+            float drivenMass = pushed != null && PushRules.CanShift(driveForce, pushed.Spec)
+                ? PushRules.CarriedMass(Body, pushed.Spec, GripMode.Push)
+                : Body.Mass;
             planar = BodyMotion.Step(
-                planar, new Planar(pressing.x, pressing.z), Body.Mass,
-                Effort.DriveForce(Body.DriveForce, CurrentEffort), Body.BrakeForce, Time.deltaTime);
+                planar, new Planar(pressing.x, pressing.z), drivenMass,
+                driveForce, Body.BrakeForce, Time.deltaTime);
             transform.position += PlanarVelocity * Time.deltaTime;
         }
 

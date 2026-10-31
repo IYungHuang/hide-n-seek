@@ -111,6 +111,8 @@ namespace HideNSeek.Tests
             Teleport(rig.Controller, InSpawnRoom(-3f, -3f) + Vector3.up * 0.05f);
             Physics.SyncTransforms();
             oni.TakeImpulse(Vector3.forward * (oni.Body.Mass * speed), null);
+            // Charging, as in a chase: its brain (which differs by run seed) must not brake it before the hit.
+            oni.ScriptedPress = Vector3.forward * speed;
         }
 
         [UnityTest]

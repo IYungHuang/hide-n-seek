@@ -5,7 +5,7 @@ namespace HideNSeek
 {
     [RequireComponent(typeof(CharacterController))]
     [RequireComponent(typeof(PlayerStamina))]
-    public class PlayerController : MonoBehaviour, IDoorBody, IPhysicalBody
+    public class PlayerController : MonoBehaviour, IPushSource, IDoorBody, IPhysicalBody
     {
         public float WalkSpeed = 2.8f;
         public float RunSpeed = 4.6f;
@@ -293,6 +293,7 @@ namespace HideNSeek
             PlayerInputFrame frame = InputSource.Read();
             CurrentFrame = frame;
             HandleLook(frame);
+            Grip?.Tick(frame);
             if (Grab != null && Grab.IsBusy)
             {
                 HoldStill();
@@ -320,6 +321,15 @@ namespace HideNSeek
 
             rig?.TickUseItem(frame.UseItem || Input.GetKeyDown(KeyCode.F), frame.UseItemHeld);
         }
+
+        private float pushForce;
+
+        /// <summary>Newtons the legs are pushing with this frame (the drive, scaled down for a gentle walk).</summary>
+        float IPushSource.PushForce => pushForce;
+
+        private PropGrip grip;
+
+        private PropGrip Grip => grip != null ? grip : (grip = GetComponent<PropGrip>());
 
         private PlayerGrab grab;
 
@@ -522,10 +532,47 @@ namespace HideNSeek
 
             Vector3 wanted = (transform.right * input.x + transform.forward * input.z) * speed;
             pressing = wanted;
+            float driveForce = Effort.DriveForce(Body.DriveForce, effort);
+            // Leaning on a movable prop: it takes its share of the drive, and a prop the legs can shift is carried along.
+            // A gripped prop is hauled with the whole drive (push or drag); a plain walk or crouch leans gently.
+            PropGrip grip = Grip;
+            pushForce = driveForce;
+            GripMode gripMode = grip != null ? grip.Mode : GripMode.None;
+            IPhysicalProp pushed;
+            if (gripMode == GripMode.Drag)
+            {
+                pushed = grip.Drag(wanted, driveForce, Time.deltaTime);
+            }
+            else if (gripMode == GripMode.Push)
+            {
+                pushed = CharacterContacts.PushProps(this, wanted, driveForce, Time.deltaTime);
+            }
+            else
+            {
+                float press = Mathf.Clamp01(wanted.magnitude / Mathf.Max(RunSpeed, 0.01f));
+                pushForce = driveForce * press;
+                pushed = CharacterContacts.PushProps(this, wanted, driveForce * press, Time.deltaTime, press >= 0.9f);
+            }
+
+            float drivenMass = Body.Mass;
+            if (gripMode == GripMode.Carry)
+            {
+                drivenMass = PushRules.CarriedMass(Body, grip.Held.Spec, GripMode.Carry);
+            }
+            else if (pushed != null && PushRules.CanShift(driveForce, pushed.Spec))
+            {
+                drivenMass = PushRules.CarriedMass(Body, pushed.Spec, GripMode.Push);
+            }
+
             planar = BodyMotion.Step(
-                planar, new Planar(wanted.x, wanted.z), Body.Mass,
-                Effort.DriveForce(Body.DriveForce, effort), Body.BrakeForce, Time.deltaTime);
+                planar, new Planar(wanted.x, wanted.z), drivenMass,
+                driveForce, Body.BrakeForce, Time.deltaTime);
             Vector3 limited = CharacterContacts.LimitIntoProps(this, PlanarVelocity);
+            if (grip != null)
+            {
+                limited = grip.LimitRope(limited);
+            }
+
             planar = new Planar(limited.x, limited.z);
 
             Vector3 beforeMove = transform.position;

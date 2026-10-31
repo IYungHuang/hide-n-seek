@@ -650,6 +650,12 @@ namespace HideNSeek
                 return HandMode.Hold;
             }
 
+            // Holding a prop: both hands out, the push pose (no struggle, so it stays at its start).
+            if (rig.Grip.Mode != GripMode.None)
+            {
+                return HandMode.Push;
+            }
+
             return SprintShowing() ? HandMode.Sprint : HandMode.None;
         }
 

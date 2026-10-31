@@ -94,7 +94,53 @@ namespace HideNSeek.Core
             Ensure(plan, rooms, deadEnds, taken, PropKind.Crate, spotRadius, random);
             Ensure(plan, rooms, deadEnds, taken, PropKind.GasCylinder, spotRadius, random);
             Ensure(plan, rooms, deadEnds, taken, PropKind.RoboticArm, spotRadius, random);
+            AddLooseProps(plan, rooms, deadEnds, taken, spotRadius, random);
             return plan;
+        }
+
+        /// <summary>
+        /// After everything else: each room may get one loose piece (a single cylinder or a small crate) in a corner that is
+        /// still free, so the layout drawn before it is unchanged. A dead end only gets the crate, which a player can lift.
+        /// </summary>
+        private static void AddLooseProps(List<PlannedProp> plan, List<RoomId> rooms, HashSet<RoomId> deadEnds,
+            HashSet<(RoomId, int)> taken, float spotRadius, IRandom random)
+        {
+            List<int> free = new List<int>(CornerCount);
+            foreach (RoomId room in rooms)
+            {
+                bool has = random.NextInt(2) == 1;
+                PropKind kind = random.NextInt(2) == 0 ? PropKind.SingleCylinder : PropKind.SmallCrate;
+                if (!has)
+                {
+                    continue;
+                }
+
+                if (deadEnds.Contains(room))
+                {
+                    kind = PropKind.SmallCrate;
+                }
+
+                free.Clear();
+                for (int corner = 0; corner < CornerCount; corner++)
+                {
+                    if (!taken.Contains((room, corner)) && !plan.Exists(p => p.Room.Equals(room) && CornerOf(p) == corner))
+                    {
+                        free.Add(corner);
+                    }
+                }
+
+                if (free.Count > 0)
+                {
+                    plan.Add(At(room, kind, free[random.NextInt(free.Count)], spotRadius));
+                }
+            }
+        }
+
+        /// <summary>The corner a planned prop stands toward (from its offset angle).</summary>
+        private static int CornerOf(PlannedProp prop)
+        {
+            double degrees = Math.Atan2(prop.OffsetZ, prop.OffsetX) * 180.0 / Math.PI;
+            return ((int)Math.Round((degrees - 30.0) / 60.0) % CornerCount + CornerCount) % CornerCount;
         }
 
         /// <summary>A room with exactly one way in or out.</summary>

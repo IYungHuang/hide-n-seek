@@ -120,6 +120,7 @@ namespace HideNSeek
 
             Status = status;
             ThrowAim.Cancel();
+            Grip.Release();
             Grab?.Clear();
             if (Peek != null)
             {
@@ -281,6 +282,7 @@ namespace HideNSeek
         {
             Status = PlayerStatus.Alive;
             ThrowAim.Cancel();
+            Grip.Release();
             Controller.Frozen = false;
             Character.enabled = true;
             Pressure.enabled = true;
@@ -318,6 +320,10 @@ namespace HideNSeek
         }
 
         private ThrowAim throwAim;
+        private PropGrip grip;
+
+        /// <summary>The prop this player holds on to (push, drag or carry).</summary>
+        public PropGrip Grip => grip != null ? grip : (grip = GetComponent<PropGrip>() ?? gameObject.AddComponent<PropGrip>());
 
         public ThrowAim ThrowAim => throwAim != null ? throwAim : (throwAim = GetComponent<ThrowAim>() ?? gameObject.AddComponent<ThrowAim>());
 

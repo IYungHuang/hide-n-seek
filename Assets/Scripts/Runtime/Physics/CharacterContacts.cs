@@ -31,6 +31,9 @@ namespace HideNSeek
         /// <summary>A prop already sliding toward a body at this speed (m/s) is the prop's collision to resolve, not the body's.</summary>
         public const float PropApproachSpeed = 0.05f;
 
+        /// <summary>A body that is pushing keeps its hands on a prop moving away from it this much further (m) than a resting contact.</summary>
+        public const float PushFollowReach = 0.25f;
+
         /// <summary>Slower than this (m/s) a body leaning on a prop is a resting contact, not an impact: no impulse.</summary>
         public const float PropMinClosing = 0.3f;
 
@@ -79,7 +82,7 @@ namespace HideNSeek
             for (int i = 0; i < props.Count; i++)
             {
                 IPhysicalProp prop = props[i];
-                if (prop == null)
+                if (prop == null || PropGrip.IsCarrying(body, prop))
                 {
                     continue;
                 }
@@ -121,6 +124,87 @@ namespace HideNSeek
         }
 
         /// <summary>
+        /// A body leaning on a movable prop with its legs working (<paramref name="wantedPlanar"/> toward it) hands the prop
+        /// its share of <paramref name="drive"/> newtons (<see cref="PushRules.ContactForce"/>) for this frame. Called by the
+        /// controller before it works out its carried velocity. Only a gentle contact counts: a body that arrives faster than
+        /// <see cref="PropMinClosing"/> is an impact, which <see cref="ResolveProps"/> handles. Returns the prop being pushed,
+        /// or null. With <paramref name="followAway"/> the hands keep up with a prop moving off (a gentle lean does not chase it). Once the drive beats the prop's friction the force acts low on the prop (half its centre-of-mass height), so
+        /// it slides instead of tipping at the top edge; a drive too weak to move it presses at the contact point (a tall prop
+        /// can still topple from that, which is the steady push of spec 5.3).
+        /// </summary>
+        public static IPhysicalProp PushProps(IPhysicalBody body, Vector3 wantedPlanar, float drive, float dt, bool followAway = true)
+        {
+            wantedPlanar.y = 0f;
+            float wantedSpeed = wantedPlanar.magnitude;
+            if (body == null || !body.TakesContacts || wantedSpeed < 0.1f || !(drive > 0f) || !(dt > 0f))
+            {
+                return null;
+            }
+
+            Vector3 wantedDir = wantedPlanar / wantedSpeed;
+            Vector3 shoulder = body.ShoulderPoint;
+            Vector3 vb = body.PlanarVelocity;
+            var props = PhysicalProps.All;
+            IPhysicalProp best = null;
+            float bestPush = 0f;
+            Vector3 bestPoint = Vector3.zero;
+            Vector3 bestNormal = Vector3.zero;
+            for (int i = 0; i < props.Count; i++)
+            {
+                IPhysicalProp prop = props[i];
+                if (prop == null || !prop.Spec.Movable || PropGrip.IsCarrying(body, prop))
+                {
+                    continue;
+                }
+
+                Vector3 point = prop.ClosestPoint(shoulder);
+                Vector3 toProp = point - body.Position;
+                toProp.y = 0f;
+                float distance = toProp.magnitude;
+                Vector3 vp = prop.PointVelocity(point);
+                // The hands follow a prop that is moving off (the top of a tipping array swings away): a little more reach.
+                float reach = body.Radius + PropContactSlack + (followAway && Vector3.Dot(vp, toProp) > 0f ? PushFollowReach : 0f);
+                if (distance < 1e-4f || distance > reach)
+                {
+                    continue;
+                }
+
+                Vector3 normal = toProp / distance;
+                float push = Vector3.Dot(wantedDir, normal);
+                if (wantedSpeed * push <= 0.1f || push <= bestPush)
+                {
+                    continue;
+                }
+
+                float closing = Vector3.Dot(vb - new Vector3(vp.x, 0f, vp.z), normal);
+                if (closing > PropMinClosing)
+                {
+                    continue;
+                }
+
+                best = prop;
+                bestPush = push;
+                bestPoint = point;
+                bestNormal = normal;
+            }
+
+            if (best == null)
+            {
+                return null;
+            }
+
+            float pressing = drive * bestPush;
+            float force = PushRules.ContactForce(pressing, body.Physical.Mass, best.Spec);
+            if (PushRules.CanShift(pressing, best.Spec))
+            {
+                bestPoint.y = Mathf.Min(bestPoint.y, best.Spec.CenterOfMassHeight * 0.5f);
+            }
+
+            best.TakeImpulseAt(bestNormal * (force * dt), bestPoint, body);
+            return best;
+        }
+
+        /// <summary>
         /// Called by a controller between working out its carried velocity and moving by it: a body may not run on into a
         /// prop faster than the prop is moving away. Otherwise the character controller, which has no mass, would carry a
         /// 200 kg prop along for free with every frame's drive. A prop coming at the body is left to its own collision.
@@ -132,7 +216,7 @@ namespace HideNSeek
             for (int i = 0; i < props.Count; i++)
             {
                 IPhysicalProp prop = props[i];
-                if (prop == null)
+                if (prop == null || PropGrip.IsCarrying(body, prop))
                 {
                     continue;
                 }

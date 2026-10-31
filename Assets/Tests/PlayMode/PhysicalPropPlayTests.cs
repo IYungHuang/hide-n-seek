@@ -164,5 +164,35 @@ namespace HideNSeek.Tests
             Assert.Less(Quaternion.Angle(lying.Rotation, again.Rotation), 1f);
             Assert.IsTrue(again.Toppled);
         }
+
+        [UnityTest]
+        public IEnumerator AToppledSingleCylinderRollsFarAndStops()
+        {
+            yield return PropArena();
+            Vector3 at = InSpawnRoom(-3.2f, 3f);
+            PhysicalProp prop = SpawnProp(PropKind.SingleCylinder, at);
+            yield return Seconds(0.5f);
+
+            // Lying along Z, rolling toward +X at 1.5 m/s along the room's long clear run.
+            const float speed = 1.5f;
+            float radius = PropShapes.SingleCylinderRadius;
+            Vector3 start = new Vector3(at.x, radius, at.z);
+            prop.Apply(new PropState
+            {
+                Position = start,
+                Rotation = Quaternion.Euler(90f, 0f, 0f),
+                Velocity = new Vector3(speed, 0f, 0f),
+                AngularVelocity = new Vector3(0f, 0f, -speed / radius)
+            });
+            yield return Seconds(10f);
+
+            PhysicalPropSpec spec = prop.Spec;
+            Assert.Less(prop.Body.linearVelocity.magnitude, 0.05f, "stopped within ten seconds");
+            float rolled = Vector3.Distance(prop.transform.position, start);
+            float expected = speed * speed / (2f * spec.RollingResistance * TipRules.Gravity);
+            float slides = speed * speed / (2f * spec.Friction * TipRules.Gravity);
+            Assert.AreEqual(expected, rolled, expected * 0.3f, "rolling distance v^2 / (2 c g)");
+            Assert.Greater(rolled, slides * 5f, "far further than the same speed sliding");
+        }
     }
 }

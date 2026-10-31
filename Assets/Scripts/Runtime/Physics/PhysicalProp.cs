@@ -280,6 +280,7 @@ namespace HideNSeek
         private void FixedUpdate()
         {
             velocityBeforeStep = body.linearVelocity;
+            ApplyRollingResistance();
             bool still = body.IsSleeping() ||
                          (body.linearVelocity.sqrMagnitude < RestSpeed * RestSpeed &&
                           body.angularVelocity.sqrMagnitude < RestSpeed * RestSpeed);
@@ -303,6 +304,41 @@ namespace HideNSeek
             }
         }
 
+        /// <summary>
+        /// A prop that rolls (a cylinder lying down) loses speed to rolling resistance: a deceleration of coefficient * g
+        /// along its motion while it rests on the floor, with the spin scaled the same so it keeps rolling without slip.
+        /// </summary>
+        private void ApplyRollingResistance()
+        {
+            if (Spec.RollingResistance <= 0f || body.IsSleeping() || !IsToppled)
+            {
+                return;
+            }
+
+            float lowest = float.MaxValue;
+            foreach (Collider each in colliders)
+            {
+                lowest = Mathf.Min(lowest, each.bounds.min.y);
+            }
+
+            if (lowest - floorY > FloorSlack)
+            {
+                return;
+            }
+
+            Vector3 velocity = body.linearVelocity;
+            Vector3 flat = new Vector3(velocity.x, 0f, velocity.z);
+            float speed = flat.magnitude;
+            if (speed < 1e-4f)
+            {
+                return;
+            }
+
+            float kept = Mathf.Max(0f, speed - Spec.RollingResistance * TipRules.Gravity * Time.fixedDeltaTime) / speed;
+            body.linearVelocity = new Vector3(velocity.x * kept, velocity.y, velocity.z * kept);
+            body.angularVelocity *= kept;
+        }
+
         /// <summary>Each collider's world bounds as a block, heights measured from the floor the prop was built on.</summary>
         private PropBox[] CurrentBlocks()
         {
@@ -317,7 +353,7 @@ namespace HideNSeek
                 Bounds bounds = each.bounds;
                 float bottom = bounds.min.y - floorY;
                 boxes.Add(new PropBox(bounds.center.x, bounds.center.z, bounds.extents.x, bounds.extents.z,
-                    bottom < FloorSlack ? 0f : bottom, bounds.max.y - floorY));
+                    bottom < FloorSlack ? 0f : bottom, bounds.max.y - floorY) { Mass = Spec.Mass, Friction = Spec.Friction });
             }
 
             return boxes.ToArray();

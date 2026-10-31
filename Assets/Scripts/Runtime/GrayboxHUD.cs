@@ -1139,6 +1139,37 @@ namespace HideNSeek
             {
                 DrawPrompt(half, grab.Hint, "", PromptKind.Notice);
             }
+
+            DrawGripHint(rig, half);
+        }
+
+        /// <summary>One small line low in the view (one player): the grip button when a prop is within reach, then what the grip is doing.</summary>
+        private void DrawGripHint(PlayerRig rig, Rect half)
+        {
+            GrayboxGame game = GrayboxGame.Instance;
+            if (game == null || game.Players.Count != 1 || !rig.IsActive || (rig.Grab != null && rig.Grab.IsBusy) || rig.Grip == null)
+            {
+                return;
+            }
+
+            string key = rig.Controller.InputSource is KeyboardMouseInput ? "[右鍵]" : "[LT]";
+            switch (rig.Grip.Mode)
+            {
+                case Core.GripMode.Carry:
+                    DrawPrompt(half, key + " 搬起", "", PromptKind.Info);
+                    return;
+                case Core.GripMode.Push:
+                    DrawPrompt(half, key + " 推", "", PromptKind.Info);
+                    return;
+                case Core.GripMode.Drag:
+                    DrawPrompt(half, key + " 拖", "", PromptKind.Info);
+                    return;
+            }
+
+            if (rig.Grip.Candidate(out _) != null)
+            {
+                DrawPrompt(half, key + " 抓住", "", PromptKind.Info);
+            }
         }
 
         /// <summary>Every fixed string of the pause screen, so the glyph scan and tests can see them.</summary>

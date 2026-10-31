@@ -44,6 +44,20 @@ namespace HideNSeek.Core
             Mass = 600f, CenterOfMassHeight = 0.8f, Friction = 0.5f, Restitution = 0.4f, Anchored = true
         };
 
+        private static readonly PhysicalPropSpec SingleCylinder = new PhysicalPropSpec
+        {
+            Kind = PropKind.SingleCylinder,
+            HalfX = PropShapes.SingleCylinderRadius, HalfZ = PropShapes.SingleCylinderRadius, Height = PropShapes.SingleCylinderHeight,
+            Mass = 70f, CenterOfMassHeight = 0.70f, Friction = 0.45f, Restitution = 0.3f, RollingResistance = 0.02f, Anchored = false
+        };
+
+        private static readonly PhysicalPropSpec SmallCrate = new PhysicalPropSpec
+        {
+            Kind = PropKind.SmallCrate,
+            HalfX = PropShapes.SmallCrateHalfX, HalfZ = PropShapes.SmallCrateHalfZ, Height = PropShapes.SmallCrateHeight,
+            Mass = 15f, CenterOfMassHeight = 0.20f, Friction = 0.5f, Restitution = 0.2f, Anchored = false
+        };
+
         /// <summary>The cooling tower (D-045) has no <see cref="PropKind"/> of its own; it is a bolted-down column, listed under Pillar.</summary>
         public static readonly PhysicalPropSpec CoolingTower = new PhysicalPropSpec
         {
@@ -61,6 +75,8 @@ namespace HideNSeek.Core
                 case PropKind.LowPassage: return LowPassage;
                 case PropKind.GasCylinder: return GasCylinder;
                 case PropKind.RoboticArm: return RoboticArm;
+                case PropKind.SingleCylinder: return SingleCylinder;
+                case PropKind.SmallCrate: return SmallCrate;
                 default: throw new ArgumentOutOfRangeException(nameof(kind), kind, "No physical data for this prop kind");
             }
         }
