@@ -35,6 +35,9 @@ namespace HideNSeek
 
         public PlayerInputFrame CurrentFrame { get; private set; }
 
+        /// <summary>The status-readout button was held in the last input frame.</summary>
+        public bool StatusHeld => CurrentFrame.ViewStatus;
+
         /// <summary>How tall the body is right now; it follows the posture over time and never rises into a roof.</summary>
         public PostureState PostureState => posture ?? (posture = new PostureState(Body));
 

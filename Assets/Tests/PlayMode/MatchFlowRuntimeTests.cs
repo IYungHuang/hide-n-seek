@@ -238,18 +238,16 @@ namespace HideNSeek.Tests
         }
 
         [UnityTest]
-        public IEnumerator SinglePlayerStillResetsByItselfAndStaysInPlay()
+        public IEnumerator SinglePlayerDefeatStopsOnTheResultScreen()
         {
             yield return Load(1, true);
             GrayboxGame game = GrayboxGame.Instance;
-            Time.captureFramerate = 60;
             game.OnPlayerDown("test");
             Assert.IsTrue(game.RoundOver);
-            Assert.AreEqual(MatchPhase.Playing, game.Flow.Phase, "single-player has no result screen");
 
-            yield return Frames(60 * 3);
-            Assert.IsFalse(game.RoundOver, "reset by itself after 2 s");
-            Assert.IsTrue(game.IsSimulationRunning);
+            yield return new WaitForSeconds(0.5f);
+            Assert.IsTrue(game.RoundOver, "no reset by itself");
+            Assert.AreEqual(MatchPhase.Over, game.Flow.Phase);
         }
 
         [UnityTest]

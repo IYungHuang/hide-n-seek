@@ -1,3 +1,4 @@
+using HideNSeek.Core;
 using NUnit.Framework;
 
 namespace HideNSeek.Tests
@@ -16,6 +17,7 @@ namespace HideNSeek.Tests
             GrayboxBootstrap.PropsEnabled = false;
             GrayboxBootstrap.ArchetypesEnabled = false;
             PlayerCameraBob.Enabled = false;
+            CrtScreen.Enabled = false;
             // Per process: two checkouts of the project testing at once share the temporary cache folder.
             FloorMetricsLog.PathOverride = System.IO.Path.Combine(UnityEngine.Application.temporaryCachePath,
                 $"test-playtest-metrics-{System.Diagnostics.Process.GetCurrentProcess().Id}.csv");
@@ -28,6 +30,7 @@ namespace HideNSeek.Tests
             GrayboxBootstrap.PropsEnabled = true;
             GrayboxBootstrap.ArchetypesEnabled = true;
             PlayerCameraBob.Enabled = true;
+            CrtScreen.Enabled = true;
             FloorMetricsLog.PathOverride = null;
         }
     }

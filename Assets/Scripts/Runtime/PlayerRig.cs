@@ -15,6 +15,7 @@ namespace HideNSeek
         public PlayerStamina Stamina;
         public PlayerPeek Peek;
         public PlayerGrab Grab;
+        public StatusDisplay Readout;
         public Camera Camera;
 
         /// <summary>Draws this player's hands and throw arc over the world (child of <see cref="Camera"/>).</summary>
@@ -23,6 +24,7 @@ namespace HideNSeek
         /// <summary>This player's full-body look; null when no survivor model is assigned (the capsule look stays).</summary>
         public PlayerBodyView BodyView;
         public RetroIndustrialCameraEffect PostProcess;
+        public CrtScreen Screen;
         public RoomMap Map;
         public Vector3 Spawn;
 

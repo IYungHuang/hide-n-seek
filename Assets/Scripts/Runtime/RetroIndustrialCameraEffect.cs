@@ -3,6 +3,13 @@ using UnityEngine;
 
 namespace HideNSeek
 {
+    /// <summary>How much of the CRT treatment a screen gets. The map channel is the clean one (B-024).</summary>
+    public enum CrtProfile
+    {
+        Full,
+        Degraded
+    }
+
     /// <summary>
     /// Renders an authentic vintage color surveillance CRT monitor effect (B-018).
     /// Features spherical thick convex glass distortion, rounded bezel mask,
@@ -26,6 +33,18 @@ namespace HideNSeek
         [Tooltip("Subtle overhead specular reflection glare on the convex glass.")]
         [Range(0.0f, 0.25f)] public float GlassReflection = 0.05f;
 
+        [Tooltip("Glass thickness darkening rim and edge fresnel highlight.")]
+        [Range(0.0f, 0.06f)] public float GlassThickness = 0.022f;
+
+        [Tooltip("Drift speed multiplier of the overhead specular glare.")]
+        [Range(0.0f, 2.0f)] public float GlareDrift = 1.0f;
+
+        [Tooltip("Secondary lower-left glass reflection intensity.")]
+        [Range(0.0f, 1.0f)] public float SecondGlare = 0.25f;
+
+        [Tooltip("Surface dust and fingerprint grime visibility near perimeter and glare.")]
+        [Range(0.0f, 0.12f)] public float Grime = 0.045f;
+
         [Header("Phosphor & Electron Beam")]
         public float ScanlineCount = 360f;
 
@@ -47,6 +66,12 @@ namespace HideNSeek
 
         [Tooltip("Faint 60Hz AC power hum electron beam flicker.")]
         [Range(0.0f, 0.05f)] public float Flicker60Hz = 0.018f;
+
+        [Tooltip("Slow AC power line voltage drift / breathing.")]
+        [Range(0.0f, 0.03f)] public float PowerBreath = 0.012f;
+
+        [Tooltip("Alternating 30Hz interlace field line dimming (off by default to prevent eye strain).")]
+        [Range(0.0f, 0.18f)] public float Interlace = 0.0f;
 
         [Tooltip("Periphery darkening from the physical tube shape.")]
         [Range(0.0f, 1.0f)] public float Vignette = 0.45f;
@@ -81,6 +106,22 @@ namespace HideNSeek
 
         /// <summary>A second depth-only camera painted after <see cref="Overlay"/>: the player's own hands and held item with their own FOV.</summary>
         public Camera HandsOverlay;
+
+        [Tooltip("How much of the CRT treatment this screen gets; the map channel is the clean one.")]
+        public CrtProfile Profile = CrtProfile.Full;
+
+        [Tooltip("Off for a second camera sharing another camera's tube (the spectate view), so it is not ticked twice.")]
+        public bool TicksScreen = true;
+
+        private CrtScreen screen;
+
+        /// <summary>The tube this camera shows. Created on first use so a hand-placed camera still works.</summary>
+        public CrtScreen Screen
+        {
+            get => screen ?? (screen = new CrtScreen());
+            set => screen = value;
+        }
+
         private Material material;
         private PlayerRig rig;
         private int lastHealth = -1;
@@ -104,6 +145,37 @@ namespace HideNSeek
                 lastHealth = rig.Health.CurrentHealth;
             }
             nextGlitchInterval = GetNextGlitchInterval();
+        }
+
+        /// <summary>
+        /// Turns this screen into the clean map channel: no scanlines, no phosphor mask, no grain, almost no curve, so a
+        /// top-down map stays readable. Runs once, at creation.
+        /// </summary>
+        public void ApplyProfile()
+        {
+            if (Profile != CrtProfile.Degraded)
+            {
+                return;
+            }
+
+            Curvature = 0.02f;
+            ScanlineDarkness = 0f;
+            BeamBloom = 0f;
+            PhosphorMask = 0f;
+            ChromaSmear = 0f;
+            TapeRollNoise = 0f;
+            FilmGrain = 0f;
+            Vignette = 0.2f;
+            GlassReflection = 0.03f;
+            GlassThickness = 0.005f;
+            GlareDrift = 0f;
+            SecondGlare = 0f;
+            Grime = 0f;
+            PowerBreath = 0f;
+            Interlace = 0f;
+            Flicker60Hz = 0.006f;
+            GlitchFrequency = 0f;
+            GlitchIntensity = 0f;
         }
 
         private void OnEnable()
@@ -194,6 +266,15 @@ namespace HideNSeek
 
         private void Update()
         {
+            if (TicksScreen && Screen != null)
+            {
+                Screen.Reduced = PlayerCameraBob.ReduceMotion;
+                Screen.Simplified = CrtScreen.SimplifiedFx;
+                float pitch = transform.eulerAngles.x;
+                Screen.ViewPitch = pitch > 180f ? pitch - 360f : pitch;
+                Screen.Tick(Time.deltaTime);
+            }
+
             HeartbeatActive = rig != null && rig.Health != null && rig.Health.IsCritical && rig.IsActive;
 
             // Health drop detection triggers immediate violent glitch burst & red flash
@@ -287,10 +368,26 @@ namespace HideNSeek
                 glitchEnvelope = Mathf.Sin(t * Mathf.PI) * activeGlitchStrength;
             }
 
+            CrtScreen tube = Screen;
+            CrtPowerFrame power = tube != null ? tube.Frame : CrtPowerCurve.Steady;
+            float syncLoss = tube != null ? tube.SyncLoss : 0f;
+            float viewPitch = tube != null ? tube.ViewPitch : 0f;
+
+            material.SetFloat("_PowerOn", power.Beam);
+            material.SetFloat("_PowerCollapse", power.Collapse);
+            material.SetFloat("_PowerLineY", power.LineY);
+            material.SetFloat("_Afterglow", power.Afterglow);
+            material.SetFloat("_SyncLoss", syncLoss);
+            material.SetFloat("_ViewPitch", viewPitch);
+
             material.SetFloat("_Curvature", Curvature + extraCurvature);
             material.SetFloat("_CornerRoundness", CornerRoundness);
             material.SetFloat("_BezelSmoothness", BezelSmoothness);
+            material.SetFloat("_GlassThickness", GlassThickness);
             material.SetFloat("_GlassReflection", GlassReflection);
+            material.SetFloat("_GlareDrift", GlareDrift);
+            material.SetFloat("_SecondGlare", SecondGlare);
+            material.SetFloat("_Grime", (Profile == CrtProfile.Degraded || CrtScreen.SimplifiedFx) ? 0f : Grime);
 
             material.SetFloat("_ScanlineCount", ScanlineCount);
             material.SetFloat("_ScanlineDarkness", ScanlineDarkness);
@@ -300,6 +397,8 @@ namespace HideNSeek
 
             material.SetFloat("_TapeRollNoise", TapeRollNoise);
             material.SetFloat("_Flicker60Hz", Flicker60Hz);
+            material.SetFloat("_PowerBreath", CrtScreen.SimplifiedFx ? 0f : PlayerCameraBob.ReduceMotion ? PowerBreath * 0.5f : PowerBreath);
+            material.SetFloat("_Interlace", (Profile == CrtProfile.Degraded || PlayerCameraBob.ReduceMotion || CrtScreen.SimplifiedFx) ? 0f : Interlace);
             material.SetFloat("_Vignette", Vignette);
             material.SetFloat("_FilmGrain", FilmGrain);
 

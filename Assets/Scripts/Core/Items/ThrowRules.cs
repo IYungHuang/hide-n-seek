@@ -1,6 +1,6 @@
 namespace HideNSeek.Core
 {
-    /// <summary>Numbers of the aimed throw (D-054): a tap is the old fixed throw; holding builds speed from min to max.</summary>
+    /// <summary>Numbers of the aimed throw (D-056): a tap is the old fixed throw; holding builds speed from min to max.</summary>
     public sealed class ThrowTuning
     {
         /// <summary>Held shorter than this is a tap.</summary>

@@ -21,6 +21,16 @@ namespace HideNSeek
         public Vector3 SpawnPosition;
         public string Message = "";
         public bool RoundOver { get; private set; }
+
+        /// <summary>Unscaled time the result screen came up; confirmations are ignored for <see cref="OverInputDelay"/> after it.</summary>
+        public float OverShownAt { get; private set; }
+
+        public const float OverInputDelay = 0.6f;
+
+        /// <summary>A single player's defeat reason (the name that downed them), for the result screen.</summary>
+        public string DefeatCause { get; private set; } = "";
+
+        public bool OverAcceptsInput => Flow.Phase == MatchPhase.Over && Time.unscaledTime - OverShownAt >= OverInputDelay;
         public bool IsPaused { get; private set; }
 
         public RunState Run { get; set; }
@@ -31,6 +41,9 @@ namespace HideNSeek
 
         /// <summary>Full-screen map shown behind the menu and during the preview.</summary>
         public MapView Preview;
+
+        /// <summary>Camera showing a dark CRT tube during the mode-select menu (B-024).</summary>
+        public Camera MenuCamera;
 
         /// <summary>Builds the players and onis for the chosen player count. Set by the bootstrap.</summary>
         public System.Action<int> BuildMatch;
@@ -60,11 +73,13 @@ namespace HideNSeek
         public bool JustLeftIntermission => Time.frameCount == leftIntermissionFrame;
 
         private const string ReduceMotionPref = "ReduceMotion";
+        private const string CrtFxPref = "CrtFx";
 
         private void Awake()
         {
             Instance = this;
             PlayerCameraBob.ReduceMotion = PlayerPrefs.GetInt(ReduceMotionPref, 0) == 1;
+            CrtScreen.SimplifiedFx = PlayerPrefs.GetInt(CrtFxPref, 0) == 1;
         }
 
         public void RegisterOni(OniController oni)
@@ -145,8 +160,11 @@ namespace HideNSeek
             {
                 if (Input.GetKeyDown(KeyCode.V))
                 {
-                    PlayerCameraBob.ReduceMotion = !PlayerCameraBob.ReduceMotion;
-                    PlayerPrefs.SetInt(ReduceMotionPref, PlayerCameraBob.ReduceMotion ? 1 : 0);
+                    ToggleReduceMotion();
+                }
+                else if (Input.GetKeyDown(KeyCode.B))
+                {
+                    ToggleSimplifiedFx();
                 }
                 else if (Input.GetKeyDown(KeyCode.Q))
                 {
@@ -161,10 +179,22 @@ namespace HideNSeek
                 return;
             }
 
-            if (Input.GetKeyDown(KeyCode.R))
+            if (Input.GetKeyDown(KeyCode.R) && (Flow.Phase != MatchPhase.Over || OverAcceptsInput))
             {
                 ResetRound();
             }
+        }
+
+        public void ToggleReduceMotion()
+        {
+            PlayerCameraBob.ReduceMotion = !PlayerCameraBob.ReduceMotion;
+            PlayerPrefs.SetInt(ReduceMotionPref, PlayerCameraBob.ReduceMotion ? 1 : 0);
+        }
+
+        public void ToggleSimplifiedFx()
+        {
+            CrtScreen.SimplifiedFx = !CrtScreen.SimplifiedFx;
+            PlayerPrefs.SetInt(CrtFxPref, CrtScreen.SimplifiedFx ? 1 : 0);
         }
 
         public void TogglePause()
@@ -210,19 +240,24 @@ namespace HideNSeek
             }
 
             rig.SetOut();
+            if (rig.Screen != null)
+            {
+                rig.Screen.BeginCollapse();
+            }
             Round.MarkOut(rig.Id);
             if (Players.Count <= 1)
             {
                 // A knockdown that cannot get up comes with its reason; every other source is a name.
                 string cause = source != null && source.Contains("爬不起來") ? source : "CAUGHT by " + source;
+                DefeatCause = source ?? "";
                 if (Run != null)
                 {
                     Run.MarkDefeat();
-                    EndRound(cause + " (Floor " + Run.CurrentFloor + ") — press R to restart", false, 0f);
+                    EndRound(cause + " (Floor " + Run.CurrentFloor + ") — press R to restart", false, DownHoldSeconds(rig));
                 }
                 else
                 {
-                    EndRound(cause + " — resetting...", false, 2f);
+                    EndRound(cause + " — press R to restart", false, DownHoldSeconds(rig));
                 }
             }
             else if (Round.IsOver)
@@ -230,6 +265,20 @@ namespace HideNSeek
                 FinishCoopRound();
             }
         }
+
+        /// <summary>Seconds the screen keeps going dark after a single player goes down: the collapse, the afterglow, then NO SIGNAL for a beat.</summary>
+        private static float DownHoldSeconds(PlayerRig rig)
+        {
+            if (!CrtScreen.Enabled || rig == null || rig.Screen == null)
+            {
+                return 0f;
+            }
+
+            float scale = rig.Screen.Simplified || rig.Screen.Reduced ? rig.Screen.Tuning.SimplifiedScale : 1f;
+            return (rig.Screen.Tuning.CollapseSeconds + rig.Screen.Tuning.AfterglowSeconds) * scale + NoSignalHoldSeconds;
+        }
+
+        private const float NoSignalHoldSeconds = 0.9f;
 
         public void Win()
         {
@@ -584,6 +633,12 @@ namespace HideNSeek
             {
                 // Two players get a result screen and restart by choice; one player resets by itself as before.
                 Flow.End();
+                OverShownAt = Time.unscaledTime;
+            }
+            else if (!won)
+            {
+                // A single player's defeat stops on the result screen once the tube has gone dark.
+                ScheduleOver(resetDelay);
             }
             else
             {
@@ -751,6 +806,11 @@ namespace HideNSeek
                 {
                     rig.Pressure.ResetAll();
                 }
+                if (rig.Screen != null)
+                {
+                    // The map has gone; a dark beat, then the picture opens from the line. Input is not held back.
+                    rig.Screen.WarmUp(rig.Screen.Tuning.StartBlackSeconds);
+                }
             }
 
             Cursor.lockState = CursorLockMode.Locked;
@@ -860,6 +920,27 @@ namespace HideNSeek
             else if (Oni != null)
             {
                 Oni.ResetOni();
+            }
+        }
+
+        private void ScheduleOver(float delay)
+        {
+            if (resetRoutine != null)
+            {
+                StopCoroutine(resetRoutine);
+            }
+
+            resetRoutine = StartCoroutine(OverAfter(delay));
+        }
+
+        private IEnumerator OverAfter(float delay)
+        {
+            yield return new WaitForSeconds(delay);
+            resetRoutine = null;
+            if (RoundOver && Flow.Phase == MatchPhase.Playing)
+            {
+                Flow.End();
+                OverShownAt = Time.unscaledTime;
             }
         }
 

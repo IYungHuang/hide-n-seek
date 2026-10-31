@@ -51,7 +51,7 @@
 - 已存姿勢：`pose_{flashlight,push,syringe,canister,bar,penknife,card,aim}`；動作 `ArmPose_*`。匯出用 NLA track（每個 ArmPose 動作一條）＋ `bake_anim_use_nla_strips=True`，只選 `Survivor_Rig`，輸出 `Assets/Art/Characters/Survivor/Animations/ArmPoses.fbx`（不要用 use_all_actions，會帶入其他 Clip_*）。單手姿勢的左臂是原始 A-pose，不能套用。
 - 匯出 Survivor.fbx 參數：`use_selection, object_types={'ARMATURE','MESH'}, add_leaf_bones=False, bake_anim=False, path_mode='COPY', embed_textures=False, apply_scale_options='FBX_SCALE_ALL', mesh_smooth_type='FACE'`；匯出後刪掉多出的 `Survivor.fbm` 資料夾。
 
-## Unity 端現況（細節見 CLAUDE.md 的 D-054 條目）
+## Unity 端現況（細節見 CLAUDE.md 的 D-056 條目）
 
 - `PlayerBodyView`：全身、頭部隱藏（自己）、`Body_Arms` 有手部模式時移到圖層 19+index（`GrayboxLayers.SelfHands`），隊友看 `Body_ArmsOthers`（21+index）。
 - `ViewmodelCamera`：兩次疊圖，拋物線用主鏡頭 FOV（圖層 15+index），手部鏡頭 `HandFov=60`、`HandCameraBack=0`。

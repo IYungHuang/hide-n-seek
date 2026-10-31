@@ -5,7 +5,7 @@ using UnityEngine;
 namespace HideNSeek
 {
     /// <summary>
-    /// One player's aimed throw (D-054). While the use button is held with a throwable selected the hand is raised and an arc is drawn;
+    /// One player's aimed throw (D-056). While the use button is held with a throwable selected the hand is raised and an arc is drawn;
     /// on release the item is thrown with the strength <see cref="ThrowRules"/> gives for the time held (a quick press throws at once).
     /// If the item changed, the player got grabbed or went out between press and release, nothing is thrown or spent.
     /// </summary>

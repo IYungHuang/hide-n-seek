@@ -22,6 +22,8 @@ namespace HideNSeek
         /// <summary>Goes up whenever a prop is added, so anything built from the props (navigation) knows to rebuild.</summary>
         public int PropVersion { get; private set; }
 
+        public int RoomCount => byId.Count;
+
         public RoomMap(IMapLayout layout, IEnumerable<Room> rooms)
         {
             Layout = layout;

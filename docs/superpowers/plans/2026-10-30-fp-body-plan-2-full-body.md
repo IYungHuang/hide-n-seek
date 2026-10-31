@@ -17,7 +17,7 @@
 - Realistic (§6.1): walking and running do not lift the hands into view. Exception: while holding an item, right-hand IK brings it to the lower right of the view; flashlight raised forward; aim pulls the right hand back; grab = both hands forward (push distance from `ArmPoses.PushDistance` logic, `0.05 + 0.15 × Struggle.Progress` m), pulled back toward the oni when `Struggle.ProgressRate <= 0`.
 - Layers: own headless body = layer 17 + player index (only that player's main camera draws it); full body = existing body-marker layer 8 + index (`GrayboxLayers.FirstBody`, already hidden from its owner's camera). Held item stays on the viewmodel layer 15 + index (overlay, never clips walls). Spectate / god view: show the teammate's full body, never the own headless one.
 - Player 2 uses the same model with a blue-grey tinted material (§6.3).
-- Items still take effect on use (D-054); no use time.
+- Items still take effect on use (D-056); no use time.
 - Assets: `Assets/Art/Characters/Survivor/` (FBX via Git LFS). Delete `Assets/Art/Characters/FPArms.fbx`, `FPArms.mat`, `Textures/FPArms_Albedo.png`, `FirstPersonArms.cs`, `ArmPoses.cs` and their tests (§6.4).
 - Don't hand-edit `Graybox.unity`; the scene builder assigns models. Docs Traditional Chinese. The implementer does not commit.
 
@@ -67,5 +67,5 @@
 
 ### Task 6: Docs, verification, builds
 
-- [ ] `CLAUDE.md`, `SKILL.md`, `decisions.md` (D-054 note: full body replaces the separate arms; layers 17/18), spec status.
+- [ ] `CLAUDE.md`, `SKILL.md`, `decisions.md` (D-056 note: full body replaces the separate arms; layers 17/18), spec status.
 - [ ] Full EditMode, full PlayMode (background; known flakes rerun alone), scene rebuild, Mac build. Report totals, deviations, and editor screenshots of: own view standing / looking down / sliding / holding an item / grabbed, and the teammate's view.

@@ -51,13 +51,13 @@ namespace HideNSeek
                 }
             }
 
-            if (Input.GetKeyDown(KeyCode.Escape) && (phase == MatchPhase.MapPreview || phase == MatchPhase.Over))
+            if (Input.GetKeyDown(KeyCode.Escape) && (phase == MatchPhase.MapPreview || (phase == MatchPhase.Over && Game.OverAcceptsInput)))
             {
                 Game.BackToMenu();
                 return;
             }
 
-            if (phase == MatchPhase.Over && Input.GetKeyDown(KeyCode.Q))
+            if (phase == MatchPhase.Over && Game.OverAcceptsInput && Input.GetKeyDown(KeyCode.Q))
             {
                 Game.QuitGame();
                 return;
@@ -78,6 +78,10 @@ namespace HideNSeek
                     {
                         ToggleDifficulty();
                     }
+                    else
+                    {
+                        HandleMenuKeys();
+                    }
                     break;
 
                 case MatchPhase.MapPreview:
@@ -85,11 +89,17 @@ namespace HideNSeek
                     break;
 
                 case MatchPhase.Over:
-                    if (Input.GetKeyDown(KeyCode.Return) || Input.GetKeyDown(KeyCode.KeypadEnter) || Input.GetKeyDown(KeyCode.Space) || PadPressedReady())
-                    {
-                        Game.ResetRound();
-                    }
+                    HandleOverConfirm(Input.GetKeyDown(KeyCode.Return) || Input.GetKeyDown(KeyCode.KeypadEnter) || Input.GetKeyDown(KeyCode.Space) || PadPressedReady());
                     break;
+            }
+        }
+
+        /// <summary>A confirm press on the result screen counts only once <see cref="GrayboxGame.OverInputDelay"/> has passed, so a key held at the moment of death does nothing.</summary>
+        internal void HandleOverConfirm(bool pressed)
+        {
+            if (pressed && Game.OverAcceptsInput)
+            {
+                Game.ResetRound();
             }
         }
 
@@ -194,8 +204,7 @@ namespace HideNSeek
 
             titleStyle = new GUIStyle(GUI.skin.label)
             {
-                fontSize = 42,
-                fontStyle = FontStyle.Bold,
+                font = TacticalUI.Font, fontSize = TacticalUI.LegacyFontSize(26),
                 alignment = TextAnchor.MiddleCenter,
                 wordWrap = false,
                 clipping = TextClipping.Overflow,
@@ -204,23 +213,21 @@ namespace HideNSeek
 
             subTitleStyle = new GUIStyle(GUI.skin.label)
             {
-                fontSize = 18,
-                fontStyle = FontStyle.Bold,
+                font = TacticalUI.Font, fontSize = TacticalUI.LegacyFontSize(18),
                 alignment = TextAnchor.MiddleCenter,
                 normal = { textColor = TacticalUI.CyanAccent }
             };
 
             textStyle = new GUIStyle(GUI.skin.label)
             {
-                fontSize = 16,
+                font = TacticalUI.Font, fontSize = TacticalUI.LegacyFontSize(16),
                 alignment = TextAnchor.MiddleCenter,
                 normal = { textColor = TacticalUI.TextMuted }
             };
 
             buttonStyle = new GUIStyle(GUI.skin.button)
             {
-                fontSize = 20,
-                fontStyle = FontStyle.Bold,
+                font = TacticalUI.Font, fontSize = TacticalUI.LegacyFontSize(20),
                 alignment = TextAnchor.MiddleCenter,
                 normal = { textColor = TacticalUI.TextWhite, background = TacticalUI.ButtonNormalTex },
                 hover = { textColor = TacticalUI.CyanAccent, background = TacticalUI.ButtonHoverTex },
@@ -229,8 +236,7 @@ namespace HideNSeek
 
             readyButtonStyle = new GUIStyle(GUI.skin.button)
             {
-                fontSize = 24,
-                fontStyle = FontStyle.Bold,
+                font = TacticalUI.Font, fontSize = TacticalUI.LegacyFontSize(24),
                 alignment = TextAnchor.MiddleCenter,
                 normal = { textColor = TacticalUI.TextWhite, background = TacticalUI.ButtonNormalTex },
                 hover = { textColor = TacticalUI.GreenAccent, background = TacticalUI.ButtonHoverTex },
@@ -239,16 +245,14 @@ namespace HideNSeek
 
             badgeStyle = new GUIStyle(GUI.skin.label)
             {
-                fontSize = 17,
-                fontStyle = FontStyle.Bold,
+                font = TacticalUI.Font, fontSize = TacticalUI.LegacyFontSize(16),
                 alignment = TextAnchor.MiddleCenter,
                 normal = { textColor = TacticalUI.TextWhite }
             };
 
             intelStyle = new GUIStyle(GUI.skin.label)
             {
-                fontSize = 16,
-                fontStyle = FontStyle.Bold,
+                font = TacticalUI.Font, fontSize = TacticalUI.LegacyFontSize(16),
                 alignment = TextAnchor.MiddleCenter,
                 normal = { textColor = TacticalUI.CyanAccent },
                 richText = true
@@ -280,183 +284,347 @@ namespace HideNSeek
             }
         }
 
+        private const float ChromeInset = 14f;
+
+        /// <summary>The menu is the same machine: body frame, scanlines, and a STANDBY line instead of a channel.</summary>
+        private void DrawMenuChrome()
+        {
+            if (!CrtScreen.Enabled)
+            {
+                return;
+            }
+
+            Camera menuCamera = Game.MenuCamera;
+            RetroIndustrialCameraEffect fx = menuCamera != null ? menuCamera.GetComponent<RetroIndustrialCameraEffect>() : null;
+            CrtScreen tube = fx != null ? fx.Screen : null;
+
+            int s = TacticalUI.Scale;
+            Rect body = new Rect(ChromeInset, ChromeInset, Screen.width - ChromeInset * 2f, Screen.height - ChromeInset * 2f);
+            TacticalUI.DrawDeviceFrame(body);
+            if (!CrtScreen.SimplifiedFx)
+            {
+                TacticalUI.DrawScanlines(new Rect(0f, 0f, Screen.width, Screen.height));
+            }
+
+            if (tube != null && tube.Phase != CrtPowerPhase.On && tube.Phase != CrtPowerPhase.WarmUp)
+            {
+                return;
+            }
+
+            if (chromeLabelStyle == null)
+            {
+                chromeLabelStyle = new GUIStyle(GUI.skin.label)
+                {
+                    font = TacticalUI.Font, fontSize = TacticalUI.LegacyFontSize(13),
+                    alignment = TextAnchor.MiddleLeft,
+                    clipping = TextClipping.Overflow,
+                    normal = { textColor = TacticalUI.ChromeText }
+                };
+            }
+
+            float rowH = 16f * s;
+            float rowY = body.y + 8f * s;
+            Rect dot = new Rect(body.x + 8f * s, rowY + 4f * s, 8f * s, 8f * s);
+            TacticalUI.DrawRecDot(dot, CrtHudRules.RecLit(Time.unscaledTime));
+            GUI.Label(new Rect(dot.xMax + 6f * s, rowY, 220f * s, rowH), "REC  " + CrtHudRules.IdleTimecode, chromeLabelStyle);
+            if (!CrtScreen.SimplifiedFx)
+            {
+                GUIStyle right = new GUIStyle(chromeLabelStyle) { alignment = TextAnchor.MiddleRight };
+                GUI.Label(new Rect(body.xMax - 128f * s, rowY, 120f * s, rowH), "STANDBY", right);
+                GUI.Label(new Rect(body.x + 8f * s, body.yMax - rowH - 6f * s, 140f * s, rowH), "VT-1965", chromeLabelStyle);
+            }
+        }
+
+        private GUIStyle chromeLabelStyle;
+
+        internal static readonly string[] MenuLabels =
+        {
+            "HIDE - N - SEEK", "// 終端待機 · 等待操作員 //", "單人潛入", "雙人協力", "難度", "切換", "離開",
+            "單人：鍵盤與滑鼠獨自脫逃", "雙人：分割畫面（P1 鍵鼠，P2 遊戲手把）"
+        };
+
+        private int menuIndex;
+        private const int MenuItemCount = 4;
+
+        /// <summary>Activates a home-page entry: 0 one player, 1 two players, 2 difficulty, 3 quit.</summary>
+        internal void ActivateMenu(int index)
+        {
+            switch (index)
+            {
+                case 0: Game.SelectPlayers(1); break;
+                case 1: Game.SelectPlayers(2); break;
+                case 2: ToggleDifficulty(); break;
+                default: Game.QuitGame(); break;
+            }
+        }
+
+        private void HandleMenuKeys()
+        {
+            if (Input.GetKeyDown(KeyCode.UpArrow)) menuIndex = (menuIndex + MenuItemCount - 1) % MenuItemCount;
+            else if (Input.GetKeyDown(KeyCode.DownArrow)) menuIndex = (menuIndex + 1) % MenuItemCount;
+            else if (Input.GetKeyDown(KeyCode.Return) || Input.GetKeyDown(KeyCode.KeypadEnter)) ActivateMenu(menuIndex);
+        }
+
         private void DrawModeSelect(float cx)
         {
-            // Title Header Banner
-            float topY = 28f;
-            GUI.Label(new Rect(cx - 400f, topY, 800f, 52f), "HIDE - N - SEEK", titleStyle);
-            GUI.Label(new Rect(cx - 400f, topY + 52f, 800f, 28f), "// 蜂巢維生迷宮 · 生存撤離戰 // HONEYCOMB PROTOCOL", subTitleStyle);
+            DrawMenuChrome();
 
-            // Bottom Mode Select Deck
-            float deckWidth = Mathf.Min(820f, Screen.width - 40f);
-            float deckHeight = 265f;
-            float deckX = cx - deckWidth * 0.5f;
-            float deckY = Screen.height - deckHeight - 20f;
+            int s = TacticalUI.Scale;
+            Color old = GUI.color;
+            GUIStyle title = TacticalUI.MakeStyle(4, TacticalUI.Phosphor, TextAnchor.MiddleCenter);
+            GUIStyle sub = TacticalUI.MakeStyle(2, TacticalUI.TextMuted, TextAnchor.MiddleCenter);
+            GUIStyle tip = TacticalUI.MakeStyle(1, TacticalUI.TextMuted, TextAnchor.MiddleCenter);
 
-            TacticalUI.DrawGlassPanel(new Rect(deckX, deckY, deckWidth, deckHeight), TacticalUI.BgDark, TacticalUI.BorderSubtle, 1.5f);
+            float topY = Screen.height * 0.14f;
 
-            float btnWidth = (deckWidth - 60f) * 0.5f;
-            float btnHeight = 70f;
-            float btnY = deckY + 18f;
+            // A dark plate behind the menu so the 3D map does not fight the text.
+            float plateW = Mathf.Min(760f * s, Screen.width - 40f * s);
+            old = GUI.color;
+            GUI.color = new Color(0.01f, 0.05f, 0.04f, 0.88f);
+            GUI.DrawTexture(new Rect(cx - plateW * 0.5f, topY - 16f * s, plateW, Screen.height * 0.72f - topY + 16f * s), TacticalUI.WhiteTexture);
+            GUI.color = old;
 
-            // 1 Player Button
-            Rect p1Rect = new Rect(deckX + 20f, btnY, btnWidth, btnHeight);
-            if (GUI.Button(p1Rect, "【 1 】 單人潛入行動 (1)", buttonStyle))
-            {
-                Game.SelectPlayers(1);
-            }
+            GUI.Label(new Rect(0f, topY, Screen.width, 50f * s), "HIDE - N - SEEK", title);
+            GUI.Label(new Rect(0f, topY + 52f * s, Screen.width, 28f * s), "// 終端待機 · 等待操作員 //", sub);
 
-            // 2 Players Button
-            Rect p2Rect = new Rect(deckX + 40f + btnWidth, btnY, btnWidth, btnHeight);
-            if (GUI.Button(p2Rect, "【 2 】 雙人協力作戰 (2)", buttonStyle))
-            {
-                Game.SelectPlayers(2);
-            }
-
-            // Explanatory Tips
-            float tipY = btnY + btnHeight + 10f;
-            GUI.Label(
-                new Rect(deckX, tipY, deckWidth, 24f),
-                "單人模式: 鍵盤 + 滑鼠 獨自脫逃  |  雙人模式: 分割畫面 (P1 鍵鼠 + P2 遊戲手把)",
-                textStyle
-            );
-
-            // Difficulty for the whole run (DifficultyCatalog); locked once play begins.
-            float diffY = tipY + 30f;
+            string diffLabel = "";
             if (Game.Run != null)
             {
-                DifficultyDefinition difficulty = Game.Run.Difficulty;
-                Rect diffRect = new Rect(cx - 300f, diffY, 600f, 44f);
-                string diffLabel = "難度：" + difficulty.Name + "（" + difficulty.Summary + "）· 切換 [D]";
-                if (GUI.Button(diffRect, diffLabel, buttonStyle))
+                DifficultyDefinition d = Game.Run.Difficulty;
+                diffLabel = "難度：" + d.Name + "  切換 [D]";
+            }
+            string[] items = { "1 單人潛入", "2 雙人協力", diffLabel, "離開 [Esc / Q]" };
+
+            float rowH = 38f * s;
+            float w = Mathf.Min(620f * s, Screen.width - 60f);
+            float x = cx - w * 0.5f;
+            float y = topY + 120f * s;
+            Event e = Event.current;
+            int shown = menuIndex;
+            for (int i = 0; i < items.Length; i++)
+            {
+                if (items[i].Length == 0) continue;
+                Rect row = new Rect(x, y + i * rowH * 1.2f, w, rowH);
+                if (e != null && e.type == EventType.MouseMove && row.Contains(e.mousePosition)) menuIndex = i;
+                bool selected = menuIndex == i || (e != null && row.Contains(e.mousePosition));
+                if (selected)
                 {
-                    ToggleDifficulty();
+                    shown = i;
+                    old = GUI.color;
+                    GUI.color = new Color(TacticalUI.Phosphor.r, TacticalUI.Phosphor.g, TacticalUI.Phosphor.b, 0.88f);
+                    GUI.DrawTexture(row, TacticalUI.WhiteTexture);
+                    GUI.color = old;
+                }
+                GUIStyle st = TacticalUI.MakeStyle(2, selected ? new Color(0.01f, 0.06f, 0.045f, 1f) : TacticalUI.Phosphor, TextAnchor.MiddleLeft);
+                GUI.Label(new Rect(row.x + 10f * s, row.y, row.width - 20f * s, row.height), (selected ? "> " : "  ") + items[i], st);
+                if (e != null && e.type == EventType.MouseDown && row.Contains(e.mousePosition))
+                {
+                    e.Use();
+                    menuIndex = i;
+                    ActivateMenu(i);
+                    return;
                 }
             }
 
-            // Quit Button at bottom
-            float quitW = 280f;
-            float quitH = 40f;
-            Rect quitRect = new Rect(cx - quitW * 0.5f, diffY + 56f, quitW, quitH);
-            Event currentEvent = Event.current;
-            bool quitClicked = GUI.Button(quitRect, "退出遊戲 QUIT (Esc / Q)", buttonStyle) ||
-                (currentEvent != null && currentEvent.type == EventType.MouseDown && quitRect.Contains(currentEvent.mousePosition));
-
-            if (quitClicked)
+            float tipY = y + items.Length * rowH * 1.2f + 12f * s;
+            if (Game.Run != null)
             {
-                Game.QuitGame();
+                GUI.Label(new Rect(0f, tipY, Screen.width, 22f * s), Game.Run.Difficulty.Summary, tip);
+                tipY += 22f * s;
             }
+            GUI.Label(new Rect(0f, tipY, Screen.width, 22f * s), "單人：鍵盤與滑鼠獨自脫逃", tip);
+            GUI.Label(new Rect(0f, tipY + 22f * s, Screen.width, 22f * s), "雙人：分割畫面（P1 鍵鼠，P2 遊戲手把）", tip);
         }
 
         private void DrawPreview(float cx)
         {
-            // Top Briefing Header
-            float topY = 16f;
-            GUI.Label(new Rect(cx - 450f, topY, 900f, 44f), "迷宮戰術偵察與撤離準備 // TACTICAL RECON", titleStyle);
-            GUI.Label(new Rect(cx - 450f, topY + 46f, 900f, 24f), "滑鼠拖曳 / [A][D] 旋轉視角 · 滾輪 / [W][S] 縮放 · [Esc] 返回主選單", textStyle);
+            int s = TacticalUI.Scale;
+            float inset = (ChromeInset + 8f) * s;
+            float fieldW = Screen.width - inset * 2f;
+            DrawMenuChrome();
 
-            // Tactical Recon Deck (4 Badges)
+            // Top briefing header
+            float topY = ChromeInset + 30f * s;
+            float titleH = TacticalUI.LegacyFontSize(26) + 10f * s;
+            GUI.Label(new Rect(inset, topY, fieldW, titleH), "迷宮戰術偵察與撤離準備 // TACTICAL RECON", titleStyle);
+            float hintH = 18f * s;
+            GUI.Label(new Rect(inset, topY + titleH + 2f * s, fieldW, hintH), "滑鼠拖曳 / [A][D] 旋轉 · 滾輪 / [W][S] 縮放 · [Esc] 返回", TacticalUI.MakeStyle(1, TacticalUI.TextMuted, TextAnchor.MiddleCenter));
+
+            // Tactical recon deck (4 badges)
             var intel = Game.Run?.Intel;
-            float badgeY = topY + 76f;
-            float badgeWidth = 240f;
-            float badgeHeight = 46f;
-            float badgeGap = 16f;
+            float badgeY = topY + titleH + hintH + 14f * s;
+            float badgeGap = 12f * s;
+            float badgeWidth = Mathf.Min(260f * s, (fieldW - 3f * badgeGap) / 4f);
+            float badgeHeight = 30f * s;
             float totalBadgesWidth = 4 * badgeWidth + 3 * badgeGap;
             float badgeStartX = cx - totalBadgesWidth * 0.5f;
 
-            // Exit Badge
             bool exitUnlocked = intel != null && intel.RevealExit;
-            Rect exitRect = new Rect(badgeStartX, badgeY, badgeWidth, badgeHeight);
             TacticalUI.DrawBadge(
-                exitRect,
-                exitUnlocked ? "◎ 撤離點: 已定位" : "◎ 撤離點: 未探知",
+                new Rect(badgeStartX, badgeY, badgeWidth, badgeHeight),
+                exitUnlocked ? "撤離點：已定位" : "撤離點：未探知",
                 exitUnlocked ? TacticalUI.GreenAccent : TacticalUI.TextMuted,
                 exitUnlocked ? new Color(0.05f, 0.22f, 0.12f, 0.9f) : TacticalUI.BgCard,
                 exitUnlocked ? TacticalUI.GreenAccent : TacticalUI.BorderSubtle,
-                badgeStyle
-            );
+                badgeStyle);
 
-            // Pickup Badge
             bool pickupUnlocked = intel != null && intel.RevealPickups;
-            Rect pickupRect = new Rect(badgeStartX + badgeWidth + badgeGap, badgeY, badgeWidth, badgeHeight);
             TacticalUI.DrawBadge(
-                pickupRect,
-                pickupUnlocked ? "◈ 補給品: 標記完畢" : "◈ 補給品: 盲區",
+                new Rect(badgeStartX + badgeWidth + badgeGap, badgeY, badgeWidth, badgeHeight),
+                pickupUnlocked ? "補給品：已標記" : "補給品：盲區",
                 pickupUnlocked ? TacticalUI.GoldAccent : TacticalUI.TextMuted,
                 pickupUnlocked ? new Color(0.22f, 0.18f, 0.05f, 0.9f) : TacticalUI.BgCard,
                 pickupUnlocked ? TacticalUI.GoldAccent : TacticalUI.BorderSubtle,
-                badgeStyle
-            );
+                badgeStyle);
 
-            // Oni Badge
             bool oniUnlocked = intel != null && intel.RevealOnis;
-            Rect oniRect = new Rect(badgeStartX + 2 * (badgeWidth + badgeGap), badgeY, badgeWidth, badgeHeight);
             TacticalUI.DrawBadge(
-                oniRect,
-                oniUnlocked ? "☣ 鬼怪熱源: 追蹤中" : "☣ 鬼怪熱源: 未掌握",
+                new Rect(badgeStartX + 2 * (badgeWidth + badgeGap), badgeY, badgeWidth, badgeHeight),
+                oniUnlocked ? "魔王熱源：追蹤中" : "魔王熱源：未掌握",
                 oniUnlocked ? TacticalUI.RedAccent : TacticalUI.TextMuted,
                 oniUnlocked ? new Color(0.24f, 0.06f, 0.06f, 0.9f) : TacticalUI.BgCard,
                 oniUnlocked ? TacticalUI.RedAccent : TacticalUI.BorderSubtle,
-                badgeStyle
-            );
+                badgeStyle);
 
-            // Hazard Badge
             bool hazardUnlocked = intel != null && intel.RevealHazards;
-            Rect hazardRect = new Rect(badgeStartX + 3 * (badgeWidth + badgeGap), badgeY, badgeWidth, badgeHeight);
             TacticalUI.DrawBadge(
-                hazardRect,
-                hazardUnlocked ? "⚠ 尖刺陷阱: 測繪完成" : "⚠ 尖刺區域: 未知",
+                new Rect(badgeStartX + 3 * (badgeWidth + badgeGap), badgeY, badgeWidth, badgeHeight),
+                hazardUnlocked ? "尖刺：測繪完成" : "尖刺：未知",
                 hazardUnlocked ? TacticalUI.AmberAccent : TacticalUI.TextMuted,
                 hazardUnlocked ? new Color(0.22f, 0.14f, 0.04f, 0.9f) : TacticalUI.BgCard,
                 hazardUnlocked ? TacticalUI.AmberAccent : TacticalUI.BorderSubtle,
-                badgeStyle
-            );
+                badgeStyle);
 
-            // Bottom Readiness Deck
-            float bottomDeckWidth = Mathf.Min(740f, Screen.width - 40f);
-            float bottomDeckHeight = 165f;
-            float bottomDeckX = cx - bottomDeckWidth * 0.5f;
-            float bottomDeckY = Screen.height - bottomDeckHeight - 20f;
-
-            TacticalUI.DrawGlassPanel(new Rect(bottomDeckX, bottomDeckY, bottomDeckWidth, bottomDeckHeight), TacticalUI.BgDark, TacticalUI.BorderSubtle, 1.5f);
-
-            // Player Ready Statuses
+            // Bottom readiness deck
             int playerCount = Game.Flow.PlayerCount;
-            float statusY = bottomDeckY + 16f;
+            float rowH = 22f * s;
+            float bottomDeckWidth = Mathf.Min(560f * s, fieldW);
+            float bottomDeckHeight = rowH * (playerCount + (string.IsNullOrEmpty(Hint) ? 0 : 1)) + 56f * s;
+            float bottomDeckX = cx - bottomDeckWidth * 0.5f;
+            float bottomDeckY = Screen.height - bottomDeckHeight - inset - 10f * s;
+            TacticalUI.DrawGlassPanel(new Rect(bottomDeckX, bottomDeckY, bottomDeckWidth, bottomDeckHeight), TacticalUI.BgDark, TacticalUI.PhosphorDim, 1.5f);
+
+            float statusY = bottomDeckY + 8f * s;
             for (int i = 0; i < playerCount; i++)
             {
                 bool isReady = Game.Flow.ReadyOf(i);
-                string pTag = i == 0 ? "P1 COMMANDER (鍵鼠 [Enter])" : "P2 OPERATIVE (手把 [X])";
-                string statusText = pTag + " : " + (isReady ? "【 ✔ 已就緒 READY 】" : "【 等待準備 NOT READY 】");
-                Color statusColor = isReady ? TacticalUI.GreenAccent : new Color(0.9f, 0.75f, 0.3f);
-
+                string pTag = i == 0 ? "P1 鍵鼠 [Enter]" : "P2 手把 [X]";
+                string statusText = pTag + " : " + (isReady ? "已就緒" : "等待準備");
                 Color old = textStyle.normal.textColor;
-                textStyle.normal.textColor = statusColor;
-                GUI.Label(new Rect(bottomDeckX, statusY + i * 28f, bottomDeckWidth, 26f), statusText, textStyle);
+                textStyle.normal.textColor = isReady ? TacticalUI.GreenAccent : new Color(0.9f, 0.75f, 0.3f);
+                GUI.Label(new Rect(bottomDeckX, statusY + i * rowH, bottomDeckWidth, rowH), statusText, textStyle);
                 textStyle.normal.textColor = old;
             }
 
+            float hintRows = playerCount;
             if (!string.IsNullOrEmpty(Hint))
             {
                 Color old = textStyle.normal.textColor;
                 textStyle.normal.textColor = TacticalUI.AmberAccent;
-                GUI.Label(new Rect(bottomDeckX, statusY + 58f, bottomDeckWidth, 26f), "⚠ " + Hint, textStyle);
+                GUI.Label(new Rect(bottomDeckX, statusY + hintRows * rowH, bottomDeckWidth, rowH), Hint, textStyle);
                 textStyle.normal.textColor = old;
+                hintRows += 1f;
             }
 
-            // Big Prominent Ready / Deploy Action Button
+            // Ready / deploy button
             bool p1Ready = Game.Flow.ReadyOf(0);
-            string btnText = p1Ready ? "✔ 已就緒 (點選取消準備)" : "⚡ 出發準備 (Space / Enter)";
-            Rect readyBtnRect = new Rect(cx - 190f, bottomDeckY + 84f, 380f, 66f);
-
+            string btnText = p1Ready ? "已就緒（點選取消）" : "出發 [Space / Enter]";
+            float btnW = Mathf.Min(360f * s, bottomDeckWidth - 24f * s);
+            Rect readyBtnRect = new Rect(cx - btnW * 0.5f, statusY + hintRows * rowH + 6f * s, btnW, 32f * s);
             if (GUI.Button(readyBtnRect, btnText, readyButtonStyle))
             {
                 Game.SetReady(0, !Game.Flow.ReadyOf(0));
             }
         }
 
+        internal static readonly string[] DefeatLabels =
+        {
+            "操作員失聯", "CAUGHT BY", "FLOOR", "用時", "探索房間", "被抓住", "掙脫", "評級",
+            "重新連線", "回首頁", "離開", "Enter", "Esc", "Q"
+        };
+
+        /// <summary>The single-player defeat screen: what ended the run and how the floor went.</summary>
+        private void DrawDefeat(float cx, float cy)
+        {
+            int s = TacticalUI.Scale;
+            Color old = GUI.color;
+            GUI.color = new Color(0.01f, 0.05f, 0.04f, 0.96f);
+            GUI.DrawTexture(new Rect(0f, 0f, Screen.width, Screen.height), TacticalUI.WhiteTexture);
+            GUI.color = old;
+            TacticalUI.DrawDeviceFrame(new Rect(ChromeInset, ChromeInset, Screen.width - ChromeInset * 2f, Screen.height - ChromeInset * 2f));
+
+            GUIStyle big = TacticalUI.MakeStyle(4, TacticalUI.Danger, TextAnchor.MiddleCenter);
+            GUIStyle mid = TacticalUI.MakeStyle(2, TacticalUI.Phosphor, TextAnchor.MiddleLeft);
+            GUIStyle midRight = TacticalUI.MakeStyle(2, TacticalUI.Phosphor, TextAnchor.MiddleRight);
+            GUIStyle dim = TacticalUI.MakeStyle(2, TacticalUI.TextMuted, TextAnchor.MiddleCenter);
+
+            float lh = 30f * s;
+            float top = cy - lh * 6.5f;
+            GUI.Label(new Rect(0f, top, Screen.width, 50f * s), "操作員失聯", big);
+
+            int floor = Game.Run != null ? Game.Run.CurrentFloor : 1;
+            string cause = Game.DefeatCause ?? "";
+            string causeLine = cause.Contains("爬不起來") || cause.Contains("太累") || cause.Contains("太重")
+                ? cause
+                : "CAUGHT BY " + cause.ToUpperInvariant();
+            GUI.Label(new Rect(0f, top + 52f * s, Screen.width, lh), causeLine + "  ·  FLOOR " + floor.ToString("00"), dim);
+
+            float w = Mathf.Min(520f * s, Screen.width - 80f);
+            float x = cx - w * 0.5f;
+            float y = top + 52f * s + lh * 1.8f;
+            int rooms = Game.Map != null ? Game.Map.RoomCount : 0;
+            string[] labels = { "用時", "探索房間", "被抓住", "評級" };
+            string[] values =
+            {
+                CrtHudRules.Timecode(Game.Stats.Seconds),
+                Game.Stats.RoomsEntered + (rooms > 0 ? " / " + rooms : ""),
+                Game.Stats.Grabs + "（掙脫 " + Game.Stats.Escapes + "）",
+                "--"
+            };
+            TacticalUI.DrawGlassPanel(new Rect(x - 12f * s, y - 6f * s, w + 24f * s, lh * 4f + 12f * s), TacticalUI.BgDark, TacticalUI.PhosphorDim);
+            for (int i = 0; i < labels.Length; i++)
+            {
+                GUI.Label(new Rect(x, y + i * lh, w * 0.5f, lh), labels[i], mid);
+                GUI.Label(new Rect(x + w * 0.5f, y + i * lh, w * 0.5f, lh), values[i], midRight);
+            }
+
+            // Options: highlight bar on the hovered one; the keys work too (after the input delay).
+            string[] opts = { "> 重新連線 [Enter]", "  回首頁 [Esc]", "  離開 [Q]" };
+            Event e = Event.current;
+            bool live = Game.OverAcceptsInput;
+            float oy = y + lh * 4f + 40f * s;
+            for (int i = 0; i < opts.Length; i++)
+            {
+                Rect row = new Rect(x, oy + i * lh * 1.4f, w, lh * 1.3f);
+                bool hover = live && e != null && row.Contains(e.mousePosition);
+                if (hover)
+                {
+                    old = GUI.color;
+                    GUI.color = TacticalUI.Phosphor;
+                    GUI.DrawTexture(row, TacticalUI.WhiteTexture);
+                    GUI.color = old;
+                }
+                GUIStyle st = TacticalUI.MakeStyle(2, hover ? new Color(0.01f, 0.05f, 0.04f, 1f) : (live ? TacticalUI.Phosphor : TacticalUI.PhosphorDim), TextAnchor.MiddleLeft);
+                GUI.Label(new Rect(row.x + 8f * s, row.y, row.width, row.height), opts[i], st);
+                if (live && e != null && e.type == EventType.MouseDown && row.Contains(e.mousePosition))
+                {
+                    e.Use();
+                    if (i == 0) Game.ResetRound();
+                    else if (i == 1) Game.BackToMenu();
+                    else Game.QuitGame();
+                    return;
+                }
+            }
+        }
+
         private void DrawGameOver(float cx, float cy)
         {
+            if (Game.Players.Count == 1 && Game.RoundOver && Game.Run != null && !Game.Message.Contains("ESCAPED"))
+            {
+                DrawDefeat(cx, cy);
+                return;
+            }
+
             // Dark Overlay
             Color old = GUI.color;
             GUI.color = new Color(0.02f, 0.04f, 0.07f, 0.88f);
@@ -480,7 +648,7 @@ namespace HideNSeek
 
             // Big Restart Action Button
             Rect restartBtnRect = new Rect(cx - 170f, cy + 20f, 340f, 62f);
-            if (GUI.Button(restartBtnRect, "⚡ 再次出發 (Enter / Space)", readyButtonStyle))
+            if (GUI.Button(restartBtnRect, "再次出發 (Enter / Space)", readyButtonStyle))
             {
                 Game.ResetRound();
             }

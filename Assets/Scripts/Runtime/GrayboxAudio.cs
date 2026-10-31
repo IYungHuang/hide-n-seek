@@ -42,6 +42,8 @@ namespace HideNSeek
         private AudioClip canClatter;
         private AudioClip smokeHiss;
         private AudioClip flashlightClick;
+        private AudioClip dispOn;
+        private AudioClip dispOff;
         private AudioClip flashlightPop;
         private AudioClip spikeImpale;
         private AudioClip itemPickup;
@@ -89,6 +91,8 @@ namespace HideNSeek
             canClatter = CreateCanClatter();
             smokeHiss = CreateSmokeHiss();
             flashlightClick = CreateFlashlightClick();
+            dispOn = CreateDispClick("DispOn", 900f, 1500f);
+            dispOff = CreateDispClick("DispOff", 1300f, 600f);
             flashlightPop = CreateFlashlightPop();
             spikeImpale = CreateSpikeImpale();
             itemPickup = CreateItemPickup();
@@ -162,6 +166,8 @@ namespace HideNSeek
             DestroyClip(canClatter);
             DestroyClip(smokeHiss);
             DestroyClip(flashlightClick);
+            DestroyClip(dispOn);
+            DestroyClip(dispOff);
             DestroyClip(flashlightPop);
             DestroyClip(spikeImpale);
             DestroyClip(itemPickup);
@@ -274,6 +280,18 @@ namespace HideNSeek
         public void PlaySmokeHiss()
         {
             Play(smokeHiss, 0.75f);
+        }
+
+        /// <summary>The status readout switching on: a short mechanical key and a rising relay tick.</summary>
+        public void PlayDispOn()
+        {
+            Play(dispOn, 0.4f);
+        }
+
+        /// <summary>The status readout switching off: a falling tick.</summary>
+        public void PlayDispOff()
+        {
+            Play(dispOff, 0.35f);
         }
 
         public void PlayFlashlightClick()
@@ -709,6 +727,19 @@ namespace HideNSeek
                 float noise = (float)(rand.NextDouble() * 2.0 - 1.0);
                 filter += (noise - filter) * 0.45f;
                 return filter * env * 0.85f;
+            });
+        }
+
+        private static AudioClip CreateDispClick(string name, float fromHz, float toHz)
+        {
+            const float duration = 0.09f;
+            return CreateClip(name, duration, time =>
+            {
+                float k = time / duration;
+                float hz = Mathf.Lerp(fromHz, toHz, k);
+                float thunk = Mathf.Sin(2f * Mathf.PI * 140f * time) * Mathf.Exp(-time * 60f) * 0.5f;
+                float tick = Mathf.Sin(2f * Mathf.PI * hz * time) * Mathf.Exp(-time * 70f) * 0.35f;
+                return thunk + tick;
             });
         }
 

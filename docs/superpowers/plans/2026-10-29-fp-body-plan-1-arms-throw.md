@@ -77,5 +77,5 @@ Pose rules (values are starting points, tune by eye):
 
 ### Task 5: Docs, verification, builds
 
-- [ ] `CLAUDE.md` (new bullet: first-person arms, viewmodel layers 15/16, near camera, `ThrowRules` hold-to-aim), `.opencode/skills/unity-graybox/SKILL.md`, `docs/design/decisions.md` (new D-054 confirmed: the §5 decisions), spec status 「計畫 1 已實作」.
+- [ ] `CLAUDE.md` (new bullet: first-person arms, viewmodel layers 15/16, near camera, `ThrowRules` hold-to-aim), `.opencode/skills/unity-graybox/SKILL.md`, `docs/design/decisions.md` (new D-056 confirmed: the §5 decisions), spec status 「計畫 1 已實作」.
 - [ ] Full EditMode, full PlayMode (background, ~15 min; known flakes rerun alone), regenerate scene, Mac build (`macOS build result: Succeeded`). Report totals and every deviation.
