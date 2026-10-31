@@ -154,10 +154,12 @@ namespace HideNSeek.EditorTools
         private const float Percentile = 0.8f;
 
         /// <summary>
-        /// Measures how thick each body part of a humanoid model is, at the model's authored size. Every skinned vertex belongs to the
-        /// part of the bone that weighs most on it (a bone with no part of its own, such as a finger, belongs to its nearest parent that
-        /// has one); a part's radius is the 80th percentile of how far its vertices lie from the part's segment. The head's length is how
-        /// far its vertices reach up from the head bone.
+        /// Measures how thick each body part of a humanoid model is, at the model's authored size. A part's radius is the 80th
+        /// percentile of how far the surface lies from the part's segment, found by rays cast out from the segment, square to it
+        /// (<see cref="RaySlices"/> x <see cref="RayDirections"/>), against the whole mesh: each ray keeps its first hit, so a hose
+        /// or strap that loops off a limb, beyond the limb's skin, does not count (measuring the vertices each bone weighs most took
+        /// the Stalker's hose loop for a 0.33 m forearm), and armour weighted to another bone (the heavy oni's helmet rides on the
+        /// chest) still counts for the part it covers. The head's length is the first surface straight up from the head bone.
         /// </summary>
         public static PartRadii MeasureParts(GameObject modelPrefab)
         {
@@ -180,66 +182,28 @@ namespace HideNSeek.EditorTools
 
                 var parts = new List<BodyPartShape>();
                 BodyParts.Build(animator, default, 1f, parts);
-                var owner = new Dictionary<Transform, BodyPartShape>();
-                foreach (BodyPartShape part in parts)
-                {
-                    owner[part.StartBone] = part;
-                }
-
-                BodyPartShape torso = parts.Find(p => p.Kind == BodyPartKind.Torso);
                 BodyPartShape headPart = parts.Find(p => p.Kind == BodyPartKind.Head);
-                foreach (HumanBodyBones id in new[] { HumanBodyBones.Spine, HumanBodyBones.Chest, HumanBodyBones.UpperChest, HumanBodyBones.LeftShoulder, HumanBodyBones.RightShoulder })
-                {
-                    Transform bone = animator.GetBoneTransform(id);
-                    if (bone != null && torso != null)
-                    {
-                        owner[bone] = torso;
-                    }
-                }
-
                 Transform neckBone = animator.GetBoneTransform(HumanBodyBones.Neck);
-                if (neckBone != null && headPart != null && neckBone != headPart.StartBone)
-                {
-                    owner[neckBone] = headPart;
-                }
 
-                var samples = new Dictionary<BodyPartShape, List<Vector3>>();
-                foreach (BodyPartShape part in parts)
-                {
-                    samples[part] = new List<Vector3>();
-                }
-
+                var triangles = new List<Vector3>();
                 var baked = new Mesh();
                 foreach (SkinnedMeshRenderer skin in instance.GetComponentsInChildren<SkinnedMeshRenderer>())
                 {
-                    BoneWeight[] weights = skin.sharedMesh.boneWeights;
-                    Transform[] bones = skin.bones;
-                    if (weights.Length == 0)
-                    {
-                        continue;
-                    }
-
                     skin.BakeMesh(baked, true);
                     Vector3[] vertices = baked.vertices;
                     Matrix4x4 toWorld = skin.transform.localToWorldMatrix;
-                    for (int i = 0; i < vertices.Length && i < weights.Length; i++)
+                    var world = new Vector3[vertices.Length];
+                    for (int i = 0; i < vertices.Length; i++)
                     {
-                        BoneWeight w = weights[i];
-                        int best = w.boneIndex0;
-                        float weight = w.weight0;
-                        if (w.weight1 > weight) { best = w.boneIndex1; weight = w.weight1; }
-                        if (w.weight2 > weight) { best = w.boneIndex2; weight = w.weight2; }
-                        if (w.weight3 > weight) { best = w.boneIndex3; }
-                        BodyPartShape part = null;
-                        for (Transform bone = best >= 0 && best < bones.Length ? bones[best] : null; bone != null && part == null; bone = bone.parent)
-                        {
-                            owner.TryGetValue(bone, out part);
-                        }
+                        world[i] = toWorld.MultiplyPoint3x4(vertices[i]);
+                    }
 
-                        if (part != null)
-                        {
-                            samples[part].Add(toWorld.MultiplyPoint3x4(vertices[i]));
-                        }
+                    int[] indices = baked.triangles;
+                    for (int i = 0; i + 2 < indices.Length; i += 3)
+                    {
+                        triangles.Add(world[indices[i]]);
+                        triangles.Add(world[indices[i + 1]]);
+                        triangles.Add(world[indices[i + 2]]);
                     }
                 }
 
@@ -249,9 +213,19 @@ namespace HideNSeek.EditorTools
                 if (headPart != null)
                 {
                     Vector3 up = neckBone != null && neckBone != headPart.StartBone ? (headPart.Start - neckBone.position).normalized : Vector3.up;
-                    foreach (Vector3 v in samples[headPart])
+                    // The crown (the heavy oni's helmet is weighted to the chest, so the head bone's own vertices miss it).
+                    float crown = float.MaxValue;
+                    for (int i = 0; i + 2 < triangles.Count; i += 3)
                     {
-                        headLength = Mathf.Max(headLength, Vector3.Dot(v - headPart.Start, up));
+                        if (RayTriangle(headPart.Start, up, triangles[i], triangles[i + 1], triangles[i + 2], out float distance) && distance < crown)
+                        {
+                            crown = distance;
+                        }
+                    }
+
+                    if (crown <= MaxRayReach)
+                    {
+                        headLength = Mathf.Max(headLength, crown);
                     }
 
                     headPart.TipLocal = headPart.StartBone.InverseTransformVector(up * headLength);
@@ -268,10 +242,7 @@ namespace HideNSeek.EditorTools
                         radius[part.Kind] = list;
                     }
 
-                    foreach (Vector3 v in samples[part])
-                    {
-                        list.Add(DistanceToSegment(v, a, b));
-                    }
+                    FirstHits(a, b, triangles, list);
                 }
 
                 float Of(BodyPartKind kind)
@@ -294,12 +265,99 @@ namespace HideNSeek.EditorTools
             }
         }
 
-        private static float DistanceToSegment(Vector3 p, Vector3 a, Vector3 b)
+        /// <summary>Rays cast from this many points along a part's segment...</summary>
+        public const int RaySlices = 8;
+
+        /// <summary>...each in this many directions square to it.</summary>
+        public const int RayDirections = 24;
+
+        /// <summary>A ray that meets nothing this close (m) has left the body through a gap; it is not counted.</summary>
+        public const float MaxRayReach = 1f;
+
+        /// <summary>For each ray square to the segment a-b, the distance to the first of <paramref name="triangles"/> it meets.</summary>
+        private static void FirstHits(Vector3 a, Vector3 b, List<Vector3> triangles, List<float> hits)
         {
-            Vector3 ab = b - a;
-            float len2 = ab.sqrMagnitude;
-            float t = len2 < 1e-10f ? 0f : Mathf.Clamp01(Vector3.Dot(p - a, ab) / len2);
-            return Vector3.Distance(p, a + ab * t);
+            Vector3 axis = b - a;
+            if (axis.sqrMagnitude < 1e-10f || triangles.Count == 0)
+            {
+                return;
+            }
+
+            // Only triangles near the segment can be a first hit within reach.
+            Bounds near = new Bounds(a, Vector3.zero);
+            near.Encapsulate(b);
+            near.Expand(2f * MaxRayReach);
+            var close = new List<Vector3>();
+            for (int i = 0; i + 2 < triangles.Count; i += 3)
+            {
+                Bounds tri = new Bounds(triangles[i], Vector3.zero);
+                tri.Encapsulate(triangles[i + 1]);
+                tri.Encapsulate(triangles[i + 2]);
+                if (near.Intersects(tri))
+                {
+                    close.Add(triangles[i]);
+                    close.Add(triangles[i + 1]);
+                    close.Add(triangles[i + 2]);
+                }
+            }
+
+            triangles = close;
+            Vector3 side = Vector3.Cross(axis, Mathf.Abs(axis.normalized.y) < 0.9f ? Vector3.up : Vector3.right).normalized;
+            Vector3 other = Vector3.Cross(axis.normalized, side);
+            for (int s = 0; s < RaySlices; s++)
+            {
+                Vector3 origin = a + axis * ((s + 0.5f) / RaySlices);
+                for (int d = 0; d < RayDirections; d++)
+                {
+                    float angle = d * 2f * Mathf.PI / RayDirections;
+                    Vector3 direction = side * Mathf.Cos(angle) + other * Mathf.Sin(angle);
+                    float nearest = float.MaxValue;
+                    for (int i = 0; i + 2 < triangles.Count; i += 3)
+                    {
+                        if (RayTriangle(origin, direction, triangles[i], triangles[i + 1], triangles[i + 2], out float distance) && distance < nearest)
+                        {
+                            nearest = distance;
+                        }
+                    }
+
+                    if (nearest <= MaxRayReach)
+                    {
+                        hits.Add(nearest);
+                    }
+                }
+            }
+        }
+
+        /// <summary>Moller-Trumbore, both faces.</summary>
+        private static bool RayTriangle(Vector3 origin, Vector3 direction, Vector3 v0, Vector3 v1, Vector3 v2, out float distance)
+        {
+            distance = 0f;
+            Vector3 e1 = v1 - v0;
+            Vector3 e2 = v2 - v0;
+            Vector3 p = Vector3.Cross(direction, e2);
+            float det = Vector3.Dot(e1, p);
+            if (Mathf.Abs(det) < 1e-12f)
+            {
+                return false;
+            }
+
+            float inv = 1f / det;
+            Vector3 s = origin - v0;
+            float u = Vector3.Dot(s, p) * inv;
+            if (u < 0f || u > 1f)
+            {
+                return false;
+            }
+
+            Vector3 q = Vector3.Cross(s, e1);
+            float v = Vector3.Dot(direction, q) * inv;
+            if (v < 0f || u + v > 1f)
+            {
+                return false;
+            }
+
+            distance = Vector3.Dot(e2, q) * inv;
+            return distance > 1e-5f;
         }
     }
 }

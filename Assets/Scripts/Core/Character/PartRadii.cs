@@ -5,8 +5,8 @@ namespace HideNSeek.Core
 
     /// <summary>
     /// How thick each part of one model is, in metres at the model's authored size (a scaled model multiplies them). Measured
-    /// from the skinned mesh by <c>BodyMeasure</c> (the 80th percentile of how far the vertices a bone owns lie from its
-    /// segment) and copied here; <c>BodyMeasureTests</c> fail when a model changes and the copy does not (D-039, D-057).
+    /// from the skinned mesh by <c>BodyMeasure</c> (the 80th percentile of the first surface met by rays cast square out
+    /// from the part's segment) and copied here; <c>BodyMeasureTests</c> fail when a model changes and the copy does not (D-039, D-057).
     /// </summary>
     public readonly struct PartRadii
     {
@@ -52,8 +52,8 @@ namespace HideNSeek.Core
         }
 
         // Measured by Hide-N-Seek > Measure Bodies.
-        public static readonly PartRadii Survivor = new PartRadii(0.099f, 0.241f, 0.189f, 0.085f, 0.073f, 0.052f, 0.108f, 0.088f, 0.084f);
-        public static readonly PartRadii HeavyOni = new PartRadii(0.216f, 0.106f, 0.591f, 0.280f, 0.300f, 0.240f, 0.435f, 0.303f, 0.349f);
-        public static readonly PartRadii StalkerOni = new PartRadii(0.121f, 0.260f, 0.231f, 0.162f, 0.326f, 0.067f, 0.157f, 0.071f, 0.079f);
+        public static readonly PartRadii Survivor = new PartRadii(0.097f, 0.241f, 0.193f, 0.090f, 0.069f, 0.045f, 0.111f, 0.088f, 0.066f);
+        public static readonly PartRadii HeavyOni = new PartRadii(0.388f, 0.143f, 0.574f, 0.262f, 0.246f, 0.209f, 0.488f, 0.290f, 0.309f);
+        public static readonly PartRadii StalkerOni = new PartRadii(0.106f, 0.254f, 0.179f, 0.070f, 0.049f, 0.049f, 0.102f, 0.071f, 0.054f);
     }
 }
