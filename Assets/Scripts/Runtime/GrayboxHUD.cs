@@ -456,13 +456,14 @@ namespace HideNSeek
         private readonly System.Collections.Generic.Dictionary<int, GUIStyle> hudStyles = new System.Collections.Generic.Dictionary<int, GUIStyle>();
 
         /// <summary>One line of bitmap-font text in the terminal style; the colour comes from <see cref="GUI.contentColor"/> over a white style.</summary>
-        private void HudText(Rect rect, string text, int units, Color color, TextAnchor anchor = TextAnchor.MiddleLeft)
+        private void HudText(Rect rect, string text, int units, Color color, TextAnchor anchor = TextAnchor.MiddleLeft, bool wrap = false)
         {
-            int key = units * 16 + (int)anchor;
+            int key = units * 16 + (int)anchor + (wrap ? 4096 : 0);
             GUIStyle style;
             if (!hudStyles.TryGetValue(key, out style) || style == null)
             {
                 style = TacticalUI.MakeStyle(units, Color.white, anchor);
+                style.wordWrap = wrap;
                 hudStyles[key] = style;
             }
             style.font = TacticalUI.Font;
@@ -1267,6 +1268,12 @@ namespace HideNSeek
                 return;
             }
 
+            if (UsesTerminalIntermission(Game.Players.Count))
+            {
+                DrawTerminalIntermission(run);
+                return;
+            }
+
             Color old = GUI.color;
             GUI.color = new Color(0.02f, 0.03f, 0.06f, 0.97f);
             GUI.DrawTexture(new Rect(0f, 0f, Screen.width, Screen.height), TacticalUI.WhiteTexture);
@@ -1295,6 +1302,272 @@ namespace HideNSeek
             DrawLoadout(mid);
             DrawPerkStation(right, run);
             DrawAdvanceButton(new Rect(Screen.width * 0.5f - 260f, Screen.height - footer + 12f, 520f, 64f), run);
+        }
+
+        /// <summary>Only one player gets the single-screen terminal summary; two players keep the earlier layout (the two-player version is another branch).</summary>
+        public static bool UsesTerminalIntermission(int playerCount)
+        {
+            return playerCount == 1;
+        }
+
+        public struct IntermissionRects
+        {
+            public Rect Injury, Recovery, Belt, Debrief, Modules, Advance;
+        }
+
+        /// <summary>Pure layout: injury, recovery and belt side by side on top; debrief and modules in a row below; the elevator button last.</summary>
+        public static IntermissionRects IntermissionLayout(Rect screen)
+        {
+            float s = TacticalUI.ScaleFor(screen.height);
+            float m = ChromeInset + 14f * s;
+            float gap = 10f * s;
+            float header = 64f * s;
+            float footer = 52f * s;
+
+            float x = screen.x + m;
+            float w = screen.width - m * 2f;
+            float top = screen.y + m + header;
+            float bodyH = screen.height - m * 2f - header - footer - gap * 2f;
+            float topH = bodyH * 0.5f;
+            float botH = bodyH - topH;
+            float colW = (w - gap * 2f) / 3f;
+
+            IntermissionRects r = new IntermissionRects();
+            r.Injury = new Rect(x, top, colW, topH);
+            r.Recovery = new Rect(x + colW + gap, top, colW, topH);
+            r.Belt = new Rect(x + (colW + gap) * 2f, top, colW, topH);
+            float botY = top + topH + gap;
+            float debriefW = w * 0.36f;
+            r.Debrief = new Rect(x, botY, debriefW, botH);
+            r.Modules = new Rect(x + debriefW + gap, botY, w - debriefW - gap, botH);
+            float btnW = Mathf.Min(520f * s, w);
+            r.Advance = new Rect(screen.center.x - btnW * 0.5f, botY + botH + gap, btnW, footer);
+            return r;
+        }
+
+        /// <summary>Where a body part sits in the diagram drawn inside <paramref name="fig"/> (display only).</summary>
+        internal static Rect FigurePart(Core.BodyPart part, Rect fig)
+        {
+            float x, y, w, h;
+            switch (part)
+            {
+                case Core.BodyPart.Head: x = 0.37f; y = 0f; w = 0.26f; h = 0.15f; break;
+                case Core.BodyPart.Torso: x = 0.30f; y = 0.17f; w = 0.40f; h = 0.36f; break;
+                case Core.BodyPart.ArmLeft: x = 0.08f; y = 0.17f; w = 0.19f; h = 0.36f; break;
+                case Core.BodyPart.ArmRight: x = 0.73f; y = 0.17f; w = 0.19f; h = 0.36f; break;
+                case Core.BodyPart.LegLeft: x = 0.30f; y = 0.56f; w = 0.19f; h = 0.44f; break;
+                default: x = 0.51f; y = 0.56f; w = 0.19f; h = 0.44f; break;
+            }
+            return new Rect(fig.x + fig.width * x, fig.y + fig.height * y, fig.width * w, fig.height * h);
+        }
+
+        /// <summary>The modules already fitted: the latest <see cref="DispCardLimit"/> names, then a +N for the rest.</summary>
+        internal static string RecentModulesText(System.Collections.Generic.IList<Core.CardDefinition> cards)
+        {
+            if (cards == null || cards.Count == 0)
+            {
+                return "--";
+            }
+
+            int first = Mathf.Max(0, cards.Count - DispCardLimit);
+            var sb = new System.Text.StringBuilder();
+            for (int i = first; i < cards.Count; i++)
+            {
+                if (sb.Length > 0) sb.Append("  ");
+                sb.Append("◆ ").Append(cards[i].Name);
+            }
+            if (first > 0) sb.Append("  +").Append(first);
+            return sb.ToString();
+        }
+
+        private void IntermissionPane(Rect r, string title, Color border)
+        {
+            TacticalUI.DrawGlassPanel(r, TacticalUI.BgDark, border);
+            float s = TacticalUI.Scale;
+            HudText(new Rect(r.x + 8f * s, r.y + 4f * s, r.width - 16f * s, 16f * s), title, 1, TacticalUI.PhosphorDim);
+        }
+
+        private void DrawTerminalIntermission(Core.RunState run)
+        {
+            int s = TacticalUI.Scale;
+            Rect screen = new Rect(0f, 0f, Screen.width, Screen.height);
+            Color old = GUI.color;
+            GUI.color = new Color(0.01f, 0.06f, 0.045f, 1f);
+            GUI.DrawTexture(screen, TacticalUI.WhiteTexture);
+            GUI.color = old;
+            TacticalUI.DrawDeviceFrame(new Rect(ChromeInset, ChromeInset, screen.width - ChromeInset * 2f, screen.height - ChromeInset * 2f));
+
+            IntermissionRects r = IntermissionLayout(screen);
+            PlayerRig rig = Game.Players[0];
+            float m = ChromeInset + 14f * s;
+            float lh = (TacticalUI.UnitSize(1) + 4) * s;
+            float fp = TacticalUI.UnitSize(1) * s;
+
+            HudText(new Rect(0f, m, screen.width, 26f * s), "戰備整理室 // 第 " + run.CurrentFloor + " 層突破 // " + run.Difficulty.Name, 2, TacticalUI.Phosphor, TextAnchor.MiddleCenter);
+            string sub = run.CurrentFloor == 1 ? "已解鎖戰術腰帶（4 格背包）" : "前往第 " + (run.CurrentFloor + 1) + " 層";
+            HudText(new Rect(0f, m + 28f * s, screen.width, lh), sub, 1, TacticalUI.TextMuted, TextAnchor.MiddleCenter);
+
+            // Injury: a figure and the lines that go with it.
+            IntermissionPane(r.Injury, "INJURY 傷勢", TacticalUI.PhosphorDim);
+            int injuries = rig.Stamina != null ? Core.InjuryRecords.Read(rig.Stamina.Modifiers).Count : 0;
+            var lines = Core.InjuryMap.Describe(injuries);
+            float figH = Mathf.Min(r.Injury.height - 30f * s, 150f * s);
+            Rect fig = new Rect(r.Injury.x + 12f * s, r.Injury.y + 24f * s, figH * 0.55f, figH);
+            foreach (Core.BodyPart part in System.Enum.GetValues(typeof(Core.BodyPart)))
+            {
+                bool hurt = lines.Exists(l => l.Part == part);
+                Rect pr = FigurePart(part, fig);
+                old = GUI.color;
+                GUI.color = hurt ? new Color(TacticalUI.Notice.r, TacticalUI.Notice.g, TacticalUI.Notice.b, 0.9f) : new Color(TacticalUI.Phosphor.r, TacticalUI.Phosphor.g, TacticalUI.Phosphor.b, 0.18f);
+                GUI.DrawTexture(pr, TacticalUI.WhiteTexture);
+                GUI.color = old;
+            }
+            float tx = fig.xMax + 14f * s;
+            float tw = r.Injury.xMax - tx - 8f * s;
+            float ty = r.Injury.y + 24f * s;
+            if (lines.Count == 0)
+            {
+                HudText(new Rect(tx, ty, tw, lh), "無", 1, TacticalUI.TextMuted);
+                ty += lh;
+            }
+            foreach (Core.InjuryLine line in lines)
+            {
+                HudText(new Rect(tx, ty, tw, lh), Core.InjuryMap.PartName(line.Part) + " 受損 ×" + line.Count, 1, TacticalUI.Notice);
+                ty += lh;
+            }
+            if (lines.Count > 0)
+            {
+                HudText(new Rect(tx, ty, tw, lh), "速度與體力回復下降", 1, TacticalUI.TextMuted);
+                ty += lh;
+            }
+            bool canTreat = run.Difficulty.IntermissionTreatment && injuries > 0;
+            if (canTreat && ty + lh <= r.Injury.yMax)
+            {
+                bool hasInjector = rig.Inventory != null && rig.Inventory.IndexOf(Core.PickupType.MedicalInjector) >= 0;
+                Rect btn = new Rect(tx, ty + 4f * s, tw, lh * 1.3f);
+                if (hasInjector)
+                {
+                    TacticalUI.DrawGlassPanel(btn, TacticalUI.BgCardHover, TacticalUI.Phosphor);
+                    HudText(btn, " [H] 使用急救針劑包紮", 1, TacticalUI.Phosphor);
+                    if (GUI.Button(btn, GUIContent.none, GUIStyle.none))
+                    {
+                        Game.TreatInjuries(rig);
+                    }
+                }
+                else
+                {
+                    HudText(new Rect(tx, ty + 4f * s, tw, lh * 2f), "背包內沒有急救針劑，傷勢會帶到下一層", 1, TacticalUI.TextMuted, TextAnchor.UpperLeft, true);
+                }
+            }
+
+            // Recovery: the real numbers, no promise of a refill.
+            IntermissionPane(r.Recovery, "RECOVERY 恢復", TacticalUI.PhosphorDim);
+            int hp = rig.Health != null ? rig.Health.CurrentHealth : 0;
+            int maxHp = rig.Health != null ? rig.Health.MaxHealth : Core.Vitality.DefaultMax;
+            float staRatio = (rig.Stamina != null && rig.Stamina.Pool != null) ? Mathf.Clamp01(rig.Stamina.Pool.Ratio) : 1f;
+            float ry = r.Recovery.y + 28f * s;
+            float rx = r.Recovery.x + 12f * s;
+            float labW = fp * 2.6f;
+            float barW = fp * 1.09f * 10f;
+            HudText(new Rect(rx, ry, labW, lh), "HP", 1, TacticalUI.Phosphor);
+            TacticalUI.DrawHealthBar(new Rect(rx + labW, ry, barW, lh), maxHp > 0 ? (float)hp / maxHp : 0f, rig.Health != null && rig.Health.IsCritical);
+            HudText(new Rect(rx + labW + barW + fp * 0.5f, ry, fp * 8f, lh), hp + "/" + maxHp, 1, TacticalUI.Phosphor);
+            ry += lh * 1.4f;
+            HudText(new Rect(rx, ry, labW, lh), "STA", 1, TacticalUI.Phosphor);
+            TacticalUI.DrawBar(new Rect(rx + labW, ry, barW, lh), staRatio, TacticalUI.Phosphor);
+            HudText(new Rect(rx + labW + barW + fp * 0.5f, ry, fp * 8f, lh), Mathf.RoundToInt(staRatio * 100f) + "%", 1, TacticalUI.Phosphor);
+            ry += lh * 1.8f;
+            int injectors = 0;
+            if (rig.Inventory != null)
+            {
+                foreach (Core.PickupType t in rig.Inventory.Slots) { if (t == Core.PickupType.MedicalInjector) injectors++; }
+            }
+            HudText(new Rect(rx, ry, r.Recovery.width - 24f * s, lh), "INJECTOR ×" + injectors, 1, injectors > 0 ? TacticalUI.Notice : TacticalUI.TextMuted);
+
+            // Belt: tap two slots to swap; the arrow keys still work.
+            IntermissionPane(r.Belt, "BELT 背包", TacticalUI.PhosphorDim);
+            if (rig.Inventory != null)
+            {
+                Core.PlayerInventory inv = rig.Inventory;
+                float by = r.Belt.y + 24f * s;
+                for (int i = 0; i < Core.PlayerInventory.SlotCount; i++)
+                {
+                    bool unlocked = i < inv.UnlockedSlots;
+                    Core.PickupType item = inv.Slots[i];
+                    bool picked = swapPlayer == 0 && swapSlot == i;
+                    bool inHands = inv.SelectedIndex == i;
+                    Rect row = new Rect(r.Belt.x + 10f * s, by + i * lh * 1.2f, r.Belt.width - 20f * s, lh * 1.1f);
+                    if (picked)
+                    {
+                        old = GUI.color;
+                        GUI.color = new Color(TacticalUI.Notice.r, TacticalUI.Notice.g, TacticalUI.Notice.b, 0.3f);
+                        GUI.DrawTexture(row, TacticalUI.WhiteTexture);
+                        GUI.color = old;
+                    }
+                    string body = !unlocked ? "--" : item == Core.PickupType.None ? "空" : GetItemIcon(item) + " " + Core.TacticalItemInfo.GetName(item);
+                    HudText(row, (inHands && unlocked ? "> " : "  ") + "[" + (i + 1) + "] " + body, 1,
+                        !unlocked || item == Core.PickupType.None ? TacticalUI.TextMuted : TacticalUI.Notice);
+                    if (unlocked && GUI.Button(row, GUIContent.none, GUIStyle.none))
+                    {
+                        ClickSlot(rig, 0, i);
+                    }
+                }
+                float ky = by + Core.PlayerInventory.SlotCount * lh * 1.2f + 4f * s;
+                string keys = KeyPouchText(rig);
+                string hint = "點兩格互換 · [←][→] 移動 · [↑][↓] 選格";
+                GUI.BeginGroup(r.Belt);
+                HudText(new Rect(10f * s, ky - r.Belt.y, r.Belt.width - 20f * s, r.Belt.yMax - ky - 2f * s),
+                    (keys.Length > 0 ? "KEY " + keys + "\n" : "") + hint, 1, TacticalUI.TextMuted, TextAnchor.UpperLeft, true);
+                GUI.EndGroup();
+            }
+
+            // Debrief: one line.
+            IntermissionPane(r.Debrief, "DEBRIEF 戰報", TacticalUI.PhosphorDim);
+            Core.FloorStats stats = Game.Stats;
+            Core.DebriefGrade grade = Core.Debrief.Grade(stats);
+            int mins = Mathf.FloorToInt(stats.Seconds / 60f);
+            int secs = Mathf.FloorToInt(stats.Seconds % 60f);
+            GUI.BeginGroup(r.Debrief);
+            HudText(new Rect(10f * s, 24f * s, r.Debrief.width - 20f * s, r.Debrief.height - 28f * s),
+                "用時 " + mins + ":" + secs.ToString("00") + "  追逐 " + stats.Chases + "  地刺 " + stats.SpikeHits + "  評級 " + grade, 1,
+                grade == Core.DebriefGrade.S ? TacticalUI.Notice : TacticalUI.Phosphor, TextAnchor.UpperLeft, true);
+            GUI.EndGroup();
+
+            // Modules: names only; the picked one opens up.
+            IntermissionPane(r.Modules, "MODULE 模組", TacticalUI.PhosphorDim);
+            float my = r.Modules.y + 22f * s;
+            HudText(new Rect(r.Modules.x + 10f * s, my, r.Modules.width - 20f * s, lh), RecentModulesText(run.ActiveCards), 1, TacticalUI.TextMuted);
+            my += lh * 1.2f;
+            var draft = run.CurrentDraft;
+            for (int i = 0; i < draft.Count; i++)
+            {
+                Rect row = new Rect(r.Modules.x + 10f * s, my, r.Modules.width - 20f * s, lh * 1.1f);
+                bool picked = run.PendingDraftIndex == i;
+                if (picked)
+                {
+                    old = GUI.color;
+                    GUI.color = new Color(TacticalUI.Phosphor.r, TacticalUI.Phosphor.g, TacticalUI.Phosphor.b, 0.85f);
+                    GUI.DrawTexture(row, TacticalUI.WhiteTexture);
+                    GUI.color = old;
+                }
+                HudText(row, (picked ? "> " : "  ") + "[" + (i + 1) + "] " + draft[i].Name, 1, picked ? new Color(0.01f, 0.06f, 0.045f, 1f) : TacticalUI.Phosphor);
+                if (GUI.Button(row, GUIContent.none, GUIStyle.none))
+                {
+                    Game.PickPerk(i);
+                }
+                my += lh * 1.2f;
+            }
+            if (my < r.Modules.yMax)
+            {
+                string detail = run.HasPendingDraft
+                    ? run.CurrentDraft[run.PendingDraftIndex].Description + "\n" + SynergyText(run).Split('\n')[1]
+                    : "選一張模組以預覽";
+                GUI.BeginGroup(r.Modules);
+                HudText(new Rect(10f * s, my - r.Modules.y, r.Modules.width - 20f * s, r.Modules.yMax - my - 2f * s), detail, 1, TacticalUI.TextMuted, TextAnchor.UpperLeft, true);
+                GUI.EndGroup();
+            }
+
+            DrawAdvanceButton(r.Advance, run);
         }
 
         private void DrawDebrief(Rect rect)
