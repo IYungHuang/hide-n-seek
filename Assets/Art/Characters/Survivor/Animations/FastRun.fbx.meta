@@ -32,8 +32,8 @@ ModelImporter:
     clipAnimations:
     - serializedVersion: 16
       name: FastRun
-      takeName: mixamo.com
-      internalID: -203655887218126122
+      takeName: Scene
+      internalID: -623603649343465320
       firstFrame: 0
       lastFrame: 16
       wrapMode: 0

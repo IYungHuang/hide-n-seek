@@ -22,6 +22,16 @@ namespace HideNSeek
 
         public Camera Camera => near;
 
+        /// <summary>
+        /// Extra pull-back of the hands camera (metres) on top of <see cref="HandCameraBack"/>, set by <see cref="PlayerBodyView"/>
+        /// while sprinting: the fists swing to the chin, just under a 60-degree view from the eye; drawn from a little further
+        /// back they show at the bottom edge. Only the owner's hands layer is drawn this way; everyone else sees the body as it is.
+        /// </summary>
+        public float HandsBack;
+
+        /// <summary>Extra drop of the hands camera (metres) while sprinting, with <see cref="HandsBack"/>: the fists swing to the chin, below a 60-degree view.</summary>
+        public float HandsDown;
+
         /// <summary>Draws this player's forearms and held item (layer <see cref="GrayboxLayers.SelfHands"/> + index).</summary>
         public Camera HandsCamera => hands;
 
@@ -85,6 +95,7 @@ namespace HideNSeek
             near.enabled = false; // drawn by the main camera's post effect, inside its frame, never on its own
             near.fieldOfView = main.fieldOfView;
             hands.enabled = false;
+            hands.transform.localPosition = new Vector3(0f, -HandsDown, -(HandCameraBack + HandsBack));
             hands.fieldOfView = HandFov;
             hands.aspect = main.aspect;
         }

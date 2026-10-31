@@ -623,7 +623,7 @@ namespace HideNSeek.Tests
             ArmPoseSet set = Resources.Load<ArmPoseSet>(ArmPoseSet.ResourceName);
             Assert.IsNotNull(set, "SurvivorImport bakes the poses into Resources");
             var bothArms = new System.Collections.Generic.HashSet<string> { "push", "aim", "push_far", "push_pulled", "aim_start", "aim_release" };
-            Assert.AreEqual(12, set.Poses.Length);
+            Assert.AreEqual(20, set.Poses.Length, "twelve item / push / aim takes and the eight sprint takes");
             foreach (string name in new[] { "flashlight", "push", "syringe", "canister", "bar", "penknife", "card", "aim", "push_far", "push_pulled", "aim_start", "aim_release" })
             {
                 ArmPoseSet.Pose pose = set.Find(name);
@@ -759,6 +759,159 @@ namespace HideNSeek.Tests
 
                 Assert.GreaterOrEqual(visible, 1, "a boot is in view ahead while sliding, pitch " + pitch);
             }
+        }
+
+        // ---- sprint fists ----
+
+        private bool InView(string hand, out Vector3 view)
+        {
+            // The fist (middle finger's knuckle), as the owner's hands camera frames it (pulled back while sprinting).
+            Camera hands = rig.Camera.GetComponentInChildren<ViewmodelCamera>().HandsCamera;
+            view = hands.WorldToViewportPoint(rig.BodyView.Bone(hand == "R" ? HumanBodyBones.RightMiddleProximal : HumanBodyBones.LeftMiddleProximal).position);
+            return view.z > 0f && view.x >= 0f && view.x <= 1f && view.y >= 0f && view.y <= 1f;
+        }
+
+        private IEnumerator Sprint(float settle)
+        {
+            yield return RunUp();
+            input.Current.MoveY = 1f;
+            input.Current.Sprint = true;
+            yield return Seconds(settle);
+        }
+
+        [UnityTest]
+        public IEnumerator SprintingWithEmptyHandsPumpsTheFistsIntoViewAlternately()
+        {
+            yield return Load(1);
+            yield return Sprint(1.2f);
+            PlayerBodyView body = rig.BodyView;
+            Assert.AreEqual(PlayerBodyView.ArmPose.Sprint, body.Pose);
+            Assert.AreEqual(1f, body.BothPoseWeight, 1e-3f, "both arms are posed");
+            Assert.AreEqual(0f, body.RightPoseWeight, 1e-3f);
+            int frames = 0, right = 0, left = 0, both = 0;
+            float topR = -9f, topL = -9f;
+            float until = Time.time + 1f;
+            while (Time.time < until)
+            {
+                yield return null;
+                frames++;
+                bool r = InView("R", out Vector3 rv);
+                bool l = InView("L", out Vector3 lv);
+                topR = Mathf.Max(topR, rv.y);
+                topL = Mathf.Max(topL, lv.y);
+                right += r ? 1 : 0;
+                left += l ? 1 : 0;
+                both += r && l ? 1 : 0;
+            }
+
+            Debug.Log("FISTLOG highest fist in hands view: right " + topR.ToString("F2") + " left " + topL.ToString("F2") + ", frames in view right " + right + " left " + left + " both " + both + " of " + frames);
+            Assert.Greater(right, 3, "the right fist comes into view");
+            Assert.Greater(left, 3, "the left fist comes into view");
+            Assert.Less(both, frames / 2, "alternately: both fists are rarely up at once (" + both + " of " + frames + ")");
+        }
+
+        [UnityTest]
+        public IEnumerator WalkingAndRunningHaveNoArmPose()
+        {
+            yield return Load(1);
+            yield return RunUp();
+            PlayerBodyView body = rig.BodyView;
+            input.Current.MoveY = 1f;
+            input.Current.Walk = true;
+            for (int i = 0; i < 40; i++)
+            {
+                yield return null;
+                Assert.AreEqual(0f, body.PoseWeight, 1e-4f, "walking");
+                Assert.AreEqual(PlayerBodyView.ArmPose.None, body.Pose);
+            }
+
+            input.Current.Walk = false;
+            yield return Seconds(0.8f);
+            Assert.AreEqual(Gait.Run, rig.Controller.CurrentGait);
+            for (int i = 0; i < 40; i++)
+            {
+                yield return null;
+                Assert.AreEqual(0f, body.PoseWeight, 1e-4f, "running");
+                Assert.AreEqual(PlayerBodyView.ArmPose.None, body.Pose);
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator AnItemBeatsTheSprintFistsAndASlideEndsThem()
+        {
+            yield return Load(1);
+            yield return RunUp();
+            Vector3 runStart = rig.transform.position;
+            input.Current.MoveY = 1f;
+            input.Current.Sprint = true;
+            yield return Seconds(1.2f);
+            PlayerBodyView body = rig.BodyView;
+            Assert.AreEqual(PlayerBodyView.ArmPose.Sprint, body.Pose);
+            rig.Inventory.Slot = PickupType.DecoyBeacon;
+            yield return Seconds(0.5f);
+            Assert.AreEqual(PlayerBodyView.ArmPose.Canister, body.Pose, "the item pose, not the sprint");
+            Assert.AreEqual(1f, body.RightPoseWeight, 1e-3f);
+            Assert.AreEqual(0f, body.BothPoseWeight, 1e-3f, "the left arm is back with the clip");
+            rig.Inventory.Slot = PickupType.None;
+            // Back to the far wall's start so the sprint has room for the rest of the test.
+            rig.Controller.Teleport(runStart);
+            Physics.SyncTransforms();
+            yield return Seconds(1.5f);
+            Assert.AreEqual(PlayerBodyView.ArmPose.Sprint, body.Pose, "empty hands, still sprinting");
+            Assert.AreEqual(1f, body.BothPoseWeight, 1e-3f);
+
+            input.Current.Crouch = true;
+            yield return Seconds(0.1f);
+            Assert.IsTrue(rig.Controller.IsSliding);
+            yield return Seconds(0.4f);
+            Assert.AreEqual(0f, body.BothPoseWeight, 1e-3f, "no sprint fists in a slide");
+            Assert.AreEqual(0f, body.PoseWeight, 1e-3f);
+        }
+
+        [UnityTest]
+        public IEnumerator TheSprintPhaseLinesUpWithTheLegs()
+        {
+            yield return Load(1);
+            yield return Sprint(1.2f);
+            PlayerBodyView body = rig.BodyView;
+            Assert.AreEqual(1f, body.BothPoseWeight, 1e-3f);
+            PlayerBodyView.ProbeSprintPhase = true;
+            var clip = new System.Collections.Generic.List<float>();
+            var posed = new System.Collections.Generic.List<float>();
+            try
+            {
+                for (int i = 0; i < 90; i++)
+                {
+                    yield return null;
+                    clip.Add(body.ProbeAnimatedHandForward);
+                    posed.Add(body.ProbePosedHandForward);
+                }
+            }
+            finally
+            {
+                PlayerBodyView.ProbeSprintPhase = false;
+            }
+
+            float meanA = 0f, meanB = 0f;
+            for (int i = 0; i < clip.Count; i++)
+            {
+                meanA += clip[i];
+                meanB += posed[i];
+            }
+
+            meanA /= clip.Count;
+            meanB /= clip.Count;
+            float cov = 0f, varA = 0f, varB = 0f;
+            for (int i = 0; i < clip.Count; i++)
+            {
+                cov += (clip[i] - meanA) * (posed[i] - meanB);
+                varA += (clip[i] - meanA) * (clip[i] - meanA);
+                varB += (posed[i] - meanB) * (posed[i] - meanB);
+            }
+
+            float correlation = cov / Mathf.Sqrt(varA * varB);
+            Debug.Log("SPRINTCORR " + correlation.ToString("F3") + " clip range " + Mathf.Min(clip.ToArray()).ToString("F3") + ".." + Mathf.Max(clip.ToArray()).ToString("F3") + " posed range " + Mathf.Min(posed.ToArray()).ToString("F3") + ".." + Mathf.Max(posed.ToArray()).ToString("F3"));
+            Assert.Greater(correlation, 0.5f, "the fists pump in step with the legs (correlation of the right hand's forward reach)");
         }
 
         [UnityTest]
@@ -932,10 +1085,65 @@ namespace HideNSeek.Tests
                 maxHandError = Mathf.Max(maxHandError, (RightHandInCamera() - rig.BodyView.RightHandTarget).magnitude);
             }
 
-            Debug.Log("SWAYLOG fromRest " + maxFromRest + " range " + (maxAngle - minAngle) + " handError " + maxHandError);
+            Debug.Log("SWAYLOG lean " + SpineLean().ToString("F1") + " fromRest " + maxFromRest + " range " + (maxAngle - minAngle) + " handError " + maxHandError);
             Assert.Greater(maxFromRest, 0.5f, "the spine is not locked at the rig's rest");
             Assert.Greater(maxAngle - minAngle, 0.3f, "and it moves over a stride");
-            Assert.Less(maxHandError, 0.05f, "while the right hand stays near its authored place in the view");
+            // Foot IK on the clips (2026-10-31) deepens the walking lean (about 7 degrees); the hand drifts up to ~0.08 m with it.
+            Assert.Less(maxHandError, 0.09f, "while the right hand stays near its authored place in the view");
+        }
+
+        /// <summary>Degrees the neck leans forward of the hips (the whole trunk), in the body's own up/forward plane (what a teammate sees).</summary>
+        private float SpineLean()
+        {
+            Transform hips = rig.BodyView.Hips;
+            Transform neck = rig.BodyView.Bone(HumanBodyBones.Neck);
+            Vector3 v = neck.position - hips.position;
+            return Mathf.Atan2(Vector3.Dot(v, rig.transform.forward), Vector3.Dot(v, Vector3.up)) * Mathf.Rad2Deg;
+        }
+
+        [UnityTest]
+        public IEnumerator TheSprintingTorsoLeansForwardAndTheFistsStayNearTheirPlace()
+        {
+            yield return Load(1);
+            yield return Sprint(1.2f);
+            PlayerBodyView body = rig.BodyView;
+            Assert.AreEqual(PlayerBodyView.ArmPose.Sprint, body.Pose);
+            Assert.AreEqual(1f, body.LeanBlend, 1e-3f);
+            float minLean = 999f, maxLean = -999f, sumLean = 0f, maxRight = 0f, maxLeft = 0f, lowestFoot = 9f, footsLowest = 0f, maxLift = -9f, headDrop = 0f, headAhead = 0f;
+            for (int i = 0; i < 60; i++)
+            {
+                yield return null;
+                float lean = SpineLean();
+                minLean = Mathf.Min(minLean, lean);
+                maxLean = Mathf.Max(maxLean, lean);
+                sumLean += lean;
+                Transform cam = rig.Camera.transform;
+                maxRight = Mathf.Max(maxRight, (cam.InverseTransformPoint(body.Bone(HumanBodyBones.RightHand).position) - body.RightHandTarget).magnitude);
+                maxLeft = Mathf.Max(maxLeft, (cam.InverseTransformPoint(body.Bone(HumanBodyBones.LeftHand).position) - body.LeftHandTarget).magnitude);
+                float floorY = rig.transform.position.y;
+                lowestFoot = Mathf.Min(lowestFoot, Mathf.Min(body.Bone(HumanBodyBones.LeftFoot).position.y, body.Bone(HumanBodyBones.RightFoot).position.y) - floorY);
+                footsLowest += Mathf.Min(body.Bone(HumanBodyBones.LeftFoot).position.y, body.Bone(HumanBodyBones.RightFoot).position.y) - floorY;
+                maxLift = Mathf.Max(maxLift, body.transform.position.y - floorY);
+
+                headDrop += rig.Camera.transform.position.y - body.Bone(HumanBodyBones.Head).position.y;
+                headAhead += rig.Camera.transform.InverseTransformPoint(body.Bone(HumanBodyBones.Head).position).z;
+            }
+
+            Debug.Log("FEETLOG lowest ankle above floor " + lowestFoot.ToString("F3") + " mean lower ankle " + (footsLowest / 60f).ToString("F3") + " max body lift " + maxLift.ToString("F3") + " mean head below lens " + (headDrop / 60f).ToString("F3") + " head z in cam " + (headAhead / 60f).ToString("F3"));
+            Debug.Log("LEANLOG sprint lean " + minLean.ToString("F1") + ".." + maxLean.ToString("F1") + " deg mean " + (sumLean / 60f).ToString("F1") + ", hand error right " + maxRight.ToString("F3") + " left " + maxLeft.ToString("F3"));
+            Assert.GreaterOrEqual(sumLean / 60f, 5f, "the trunk leans forward of the hips on average while sprinting (it swings over a stride)");
+            // The ankle bone stands 0.12-0.14 m above the floor with the sole flat (measured standing).
+            Assert.Less(lowestFoot, 0.16f, "the feet come down to the floor (the body is not lifted while sprinting)");
+            Assert.AreEqual(0.10f, headDrop / 60f, 0.05f, "the eyes come down with the sprinting head (0.10 m above the head bone, as standing)");
+        }
+
+        [UnityTest]
+        public IEnumerator TheTorsoIsBracedWhileStandingStillWithAnItem()
+        {
+            yield return Load(1);
+            rig.Inventory.Slot = PickupType.SmokeGrenade;
+            yield return Seconds(1.0f);
+            Assert.AreEqual(0f, rig.BodyView.LeanBlend, 1e-3f, "no lean without moving");
         }
 
         [UnityTest]

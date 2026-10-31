@@ -478,6 +478,81 @@ namespace HideNSeek.Tests
         }
 
         [UnityTest]
+        public IEnumerator SprintShots()
+        {
+            yield return Load(1);
+            yield return RunUp(rig);
+            input.Current.MoveY = 1f;
+            input.Current.Sprint = true;
+            yield return Seconds(1.2f);
+            // Eight shots evenly spaced over one stride (the stride phase passes 0, 1/8, ... 7/8).
+            float last = rig.BodyView.StridePhase;
+            int next = 0;
+            while (next < 8)
+            {
+                yield return null;
+                float phase = rig.BodyView.StridePhase;
+                bool wrapped = phase < last - 0.5f;
+                if (next == 0 ? wrapped : phase >= next / 8f)
+                {
+                    Shot(rig, "own_sprint_" + next + "_phase" + (int)(phase * 100f));
+                    next++;
+                }
+
+                last = phase;
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator SprintMateShots()
+        {
+            yield return Load(2);
+            PlayerRig one = GrayboxGame.Instance.Players[0];
+            PlayerRig two = GrayboxGame.Instance.Players[1];
+            one.Controller.InputSource = input;
+            Room room = GrayboxGame.Instance.Map.Nearest(one.transform.position);
+            Vector3 center = new Vector3(room.Center.x, one.transform.position.y, room.Center.z);
+            one.Controller.Teleport(center - Vector3.forward * 5.5f + Vector3.up * 0.05f);
+            one.transform.rotation = Quaternion.LookRotation(Vector3.forward, Vector3.up);
+            two.Controller.Teleport(center + Vector3.right * 3f + Vector3.up * 0.05f);
+            Physics.SyncTransforms();
+            yield return Seconds(0.7f);
+            input.Current.MoveY = 1f;
+            input.Current.Sprint = true;
+            yield return Seconds(1.6f);
+            for (int i = 0; i < 6; i++)
+            {
+                Vector3 toRunner = one.transform.position - two.transform.position;
+                two.transform.rotation = Quaternion.LookRotation(new Vector3(toRunner.x, 0f, toRunner.z), Vector3.up);
+                yield return null;
+                Shot(two, "mate_sprint_" + i);
+                int others = ~(1 << GrayboxLayers.SelfBody) & ~(1 << (GrayboxLayers.SelfBody + 1));
+                Vector3 mid = one.transform.position + Vector3.up * 0.9f;
+                ShotFrom(mid + Vector3.right * 3.2f, mid, "mate_sprint_side_" + i, others);
+                ShotFrom(mid - Vector3.right * 3.2f, mid, "mate_sprint_lside_" + i, others);
+                yield return Seconds(0.09f); // six shots over one stride (about 0.53 s), so both feet go through every phase
+            }
+
+            // A walker holding an item.
+            one.Controller.Teleport(center - Vector3.forward * 5.5f + Vector3.up * 0.05f);
+            Physics.SyncTransforms();
+            one.Inventory.Slot = PickupType.SmokeGrenade;
+            input.Current.Sprint = false;
+            yield return Seconds(1.2f);
+            for (int i = 0; i < 2; i++)
+            {
+                Vector3 toRunner = one.transform.position - two.transform.position;
+                two.transform.rotation = Quaternion.LookRotation(new Vector3(toRunner.x, 0f, toRunner.z), Vector3.up);
+                yield return null;
+                Shot(two, "mate_walk_canister_" + i);
+                int others = ~(1 << GrayboxLayers.SelfBody) & ~(1 << (GrayboxLayers.SelfBody + 1));
+                Vector3 mid = one.transform.position + Vector3.up * 0.9f;
+                ShotFrom(mid + Vector3.right * 3.2f, mid, "mate_walk_canister_side_" + i, others);
+                yield return Seconds(0.09f);
+            }
+        }
+
+        [UnityTest]
         public IEnumerator MateWithItems()
         {
             yield return Load(2);

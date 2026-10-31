@@ -51,11 +51,12 @@ namespace HideNSeek.Tests
         private IEnumerator Record(int frames, Sample[] result)
         {
             Sample s = new Sample { MinX = float.MaxValue, MaxX = float.MinValue, MinY = float.MaxValue, MaxY = float.MinValue };
-            Vector3 prev = bob.Pivot.localPosition;
+            // The sprint's eye drop (the eyes following the crouched, leaning body) is a posture, not sway: added back.
+            Vector3 prev = bob.Pivot.localPosition + Vector3.up * bob.EyeDrop;
             for (int i = 0; i < frames; i++)
             {
                 yield return null;
-                Vector3 p = bob.Pivot.localPosition;
+                Vector3 p = bob.Pivot.localPosition + Vector3.up * bob.EyeDrop;
                 Assert.IsFalse(float.IsNaN(p.x) || float.IsNaN(p.y) || float.IsNaN(p.z), "no NaN");
                 Assert.IsFalse(float.IsNaN(bob.Pivot.localRotation.x), "no NaN rotation");
                 Vector3 bobbed = p - (player.Cam.transform.localPosition - bob.Pivot.localRotation * player.Cam.transform.localPosition);

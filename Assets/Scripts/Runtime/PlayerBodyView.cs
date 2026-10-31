@@ -16,19 +16,32 @@ namespace HideNSeek
     public sealed class PlayerBodyView : MonoBehaviour, ICharacterView
     {
         /// <summary>What the hands are doing; every mode but None puts the right hand somewhere on purpose.</summary>
-        public enum HandMode { None, Hold, Flashlight, Aim, Push }
+        public enum HandMode { None, Hold, Flashlight, Aim, Push, Sprint }
 
         /// <summary>
         /// The twelve authored arm poses (<c>ArmPoses.fbx</c>). Push, Aim and their variants pose both arms, the others only the right.
         /// PushFar / PushPulled / AimStart are blend ends of Push and Aim (never the <see cref="Pose"/> itself); AimRelease is the throw.
         /// </summary>
-        public enum ArmPose { None, Flashlight, Push, Syringe, Canister, Bar, Penknife, Card, Aim, PushFar, PushPulled, AimStart, AimRelease }
+        public enum ArmPose { None, Flashlight, Push, Syringe, Canister, Bar, Penknife, Card, Aim, PushFar, PushPulled, AimStart, AimRelease, Sprint, Sprint0, Sprint1, Sprint2, Sprint3, Sprint4, Sprint5, Sprint6, Sprint7 }
+
+        /// <summary>
+        /// Sprint with empty hands pumps both fists up into the bottom of the view. The eight takes <c>sprint_0</c>..<c>sprint_7</c> are the
+        /// arm pose at frame 1 + 2k of the 17-frame FastRun clip (a cycle of 16 frames), so take k is the stride phase
+        /// <see cref="SprintPhase"/>(k) = (1 + 2k) / 16; <see cref="ArmPose.Sprint"/> itself has no take: it is sampled between neighbours.
+        /// </summary>
+        public const int SprintPoseCount = 8;
+
+        public static float SprintPhase(int k) => (1f + 2f * k) / 16f;
+
+        /// <summary>Sprint shows once the body is this fast (m/s) and stays until it falls below the exit speed.</summary>
+        public const float SprintEnterSpeed = 5.0f;
+        public const float SprintExitSpeed = 4.0f;
 
         /// <summary>
         /// How much of the hand's authored place in the view is kept against the walk sway of the animated torso (0 = hands ride the
         /// torso, 1 = hands nailed to the view). The rest of the sway shows in the hands.
         /// </summary>
-        public const float HandPinWeight = 0.7f;
+        public const float HandPinWeight = 0.9f;
 
         private const float PulledSeconds = 0.3f;
 
@@ -117,9 +130,19 @@ namespace HideNSeek
             public readonly Quaternion?[] Rotation = new Quaternion?[PoseCount];
         }
 
-        private const int PoseCount = 13;
+        private const int PoseCount = 22;
         private readonly System.Collections.Generic.List<ArmBone> armBones = new System.Collections.Generic.List<ArmBone>();
         private ArmPose previousPose;
+        private float stridePhase;
+        private float leanBlend;
+
+        /// <summary>Planar speed (m/s) from which the torso takes the clip's full forward lean while an arm pose is up.</summary>
+        public const float FullLeanSpeed = 1f;
+        private const float LeanBlendSeconds = 0.2f;
+
+        /// <summary>How much of the animation's lean the torso has right now (0 = authored upright torso, 1 = the clip's).</summary>
+        public float LeanBlend => leanBlend;
+        private bool sprintOn;
         private float crossFade = 1f;
 
         private CharacterPose pose;
@@ -482,11 +505,26 @@ namespace HideNSeek
             }
 
             transform.localRotation = facing;
+            ReadStridePhase();
+            Transform probeHand = null;
+            Transform probeChest = null;
+            if (ProbeSprintPhase)
+            {
+                probeHand = animator.GetBoneTransform(HumanBodyBones.RightHand);
+                probeChest = animator.GetBoneTransform(HumanBodyBones.Chest) ?? animator.GetBoneTransform(HumanBodyBones.Spine);
+                ProbeAnimatedHandForward = Vector3.Dot(probeHand.position - probeChest.position, rig.transform.forward);
+            }
+
             // Pass one: the arms posed on a torso at rest. That fixes where the head sits against the lens and where the hands are
             // in the view (the authored drafts); pass two below lets the torso move with the animation.
             SnapshotAnimated();
             ApplyArmPose(true);
             ApplyAimOffset();
+            if (probeHand != null)
+            {
+                ProbePosedHandForward = Vector3.Dot(probeHand.position - probeChest.position, rig.transform.forward);
+            }
+
             Transform floor = rig.transform;
             float dt = Time.deltaTime;
             // In a slide the bent knee rises toward the lens: hang the body further back so the view clears it and looks down the shins to the boots.
@@ -496,7 +534,8 @@ namespace HideNSeek
             Vector3 desired = floor.position + Vector3.up * (eyeHeight - HeadBelowEye) - floor.forward * back;
             // With a pose up the head hangs where the approved drafts had it from the eye: 0.10 m below and 0.17 m behind it,
             // measured in the camera's own frame so the torso tilting with the pitch keeps the hands where they are in the view.
-            Vector3 posed = cam.position + cam.rotation * new Vector3(0f, -HeadBelowEye, -PoseBackOffset);
+            // Measured from the lens before the sprint's eye drop (which follows this very head; see FollowSprintHead).
+            Vector3 posed = cam.position + Vector3.up * eyeDrop + cam.rotation * new Vector3(0f, -HeadBelowEye, -PoseBackOffset);
             desired = Vector3.Lerp(desired, posed, PoseWeight);
 
             // Where the animation holds the head against the body root, in the body's own frame.
@@ -518,7 +557,8 @@ namespace HideNSeek
             headPlaced = true;
             Vector3 offset = transform.rotation * headFromRoot;
             // Never lifted, except a little while a pose is up: tilting the torso with a steep look would otherwise pull the head off the lens.
-            float y = Mathf.Clamp(desired.y - offset.y, floor.position.y - MaxDrop, floor.position.y + PoseMaxLift * PoseWeight);
+            // Only standing still: on the move a lift leaves the feet treading air (the hands are pinned to the view anyway).
+            float y = Mathf.Clamp(desired.y - offset.y, floor.position.y - MaxDrop, floor.position.y + PoseMaxLift * PoseWeight * (1f - leanBlend));
             transform.position = new Vector3(desired.x - offset.x, y, desired.z - offset.z);
 
             if (PoseActive)
@@ -526,12 +566,23 @@ namespace HideNSeek
                 // Pass two: hips, spine and chest go back to the animation (the pitch offset still on top), the arms are posed again
                 // and each posed hand is pulled most of the way back to where pass one had it in the view.
                 CaptureHandTargets();
+                Vector3 headAtLens = head.position;
                 RestoreAnimatedTorso();
                 ApplyArmPose(false);
                 ApplyAimOffset();
+                if (Pose == ArmPose.Sprint)
+                {
+                    // The sprint's deep lean tips the head well ahead of the lens, which would leave the eyes behind the head and
+                    // the arms swinging past in front of them: slide the body back so the head stays where pass one had it (level
+                    // only; the eyes come down to the head through FollowSprintHead).
+                    Vector3 drift = headAtLens - head.position;
+                    transform.position += new Vector3(drift.x, 0f, drift.z);
+                }
+
                 SolveHands();
             }
 
+            FollowSprintHead(cam, dt);
             SwitchArmsLayer();
             clipBlock ??= new MaterialPropertyBlock();
             selfRenderer.GetPropertyBlock(clipBlock);
@@ -548,12 +599,43 @@ namespace HideNSeek
             }
             else
             {
-                clipBlock.SetFloat("_EyeClip", 0f);
+                // Item poses keep the whole hand (the flashlight sits by the cheek); the sprint swing brings a sleeve past the lens.
+                clipBlock.SetFloat("_EyeClip", Pose == ArmPose.Sprint ? EyeClipRadius : 0f);
                 armsRenderer.SetPropertyBlock(clipBlock);
             }
 
+            UndoFootRetargetPitch();
             UpdateHeld();
         }
+
+        /// <summary>
+        /// Humanoid retargeting from the Mixamo clip skeletons onto this model tips both ankles toes-down by a fixed angle
+        /// (measured 2026-10-31, standing idle with the states' foot IK on: source 57.8/73.0 degrees shin-to-foot, in game
+        /// 44.5/61.3 left/right). Put it back
+        /// about each ankle, so every clip's feet show at the angle the clip has. Look only.
+        /// </summary>
+        private void UndoFootRetargetPitch()
+        {
+            for (int side = 0; side < 2; side++)
+            {
+                Transform shin = animator.GetBoneTransform(side == 0 ? HumanBodyBones.LeftLowerLeg : HumanBodyBones.RightLowerLeg);
+                Transform foot = animator.GetBoneTransform(side == 0 ? HumanBodyBones.LeftFoot : HumanBodyBones.RightFoot);
+                Transform toes = animator.GetBoneTransform(side == 0 ? HumanBodyBones.LeftToes : HumanBodyBones.RightToes);
+                if (shin == null || foot == null || toes == null)
+                {
+                    continue;
+                }
+
+                Vector3 axis = Vector3.Cross(foot.position - shin.position, toes.position - foot.position);
+                if (axis.sqrMagnitude > 1e-8f)
+                {
+                    foot.rotation = Quaternion.AngleAxis(FootRetargetPitch, axis.normalized) * foot.rotation;
+                }
+            }
+        }
+
+        /// <summary>How far retargeting tips the ankles toes-down (degrees), undone in <see cref="UndoFootRetargetPitch"/>.</summary>
+        public const float FootRetargetPitch = 12.5f;
 
         // ---- arm poses ----
 
@@ -582,7 +664,26 @@ namespace HideNSeek
                 return HandMode.Flashlight;
             }
 
-            return slot != PickupType.None ? HandMode.Hold : HandMode.None;
+            if (slot != PickupType.None)
+            {
+                return HandMode.Hold;
+            }
+
+            return SprintShowing() ? HandMode.Sprint : HandMode.None;
+        }
+
+        /// <summary>Fast gait, actually moving fast, on two feet (not crouched, not sliding); with a little hysteresis on the speed.</summary>
+        private bool SprintShowing()
+        {
+            if (controller == null || controller.CurrentGait != Gait.Sprint || controller.Posture != Posture.Stand || controller.IsSliding)
+            {
+                sprintOn = false;
+                return false;
+            }
+
+            float speed = controller.PlanarVelocity.magnitude;
+            sprintOn = speed >= (sprintOn ? SprintExitSpeed : SprintEnterSpeed);
+            return sprintOn;
         }
 
         /// <summary>The pose a hand mode plays: flashlight / push / aim by mode, a held item by its grip.</summary>
@@ -593,6 +694,7 @@ namespace HideNSeek
                 case HandMode.Push: return ArmPose.Push;
                 case HandMode.Aim: return thrown ? ArmPose.AimRelease : ArmPose.Aim;
                 case HandMode.Flashlight: return ArmPose.Flashlight;
+                case HandMode.Sprint: return ArmPose.Sprint;
                 case HandMode.Hold:
                     switch (grip)
                     {
@@ -675,6 +777,9 @@ namespace HideNSeek
             }
 
             Mode = ReadMode();
+            float planarSpeed = controller != null ? controller.PlanarVelocity.magnitude : 0f;
+            float leanWanted = Mode == HandMode.Push ? 0f : Mathf.Clamp01(planarSpeed / FullLeanSpeed);
+            leanBlend = Mathf.MoveTowards(leanBlend, leanWanted, dt / LeanBlendSeconds);
             Grip = WantedGrip();
             ArmPose wanted = PoseFor(Mode, Grip, !aim.IsAiming);
             UpdatePoseDrivers(dt, aim);
@@ -696,7 +801,7 @@ namespace HideNSeek
             }
 
             bool active = wanted != ArmPose.None;
-            bool bothArms = wanted == ArmPose.Push || wanted == ArmPose.Aim || wanted == ArmPose.AimRelease;
+            bool bothArms = wanted == ArmPose.Push || wanted == ArmPose.Aim || wanted == ArmPose.AimRelease || wanted == ArmPose.Sprint;
             float blend = dt > 0f ? dt / IkBlendSeconds : 1f;
             rightWeight = Mathf.MoveTowards(rightWeight, active && !bothArms ? 1f : 0f, blend);
             bothWeight = Mathf.MoveTowards(bothWeight, bothArms ? 1f : 0f, blend);
@@ -735,6 +840,22 @@ namespace HideNSeek
         /// <summary>The local rotation a bone takes in a pose; the push and the aim are blends of their end takes.</summary>
         private Quaternion? Sample(ArmBone arm, ArmPose kind)
         {
+            if (kind == ArmPose.Sprint)
+            {
+                // Cyclic between the two takes around the stride phase (take k sits at phase (1 + 2k) / 16, so they are 1/8 apart).
+                float u = SprintPhase01(stridePhase) * SprintPoseCount - 0.5f;
+                int k0 = Mathf.FloorToInt(u);
+                float t = u - k0;
+                Quaternion? a = arm.Rotation[(int)ArmPose.Sprint0 + ((k0 % SprintPoseCount) + SprintPoseCount) % SprintPoseCount];
+                Quaternion? b = arm.Rotation[(int)ArmPose.Sprint0 + (((k0 + 1) % SprintPoseCount) + SprintPoseCount) % SprintPoseCount];
+                if (a == null || b == null)
+                {
+                    return null;
+                }
+
+                return Quaternion.Slerp(a.Value, b.Value, t);
+            }
+
             Quaternion? basis = arm.Rotation[(int)kind];
             if (basis == null)
             {
@@ -812,6 +933,27 @@ namespace HideNSeek
             }
         }
 
+        private static float SprintPhase01(float phase) => phase - Mathf.Floor(phase);
+
+        /// <summary>The stride phase (0..1) the sprint fists follow: the fractional normalized time of the Animator's locomotion state.</summary>
+        public float StridePhase => stridePhase;
+
+        /// <summary>Test probe (off in play): the animated and the sprint-posed right hand, forward of the chest, metres, this frame.</summary>
+        public static bool ProbeSprintPhase;
+        public float ProbeAnimatedHandForward { get; private set; }
+        public float ProbePosedHandForward { get; private set; }
+
+        private float ReadStridePhase()
+        {
+            AnimatorStateInfo info = animator.GetCurrentAnimatorStateInfo(0);
+            if (info.IsName("Locomotion"))
+            {
+                stridePhase = SprintPhase01(info.normalizedTime);
+            }
+
+            return stridePhase;
+        }
+
         private bool PoseActive => Pose != ArmPose.None && Mathf.Clamp01(rightWeight + bothWeight) > 0f;
 
         /// <summary>Remembers what the Animator did to the arms and the torso this frame.</summary>
@@ -860,7 +1002,9 @@ namespace HideNSeek
                 if (arm.Torso)
                 {
                     Quaternion sway = Quaternion.Inverse(arm.Mean) * arm.Animated;
-                    arm.Bone.localRotation = arm.PassOne * Quaternion.Slerp(Quaternion.identity, sway, weight);
+                    Quaternion braced = arm.PassOne * Quaternion.Slerp(Quaternion.identity, sway, weight);
+                    // Moving, the body leans with the clip (nobody runs bolt upright); braced in place (grab) or standing still it keeps the authored torso.
+                    arm.Bone.localRotation = leanBlend > 0f ? Quaternion.Slerp(braced, arm.Animated, leanBlend) : braced;
                 }
             }
         }
@@ -909,6 +1053,63 @@ namespace HideNSeek
         /// <summary>Where the authored pose puts the right hand, in the camera's frame (valid while a pose is up); tests compare it with the real hand.</summary>
         public Vector3 RightHandTarget => pinPosition[0];
 
+        /// <summary>The same for the left hand (posed only by the two-arm poses).</summary>
+        public Vector3 LeftHandTarget => pinPosition[1];
+
+        /// <summary>How far the eyes are lowered right now to follow the sprinting head (metres).</summary>
+        public float EyeDrop => eyeDrop;
+
+        /// <summary>
+        /// A sprint crouches and leans the body well below the standing eye height: lower the eyes (look only, through
+        /// <see cref="PlayerCameraBob.EyeDrop"/>) to where the head really is, so the view and the fists sit where the body's own
+        /// eyes and chin are. Back up smoothly on any other gait.
+        /// </summary>
+        private void FollowSprintHead(Transform cam, float dt)
+        {
+            bool sprinting = controller != null && controller.CurrentGait == Gait.Sprint && controller.Posture == Posture.Stand
+                && !controller.IsSliding && controller.PlanarVelocity.magnitude > 1f;
+            float wanted = 0f;
+            if (sprinting)
+            {
+                float lens = cam.position.y + eyeDrop;
+                wanted = Mathf.Clamp(lens - HeadBelowEye - head.position.y, 0f, MaxEyeDrop);
+            }
+
+            eyeDrop = Mathf.Lerp(eyeDrop, wanted, 1f - Mathf.Exp(-EyeDropRate * dt));
+            float handsBack = Pose == ArmPose.Sprint ? SprintHandsBack * bothWeight : 0f;
+            if (viewmodel == null)
+            {
+                viewmodel = rig.Camera.GetComponentInChildren<ViewmodelCamera>();
+            }
+
+            if (viewmodel != null)
+            {
+                viewmodel.HandsBack = handsBack;
+                viewmodel.HandsDown = Pose == ArmPose.Sprint ? SprintHandsDown * bothWeight : 0f;
+            }
+            if (bob == null)
+            {
+                bob = rig.GetComponent<PlayerCameraBob>();
+            }
+
+            if (bob != null)
+            {
+                bob.EyeDrop = eyeDrop;
+            }
+        }
+
+        private float eyeDrop;
+        private PlayerCameraBob bob;
+        private ViewmodelCamera viewmodel;
+
+        /// <summary>How far back the hands camera draws the sprint fists from (metres), so the chin-high fists reach the view.</summary>
+        public const float SprintHandsBack = 0.3f;
+
+        /// <summary>How far below the eye the hands camera draws the sprint fists from (metres).</summary>
+        public const float SprintHandsDown = 0.12f;
+        private const float MaxEyeDrop = 0.3f;
+        private const float EyeDropRate = 4f;
+
         /// <summary>
         /// The torso is animated again, so the hands moved with it: bring each posed hand back toward its authored place in the
         /// view by <see cref="HandPinWeight"/> (two-bone solve over upper arm and forearm, elbow kept on the authored side), and
@@ -916,6 +1117,13 @@ namespace HideNSeek
         /// </summary>
         private void SolveHands()
         {
+            // Sprint fists swing with the leaning chest as authored (pinned to the view they would reach out straight); the
+            // owner sees them through the pulled-back hands camera instead (SprintHandsBack).
+            if (Pose == ArmPose.Sprint)
+            {
+                return;
+            }
+
             Transform cam = rig.Camera.transform;
             for (int arm = 0; arm < 2; arm++)
             {
@@ -928,10 +1136,11 @@ namespace HideNSeek
                     continue;
                 }
 
+                float pin = HandPinWeight;
                 Vector3 raw = cam.InverseTransformPoint(hand.position) - pinPosition[arm];
-                Vector3 wantedCam = pinPosition[arm] + (1f - HandPinWeight) * raw;
+                Vector3 wantedCam = pinPosition[arm] + (1f - pin) * raw;
                 Vector3 target = Vector3.Lerp(hand.position, cam.TransformPoint(wantedCam), fade);
-                Quaternion targetRotation = Quaternion.Slerp(hand.rotation, cam.rotation * pinRotation[arm], HandPinWeight * fade);
+                Quaternion targetRotation = Quaternion.Slerp(hand.rotation, cam.rotation * pinRotation[arm], pin * fade);
                 SolveTwoBone(upper, lower, hand, target);
                 hand.rotation = targetRotation;
             }
@@ -1049,9 +1258,10 @@ namespace HideNSeek
             {
                 Vector3 position = animator.GetIKPosition(goal);
                 float weight = Mathf.Clamp01((floorY + 0.03f - position.y) / 0.03f);
-                animator.SetIKPositionWeight(goal, weight);
                 if (weight > 0f)
                 {
+                    // Only a foot that would go through the floor is touched; the others keep the states' own foot IK.
+                    animator.SetIKPositionWeight(goal, weight);
                     position.y = Mathf.Max(position.y, floorY);
                     animator.SetIKPosition(goal, position);
                 }

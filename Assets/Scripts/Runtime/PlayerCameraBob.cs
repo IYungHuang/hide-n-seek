@@ -32,6 +32,12 @@ namespace HideNSeek
         /// </summary>
         public Vector3 ExternalPull;
 
+        /// <summary>
+        /// How far the eyes sink below the controller's eye height (metres, look only): <see cref="PlayerBodyView"/> sets it to where
+        /// the sprinting body's head really is, so a crouched, leaning sprint looks from the body's own eyes. Rules never read it.
+        /// </summary>
+        public float EyeDrop;
+
         public CameraBobTuning Tuning = new CameraBobTuning();
 
         /// <summary>The camera's parent; moved here, never the camera itself.</summary>
@@ -103,6 +109,7 @@ namespace HideNSeek
         {
             shakeStrength = 0f;
             HeldTremor = 0f;
+            EyeDrop = 0f;
             Bob.Reset();
             hasYaw = false;
             pullShown = Vector3.zero;
@@ -122,7 +129,7 @@ namespace HideNSeek
 
             if (!Enabled)
             {
-                Pivot.localPosition = Vector3.zero;
+                Pivot.localPosition = Vector3.down * EyeDrop;
                 Pivot.localRotation = Quaternion.identity;
                 return;
             }
@@ -180,7 +187,7 @@ namespace HideNSeek
             Quaternion turn = Quaternion.Euler(pose.Pitch, pose.Yaw, pose.Roll);
             Vector3 eyes = controller != null && controller.Cam != null ? controller.Cam.transform.localPosition : Vector3.zero;
             Pivot.localRotation = turn;
-            Pivot.localPosition = new Vector3(pose.X, pose.Y, pullShown.z) + eyes - turn * eyes;
+            Pivot.localPosition = new Vector3(pose.X, pose.Y - EyeDrop, pullShown.z) + eyes - turn * eyes;
         }
     }
 }
