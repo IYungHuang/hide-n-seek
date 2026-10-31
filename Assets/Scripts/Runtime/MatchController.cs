@@ -51,13 +51,13 @@ namespace HideNSeek
                 }
             }
 
-            if (Input.GetKeyDown(KeyCode.Escape) && (phase == MatchPhase.MapPreview || phase == MatchPhase.Over))
+            if (Input.GetKeyDown(KeyCode.Escape) && (phase == MatchPhase.MapPreview || (phase == MatchPhase.Over && Game.OverAcceptsInput)))
             {
                 Game.BackToMenu();
                 return;
             }
 
-            if (phase == MatchPhase.Over && Input.GetKeyDown(KeyCode.Q))
+            if (phase == MatchPhase.Over && Game.OverAcceptsInput && Input.GetKeyDown(KeyCode.Q))
             {
                 Game.QuitGame();
                 return;
@@ -85,11 +85,17 @@ namespace HideNSeek
                     break;
 
                 case MatchPhase.Over:
-                    if (Input.GetKeyDown(KeyCode.Return) || Input.GetKeyDown(KeyCode.KeypadEnter) || Input.GetKeyDown(KeyCode.Space) || PadPressedReady())
-                    {
-                        Game.ResetRound();
-                    }
+                    HandleOverConfirm(Input.GetKeyDown(KeyCode.Return) || Input.GetKeyDown(KeyCode.KeypadEnter) || Input.GetKeyDown(KeyCode.Space) || PadPressedReady());
                     break;
+            }
+        }
+
+        /// <summary>A confirm press on the result screen counts only once <see cref="GrayboxGame.OverInputDelay"/> has passed, so a key held at the moment of death does nothing.</summary>
+        internal void HandleOverConfirm(bool pressed)
+        {
+            if (pressed && Game.OverAcceptsInput)
+            {
+                Game.ResetRound();
             }
         }
 
@@ -502,8 +508,94 @@ namespace HideNSeek
             }
         }
 
+        internal static readonly string[] DefeatLabels =
+        {
+            "操作員失聯", "CAUGHT BY", "FLOOR", "用時", "探索房間", "被抓住", "掙脫", "評級",
+            "重新連線", "回首頁", "離開", "Enter", "Esc", "Q"
+        };
+
+        /// <summary>The single-player defeat screen: what ended the run and how the floor went.</summary>
+        private void DrawDefeat(float cx, float cy)
+        {
+            int s = TacticalUI.Scale;
+            Color old = GUI.color;
+            GUI.color = new Color(0.01f, 0.05f, 0.04f, 0.96f);
+            GUI.DrawTexture(new Rect(0f, 0f, Screen.width, Screen.height), TacticalUI.WhiteTexture);
+            GUI.color = old;
+            TacticalUI.DrawDeviceFrame(new Rect(ChromeInset, ChromeInset, Screen.width - ChromeInset * 2f, Screen.height - ChromeInset * 2f));
+
+            GUIStyle big = TacticalUI.MakeStyle(4, TacticalUI.Danger, TextAnchor.MiddleCenter);
+            GUIStyle mid = TacticalUI.MakeStyle(2, TacticalUI.Phosphor, TextAnchor.MiddleLeft);
+            GUIStyle midRight = TacticalUI.MakeStyle(2, TacticalUI.Phosphor, TextAnchor.MiddleRight);
+            GUIStyle dim = TacticalUI.MakeStyle(2, TacticalUI.TextMuted, TextAnchor.MiddleCenter);
+
+            float lh = 30f * s;
+            float top = cy - lh * 6.5f;
+            GUI.Label(new Rect(0f, top, Screen.width, 50f * s), "操作員失聯", big);
+
+            int floor = Game.Run != null ? Game.Run.CurrentFloor : 1;
+            string cause = Game.DefeatCause ?? "";
+            string causeLine = cause.Contains("爬不起來") || cause.Contains("太累") || cause.Contains("太重")
+                ? cause
+                : "CAUGHT BY " + cause.ToUpperInvariant();
+            GUI.Label(new Rect(0f, top + 52f * s, Screen.width, lh), causeLine + "  ·  FLOOR " + floor.ToString("00"), dim);
+
+            float w = Mathf.Min(520f * s, Screen.width - 80f);
+            float x = cx - w * 0.5f;
+            float y = top + 52f * s + lh * 1.8f;
+            int rooms = Game.Map != null ? Game.Map.RoomCount : 0;
+            string[] labels = { "用時", "探索房間", "被抓住", "評級" };
+            string[] values =
+            {
+                CrtHudRules.Timecode(Game.Stats.Seconds),
+                Game.Stats.RoomsEntered + (rooms > 0 ? " / " + rooms : ""),
+                Game.Stats.Grabs + "（掙脫 " + Game.Stats.Escapes + "）",
+                "--"
+            };
+            TacticalUI.DrawGlassPanel(new Rect(x - 12f * s, y - 6f * s, w + 24f * s, lh * 4f + 12f * s), TacticalUI.BgDark, TacticalUI.PhosphorDim);
+            for (int i = 0; i < labels.Length; i++)
+            {
+                GUI.Label(new Rect(x, y + i * lh, w * 0.5f, lh), labels[i], mid);
+                GUI.Label(new Rect(x + w * 0.5f, y + i * lh, w * 0.5f, lh), values[i], midRight);
+            }
+
+            // Options: highlight bar on the hovered one; the keys work too (after the input delay).
+            string[] opts = { "> 重新連線 [Enter]", "  回首頁 [Esc]", "  離開 [Q]" };
+            Event e = Event.current;
+            bool live = Game.OverAcceptsInput;
+            float oy = y + lh * 4f + 40f * s;
+            for (int i = 0; i < opts.Length; i++)
+            {
+                Rect row = new Rect(x, oy + i * lh * 1.4f, w, lh * 1.3f);
+                bool hover = live && e != null && row.Contains(e.mousePosition);
+                if (hover)
+                {
+                    old = GUI.color;
+                    GUI.color = TacticalUI.Phosphor;
+                    GUI.DrawTexture(row, TacticalUI.WhiteTexture);
+                    GUI.color = old;
+                }
+                GUIStyle st = TacticalUI.MakeStyle(2, hover ? new Color(0.01f, 0.05f, 0.04f, 1f) : (live ? TacticalUI.Phosphor : TacticalUI.PhosphorDim), TextAnchor.MiddleLeft);
+                GUI.Label(new Rect(row.x + 8f * s, row.y, row.width, row.height), opts[i], st);
+                if (live && e != null && e.type == EventType.MouseDown && row.Contains(e.mousePosition))
+                {
+                    e.Use();
+                    if (i == 0) Game.ResetRound();
+                    else if (i == 1) Game.BackToMenu();
+                    else Game.QuitGame();
+                    return;
+                }
+            }
+        }
+
         private void DrawGameOver(float cx, float cy)
         {
+            if (Game.Players.Count == 1 && Game.RoundOver && Game.Run != null && !Game.Message.Contains("ESCAPED"))
+            {
+                DrawDefeat(cx, cy);
+                return;
+            }
+
             // Dark Overlay
             Color old = GUI.color;
             GUI.color = new Color(0.02f, 0.04f, 0.07f, 0.88f);

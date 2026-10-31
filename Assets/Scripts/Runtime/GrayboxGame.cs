@@ -21,6 +21,16 @@ namespace HideNSeek
         public Vector3 SpawnPosition;
         public string Message = "";
         public bool RoundOver { get; private set; }
+
+        /// <summary>Unscaled time the result screen came up; confirmations are ignored for <see cref="OverInputDelay"/> after it.</summary>
+        public float OverShownAt { get; private set; }
+
+        public const float OverInputDelay = 0.6f;
+
+        /// <summary>A single player's defeat reason (the name that downed them), for the result screen.</summary>
+        public string DefeatCause { get; private set; } = "";
+
+        public bool OverAcceptsInput => Flow.Phase == MatchPhase.Over && Time.unscaledTime - OverShownAt >= OverInputDelay;
         public bool IsPaused { get; private set; }
 
         public RunState Run { get; set; }
@@ -169,7 +179,7 @@ namespace HideNSeek
                 return;
             }
 
-            if (Input.GetKeyDown(KeyCode.R))
+            if (Input.GetKeyDown(KeyCode.R) && (Flow.Phase != MatchPhase.Over || OverAcceptsInput))
             {
                 ResetRound();
             }
@@ -239,6 +249,7 @@ namespace HideNSeek
             {
                 // A knockdown that cannot get up comes with its reason; every other source is a name.
                 string cause = source != null && source.Contains("爬不起來") ? source : "CAUGHT by " + source;
+                DefeatCause = source ?? "";
                 if (Run != null)
                 {
                     Run.MarkDefeat();
@@ -246,7 +257,7 @@ namespace HideNSeek
                 }
                 else
                 {
-                    EndRound(cause + " — resetting...", false, Mathf.Max(2f, DownHoldSeconds(rig)));
+                    EndRound(cause + " — press R to restart", false, DownHoldSeconds(rig));
                 }
             }
             else if (Round.IsOver)
@@ -622,6 +633,12 @@ namespace HideNSeek
             {
                 // Two players get a result screen and restart by choice; one player resets by itself as before.
                 Flow.End();
+                OverShownAt = Time.unscaledTime;
+            }
+            else if (!won)
+            {
+                // A single player's defeat stops on the result screen once the tube has gone dark.
+                ScheduleOver(resetDelay);
             }
             else
             {
@@ -903,6 +920,27 @@ namespace HideNSeek
             else if (Oni != null)
             {
                 Oni.ResetOni();
+            }
+        }
+
+        private void ScheduleOver(float delay)
+        {
+            if (resetRoutine != null)
+            {
+                StopCoroutine(resetRoutine);
+            }
+
+            resetRoutine = StartCoroutine(OverAfter(delay));
+        }
+
+        private IEnumerator OverAfter(float delay)
+        {
+            yield return new WaitForSeconds(delay);
+            resetRoutine = null;
+            if (RoundOver && Flow.Phase == MatchPhase.Playing)
+            {
+                Flow.End();
+                OverShownAt = Time.unscaledTime;
             }
         }
 
