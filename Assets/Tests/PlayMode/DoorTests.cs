@@ -212,7 +212,8 @@ namespace HideNSeek.Tests
             }
 
             Assert.AreEqual(4.6f, beforeImpact, 0.3f, "running into it");
-            Assert.AreEqual(1f, beforeImpact - lowest, 0.3f, "shouldering it open costs about 1 m/s");
+            // Inelastic push into two 50 kg leaves (D-058): 4.6 m/s loses about 1.48, less the legs' drive during the hit.
+            Assert.AreEqual(1.45f, beforeImpact - lowest, 0.3f, "shouldering it open costs about 1.5 m/s");
 
             yield return Frames(30);
             Assert.AreEqual(4.6f, player.PlanarVelocity.magnitude, 0.5f, "and the run picks back up");

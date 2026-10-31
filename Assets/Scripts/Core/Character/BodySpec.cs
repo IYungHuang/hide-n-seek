@@ -24,6 +24,9 @@ namespace HideNSeek.Core
         /// <summary>Height used to check whether a wall is between someone and this character's body.</summary>
         public float ChestHeight = 1.0f;
 
+        /// <summary>Height of the shoulder joints above the feet: where a charging body meets a prop. Measured from the model; scales with posture.</summary>
+        public float ShoulderHeight = 1.4f;
+
         /// <summary>How far from the centre this character can catch someone.</summary>
         public float CatchReach = 1.4f;
 
@@ -106,6 +109,7 @@ namespace HideNSeek.Core
             // Measured from the model (Hide-N-Seek > Measure Bodies).
             TorsoHalfDepth = 0.16f,
             ArmReach = 0.65f,
+            ShoulderHeight = 1.41f,
             Radius = 0.35f,
             Height = 1.8f,
             EyeHeight = 1.65f,
@@ -125,6 +129,7 @@ namespace HideNSeek.Core
             // Measured from the model (Hide-N-Seek > Measure Bodies).
             TorsoHalfDepth = 0.67f,
             ArmReach = 0.97f,
+            ShoulderHeight = 1.66f,
             Radius = 0.45f,
             Height = 2.2f,
             EyeHeight = 0.8f,
@@ -150,6 +155,7 @@ namespace HideNSeek.Core
             // Measured from the model (Hide-N-Seek > Measure Bodies).
             TorsoHalfDepth = 0.79f,
             ArmReach = 1.15f,
+            ShoulderHeight = 1.96f,
             Radius = 0.48f,
             Height = 2.3f,
             EyeHeight = 0.85f,
@@ -178,6 +184,7 @@ namespace HideNSeek.Core
             // Measured from the model (Hide-N-Seek > Measure Bodies).
             TorsoHalfDepth = 0.24f,
             ArmReach = 0.57f,
+            ShoulderHeight = 1.36f,
             Radius = 0.32f,
             Height = 1.75f,
             EyeHeight = 0.75f,

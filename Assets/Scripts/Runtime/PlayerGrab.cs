@@ -546,6 +546,38 @@ namespace HideNSeek
             player.Controller.PostureState.Set(Posture.Slide);
         }
 
+        /// <summary>
+        /// A heavy prop knocks the player flat: Tackle damage, down for <see cref="GetUpSeconds"/>. No oni is involved, so
+        /// nobody is stunned, no item is dropped, no injury is added and the knockdown judge does not run.
+        /// </summary>
+        public void KnockDownByImpact(DamageEvent blow, Vector3 direction)
+        {
+            PlayerRig player = Rig;
+            if (player == null || IsBusy || !player.IsActive)
+            {
+                return;
+            }
+
+            player.Health.Apply(blow);
+            if (!player.IsActive)
+            {
+                return;
+            }
+
+            if (GrayboxAudio.Instance != null)
+            {
+                GrayboxAudio.Instance.PlayKnockdown(player.Id, PlayerCount());
+            }
+
+            Pad()?.Rumble(0.9f, 0.5f, 0.4f);
+            player.Controller.Jolt(1f, 0.9f, 9f);
+            GrabbedBy = null;
+            Struggle = null;
+            IsKnockedDown = true;
+            getUpAt = Time.time + GetUpSeconds;
+            player.Controller.PostureState.Set(Posture.Slide);
+        }
+
         private void GetUp()
         {
             OniController oni = GrabbedBy;

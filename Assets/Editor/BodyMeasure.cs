@@ -10,6 +10,7 @@ namespace HideNSeek.EditorTools
     {
         public float TorsoHalfDepth;
         public float ArmReach;
+        public float ShoulderHeight;
     }
 
     /// <summary>
@@ -45,7 +46,7 @@ namespace HideNSeek.EditorTools
 
         private static void Append(StringBuilder text, string name, BodyMeasurement m)
         {
-            text.AppendFormat("{0}: TorsoHalfDepth = {1:F2}f, ArmReach = {2:F2}f\n", name, m.TorsoHalfDepth, m.ArmReach);
+            text.AppendFormat("{0}: TorsoHalfDepth = {1:F2}f, ArmReach = {2:F2}f, ShoulderHeight = {3:F2}f\n", name, m.TorsoHalfDepth, m.ArmReach, m.ShoulderHeight);
         }
 
         /// <summary>
@@ -54,6 +55,7 @@ namespace HideNSeek.EditorTools
         /// only counting vertices inside the shoulder width so a raised arm does not count as chest.
         /// <b>ArmReach</b>: the bone chain from the shoulder joint (upper arm) through the elbow and wrist to the middle
         /// finger's first knuckle (the wrist itself for a model without fingers), averaged over both arms.
+        /// <b>ShoulderHeight</b>: the upper-arm (shoulder joint) height above the feet, averaged over both arms.
         /// </summary>
         public static BodyMeasurement Measure(GameObject modelPrefab, float scale)
         {
@@ -83,6 +85,7 @@ namespace HideNSeek.EditorTools
                     return result;
                 }
 
+                result.ShoulderHeight = 0.5f * (leftArm.position.y + rightArm.position.y);
                 result.ArmReach = 0.5f * (ArmChain(animator, true) + ArmChain(animator, false));
 
                 float low = hips.position.y;

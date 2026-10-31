@@ -285,6 +285,11 @@ namespace HideNSeek
 
         Vector3 IPhysicalBody.Position => this != null ? transform.position : Vector3.zero;
         float IPhysicalBody.Radius => this != null && Body != null ? Body.Radius : 0.3f;
+
+        // The oni's pivot is its centre, so the shoulder is measured up from its feet.
+        Vector3 IPhysicalBody.ShoulderPoint => this != null && Body != null
+            ? transform.position + Vector3.up * (Body.ShoulderHeight * Body.Scale(CurrentHeight) - CurrentHeight * 0.5f)
+            : Vector3.zero;
         IPhysicalProperties IPhysicalBody.Physical => Body;
 
         /// <summary>Everything but an oni that has someone in its hands (it stands still, and breaking the grip is not a contact).</summary>

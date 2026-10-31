@@ -6,7 +6,7 @@ namespace HideNSeek
     public enum PlayerView { FirstPerson, God, Spectate }
 
     /// <summary>One player's body, state and camera. Out and escaped players stop affecting the world.</summary>
-    public class PlayerRig : MonoBehaviour
+    public class PlayerRig : MonoBehaviour, IImpactReceiver
     {
         public int Id;
         public PlayerController Controller;
@@ -61,6 +61,46 @@ namespace HideNSeek
 
         public PlayerStatus Status { get; private set; }
         public bool IsActive => Status == PlayerStatus.Alive;
+
+        private static readonly ImpactTuning PropImpact = new ImpactTuning();
+        private static readonly DamageTuning PropDamage = new DamageTuning();
+
+        /// <summary>
+        /// A moving prop hits this player (momentum = its mass times its own speed toward them). Graze and Hit hurt and
+        /// stagger; a hard one knocks the player down. Ignored while held, down or out.
+        /// </summary>
+        public void TakeImpact(float momentum, Vector3 direction, string source)
+        {
+            if (!IsActive || (Grab != null && Grab.IsBusy))
+            {
+                return;
+            }
+
+            ImpactGrade grade = ImpactRules.Grade(momentum, PropImpact);
+            if (grade == ImpactGrade.None)
+            {
+                return;
+            }
+
+            DamageEvent blow = DamageEvent.FromContact(ImpactRules.TierFor(grade), momentum, source, PropDamage);
+            if (grade == ImpactGrade.Knockdown && Grab != null)
+            {
+                Grab.KnockDownByImpact(blow, direction);
+                return;
+            }
+
+            Health.Apply(blow);
+            if (!IsActive)
+            {
+                return;
+            }
+
+            Controller.Stagger(0.4f, 0.5f);
+            if (grade == ImpactGrade.Hit)
+            {
+                Controller.Jolt(0.8f, 0.6f);
+            }
+        }
 
         private CharacterController character;
         private PlayerRig spectating;

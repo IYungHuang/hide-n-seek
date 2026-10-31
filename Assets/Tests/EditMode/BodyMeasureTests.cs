@@ -18,6 +18,7 @@ namespace HideNSeek.Tests.EditMode
             BodyMeasurement measured = BodyMeasure.Measure(model, scale);
             Assert.AreEqual(measured.TorsoHalfDepth, spec.TorsoHalfDepth, Tolerance, name + " TorsoHalfDepth");
             Assert.AreEqual(measured.ArmReach, spec.ArmReach, Tolerance, name + " ArmReach");
+            Assert.AreEqual(measured.ShoulderHeight, spec.ShoulderHeight, Tolerance, name + " ShoulderHeight");
         }
 
         [Test]
@@ -40,6 +41,7 @@ namespace HideNSeek.Tests.EditMode
             BodyMeasurement b = BodyMeasure.Measure(model, 1f);
             Assert.AreEqual(a.TorsoHalfDepth, b.TorsoHalfDepth, 1e-5f);
             Assert.AreEqual(a.ArmReach, b.ArmReach, 1e-5f);
+            Assert.AreEqual(a.ShoulderHeight, b.ShoulderHeight, 1e-5f);
         }
     }
 }

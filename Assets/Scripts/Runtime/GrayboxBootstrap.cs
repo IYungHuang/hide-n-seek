@@ -1682,6 +1682,7 @@ namespace HideNSeek
                 collider.size = new Vector3(0.93f * 2f, 2.6f, 0.92f * 2f);
                 roomMap.AddProp(ToRoomId(towerInfo.Room),
                     new PropBox(position.x, position.z, CoolingTowerHalfX, CoolingTowerHalfZ, 0f, CoolingTowerHeight));
+                AnchoredProp.Attach(tower, PropCatalog.CoolingTower);
 
                 // The map camera does not draw tall walls; a knee-high copy shows the footprint from above.
                 GameObject low = CreateCube("MapProp",
@@ -1701,7 +1702,7 @@ namespace HideNSeek
         /// </summary>
         private void CreateSpawnGasCylinder()
         {
-            if (GasCylinderArrayModel == null)
+            if (GasCylinderArrayModel == null || PropPlanner.IsDeadEnd(layout, ToRoomId(SpawnCoord)))
             {
                 return;
             }
@@ -1712,35 +1713,8 @@ namespace HideNSeek
 
             // Turn valves and gauges towards the center of the spawn room
             float yaw = SpawnGasCylinderCorner * 60f + 30f + 180f;
-            GameObject prop = new GameObject("Prop_GasCylinder");
-            prop.transform.SetParent(mazeRoot, false);
-            prop.transform.position = position;
-            prop.transform.rotation = Quaternion.Euler(0f, yaw, 0f);
-
-            GameObject modelInstance = Instantiate(GasCylinderArrayModel, prop.transform);
-            modelInstance.transform.localPosition = Vector3.zero;
-            modelInstance.transform.localRotation = GasCylinderArrayModel.transform.localRotation;
-
-            foreach (Transform part in prop.GetComponentsInChildren<Transform>())
-            {
-                part.gameObject.layer = GrayboxLayers.TallWall;
-            }
-
-            BoxCollider collider = prop.AddComponent<BoxCollider>();
-            collider.center = new Vector3(0f, PropShapes.GasCylinderHeight * 0.5f, 0f);
-            collider.size = new Vector3(PropShapes.GasCylinderHalfX * 2f, PropShapes.GasCylinderHeight, PropShapes.GasCylinderHalfZ * 2f);
-
-            roomMap.AddProp(ToRoomId(SpawnCoord),
-                new PropBox(position.x, position.z, PropShapes.GasCylinderHalfX, PropShapes.GasCylinderHalfZ, 0f, PropShapes.GasCylinderHeight));
-
-            GameObject low = CreateCube("MapProp",
-                new Vector3(position.x, position.y + MapWallHeight * 0.5f, position.z),
-                new Vector3(PropShapes.GasCylinderHalfX * 2f, MapWallHeight, PropShapes.GasCylinderHalfZ * 2f),
-                propMaterial, mazeRoot);
-            Destroy(low.GetComponent<Collider>());
-            low.layer = GrayboxLayers.MapWall;
-
-            Physics.SyncTransforms();
+            GrayboxProps.Spawn(PropKind.GasCylinder, position, false, yaw, roomMap, propMaterial, GasCylinderArrayModel, null)
+                .transform.SetParent(mazeRoot, true);
         }
 
         private static RoomId ToRoomId(Vector2Int coord) => new RoomId(coord.x, coord.y);

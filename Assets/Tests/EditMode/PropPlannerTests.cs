@@ -171,6 +171,70 @@ namespace HideNSeek.Tests
             }
         }
 
+        private static MazeTopology Maze(ulong seed) =>
+            new ProceduralHoneycombGenerator().Generate(MazeGenParams.Default(4, 4, seed));
+
+        [Test]
+        public void NoMovablePropInADeadEndRoom()
+        {
+            int deadEnds = 0;
+            for (ulong seed = 1; seed <= 20; seed++)
+            {
+                MazeTopology maze = Maze(seed);
+                foreach (RoomId room in maze.Rooms)
+                {
+                    if (PropPlanner.IsDeadEnd(maze, room))
+                    {
+                        deadEnds++;
+                    }
+                }
+
+                foreach (PlannedProp prop in PropPlanner.Plan(maze, new[] { maze.ExitCoord }, new SeededRandom(seed), PropPlanner.DefaultSpotRadius))
+                {
+                    if (PropPlanner.IsDeadEnd(maze, prop.Room))
+                    {
+                        Assert.IsFalse(PropCatalog.For(prop.Kind).Movable, $"seed {seed}: {prop.Kind} in dead end {prop.Room}");
+                    }
+                }
+            }
+
+            Assert.Greater(deadEnds, 0, "the seeds must produce dead ends or this test checks nothing");
+        }
+
+        [Test]
+        public void MovablePropsStillAppear()
+        {
+            for (ulong seed = 1; seed <= 20; seed++)
+            {
+                MazeTopology maze = Maze(seed);
+                List<PlannedProp> plan = PropPlanner.Plan(maze, new[] { maze.ExitCoord }, new SeededRandom(seed), PropPlanner.DefaultSpotRadius);
+                bool freeRoom = false;
+                foreach (RoomId room in maze.Rooms)
+                {
+                    freeRoom |= !room.Equals(maze.ExitCoord) && !PropPlanner.IsDeadEnd(maze, room);
+                }
+
+                if (freeRoom)
+                {
+                    Assert.IsTrue(plan.Exists(p => p.Kind == PropKind.GasCylinder), "seed " + seed);
+                }
+            }
+        }
+
+        [Test]
+        public void PropsKeepTheirCornerRadius()
+        {
+            for (ulong seed = 1; seed <= 20; seed++)
+            {
+                MazeTopology maze = Maze(seed);
+                foreach (PlannedProp prop in PropPlanner.Plan(maze, new RoomId[0], new SeededRandom(seed), PropPlanner.DefaultSpotRadius))
+                {
+                    float expected = prop.Kind == PropKind.LowPassage ? PropPlanner.PassageSpotRadius : PropPlanner.DefaultSpotRadius;
+                    Assert.AreEqual(expected, (float)Math.Sqrt(prop.OffsetX * prop.OffsetX + prop.OffsetZ * prop.OffsetZ), 1e-3f, $"seed {seed} {prop.Kind}");
+                }
+            }
+        }
+
         private static bool IsInsideHex(float x, float z, float radius)
         {
             double apothem = radius * Math.Sqrt(3.0) * 0.5;

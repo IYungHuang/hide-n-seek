@@ -176,6 +176,9 @@ namespace HideNSeek
 
         Vector3 IPhysicalBody.Position => this != null ? transform.position : Vector3.zero;
         float IPhysicalBody.Radius => this != null && Body != null ? Body.Radius : 0.3f;
+        Vector3 IPhysicalBody.ShoulderPoint => this != null && Body != null
+            ? transform.position + Vector3.up * (Body.ShoulderHeight * Body.Scale(CurrentHeight))
+            : Vector3.zero;
         IPhysicalProperties IPhysicalBody.Physical => Body;
 
         /// <summary>An active player who is not held or knocked down; out, escaped and held bodies are not targets.</summary>
@@ -522,6 +525,8 @@ namespace HideNSeek
             planar = BodyMotion.Step(
                 planar, new Planar(wanted.x, wanted.z), Body.Mass,
                 Effort.DriveForce(Body.DriveForce, effort), Body.BrakeForce, Time.deltaTime);
+            Vector3 limited = CharacterContacts.LimitIntoProps(this, PlanarVelocity);
+            planar = new Planar(limited.x, limited.z);
 
             Vector3 beforeMove = transform.position;
             controller.Move(PlanarVelocity * Time.deltaTime);
@@ -597,6 +602,8 @@ namespace HideNSeek
 
             slideElapsed += Time.deltaTime;
             planar = SlideRules.Step(planar, Time.deltaTime, Slide);
+            Vector3 slideLimited = CharacterContacts.LimitIntoProps(this, PlanarVelocity);
+            planar = new Planar(slideLimited.x, slideLimited.z);
             pressing = PlanarVelocity;
             Vector3 beforeMove = transform.position;
             controller.Move(PlanarVelocity * Time.deltaTime);

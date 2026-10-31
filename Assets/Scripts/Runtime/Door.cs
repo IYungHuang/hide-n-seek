@@ -56,6 +56,8 @@ namespace HideNSeek
         private bool solid;
         private float leafLength;
         private DoorPush heldPush;
+        private float kickSpeed;
+        private float kickTime;
         private IDoorBody heldPusher;
         private float heldUntil;
         private readonly IDoorBody[] kicked = new IDoorBody[4];
@@ -447,6 +449,7 @@ namespace HideNSeek
                 push.Loudness = Mathf.Max(push.Loudness, impactLoudness);
             }
 
+            push.OpenSpeed = OpenSpeedFor(pusher);
             Model.Tick(Time.deltaTime, push, peekSide, maxOpen, AnyBodyInDoorway());
             if (Model.IsClosed && push.Side == 0)
             {
@@ -474,6 +477,7 @@ namespace HideNSeek
             System.Array.Clear(kicked, 0, kicked.Length);
             kickedCount = 0;
             impactLoudness = 0f;
+            kickSpeed = 0f;
         }
 
         private void Hold(DoorPush push, IDoorBody pusher)
@@ -556,8 +560,64 @@ namespace HideNSeek
 
                 kicked[kickedCount++] = body;
                 impactLoudness = Mathf.Max(impactLoudness, body.PushLoudness);
-                body.TakeDoorImpulse(Definition.OpenImpulse);
+                DoorKick kick = default;
+                if (body is IPhysicalBody physical && LeafReach(body, out float r1, out float r2, out bool touches1, out bool touches2))
+                {
+                    kick = DoorLeaf.Kick(physical.Physical, ApproachSpeed(body), Definition.Leaf, r1, r2, touches1, touches2);
+                    kickSpeed = kick.OpenDegreesPerSecond;
+                    kickTime = Time.time;
+                }
+
+                // A body with no physical properties still pays its (empty) kick, once.
+                body.TakeDoorImpulse(kick.Impulse);
             }
+        }
+
+        /// <summary>How fast the body is heading into the door, by what it carries or presses with, whichever is less.</summary>
+        private float ApproachSpeed(IDoorBody body)
+        {
+            Vector3 relative = body.Position - Midpoint;
+            float sign = Mathf.Sign(Vector3.Dot(relative, Normal));
+            return Mathf.Max(0f, -Mathf.Min(Vector3.Dot(body.Velocity, Normal) * sign, Vector3.Dot(body.Pressing, Normal) * sign));
+        }
+
+        /// <summary>
+        /// Which leaves the body meets and how far from each hinge: the leaf spans half the opening each side of the
+        /// middle, hinged at the posts; the arm is measured along the door to the leaf's span nearest the body.
+        /// </summary>
+        private bool LeafReach(IDoorBody body, out float r1, out float r2, out bool touches1, out bool touches2)
+        {
+            float half = Definition.OpeningWidth * 0.5f;
+            float along = Vector3.Dot(body.Position - Midpoint, Direction);
+            float reach = half * 0.5f + body.Radius;
+            touches1 = Mathf.Abs(along + half * 0.5f) <= reach;
+            touches2 = Mathf.Abs(along - half * 0.5f) <= reach;
+            r1 = Mathf.Clamp(along, -half, 0f) + half;
+            r2 = half - Mathf.Clamp(along, 0f, half);
+            return touches1 || touches2;
+        }
+
+        /// <summary>
+        /// The swing this tick: the pusher's own speed through the leaves' arm, never below the kick's opening speed
+        /// dying away on the hinge (the door coasts on after the body stops pressing).
+        /// </summary>
+        private float OpenSpeedFor(IDoorBody pusher)
+        {
+            if (pusher == null)
+            {
+                return 0f;
+            }
+
+            float speed = 0f;
+            if (LeafReach(pusher, out float r1, out float r2, out bool touches1, out bool touches2))
+            {
+                float arm = (touches1 && touches2) ? 0.5f * (r1 + r2) : (touches1 ? r1 : r2);
+                speed = ApproachSpeed(pusher) / Mathf.Max(0.2f, arm) * Mathf.Rad2Deg;
+            }
+
+            float coast = DoorLeaf.DecayedOpenSpeed(kickSpeed, Definition.HingeDamping, Time.time - kickTime);
+            // Never 0: that would mean the definition's full speed to the door.
+            return Mathf.Max(1f, speed, coast);
         }
 
         /// <summary>Smallest opening any body on the swing side leaves; <see cref="DoorDefinition.MaxAngle"/> when clear.</summary>

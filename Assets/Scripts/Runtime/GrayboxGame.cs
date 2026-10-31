@@ -890,6 +890,12 @@ namespace HideNSeek
                 ApplyFloorStart(rig);
             }
 
+            // Props the round knocked about go back to where they were built.
+            foreach (IPhysicalProp prop in PhysicalProps.All)
+            {
+                (prop as PhysicalProp)?.ResetToSpawn();
+            }
+
             if (restartedFromResult)
             {
                 if (SkipPreview)

@@ -21,9 +21,19 @@ namespace HideNSeek
 
         public static GameObject Spawn(PropKind kind, Vector3 position, bool alongX, RoomMap map, Material material,
             GameObject gasCylinderModel, GameObject roboticArmModel)
+            => Spawn(kind, position, alongX, 0f, map, material, gasCylinderModel, roboticArmModel);
+
+        /// <summary>
+        /// As above, turned <paramref name="yaw"/> degrees about the vertical. A movable prop (<see cref="PhysicalPropSpec.Movable"/>)
+        /// gets a rigidbody and registers its blocks from its colliders; an anchored one keeps the fixed blocks.
+        /// </summary>
+        public static GameObject Spawn(PropKind kind, Vector3 position, bool alongX, float yaw, RoomMap map, Material material,
+            GameObject gasCylinderModel, GameObject roboticArmModel)
         {
             GameObject root = new GameObject("Prop_" + kind);
-            root.transform.position = position;
+            root.transform.SetPositionAndRotation(position, Quaternion.Euler(0f, yaw, 0f));
+            root.layer = GrayboxLayers.TallWall;
+            PhysicalPropSpec spec = PropCatalog.For(kind);
             RoomId room = RoomMap.ToId(map.Nearest(position));
             if (kind == PropKind.LowPassage)
             {
@@ -60,7 +70,9 @@ namespace HideNSeek
                     block.name = "Prop_" + kind;
                     block.layer = GrayboxLayers.TallWall;
                     block.transform.SetParent(root.transform, true);
-                    block.transform.position = new Vector3(box.CenterX, position.y + box.Bottom + height * 0.5f, box.CenterZ);
+                    block.transform.SetPositionAndRotation(
+                        position + root.transform.rotation * new Vector3(box.CenterX - position.x, box.Bottom + height * 0.5f, box.CenterZ - position.z),
+                        root.transform.rotation);
                     block.transform.localScale = new Vector3(box.HalfX * 2f, height, box.HalfZ * 2f);
                     SetMaterial(block, material);
                 }
@@ -71,23 +83,38 @@ namespace HideNSeek
                     collider.size = new Vector3(box.HalfX * 2f, height, box.HalfZ * 2f);
                 }
 
-                map.AddProp(room, box);
+                if (spec.Anchored)
+                {
+                    map.AddProp(room, box);
+                }
 
                 if (box.Bottom <= 0f)
                 {
                     // The map camera does not draw tall walls; a knee-high copy shows the footprint from above.
                     GameObject low = GameObject.CreatePrimitive(PrimitiveType.Cube);
                     low.name = "MapProp";
-                    Object.Destroy(low.GetComponent<Collider>());
+                    // Immediately: a rigidbody added below would otherwise count this collider in its inertia.
+                    Object.DestroyImmediate(low.GetComponent<Collider>());
                     low.layer = GrayboxLayers.MapWall;
                     low.transform.SetParent(root.transform, true);
-                    low.transform.position = new Vector3(box.CenterX, position.y + MapWallHeight * 0.5f, box.CenterZ);
+                    low.transform.SetPositionAndRotation(
+                        position + root.transform.rotation * new Vector3(box.CenterX - position.x, MapWallHeight * 0.5f, box.CenterZ - position.z),
+                        root.transform.rotation);
                     low.transform.localScale = new Vector3(box.HalfX * 2f, MapWallHeight, box.HalfZ * 2f);
                     SetMaterial(low, material);
                 }
             }
 
             Physics.SyncTransforms();
+            if (spec.Anchored)
+            {
+                AnchoredProp.Attach(root, spec);
+            }
+            else
+            {
+                PhysicalProp.Attach(root, spec, map);
+            }
+
             return root;
         }
 

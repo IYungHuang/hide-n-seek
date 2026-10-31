@@ -14,6 +14,9 @@ namespace HideNSeek
 
         float Radius { get; }
 
+        /// <summary>Where the body meets a prop, world space: a charging body leads with its shoulder.</summary>
+        Vector3 ShoulderPoint { get; }
+
         /// <summary>The horizontal velocity the body is carrying (y is 0).</summary>
         Vector3 PlanarVelocity { get; }
 

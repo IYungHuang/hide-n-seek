@@ -1,0 +1,55 @@
+using System.Collections;
+using HideNSeek.Core;
+using NUnit.Framework;
+using UnityEngine;
+using UnityEngine.TestTools;
+
+namespace HideNSeek.Tests
+{
+    /// <summary>A prop that fell changes where the oni can walk, but only once it has settled.</summary>
+    public class PropNavigationPlayTests : PropArenaTests
+    {
+        [UnityTest]
+        public IEnumerator AnOniWalksAroundAToppledProp()
+        {
+            yield return PropArena(1, true);
+            Vector3 middle = InSpawnRoom(0f, 0f);
+            Vector3 start = InSpawnRoom(-4f, 0f);
+            Vector3 goal = InSpawnRoom(4f, 0f);
+            oni.transform.position = new Vector3(start.x, oni.transform.position.y, start.z);
+            oni.transform.rotation = Quaternion.LookRotation(Vector3.right);
+            Teleport(rig.Controller, new Vector3(goal.x, 0.05f, goal.z));
+            rig.transform.rotation = Quaternion.LookRotation(Vector3.left);
+            Physics.SyncTransforms();
+            oni.ChaseSpeed = 1.8f; // slow enough that the prop has settled before the oni reaches the middle
+
+            yield return Until(() => oni.IsChasing, 3f);
+            Assert.IsTrue(oni.IsChasing, "the oni sees the player down the open room");
+
+            PhysicalProp prop = SpawnProp(PropKind.GasCylinder, new Vector3(middle.x, 0f, middle.z));
+            yield return Seconds(0.8f);
+            int version = map.PropVersion;
+            prop.TakeImpulseAt(new Vector3(0f, 0f, 600f), prop.transform.position + Vector3.up * 1.5f, null);
+            yield return Seconds(0.3f);
+            Assert.AreEqual(version, map.PropVersion, "the grid is not touched while the prop is still falling");
+
+            float closest = float.MaxValue;
+            float flat = float.MaxValue;
+            float until = Time.time + 12f;
+            while (Time.time < until && flat > 1.6f)
+            {
+                yield return null;
+                Vector3 centre = oni.transform.position;
+                Vector3 nearest = prop.ClosestPoint(new Vector3(centre.x, 0.4f, centre.z));
+                closest = Mathf.Min(closest, Vector2.Distance(new Vector2(centre.x, centre.z), new Vector2(nearest.x, nearest.z)));
+                flat = Vector2.Distance(new Vector2(centre.x, centre.z), new Vector2(goal.x, goal.z));
+            }
+
+            Assert.IsTrue(prop.IsToppled);
+            yield return Settled(prop, 3f);
+            Assert.Greater(map.PropVersion, version, "the settled prop was registered");
+            Assert.LessOrEqual(flat, 1.6f, "the oni got round it to the player");
+            Assert.Greater(closest, 0.3f, "and never stood inside it");
+        }
+    }
+}
