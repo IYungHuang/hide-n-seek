@@ -212,15 +212,59 @@ namespace HideNSeek
             };
         }
 
-        private const float PanelWidth = 440f;
-        private const float BasePanelHeight = 256f;
+        /// <summary>The camera-OSD layout of one player's half: four corners, a clear middle and the Tab readout panel.</summary>
+        public struct HudCorners
+        {
+            public Rect TopLeft, TopRight, BottomLeft, BottomRight, Center, DispPanel;
+        }
 
-        /// <summary>A player's HUD panel, kept inside their half of the screen.</summary>
+        private const float DispInset = ChromeInset + 6f;
+
+        /// <summary>Text size in font units for corner text: 2 with room, 1 in a narrow half.</summary>
+        public static int HudUnits(Rect half)
+        {
+            return half.width >= 560f ? 2 : 1;
+        }
+
+        /// <summary>Line height of corner text for a given half.</summary>
+        public static float HudLineHeight(Rect half)
+        {
+            return (TacticalUI.UnitSize(HudUnits(half)) + 4) * TacticalUI.ScaleFor(half.height);
+        }
+
+        /// <summary>
+        /// Pure layout. The four corners never overlap each other and stay inside <paramref name="half"/>; the readout
+        /// panel sits on the left between the two left corners and is never wider than half of the half.
+        /// </summary>
+        public static HudCorners CornerRects(Rect half)
+        {
+            float s = TacticalUI.ScaleFor(half.height);
+            float lh = HudLineHeight(half);
+            float m = ChromeInset + 10f;
+            float gap = 8f;
+            float cw = Mathf.Min(360f * s, half.width * 0.5f - m - gap * 0.5f);
+            cw = Mathf.Max(cw, 40f);
+
+            HudCorners c = new HudCorners();
+            c.TopLeft = new Rect(half.x + m, half.y + m, cw, lh * 2f);
+            c.TopRight = new Rect(half.xMax - m - cw, half.y + m, cw, lh * 2f);
+            c.BottomLeft = new Rect(half.x + m, half.yMax - m - lh * 3f, cw, lh * 3f);
+            c.BottomRight = new Rect(half.xMax - m - cw, half.yMax - m - lh * 2f, cw, lh * 2f);
+
+            float centerW = Mathf.Min(560f * s, half.width - m * 2f);
+            c.Center = new Rect(half.center.x - centerW * 0.5f, half.center.y + 40f * s, centerW, lh * 3f);
+
+            float panelTop = c.TopLeft.yMax + gap;
+            float panelBottom = c.BottomLeft.y - gap;
+            float panelW = Mathf.Min(half.width * 0.5f, 440f * s);
+            c.DispPanel = new Rect(half.x + DispInset, panelTop, panelW, Mathf.Max(0f, panelBottom - panelTop));
+            return c;
+        }
+
+        /// <summary>The top-left block of a player's HUD (kept for layout tests).</summary>
         public static Rect PanelRect(Rect half)
         {
-            float w = Mathf.Min(PanelWidth, half.width - 32f);
-            float h = Mathf.Min(BasePanelHeight, half.height - 32f);
-            return new Rect(half.x + 16f, half.y + 16f, w, h);
+            return CornerRects(half).TopLeft;
         }
 
         private void OnGUI()
@@ -237,15 +281,6 @@ namespace HideNSeek
             {
                 DrawIntermissionScreen();
                 return;
-            }
-
-            if (Game.Run != null)
-            {
-                string floorText = "◆ 第 " + Game.Run.CurrentFloor + " 層迷宮 // " + Game.Run.Difficulty.Name + " // 尋找逃脫出口 ◆";
-                float bannerWidth = 460f;
-                Rect bannerRect = new Rect(Screen.width * 0.5f - bannerWidth * 0.5f, 12f, bannerWidth, 40f);
-                TacticalUI.DrawGlassPanel(bannerRect, TacticalUI.BgDark, TacticalUI.CyanAccent, 1.2f);
-                GUI.Label(bannerRect, floorText, messageStyle);
             }
 
             int count = Game.Players.Count;
@@ -395,19 +430,6 @@ namespace HideNSeek
                 return;
             }
 
-            float rowY = body.yMax - 36f;
-            Rect dot = new Rect(body.x + 14f, rowY + 5f, 8f, 8f);
-            TacticalUI.DrawRecDot(dot, Core.CrtHudRules.RecLit(Time.unscaledTime));
-            GUI.Label(new Rect(dot.xMax + 6f, rowY, 220f, 18f), "REC  " + Core.CrtHudRules.Timecode(Game.Stats.Seconds), chromeStyle);
-            if (simplified)
-            {
-                return;
-            }
-
-            GUI.Label(new Rect(body.center.x - 36f, rowY, 90f, 18f), ModelTag, chromeStyle);
-            GUI.Label(new Rect(body.xMax - 150f, rowY, 60f, 18f), "CH-0" + (rig.Id + 1), chromeStyle);
-            TacticalUI.DrawSignalBars(new Rect(body.xMax - 80f, rowY + 2f, 30f, 14f), Core.CrtHudRules.SignalBars, Core.CrtHudRules.SignalBars);
-
             DrawSelfTest(rig, body);
         }
 
@@ -431,25 +453,300 @@ namespace HideNSeek
             GUI.color = old;
         }
 
+        private readonly System.Collections.Generic.Dictionary<int, GUIStyle> hudStyles = new System.Collections.Generic.Dictionary<int, GUIStyle>();
+
+        /// <summary>One line of bitmap-font text in the terminal style; the colour comes from <see cref="GUI.contentColor"/> over a white style.</summary>
+        private void HudText(Rect rect, string text, int units, Color color, TextAnchor anchor = TextAnchor.MiddleLeft)
+        {
+            int key = units * 16 + (int)anchor;
+            GUIStyle style;
+            if (!hudStyles.TryGetValue(key, out style) || style == null)
+            {
+                style = TacticalUI.MakeStyle(units, Color.white, anchor);
+                hudStyles[key] = style;
+            }
+            style.font = TacticalUI.Font;
+            style.fontSize = TacticalUI.UnitSize(units) * TacticalUI.Scale;
+            Color old = GUI.contentColor;
+            GUI.contentColor = color;
+            GUI.Label(rect, text, style);
+            GUI.contentColor = old;
+        }
+
+        private static bool IsTubeLit(PlayerRig rig)
+        {
+            Core.CrtScreen tube = rig.Screen;
+            if (!Core.CrtScreen.Enabled || tube == null)
+            {
+                return rig.IsActive;
+            }
+
+            return rig.IsActive && (tube.Phase == Core.CrtPowerPhase.On || tube.Phase == Core.CrtPowerPhase.WarmUp);
+        }
+
+        /// <summary>REC and timecode, floor and channel, HP and stamina, the held item: the four corners of a camera OSD.</summary>
+        private void DrawCorners(PlayerRig rig, Rect half, HudCorners c)
+        {
+            int u = HudUnits(half);
+            float fp = TacticalUI.UnitSize(u) * TacticalUI.Scale;
+            float lh = HudLineHeight(half);
+            bool simplified = Core.CrtScreen.SimplifiedFx;
+            PlayerHealth health = rig.Health;
+            PlayerStamina stamina = rig.Stamina;
+
+            // Top left: recording lamp and timecode.
+            bool lampLit = Core.CrtHudRules.RecLit(Time.unscaledTime);
+            HudText(new Rect(c.TopLeft.x, c.TopLeft.y, fp * 1.2f, lh), "●", u, lampLit ? TacticalUI.Danger : TacticalUI.PhosphorDim);
+            HudText(new Rect(c.TopLeft.x + fp * 1.3f, c.TopLeft.y, c.TopLeft.width - fp * 1.3f, lh),
+                "REC " + Core.CrtHudRules.Timecode(Game.Stats.Seconds), u, TacticalUI.Phosphor);
+
+            // Top right: floor and channel; model and signal on the second line.
+            int floor = Game.Run != null ? Game.Run.CurrentFloor : 1;
+            HudText(new Rect(c.TopRight.x, c.TopRight.y, c.TopRight.width, lh),
+                "FLOOR " + floor.ToString("00") + " · CH-0" + (rig.Id + 1), u, TacticalUI.Phosphor, TextAnchor.MiddleRight);
+            if (!simplified)
+            {
+                HudText(new Rect(c.TopRight.x, c.TopRight.y + lh, c.TopRight.width, lh), ModelTag, u, TacticalUI.TextMuted, TextAnchor.MiddleRight);
+                TacticalUI.DrawSignalBars(
+                    new Rect(c.TopRight.xMax - fp * 4.6f - fp * 2.4f, c.TopRight.y + lh + (lh - fp) * 0.5f, fp * 2.4f, fp),
+                    Core.CrtHudRules.SignalBars, Core.CrtHudRules.SignalBars);
+            }
+
+            // Bottom left: vitals.
+            DrawVital(c.BottomLeft.x, c.BottomLeft.y, c.BottomLeft.width, lh, fp, u, "HP", health.Ratio, health.IsCritical,
+                health.CurrentHealth.ToString(), health.IsCritical ? TacticalUI.Danger : TacticalUI.Phosphor);
+            float staRatio = (stamina != null && stamina.Pool != null) ? Mathf.Clamp01(stamina.Pool.Ratio) : 1f;
+            DrawVital(c.BottomLeft.x, c.BottomLeft.y + lh, c.BottomLeft.width, lh, fp, u, "STA", staRatio, false,
+                Mathf.RoundToInt(staRatio * 100f).ToString(), TacticalUI.Phosphor);
+            int injuries = stamina != null ? Core.InjuryRecords.Read(stamina.Modifiers).Count : 0;
+            if (injuries > 0)
+            {
+                HudText(new Rect(c.BottomLeft.x, c.BottomLeft.y + lh * 2f, c.BottomLeft.width, lh), "INJ ▲", u, TacticalUI.Notice);
+            }
+
+            // Bottom right: the held item and its key.
+            bool hasItem = rig.Inventory != null && rig.Inventory.HasItem;
+            string itemText = hasItem
+                ? "[F] " + GetItemIcon(rig.Inventory.Slot) + " " + Core.TacticalItemInfo.GetName(rig.Inventory.Slot)
+                : "[F] --";
+            HudText(new Rect(c.BottomRight.x, c.BottomRight.y, c.BottomRight.width, lh), itemText, u,
+                hasItem ? TacticalUI.Notice : TacticalUI.PhosphorDim, TextAnchor.MiddleRight);
+            if (rig.Inventory != null && rig.Inventory.HasBackpack)
+            {
+                HudText(new Rect(c.BottomRight.x, c.BottomRight.y + lh, c.BottomRight.width, lh),
+                    "SLOT " + (rig.Inventory.SelectedIndex + 1) + "/" + Core.PlayerInventory.SlotCount, u, TacticalUI.TextMuted, TextAnchor.MiddleRight);
+            }
+        }
+
+        private void DrawVital(float x, float y, float width, float lh, float fp, int u, string label, float ratio, bool critical, string number, Color numberColor)
+        {
+            float labW = fp * 2.4f;
+            HudText(new Rect(x, y, labW, lh), label, u, TacticalUI.Phosphor);
+            Rect bar = new Rect(x + labW, y, fp * 1.09f * VitalCells, lh);
+            if (critical)
+            {
+                TacticalUI.DrawHealthBar(bar, ratio, true, VitalCells);
+            }
+            else
+            {
+                TacticalUI.DrawBar(bar, ratio, TacticalUI.Phosphor, VitalCells);
+            }
+
+            float numX = bar.xMax + fp * 0.4f;
+            HudText(new Rect(numX, y, Mathf.Max(0f, x + width - numX), lh), number + (critical ? " 危急" : ""), u, numberColor);
+        }
+
+        private const int VitalCells = 8;
+
+        /// <summary>The room timer speaks up only in its last seconds, in the clear middle of the screen.</summary>
+        private void DrawRoomCountdown(PlayerRig rig, HudCorners c)
+        {
+            PlayerPressure pressure = rig.Pressure;
+            if (pressure == null || pressure.CurrentRoom == null || pressure.IsOverstay)
+            {
+                return;
+            }
+
+            float remaining = pressure.SafeSeconds - pressure.CurrentRoomTime;
+            if (remaining >= 6f)
+            {
+                return;
+            }
+
+            HudText(new Rect(c.Center.x, c.Center.y, c.Center.width, HudLineHeight(new Rect(0f, 0f, c.Center.width + 200f, 720f)) * 1.5f),
+                "房間倒數 " + Mathf.Max(0f, remaining).ToString("0.0") + "s", 3, TacticalUI.Danger, TextAnchor.MiddleCenter);
+        }
+
+        /// <summary>One line of the held-Tab readout.</summary>
+        internal struct DispLine
+        {
+            public string Text;
+            public Color Color;
+            public bool Header;
+        }
+
+        internal const int DispCardLimit = 6;
+
+        /// <summary>The readout's four sections as plain lines; never longer than a fixed bound whatever the run holds.</summary>
+        internal System.Collections.Generic.List<DispLine> BuildDispLines(PlayerRig rig)
+        {
+            var lines = new System.Collections.Generic.List<DispLine>();
+            Color normal = TacticalUI.Phosphor;
+            Color dim = TacticalUI.TextMuted;
+            Color head = TacticalUI.PhosphorDim;
+            Color warn = TacticalUI.Notice;
+
+            PlayerStamina stamina = rig.Stamina;
+            PlayerHealth health = rig.Health;
+
+            lines.Add(new DispLine { Text = "BIOMETRIC", Color = head, Header = true });
+            float pressureRatio = rig.Pressure != null && rig.Pressure.CurrentRoom != null && rig.Pressure.SafeSeconds > 0f
+                ? Mathf.Clamp01(rig.Pressure.CurrentRoomTime / rig.Pressure.SafeSeconds) : 0f;
+            float staRatio = (stamina != null && stamina.Pool != null) ? Mathf.Clamp01(stamina.Pool.Ratio) : 1f;
+            Core.PulseLevel pulse = Core.TerminalText.Pulse(pressureRatio, staRatio, health != null && health.IsCritical);
+            Color pulseColor = pulse == Core.PulseLevel.Racing ? TacticalUI.Danger : (pulse == Core.PulseLevel.Raised ? warn : normal);
+            lines.Add(new DispLine { Text = "HR  " + Core.TerminalText.PulseLabel(pulse), Color = pulseColor });
+
+            int injuries = stamina != null ? Core.InjuryRecords.Read(stamina.Modifiers).Count : 0;
+            if (injuries == 0)
+            {
+                lines.Add(new DispLine { Text = "傷勢  無", Color = dim });
+            }
+            else
+            {
+                foreach (Core.InjuryLine line in Core.InjuryMap.Describe(injuries))
+                {
+                    lines.Add(new DispLine { Text = Core.InjuryMap.PartName(line.Part) + " 受損 ×" + line.Count, Color = warn });
+                }
+                lines.Add(new DispLine { Text = "速度與體力回復下降", Color = dim });
+            }
+
+            bool hasLight = false;
+            if (rig.Inventory != null)
+            {
+                for (int s = 0; s < rig.Inventory.Slots.Length; s++)
+                {
+                    if (rig.Inventory.Slots[s] == Core.PickupType.TacticalFlashlight) hasLight = true;
+                }
+            }
+            if (hasLight && rig.Flashlight != null)
+            {
+                lines.Add(new DispLine { Text = "POWER", Color = head, Header = true });
+                lines.Add(new DispLine { Text = "LIGHT " + Core.TerminalText.Bar(rig.Flashlight.BatteryCharges / 3f, 3, TacticalUI.FilledCell, TacticalUI.EmptyCell), Color = normal });
+            }
+
+            lines.Add(new DispLine { Text = "MODULES", Color = head, Header = true });
+            int moduleCount = 0;
+            if (stamina != null && stamina.Modifiers.CountWith(Core.StatId.MoveSpeed, "Adrenaline") > 0)
+            {
+                lines.Add(new DispLine { Text = "◆ 腎上腺素爆發", Color = warn });
+                moduleCount++;
+            }
+            var cards = Game.Run != null ? Game.Run.ActiveCards : null;
+            int total = cards != null ? cards.Count : 0;
+            int first = Mathf.Max(0, total - DispCardLimit);
+            for (int i = first; i < total; i++)
+            {
+                lines.Add(new DispLine { Text = "◆ " + cards[i].Name + " " + GetShortPerkSummary(cards[i]), Color = normal });
+                moduleCount++;
+            }
+            if (first > 0)
+            {
+                lines.Add(new DispLine { Text = "+" + first, Color = dim });
+            }
+            if (moduleCount == 0)
+            {
+                lines.Add(new DispLine { Text = "--", Color = dim });
+            }
+
+            lines.Add(new DispLine { Text = "BELT", Color = head, Header = true });
+            if (rig.Inventory != null)
+            {
+                for (int s = 0; s < Core.PlayerInventory.SlotCount; s++)
+                {
+                    bool unlocked = s < rig.Inventory.UnlockedSlots;
+                    Core.PickupType item = s < rig.Inventory.Slots.Length ? rig.Inventory.Slots[s] : Core.PickupType.None;
+                    bool selected = rig.Inventory.SelectedIndex == s;
+                    string body = !unlocked ? "--" : (item == Core.PickupType.None ? "空" : GetItemIcon(item) + " " + Core.TacticalItemInfo.GetName(item));
+                    lines.Add(new DispLine
+                    {
+                        Text = (selected && unlocked ? "> " : "  ") + "[" + (s + 1) + "] " + body,
+                        Color = !unlocked ? dim : (item == Core.PickupType.None ? dim : warn)
+                    });
+                }
+
+                string keys = KeyPouchText(rig);
+                if (keys.Length > 0)
+                {
+                    lines.Add(new DispLine { Text = "KEY " + keys, Color = warn });
+                }
+            }
+            return lines;
+        }
+
+        private static string KeyPouchText(PlayerRig rig)
+        {
+            var sb = new System.Text.StringBuilder();
+            if (rig.HairpinCount > 0) sb.Append("髮夾×").Append(rig.HairpinCount).Append(' ');
+            if (rig.HasLockpickKit) sb.Append("開鎖組 ");
+            if (rig.Inventory != null)
+            {
+                if (rig.Inventory.HasKeyItem(Core.PickupType.BlueKeycard)) sb.Append("藍卡 ");
+                if (rig.Inventory.HasKeyItem(Core.PickupType.RedKeycard)) sb.Append("紅卡 ");
+                if (rig.Inventory.HasKeyItem(Core.PickupType.ManualCrank)) sb.Append("曲柄 ");
+                if (rig.Inventory.HasKeyItem(Core.PickupType.FuseCell)) sb.Append("保險絲 ");
+            }
+            return sb.ToString().TrimEnd();
+        }
+
+        /// <summary>Held Tab: a line grows into a translucent panel on the left with the body, power, modules and belt readouts.</summary>
+        private void DrawDispPanel(PlayerRig rig, HudCorners c)
+        {
+            if (rig.Readout == null || rig.Readout.Open <= 0f || c.DispPanel.height < 8f)
+            {
+                return;
+            }
+
+            Rect full = c.DispPanel;
+            float open = rig.Readout.Open;
+            float animH = Mathf.Max(2f, full.height * open);
+            Rect anim = new Rect(full.x, full.center.y - animH * 0.5f, full.width, animH);
+
+            TacticalUI.DrawGlassPanel(anim, TacticalUI.BgDark, TacticalUI.PhosphorDim);
+            if (open < 1f)
+            {
+                // The opening line: a bright core while the panel is still growing.
+                Color old = GUI.color;
+                GUI.color = TacticalUI.Phosphor;
+                GUI.DrawTexture(new Rect(anim.x, full.center.y - 1f, anim.width, 2f), TacticalUI.WhiteTexture);
+                GUI.color = old;
+            }
+
+            var lines = BuildDispLines(rig);
+            int s = TacticalUI.Scale;
+            float fp = TacticalUI.UnitSize(1) * s;
+            float pad = 6f * s;
+            float lineH = Mathf.Min((TacticalUI.UnitSize(1) + 4) * s, (full.height - pad * 2f) / Mathf.Max(1, lines.Count));
+            lineH = Mathf.Max(lineH, fp * 0.9f);
+
+            GUI.BeginGroup(anim);
+            float top = pad - (full.y - anim.y);
+            for (int i = 0; i < lines.Count; i++)
+            {
+                Rect row = new Rect(pad, top + i * lineH, full.width - pad * 2f, lineH);
+                HudText(row, lines[i].Text, 1, lines[i].Color);
+            }
+            GUI.EndGroup();
+        }
+
         private void DrawPlayer(PlayerRig rig, Rect half, bool labelled)
         {
             PlayerHealth health = rig.Health;
             PlayerPressure pressure = rig.Pressure;
             PlayerStamina stamina = rig.Stamina;
 
-            int activeCardCount = (Game.Run != null && Game.Run.ActiveCards != null) ? Game.Run.ActiveCards.Count : 0;
-            bool adrenalineActive = stamina != null && stamina.Modifiers.CountWith(Core.StatId.MoveSpeed, "Adrenaline") > 0;
-            int totalAbilities = activeCardCount + (adrenalineActive ? 1 : 0);
-
-            float perkSectionHeight = totalAbilities > 0 ? (36f + totalAbilities * 30f) : 0f;
-            float totalPanelHeight = BasePanelHeight + perkSectionHeight;
-
-            float w = Mathf.Min(PanelWidth, half.width - 32f);
-            float h = Mathf.Min(totalPanelHeight, half.height - 32f);
-            Rect panel = new Rect(half.x + 16f, half.y + 16f, w, h);
-            float x = panel.x + 16f;
-            float y = panel.y + 12f;
-            float inner = panel.width - 32f;
+            HudCorners corners = CornerRects(half);
+            bool hasBackpack = rig.Inventory != null && rig.Inventory.HasBackpack;
 
             // Damage flash vignette
             if (Time.time - health.LastDamageTime < 0.25f)
@@ -462,227 +759,11 @@ namespace HideNSeek
 
             DrawGrabCues(rig, half);
 
-            // High-Tech Semi-Transparent Glass Container
-            TacticalUI.DrawGlassPanel(panel, TacticalUI.BgDark, TacticalUI.BorderSubtle, 1.5f);
-
-            // Row 1: Vital Integrity (HP Pips + Safe Countdown)
-            GUI.Label(new Rect(x, y, 46f, 30f), "HP", labelStyle);
-            Rect hpBarRect = new Rect(x + 48f, y + 2f, 150f, 26f);
-            TacticalUI.DrawHealthBar(hpBarRect, health.Ratio, health.IsCritical);
-            // Critical: the number turns red and "危急" sits on the bar itself; the room timer owns the right end of this row.
-            Color labelOld = labelStyle.normal.textColor;
-            if (health.IsCritical)
+            if (IsTubeLit(rig))
             {
-                labelStyle.normal.textColor = TacticalUI.RedAccent;
-                GUIStyle onBar = new GUIStyle(labelStyle) { alignment = TextAnchor.MiddleCenter };
-                GUI.Label(hpBarRect, "危急", onBar);
-            }
-
-            GUI.Label(new Rect(x + 206f, y, 70f, 30f), health.CurrentHealth + "/" + health.MaxHealth, labelStyle);
-            labelStyle.normal.textColor = labelOld;
-
-            // Sector Safe Time (Clean countdown timer)
-            float remainingSafe = Mathf.Max(0f, pressure.SafeSeconds - pressure.CurrentRoomTime);
-            if (remainingSafe < 25f)
-            {
-                string safeStr = "" + remainingSafe.ToString("0.0") + "s";
-                Color safeColor = remainingSafe < 6f ? TacticalUI.RedAccent : TacticalUI.AmberAccent;
-                GUIStyle timerStyle = new GUIStyle(labelStyle) { normal = { textColor = safeColor }, alignment = TextAnchor.MiddleRight };
-                GUI.Label(new Rect(panel.xMax - 16f - 120f, y, 120f, 30f), safeStr, timerStyle);
-            }
-
-            // Row 2: Stamina Bar
-            y += 36f;
-            GUI.Label(new Rect(x, y, 54f, 26f), "體力", labelStyle);
-            float staRatio = (stamina != null && stamina.Pool != null) ? Mathf.Clamp01(stamina.Pool.Ratio) : 1f;
-            int injuries = stamina != null ? stamina.InjuryCount : 0;
-            Color staColor = injuries > 0 ? TacticalUI.AmberAccent : TacticalUI.CyanAccent;
-
-            float barWidth = inner - 175f;
-            TacticalUI.DrawProgressBar(new Rect(x + 56f, y + 4f, barWidth, 18f), staRatio, staColor);
-            int staPct = Mathf.RoundToInt(staRatio * 100f);
-
-            string gaitStr = "";
-            Color gaitColor = TacticalUI.TextMuted;
-            if (rig.Controller != null)
-            {
-                if (rig.Controller.IsSliding)
-                {
-                    gaitStr = "滑行 (不耗)";
-                    gaitColor = TacticalUI.CyanAccent;
-                }
-                else
-                {
-                    switch (rig.Controller.CurrentGait)
-                    {
-                        case Core.Gait.Sprint:
-                            gaitStr = "衝刺 (-20)";
-                            gaitColor = TacticalUI.RedAccent;
-                            break;
-                        case Core.Gait.Run:
-                            gaitStr = "跑動 (-5)";
-                            gaitColor = TacticalUI.AmberAccent;
-                            break;
-                        case Core.Gait.Walk:
-                            gaitStr = "慢走 (+8)";
-                            gaitColor = TacticalUI.GreenAccent;
-                            break;
-                        case Core.Gait.Crouch:
-                            gaitStr = "蹲伏 (+8)";
-                            gaitColor = TacticalUI.GreenAccent;
-                            break;
-                        default:
-                            gaitStr = "靜止 (+15)";
-                            gaitColor = TacticalUI.CyanAccent;
-                            break;
-                    }
-                }
-            }
-
-            GUIStyle staPctStyle = new GUIStyle(labelStyle) { font = TacticalUI.Font, fontSize = TacticalUI.LegacyFontSize(19) };
-            GUI.Label(new Rect(x + 62f + barWidth, y, 46f, 26f), staPct + "%", staPctStyle);
-
-            GUIStyle gaitStyle = new GUIStyle(labelStyle) { normal = { textColor = gaitColor }, font = TacticalUI.Font, fontSize = TacticalUI.LegacyFontSize(17), alignment = TextAnchor.MiddleRight };
-            GUI.Label(new Rect(x + 110f + barWidth, y, 65f, 26f), gaitStr, gaitStyle);
-
-            if (injuries > 0)
-            {
-                GUIStyle injStyle = new GUIStyle(labelStyle) { normal = { textColor = TacticalUI.AmberAccent }, font = TacticalUI.Font, fontSize = TacticalUI.LegacyFontSize(19), alignment = TextAnchor.MiddleRight };
-                GUI.Label(new Rect(panel.xMax - 16f - 100f, y - 28f, 100f, 24f), "負傷 x" + injuries, injStyle);
-            }
-
-            // Row 3: Mission Key Pouch & Lockpicking Equipment
-            y += 34f;
-            string keyPouchStr = "鑰匙包：";
-            bool hasAnyKey = false;
-            if (rig.HairpinCount > 0)
-            {
-                keyPouchStr += "髮夾x" + rig.HairpinCount + "  ";
-                hasAnyKey = true;
-            }
-            if (rig.HasLockpickKit)
-            {
-                keyPouchStr += "開鎖組  ";
-                hasAnyKey = true;
-            }
-            if (rig.Inventory != null)
-            {
-                if (rig.Inventory.HasKeyItem(Core.PickupType.BlueKeycard))
-                {
-                    keyPouchStr += "藍卡  ";
-                    hasAnyKey = true;
-                }
-                if (rig.Inventory.HasKeyItem(Core.PickupType.RedKeycard))
-                {
-                    keyPouchStr += "紅卡  ";
-                    hasAnyKey = true;
-                }
-                if (rig.Inventory.HasKeyItem(Core.PickupType.ManualCrank))
-                {
-                    keyPouchStr += "曲柄  ";
-                    hasAnyKey = true;
-                }
-                if (rig.Inventory.HasKeyItem(Core.PickupType.FuseCell))
-                {
-                    keyPouchStr += "保險絲  ";
-                    hasAnyKey = true;
-                }
-            }
-            if (!hasAnyKey)
-            {
-                keyPouchStr += "(空)";
-            }
-            Color pinColor = hasAnyKey ? TacticalUI.GoldAccent : TacticalUI.TextMuted;
-            GUIStyle pinStyle = new GUIStyle(labelStyle) { normal = { textColor = pinColor }, font = TacticalUI.Font, fontSize = TacticalUI.LegacyFontSize(19) };
-            GUI.Label(new Rect(x, y, inner, 24f), keyPouchStr, pinStyle);
-
-            // Row 4: Tactical Equipment Backpack Slots ([1] [2] [3] [4])
-            y += 28f;
-            float tabGap = 8f;
-            float tabW = (inner - tabGap * 3f) / Core.PlayerInventory.SlotCount;
-            float tabH = 32f;
-            bool hasBackpack = rig.Inventory != null && rig.Inventory.HasBackpack;
-            for (int s = 0; s < Core.PlayerInventory.SlotCount; s++)
-            {
-                Rect tabRect = new Rect(x + s * (tabW + tabGap), y, tabW, tabH);
-                bool isUnlocked = (rig.Inventory != null) && (s < rig.Inventory.UnlockedSlots);
-                bool isSelected = (rig.Inventory != null && rig.Inventory.SelectedIndex == s);
-                Core.PickupType slotItem = (rig.Inventory != null && s < rig.Inventory.Slots.Length) ? rig.Inventory.Slots[s] : Core.PickupType.None;
-
-                if (!isUnlocked)
-                {
-                    TacticalUI.DrawGlassPanel(tabRect, new Color(0.04f, 0.06f, 0.08f, 0.65f), new Color(0.14f, 0.17f, 0.20f, 0.40f), 1.0f);
-                    string tabText = "[" + (s + 1) + "] LCK";
-                    GUI.Label(tabRect, tabText, slotTabStyle);
-                }
-                else
-                {
-                    Color tabBg = isSelected ? new Color(0.10f, 0.22f, 0.32f, 0.95f) : new Color(0.05f, 0.08f, 0.12f, 0.90f);
-                    Color tabBorder = isSelected ? TacticalUI.CyanAccent : (slotItem != Core.PickupType.None ? TacticalUI.BorderSubtle : new Color(0.18f, 0.22f, 0.26f, 0.45f));
-                    TacticalUI.DrawGlassPanel(tabRect, tabBg, tabBorder, isSelected ? 2.0f : 1.0f);
-
-                    string tabText = "[" + (s + 1) + "] " + (slotItem != Core.PickupType.None ? GetItemIcon(slotItem) : "—");
-                    GUI.Label(tabRect, tabText, isSelected ? slotTabSelectedStyle : slotTabStyle);
-                }
-            }
-
-            // Row 5: Current Selected Slot Detail Card
-            y += 38f;
-            bool hasItem = rig.Inventory != null && rig.Inventory.HasItem;
-            Rect itemRect = new Rect(x, y, inner, 58f);
-            Color itemBorder = hasItem ? TacticalUI.CyanAccent : TacticalUI.BorderSubtle;
-            TacticalUI.DrawGlassPanel(itemRect, new Color(0.06f, 0.10f, 0.16f, 0.94f), itemBorder, hasItem ? 1.5f : 1.0f);
-
-            if (hasItem)
-            {
-                string itemIcon = GetItemIcon(rig.Inventory.Slot);
-                string itemName = Core.TacticalItemInfo.GetName(rig.Inventory.Slot);
-                if (rig.Inventory.Slot == Core.PickupType.TacticalFlashlight && rig.Flashlight != null)
-                {
-                    itemName += " (電量: " + rig.Flashlight.BatteryCharges + "/3)";
-                }
-                string shortDesc = GetShortItemSummary(rig.Inventory.Slot);
-                string headerTag = hasBackpack ? "[F] 裝備中" : "[F] 手持道具";
-                GUI.Label(new Rect(itemRect.x + 12f, itemRect.y + 4f, itemRect.width - 24f, 26f), headerTag + " · " + itemIcon + " " + itemName, itemTitleStyle);
-                GUI.Label(new Rect(itemRect.x + 12f, itemRect.y + 30f, itemRect.width - 24f, 22f), shortDesc, itemSubStyle);
-            }
-            else
-            {
-                int currentSlotNum = rig.Inventory != null ? (rig.Inventory.SelectedIndex + 1) : 1;
-                string slotHeader = hasBackpack ? ("[F] 第 " + currentSlotNum + " 欄：(空)") : "[F] 手持道具：(空)";
-                string slotHint = hasBackpack
-                    ? "按 1~4 / 滾輪切換 · 對地面道具按 E 收納"
-                    : "對準地面道具按 E 拾取 · 通過第 1 層解鎖 4 欄戰術腰帶";
-                GUI.Label(new Rect(itemRect.x + 12f, itemRect.y + 5f, itemRect.width - 24f, 26f), slotHeader, emptySlotStyle);
-                GUI.Label(new Rect(itemRect.x + 12f, itemRect.y + 30f, itemRect.width - 24f, 22f), slotHint, itemSubStyle);
-            }
-
-            // Row 6: Active Abilities / Perks ("目前的能力是什麼" - Only shown if active!)
-            if (totalAbilities > 0)
-            {
-                y += 66f;
-                float perkBoxH = 30f + totalAbilities * 28f;
-                Rect perkRect = new Rect(x, y, inner, perkBoxH);
-                TacticalUI.DrawGlassPanel(perkRect, new Color(0.08f, 0.11f, 0.16f, 0.94f), TacticalUI.GoldAccent, 1.5f);
-
-                GUI.Label(new Rect(perkRect.x + 12f, perkRect.y + 4f, perkRect.width - 24f, 24f), "戰術能力加成 // ACTIVE PERKS:", perkBadgeStyle);
-
-                float py = perkRect.y + 30f;
-                if (adrenalineActive)
-                {
-                    GUI.Label(new Rect(perkRect.x + 12f, py, perkRect.width - 24f, 24f), "腎上腺素爆發 (+25% 移速 · 快速回體)", itemTitleStyle);
-                    py += 28f;
-                }
-                if (Game.Run != null && Game.Run.ActiveCards != null)
-                {
-                    for (int c = 0; c < Game.Run.ActiveCards.Count; c++)
-                    {
-                        var card = Game.Run.ActiveCards[c];
-                        string summary = GetShortPerkSummary(card);
-                        GUI.Label(new Rect(perkRect.x + 12f, py, perkRect.width - 24f, 24f), "◆ " + card.Name + " (" + summary + ")", labelStyle);
-                        py += 28f;
-                    }
-                }
+                DrawCorners(rig, half, corners);
+                DrawRoomCountdown(rig, corners);
+                DrawDispPanel(rig, corners);
             }
 
             // Real-time Pick-up Toast Notification (Large 30pt & 22pt)
@@ -694,7 +775,7 @@ namespace HideNSeek
                 GUI.color = new Color(1f, 1f, 1f, alpha);
 
                 float toastW = Mathf.Min(560f, half.width - 40f);
-                Rect toastRect = new Rect(half.center.x - toastW * 0.5f, half.yMax - 130f, toastW, 68f);
+                Rect toastRect = new Rect(half.center.x - toastW * 0.5f, half.yMax - 200f, toastW, 68f);
                 TacticalUI.DrawGlassPanel(toastRect, new Color(0.04f, 0.12f, 0.18f, 0.96f), TacticalUI.CyanAccent, 2.0f);
 
                 string tIcon = GetItemIcon(rig.LastAcquiredItem);
@@ -714,7 +795,7 @@ namespace HideNSeek
                 GUI.color = new Color(1f, 1f, 1f, alpha);
 
                 float toastW = Mathf.Min(560f, half.width - 40f);
-                Rect toastRect = new Rect(half.center.x - toastW * 0.5f, half.yMax - 130f, toastW, 68f);
+                Rect toastRect = new Rect(half.center.x - toastW * 0.5f, half.yMax - 200f, toastW, 68f);
                 TacticalUI.DrawGlassPanel(toastRect, new Color(0.05f, 0.12f, 0.08f, 0.96f), TacticalUI.GoldAccent, 2.0f);
 
                 GUI.Label(new Rect(toastRect.x + 8f, toastRect.y + 6f, toastRect.width - 16f, 32f), "【 拾獲開鎖物資 】開鎖髮夾 +1", toastTitleStyle);
@@ -1011,7 +1092,7 @@ namespace HideNSeek
                 if (pressure.IsStandingOnSpikeFloor)
                 {
                     GUI.Label(
-                        new Rect(half.center.x - 280f, half.yMax - 140f, 560f, 50f),
+                        new Rect(half.center.x - 240f, half.yMax - 140f, 480f, 50f),
                         "停留過久 · 地刺啟動 ",
                         warningStyle
                     );
@@ -1020,7 +1101,7 @@ namespace HideNSeek
                 {
                     GUIStyle safeStyle = new GUIStyle(warningStyle) { normal = { textColor = TacticalUI.CyanAccent } };
                     GUI.Label(
-                        new Rect(half.center.x - 280f, half.yMax - 140f, 560f, 50f),
+                        new Rect(half.center.x - 240f, half.yMax - 140f, 480f, 50f),
                         "避難於高處 · 地刺傷害無效 ",
                         safeStyle
                     );

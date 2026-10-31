@@ -55,7 +55,13 @@ namespace HideNSeek
         /// <summary>Whole-number screen scale (1 at 720p, 2 at 1440p) so the bitmap stays crisp.</summary>
         public static int Scale
         {
-            get { return Mathf.Max(1, Mathf.RoundToInt(Screen.height / 720f)); }
+            get { return ScaleFor(Screen.height); }
+        }
+
+        /// <summary>The same whole-number scale for a given pixel height (a player's half has the screen's height).</summary>
+        public static int ScaleFor(float pixelHeight)
+        {
+            return Mathf.Max(1, Mathf.RoundToInt(pixelHeight / 720f));
         }
 
         public static GUIStyle MakeStyle(int units, Color color, TextAnchor anchor = TextAnchor.MiddleLeft, FontStyle style = FontStyle.Normal)
@@ -329,7 +335,7 @@ namespace HideNSeek
         }
 
         /// <summary>Phosphor normally, amber at half or below, a pulsing red in the critical zone.</summary>
-        public static void DrawHealthBar(Rect rect, float ratio, bool critical)
+        public static void DrawHealthBar(Rect rect, float ratio, bool critical, int cells = 10)
         {
             Color fill = Phosphor;
             if (critical)
@@ -342,7 +348,7 @@ namespace HideNSeek
                 fill = Notice;
             }
 
-            DrawBar(rect, ratio, fill);
+            DrawBar(rect, ratio, fill, cells);
         }
 
         public static void DrawProgressBar(Rect rect, float ratio, Color fillColor, Color? bgColor = null)
