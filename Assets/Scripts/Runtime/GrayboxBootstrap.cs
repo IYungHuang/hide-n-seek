@@ -1385,6 +1385,7 @@ namespace HideNSeek
             rig.Stamina = player.GetComponent<PlayerStamina>();
             rig.Peek = peek;
             rig.Grab = player.AddComponent<PlayerGrab>();
+            rig.Readout = player.AddComponent<StatusDisplay>();
             rig.Camera = camera;
             CrtScreen tube = new CrtScreen();
             RetroIndustrialCameraEffect postProcess = cameraObject.AddComponent<RetroIndustrialCameraEffect>();

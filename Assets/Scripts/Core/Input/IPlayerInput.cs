@@ -39,6 +39,9 @@ namespace HideNSeek.Core
         /// <summary>Interact / Lockpick / Swap item button (Key E / Gamepad West/Square).</summary>
         public bool Interact;
 
+        /// <summary>The status readout is held (Key Tab). Only the keyboard sets it for now.</summary>
+        public bool ViewStatus;
+
         /// <summary>Use tactical item button (Key F / Gamepad Right Trigger or North/Triangle).</summary>
         public bool UseItem;
 

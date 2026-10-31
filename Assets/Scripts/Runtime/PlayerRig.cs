@@ -15,6 +15,7 @@ namespace HideNSeek
         public PlayerStamina Stamina;
         public PlayerPeek Peek;
         public PlayerGrab Grab;
+        public StatusDisplay Readout;
         public Camera Camera;
         public RetroIndustrialCameraEffect PostProcess;
         public CrtScreen Screen;

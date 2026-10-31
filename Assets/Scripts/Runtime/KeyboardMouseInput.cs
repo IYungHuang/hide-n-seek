@@ -33,6 +33,7 @@ namespace HideNSeek
                 LeanLeft = Input.GetKey(KeyCode.Q),
                 LeanRight = Input.GetKey(KeyCode.E),
                 Interact = Input.GetKey(KeyCode.E),
+                ViewStatus = Input.GetKey(KeyCode.Tab),
                 UseItem = Input.GetKeyDown(KeyCode.F),
                 SelectSlot = select,
                 CycleSlot = cycle
