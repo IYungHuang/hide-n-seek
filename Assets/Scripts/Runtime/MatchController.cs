@@ -204,7 +204,7 @@ namespace HideNSeek
 
             titleStyle = new GUIStyle(GUI.skin.label)
             {
-                font = TacticalUI.Font, fontSize = TacticalUI.LegacyFontSize(42),
+                font = TacticalUI.Font, fontSize = TacticalUI.LegacyFontSize(26),
                 alignment = TextAnchor.MiddleCenter,
                 wordWrap = false,
                 clipping = TextClipping.Overflow,
@@ -245,7 +245,7 @@ namespace HideNSeek
 
             badgeStyle = new GUIStyle(GUI.skin.label)
             {
-                font = TacticalUI.Font, fontSize = TacticalUI.LegacyFontSize(17),
+                font = TacticalUI.Font, fontSize = TacticalUI.LegacyFontSize(16),
                 alignment = TextAnchor.MiddleCenter,
                 normal = { textColor = TacticalUI.TextWhite }
             };
@@ -298,6 +298,7 @@ namespace HideNSeek
             RetroIndustrialCameraEffect fx = menuCamera != null ? menuCamera.GetComponent<RetroIndustrialCameraEffect>() : null;
             CrtScreen tube = fx != null ? fx.Screen : null;
 
+            int s = TacticalUI.Scale;
             Rect body = new Rect(ChromeInset, ChromeInset, Screen.width - ChromeInset * 2f, Screen.height - ChromeInset * 2f);
             TacticalUI.DrawDeviceFrame(body);
             if (!CrtScreen.SimplifiedFx)
@@ -321,14 +322,16 @@ namespace HideNSeek
                 };
             }
 
-            float rowY = body.y + 12f;
-            Rect dot = new Rect(body.x + 14f, rowY + 5f, 8f, 8f);
+            float rowH = 16f * s;
+            float rowY = body.y + 8f * s;
+            Rect dot = new Rect(body.x + 8f * s, rowY + 4f * s, 8f * s, 8f * s);
             TacticalUI.DrawRecDot(dot, CrtHudRules.RecLit(Time.unscaledTime));
-            GUI.Label(new Rect(dot.xMax + 6f, rowY, 220f, 18f), "REC  " + CrtHudRules.IdleTimecode, chromeLabelStyle);
+            GUI.Label(new Rect(dot.xMax + 6f * s, rowY, 220f * s, rowH), "REC  " + CrtHudRules.IdleTimecode, chromeLabelStyle);
             if (!CrtScreen.SimplifiedFx)
             {
-                GUI.Label(new Rect(body.xMax - 110f, rowY, 100f, 18f), "STANDBY", chromeLabelStyle);
-                GUI.Label(new Rect(body.x + 14f, body.yMax - 36f, 90f, 18f), "VT-1965", chromeLabelStyle);
+                GUIStyle right = new GUIStyle(chromeLabelStyle) { alignment = TextAnchor.MiddleRight };
+                GUI.Label(new Rect(body.xMax - 128f * s, rowY, 120f * s, rowH), "STANDBY", right);
+                GUI.Label(new Rect(body.x + 8f * s, body.yMax - rowH - 6f * s, 140f * s, rowH), "VT-1965", chromeLabelStyle);
             }
         }
 
@@ -373,6 +376,14 @@ namespace HideNSeek
             GUIStyle tip = TacticalUI.MakeStyle(1, TacticalUI.TextMuted, TextAnchor.MiddleCenter);
 
             float topY = Screen.height * 0.14f;
+
+            // A dark plate behind the menu so the 3D map does not fight the text.
+            float plateW = Mathf.Min(760f * s, Screen.width - 40f * s);
+            old = GUI.color;
+            GUI.color = new Color(0.01f, 0.05f, 0.04f, 0.88f);
+            GUI.DrawTexture(new Rect(cx - plateW * 0.5f, topY - 16f * s, plateW, Screen.height * 0.72f - topY + 16f * s), TacticalUI.WhiteTexture);
+            GUI.color = old;
+
             GUI.Label(new Rect(0f, topY, Screen.width, 50f * s), "HIDE - N - SEEK", title);
             GUI.Label(new Rect(0f, topY + 52f * s, Screen.width, 28f * s), "// 終端待機 · 等待操作員 //", sub);
 
@@ -380,7 +391,7 @@ namespace HideNSeek
             if (Game.Run != null)
             {
                 DifficultyDefinition d = Game.Run.Difficulty;
-                diffLabel = "難度：" + d.Name + "（" + d.Summary + "）切換 [D]";
+                diffLabel = "難度：" + d.Name + "  切換 [D]";
             }
             string[] items = { "1 單人潛入", "2 雙人協力", diffLabel, "離開 [Esc / Q]" };
 
@@ -416,111 +427,110 @@ namespace HideNSeek
             }
 
             float tipY = y + items.Length * rowH * 1.2f + 12f * s;
+            if (Game.Run != null)
+            {
+                GUI.Label(new Rect(0f, tipY, Screen.width, 22f * s), Game.Run.Difficulty.Summary, tip);
+                tipY += 22f * s;
+            }
             GUI.Label(new Rect(0f, tipY, Screen.width, 22f * s), "單人：鍵盤與滑鼠獨自脫逃", tip);
             GUI.Label(new Rect(0f, tipY + 22f * s, Screen.width, 22f * s), "雙人：分割畫面（P1 鍵鼠，P2 遊戲手把）", tip);
         }
 
         private void DrawPreview(float cx)
         {
-            // Top Briefing Header
-            float topY = 16f;
-            GUI.Label(new Rect(cx - 450f, topY, 900f, 44f), "迷宮戰術偵察與撤離準備 // TACTICAL RECON", titleStyle);
-            GUI.Label(new Rect(cx - 450f, topY + 46f, 900f, 24f), "滑鼠拖曳 / [A][D] 旋轉視角 · 滾輪 / [W][S] 縮放 · [Esc] 返回主選單", textStyle);
+            int s = TacticalUI.Scale;
+            float inset = (ChromeInset + 8f) * s;
+            float fieldW = Screen.width - inset * 2f;
+            DrawMenuChrome();
 
-            // Tactical Recon Deck (4 Badges)
+            // Top briefing header
+            float topY = ChromeInset + 30f * s;
+            float titleH = TacticalUI.LegacyFontSize(26) + 10f * s;
+            GUI.Label(new Rect(inset, topY, fieldW, titleH), "迷宮戰術偵察與撤離準備 // TACTICAL RECON", titleStyle);
+            float hintH = 18f * s;
+            GUI.Label(new Rect(inset, topY + titleH + 2f * s, fieldW, hintH), "滑鼠拖曳 / [A][D] 旋轉 · 滾輪 / [W][S] 縮放 · [Esc] 返回", TacticalUI.MakeStyle(1, TacticalUI.TextMuted, TextAnchor.MiddleCenter));
+
+            // Tactical recon deck (4 badges)
             var intel = Game.Run?.Intel;
-            float badgeY = topY + 76f;
-            float badgeWidth = 240f;
-            float badgeHeight = 46f;
-            float badgeGap = 16f;
+            float badgeY = topY + titleH + hintH + 14f * s;
+            float badgeGap = 12f * s;
+            float badgeWidth = Mathf.Min(260f * s, (fieldW - 3f * badgeGap) / 4f);
+            float badgeHeight = 30f * s;
             float totalBadgesWidth = 4 * badgeWidth + 3 * badgeGap;
             float badgeStartX = cx - totalBadgesWidth * 0.5f;
 
-            // Exit Badge
             bool exitUnlocked = intel != null && intel.RevealExit;
-            Rect exitRect = new Rect(badgeStartX, badgeY, badgeWidth, badgeHeight);
             TacticalUI.DrawBadge(
-                exitRect,
-                exitUnlocked ? "◎ 撤離點: 已定位" : "◎ 撤離點: 未探知",
+                new Rect(badgeStartX, badgeY, badgeWidth, badgeHeight),
+                exitUnlocked ? "撤離點：已定位" : "撤離點：未探知",
                 exitUnlocked ? TacticalUI.GreenAccent : TacticalUI.TextMuted,
                 exitUnlocked ? new Color(0.05f, 0.22f, 0.12f, 0.9f) : TacticalUI.BgCard,
                 exitUnlocked ? TacticalUI.GreenAccent : TacticalUI.BorderSubtle,
-                badgeStyle
-            );
+                badgeStyle);
 
-            // Pickup Badge
             bool pickupUnlocked = intel != null && intel.RevealPickups;
-            Rect pickupRect = new Rect(badgeStartX + badgeWidth + badgeGap, badgeY, badgeWidth, badgeHeight);
             TacticalUI.DrawBadge(
-                pickupRect,
-                pickupUnlocked ? "◆ 補給品: 標記完畢" : "◆ 補給品: 盲區",
+                new Rect(badgeStartX + badgeWidth + badgeGap, badgeY, badgeWidth, badgeHeight),
+                pickupUnlocked ? "補給品：已標記" : "補給品：盲區",
                 pickupUnlocked ? TacticalUI.GoldAccent : TacticalUI.TextMuted,
                 pickupUnlocked ? new Color(0.22f, 0.18f, 0.05f, 0.9f) : TacticalUI.BgCard,
                 pickupUnlocked ? TacticalUI.GoldAccent : TacticalUI.BorderSubtle,
-                badgeStyle
-            );
+                badgeStyle);
 
-            // Oni Badge
             bool oniUnlocked = intel != null && intel.RevealOnis;
-            Rect oniRect = new Rect(badgeStartX + 2 * (badgeWidth + badgeGap), badgeY, badgeWidth, badgeHeight);
             TacticalUI.DrawBadge(
-                oniRect,
-                oniUnlocked ? "鬼怪熱源: 追蹤中" : "鬼怪熱源: 未掌握",
+                new Rect(badgeStartX + 2 * (badgeWidth + badgeGap), badgeY, badgeWidth, badgeHeight),
+                oniUnlocked ? "魔王熱源：追蹤中" : "魔王熱源：未掌握",
                 oniUnlocked ? TacticalUI.RedAccent : TacticalUI.TextMuted,
                 oniUnlocked ? new Color(0.24f, 0.06f, 0.06f, 0.9f) : TacticalUI.BgCard,
                 oniUnlocked ? TacticalUI.RedAccent : TacticalUI.BorderSubtle,
-                badgeStyle
-            );
+                badgeStyle);
 
-            // Hazard Badge
             bool hazardUnlocked = intel != null && intel.RevealHazards;
-            Rect hazardRect = new Rect(badgeStartX + 3 * (badgeWidth + badgeGap), badgeY, badgeWidth, badgeHeight);
             TacticalUI.DrawBadge(
-                hazardRect,
-                hazardUnlocked ? "尖刺陷阱: 測繪完成" : "尖刺區域: 未知",
+                new Rect(badgeStartX + 3 * (badgeWidth + badgeGap), badgeY, badgeWidth, badgeHeight),
+                hazardUnlocked ? "尖刺：測繪完成" : "尖刺：未知",
                 hazardUnlocked ? TacticalUI.AmberAccent : TacticalUI.TextMuted,
                 hazardUnlocked ? new Color(0.22f, 0.14f, 0.04f, 0.9f) : TacticalUI.BgCard,
                 hazardUnlocked ? TacticalUI.AmberAccent : TacticalUI.BorderSubtle,
-                badgeStyle
-            );
+                badgeStyle);
 
-            // Bottom Readiness Deck
-            float bottomDeckWidth = Mathf.Min(740f, Screen.width - 40f);
-            float bottomDeckHeight = 165f;
-            float bottomDeckX = cx - bottomDeckWidth * 0.5f;
-            float bottomDeckY = Screen.height - bottomDeckHeight - 20f;
-
-            TacticalUI.DrawGlassPanel(new Rect(bottomDeckX, bottomDeckY, bottomDeckWidth, bottomDeckHeight), TacticalUI.BgDark, TacticalUI.BorderSubtle, 1.5f);
-
-            // Player Ready Statuses
+            // Bottom readiness deck
             int playerCount = Game.Flow.PlayerCount;
-            float statusY = bottomDeckY + 16f;
+            float rowH = 22f * s;
+            float bottomDeckWidth = Mathf.Min(560f * s, fieldW);
+            float bottomDeckHeight = rowH * (playerCount + (string.IsNullOrEmpty(Hint) ? 0 : 1)) + 56f * s;
+            float bottomDeckX = cx - bottomDeckWidth * 0.5f;
+            float bottomDeckY = Screen.height - bottomDeckHeight - inset - 10f * s;
+            TacticalUI.DrawGlassPanel(new Rect(bottomDeckX, bottomDeckY, bottomDeckWidth, bottomDeckHeight), TacticalUI.BgDark, TacticalUI.PhosphorDim, 1.5f);
+
+            float statusY = bottomDeckY + 8f * s;
             for (int i = 0; i < playerCount; i++)
             {
                 bool isReady = Game.Flow.ReadyOf(i);
-                string pTag = i == 0 ? "P1 COMMANDER (鍵鼠 [Enter])" : "P2 OPERATIVE (手把 [X])";
-                string statusText = pTag + " : " + (isReady ? "【 OK 已就緒 READY 】" : "【 等待準備 NOT READY 】");
-                Color statusColor = isReady ? TacticalUI.GreenAccent : new Color(0.9f, 0.75f, 0.3f);
-
+                string pTag = i == 0 ? "P1 鍵鼠 [Enter]" : "P2 手把 [X]";
+                string statusText = pTag + " : " + (isReady ? "已就緒" : "等待準備");
                 Color old = textStyle.normal.textColor;
-                textStyle.normal.textColor = statusColor;
-                GUI.Label(new Rect(bottomDeckX, statusY + i * 28f, bottomDeckWidth, 26f), statusText, textStyle);
+                textStyle.normal.textColor = isReady ? TacticalUI.GreenAccent : new Color(0.9f, 0.75f, 0.3f);
+                GUI.Label(new Rect(bottomDeckX, statusY + i * rowH, bottomDeckWidth, rowH), statusText, textStyle);
                 textStyle.normal.textColor = old;
             }
 
+            float hintRows = playerCount;
             if (!string.IsNullOrEmpty(Hint))
             {
                 Color old = textStyle.normal.textColor;
                 textStyle.normal.textColor = TacticalUI.AmberAccent;
-                GUI.Label(new Rect(bottomDeckX, statusY + 58f, bottomDeckWidth, 26f), "" + Hint, textStyle);
+                GUI.Label(new Rect(bottomDeckX, statusY + hintRows * rowH, bottomDeckWidth, rowH), Hint, textStyle);
                 textStyle.normal.textColor = old;
+                hintRows += 1f;
             }
 
-            // Big Prominent Ready / Deploy Action Button
+            // Ready / deploy button
             bool p1Ready = Game.Flow.ReadyOf(0);
-            string btnText = p1Ready ? "OK 已就緒 (點選取消準備)" : "出發準備 (Space / Enter)";
-            Rect readyBtnRect = new Rect(cx - 190f, bottomDeckY + 84f, 380f, 66f);
-
+            string btnText = p1Ready ? "已就緒（點選取消）" : "出發 [Space / Enter]";
+            float btnW = Mathf.Min(360f * s, bottomDeckWidth - 24f * s);
+            Rect readyBtnRect = new Rect(cx - btnW * 0.5f, statusY + hintRows * rowH + 6f * s, btnW, 32f * s);
             if (GUI.Button(readyBtnRect, btnText, readyButtonStyle))
             {
                 Game.SetReady(0, !Game.Flow.ReadyOf(0));

@@ -218,8 +218,6 @@ namespace HideNSeek
             public Rect TopLeft, TopRight, BottomLeft, BottomRight, Center, DispPanel;
         }
 
-        private const float DispInset = ChromeInset + 6f;
-
         /// <summary>Text size in font units for corner text: 2 with room, 1 in a narrow half.</summary>
         public static int HudUnits(Rect half)
         {
@@ -240,8 +238,8 @@ namespace HideNSeek
         {
             float s = TacticalUI.ScaleFor(half.height);
             float lh = HudLineHeight(half);
-            float m = ChromeInset + 10f;
-            float gap = 8f;
+            float m = (ChromeInset + 4f) * s;
+            float gap = 8f * s;
             float cw = Mathf.Min(360f * s, half.width * 0.5f - m - gap * 0.5f);
             cw = Mathf.Max(cw, 40f);
 
@@ -257,7 +255,7 @@ namespace HideNSeek
             float panelTop = c.TopLeft.yMax + gap;
             float panelBottom = c.BottomLeft.y - gap;
             float panelW = Mathf.Min(half.width * 0.5f, 440f * s);
-            c.DispPanel = new Rect(half.x + DispInset, panelTop, panelW, Mathf.Max(0f, panelBottom - panelTop));
+            c.DispPanel = new Rect(half.x + m, panelTop, panelW, Mathf.Max(0f, panelBottom - panelTop));
             return c;
         }
 
@@ -284,6 +282,12 @@ namespace HideNSeek
             }
 
             int count = Game.Players.Count;
+            if (count == 1 && Game.Flow.Phase == Core.MatchPhase.Over)
+            {
+                // The single-player result screen (MatchController) owns the whole display; no HUD underneath it.
+                return;
+            }
+
             for (int i = 0; i < count; i++)
             {
                 Rect half = SplitScreen.PixelRect(i, count, Screen.width, Screen.height);
@@ -421,7 +425,8 @@ namespace HideNSeek
             Core.CrtScreen tube = rig.Screen;
             if (tube != null && tube.Phase == Core.CrtPowerPhase.Off && !rig.IsActive)
             {
-                GUI.Label(new Rect(half.x, half.center.y - 12f, half.width, 24f), "NO SIGNAL", chromeCenterStyle);
+                float sc = TacticalUI.ScaleFor(half.height);
+                GUI.Label(new Rect(half.x, half.center.y - 12f * sc, half.width, 24f * sc), "NO SIGNAL", chromeCenterStyle);
             }
 
             bool lit = tube == null || tube.Phase == Core.CrtPowerPhase.On || tube.Phase == Core.CrtPowerPhase.WarmUp;
@@ -444,11 +449,12 @@ namespace HideNSeek
             }
 
             string[] text = { "SYS OK", "CAM 0" + (rig.Id + 1), "LINK ======" };
+            float sc = TacticalUI.ScaleFor(body.height);
             Color old = GUI.color;
             GUI.color = new Color(1f, 1f, 1f, Core.CrtHudRules.PostAlpha(elapsed, false, ChromeTuning));
             for (int i = 0; i < lines; i++)
             {
-                GUI.Label(new Rect(body.center.x - 60f, body.center.y - 24f + i * 20f, 140f, 20f), text[i], chromeStyle);
+                GUI.Label(new Rect(body.center.x - 80f * sc, body.center.y - 24f * sc + i * 20f * sc, 160f * sc, 20f * sc), text[i], chromeStyle);
             }
             GUI.color = old;
         }
@@ -701,14 +707,28 @@ namespace HideNSeek
         }
 
         /// <summary>Held Tab: a line grows into a translucent panel on the left with the body, power, modules and belt readouts.</summary>
-        private void DrawDispPanel(PlayerRig rig, HudCorners c)
+        private void DrawDispPanel(PlayerRig rig, Rect half, HudCorners c)
         {
             if (rig.Readout == null || rig.Readout.Open <= 0f || c.DispPanel.height < 8f)
             {
                 return;
             }
 
-            Rect full = c.DispPanel;
+            var lines = BuildDispLines(rig);
+            int s = TacticalUI.ScaleFor(half.height);
+            float pad = 6f * s;
+
+            // Two font units when the lines fit in the free height, else one.
+            int units = HudUnits(half);
+            float lineH = (TacticalUI.UnitSize(units) + 4) * s;
+            if (lines.Count * lineH + pad * 2f > c.DispPanel.height)
+            {
+                units = 1;
+                lineH = (TacticalUI.UnitSize(1) + 4) * s;
+            }
+
+            float fitted = Mathf.Min(c.DispPanel.height, lines.Count * lineH + pad * 2f);
+            Rect full = new Rect(c.DispPanel.x, c.DispPanel.y, c.DispPanel.width, fitted);
             float open = rig.Readout.Open;
             float animH = Mathf.Max(2f, full.height * open);
             Rect anim = new Rect(full.x, full.center.y - animH * 0.5f, full.width, animH);
@@ -723,19 +743,12 @@ namespace HideNSeek
                 GUI.color = old;
             }
 
-            var lines = BuildDispLines(rig);
-            int s = TacticalUI.Scale;
-            float fp = TacticalUI.UnitSize(1) * s;
-            float pad = 6f * s;
-            float lineH = Mathf.Min((TacticalUI.UnitSize(1) + 4) * s, (full.height - pad * 2f) / Mathf.Max(1, lines.Count));
-            lineH = Mathf.Max(lineH, fp * 0.9f);
-
             GUI.BeginGroup(anim);
             float top = pad - (full.y - anim.y);
             for (int i = 0; i < lines.Count; i++)
             {
                 Rect row = new Rect(pad, top + i * lineH, full.width - pad * 2f, lineH);
-                HudText(row, lines[i].Text, 1, lines[i].Color);
+                HudText(row, lines[i].Text, units, lines[i].Color);
             }
             GUI.EndGroup();
         }
@@ -764,7 +777,7 @@ namespace HideNSeek
             {
                 DrawCorners(rig, half, corners);
                 DrawRoomCountdown(rig, corners);
-                DrawDispPanel(rig, corners);
+                DrawDispPanel(rig, half, corners);
             }
 
             // Real-time Pick-up Toast Notification (Large 30pt & 22pt)
@@ -1172,13 +1185,13 @@ namespace HideNSeek
             // Faint PAUSED watermark.
             Color wm = TacticalUI.Phosphor;
             wm.a = 0.1f;
-            HudText(new Rect(0f, Screen.height * 0.5f - 60f * s, Screen.width, 120f * s), "PAUSED", 6, wm, TextAnchor.MiddleCenter);
+            HudText(new Rect(0f, Screen.height * 0.2f - 60f * s, Screen.width, 120f * s), "PAUSED", 6, wm, TextAnchor.MiddleCenter);
 
-            float m = ChromeInset + 12f;
+            float m = (ChromeInset + 4f) * s;
             float lh = (TacticalUI.UnitSize(2) + 4) * s;
             bool lampLit = Core.CrtHudRules.RecLit(Time.unscaledTime);
-            HudText(new Rect(m, m, 40f * s, lh), "●", 2, lampLit ? TacticalUI.Danger : TacticalUI.PhosphorDim);
-            HudText(new Rect(m + 14f * s, m, 400f * s, lh), "PAUSE " + Core.CrtHudRules.Timecode(Game.Stats.Seconds), 2, TacticalUI.Phosphor);
+            HudText(new Rect(m, m, 24f * s, lh), "●", 2, lampLit ? TacticalUI.Danger : TacticalUI.PhosphorDim);
+            HudText(new Rect(m + 28f * s, m, 400f * s, lh), "PAUSE " + Core.CrtHudRules.Timecode(Game.Stats.Seconds), 2, TacticalUI.Phosphor);
             HudText(new Rect(Screen.width - m - 300f * s, m, 300f * s, lh), "STANDBY", 2, TacticalUI.Phosphor, TextAnchor.MiddleRight);
 
             int floor = Game.Run != null ? Game.Run.CurrentFloor : 1;
@@ -1199,9 +1212,9 @@ namespace HideNSeek
                 ""
             };
             float rowH = lh * 1.4f;
-            float menuW = Mathf.Min(520f * s, Screen.width * 0.5f);
-            float menuX = m + 20f * s;
-            float menuY = Screen.height * 0.5f - rowH * 2.5f - 80f * s;
+            float menuW = Mathf.Min(420f * s, Screen.width * 0.45f);
+            float menuX = m + 12f * s;
+            float menuY = Screen.height * 0.5f - rowH * 2.5f;
             Event e = Event.current;
             for (int i = 0; i < names.Length; i++)
             {
@@ -1241,7 +1254,7 @@ namespace HideNSeek
                 "Tab (按住)   狀態讀數", "Tab (出局)   地圖"
             };
             float cx = menuX + menuW + 40f * s;
-            float cw = Screen.width - cx - m - 380f * s;
+            float cw = Screen.width - cx - m;
             if (cw > 200f * s)
             {
                 for (int i = 0; i < controls.Length; i++)
@@ -1402,6 +1415,10 @@ namespace HideNSeek
             float m = ChromeInset + 14f * s;
             float lh = (TacticalUI.UnitSize(1) + 4) * s;
             float fp = TacticalUI.UnitSize(1) * s;
+            // Body text goes up to two font units when the screen has the room for it.
+            int u = Screen.height / s >= 600 ? 2 : 1;
+            float lh2 = (TacticalUI.UnitSize(u) + 4) * s;
+            float fp2 = TacticalUI.UnitSize(u) * s;
 
             HudText(new Rect(0f, m, screen.width, 26f * s), "戰備整理室 // 第 " + run.CurrentFloor + " 層突破 // " + run.Difficulty.Name, 2, TacticalUI.Phosphor, TextAnchor.MiddleCenter);
             string sub = run.CurrentFloor == 1 ? "已解鎖戰術腰帶（4 格背包）" : "前往第 " + (run.CurrentFloor + 1) + " 層";
@@ -1427,13 +1444,13 @@ namespace HideNSeek
             float ty = r.Injury.y + 24f * s;
             if (lines.Count == 0)
             {
-                HudText(new Rect(tx, ty, tw, lh), "無", 1, TacticalUI.TextMuted);
-                ty += lh;
+                HudText(new Rect(tx, ty, tw, lh2), "無", u, TacticalUI.TextMuted);
+                ty += lh2;
             }
             foreach (Core.InjuryLine line in lines)
             {
-                HudText(new Rect(tx, ty, tw, lh), Core.InjuryMap.PartName(line.Part) + " 受損 ×" + line.Count, 1, TacticalUI.Notice);
-                ty += lh;
+                HudText(new Rect(tx, ty, tw, lh2), Core.InjuryMap.PartName(line.Part) + " 受損 ×" + line.Count, u, TacticalUI.Notice);
+                ty += lh2;
             }
             if (lines.Count > 0)
             {
@@ -1467,22 +1484,25 @@ namespace HideNSeek
             float staRatio = (rig.Stamina != null && rig.Stamina.Pool != null) ? Mathf.Clamp01(rig.Stamina.Pool.Ratio) : 1f;
             float ry = r.Recovery.y + 28f * s;
             float rx = r.Recovery.x + 12f * s;
-            float labW = fp * 2.6f;
-            float barW = fp * 1.09f * 10f;
-            HudText(new Rect(rx, ry, labW, lh), "HP", 1, TacticalUI.Phosphor);
-            TacticalUI.DrawHealthBar(new Rect(rx + labW, ry, barW, lh), maxHp > 0 ? (float)hp / maxHp : 0f, rig.Health != null && rig.Health.IsCritical);
-            HudText(new Rect(rx + labW + barW + fp * 0.5f, ry, fp * 8f, lh), hp + "/" + maxHp, 1, TacticalUI.Phosphor);
-            ry += lh * 1.4f;
-            HudText(new Rect(rx, ry, labW, lh), "STA", 1, TacticalUI.Phosphor);
-            TacticalUI.DrawBar(new Rect(rx + labW, ry, barW, lh), staRatio, TacticalUI.Phosphor);
-            HudText(new Rect(rx + labW + barW + fp * 0.5f, ry, fp * 8f, lh), Mathf.RoundToInt(staRatio * 100f) + "%", 1, TacticalUI.Phosphor);
-            ry += lh * 1.8f;
+            float avail = r.Recovery.width - 24f * s;
+            float labW = fp2 * 2.2f;
+            float valW = fp2 * 2.4f;
+            int cells = Mathf.Clamp(Mathf.FloorToInt((avail - labW - valW) / (fp2 * 1.09f)), 4, 10);
+            float barW = fp2 * 1.09f * cells;
+            HudText(new Rect(rx, ry, labW, lh2), "HP", u, TacticalUI.Phosphor);
+            TacticalUI.DrawHealthBar(new Rect(rx + labW, ry, barW, lh2), maxHp > 0 ? (float)hp / maxHp : 0f, rig.Health != null && rig.Health.IsCritical, cells);
+            HudText(new Rect(rx + labW + barW + fp2 * 0.3f, ry, valW, lh2), hp.ToString(), u, TacticalUI.Phosphor);
+            ry += lh2 * 1.3f;
+            HudText(new Rect(rx, ry, labW, lh2), "STA", u, TacticalUI.Phosphor);
+            TacticalUI.DrawBar(new Rect(rx + labW, ry, barW, lh2), staRatio, TacticalUI.Phosphor, cells);
+            HudText(new Rect(rx + labW + barW + fp2 * 0.3f, ry, valW, lh2), Mathf.RoundToInt(staRatio * 100f) + "%", u, TacticalUI.Phosphor);
+            ry += lh2 * 1.8f;
             int injectors = 0;
             if (rig.Inventory != null)
             {
                 foreach (Core.PickupType t in rig.Inventory.Slots) { if (t == Core.PickupType.MedicalInjector) injectors++; }
             }
-            HudText(new Rect(rx, ry, r.Recovery.width - 24f * s, lh), "INJECTOR ×" + injectors, 1, injectors > 0 ? TacticalUI.Notice : TacticalUI.TextMuted);
+            HudText(new Rect(rx, ry, r.Recovery.width - 24f * s, lh2), "INJECTOR ×" + injectors, u, injectors > 0 ? TacticalUI.Notice : TacticalUI.TextMuted);
 
             // Belt: tap two slots to swap; the arrow keys still work.
             IntermissionPane(r.Belt, "BELT 背包", TacticalUI.PhosphorDim);
@@ -1496,7 +1516,7 @@ namespace HideNSeek
                     Core.PickupType item = inv.Slots[i];
                     bool picked = swapPlayer == 0 && swapSlot == i;
                     bool inHands = inv.SelectedIndex == i;
-                    Rect row = new Rect(r.Belt.x + 10f * s, by + i * lh * 1.2f, r.Belt.width - 20f * s, lh * 1.1f);
+                    Rect row = new Rect(r.Belt.x + 10f * s, by + i * lh2 * 1.15f, r.Belt.width - 20f * s, lh2 * 1.1f);
                     if (picked)
                     {
                         old = GUI.color;
@@ -1505,14 +1525,14 @@ namespace HideNSeek
                         GUI.color = old;
                     }
                     string body = !unlocked ? "--" : item == Core.PickupType.None ? "空" : GetItemIcon(item) + " " + Core.TacticalItemInfo.GetName(item);
-                    HudText(row, (inHands && unlocked ? "> " : "  ") + "[" + (i + 1) + "] " + body, 1,
+                    HudText(row, (inHands && unlocked ? "> " : "  ") + "[" + (i + 1) + "] " + body, u,
                         !unlocked || item == Core.PickupType.None ? TacticalUI.TextMuted : TacticalUI.Notice);
                     if (unlocked && GUI.Button(row, GUIContent.none, GUIStyle.none))
                     {
                         ClickSlot(rig, 0, i);
                     }
                 }
-                float ky = by + Core.PlayerInventory.SlotCount * lh * 1.2f + 4f * s;
+                float ky = by + Core.PlayerInventory.SlotCount * lh2 * 1.15f + 4f * s;
                 string keys = KeyPouchText(rig);
                 string hint = "點兩格互換 · [←][→] 移動 · [↑][↓] 選格";
                 GUI.BeginGroup(r.Belt);
@@ -1527,21 +1547,31 @@ namespace HideNSeek
             Core.DebriefGrade grade = Core.Debrief.Grade(stats);
             int mins = Mathf.FloorToInt(stats.Seconds / 60f);
             int secs = Mathf.FloorToInt(stats.Seconds % 60f);
-            GUI.BeginGroup(r.Debrief);
-            HudText(new Rect(10f * s, 24f * s, r.Debrief.width - 20f * s, r.Debrief.height - 28f * s),
-                "用時 " + mins + ":" + secs.ToString("00") + "  追逐 " + stats.Chases + "  地刺 " + stats.SpikeHits + "  評級 " + grade, 1,
-                grade == Core.DebriefGrade.S ? TacticalUI.Notice : TacticalUI.Phosphor, TextAnchor.UpperLeft, true);
-            GUI.EndGroup();
+            float score = Core.Debrief.Score(stats, null);
+            string[] dLabels = { "用時", "追逐", "地刺", "評級", "戰術評分" };
+            string[] dValues =
+            {
+                mins + ":" + secs.ToString("00"), stats.Chases.ToString(), stats.SpikeHits.ToString(), grade.ToString(),
+                Mathf.RoundToInt(score) + " / 100"
+            };
+            float dy = r.Debrief.y + 24f * s;
+            for (int i = 0; i < dLabels.Length; i++)
+            {
+                Color dc = i == 3 && grade == Core.DebriefGrade.S ? TacticalUI.Notice : TacticalUI.Phosphor;
+                HudText(new Rect(r.Debrief.x + 10f * s, dy, r.Debrief.width * 0.5f, lh2), dLabels[i], u, TacticalUI.TextMuted);
+                HudText(new Rect(r.Debrief.x + 10f * s, dy, r.Debrief.width - 20f * s, lh2), dValues[i], u, dc, TextAnchor.MiddleRight);
+                dy += lh2 * 1.1f;
+            }
 
             // Modules: names only; the picked one opens up.
             IntermissionPane(r.Modules, "MODULE 模組", TacticalUI.PhosphorDim);
             float my = r.Modules.y + 22f * s;
             HudText(new Rect(r.Modules.x + 10f * s, my, r.Modules.width - 20f * s, lh), RecentModulesText(run.ActiveCards), 1, TacticalUI.TextMuted);
-            my += lh * 1.2f;
+            my += lh * 1.4f;
             var draft = run.CurrentDraft;
             for (int i = 0; i < draft.Count; i++)
             {
-                Rect row = new Rect(r.Modules.x + 10f * s, my, r.Modules.width - 20f * s, lh * 1.1f);
+                Rect row = new Rect(r.Modules.x + 10f * s, my, r.Modules.width - 20f * s, lh2 * 1.1f);
                 bool picked = run.PendingDraftIndex == i;
                 if (picked)
                 {
@@ -1550,12 +1580,12 @@ namespace HideNSeek
                     GUI.DrawTexture(row, TacticalUI.WhiteTexture);
                     GUI.color = old;
                 }
-                HudText(row, (picked ? "> " : "  ") + "[" + (i + 1) + "] " + draft[i].Name, 1, picked ? new Color(0.01f, 0.06f, 0.045f, 1f) : TacticalUI.Phosphor);
+                HudText(row, (picked ? "> " : "  ") + "[" + (i + 1) + "] " + draft[i].Name, u, picked ? new Color(0.01f, 0.06f, 0.045f, 1f) : TacticalUI.Phosphor);
                 if (GUI.Button(row, GUIContent.none, GUIStyle.none))
                 {
                     Game.PickPerk(i);
                 }
-                my += lh * 1.2f;
+                my += lh2 * 1.2f;
             }
             if (my < r.Modules.yMax)
             {

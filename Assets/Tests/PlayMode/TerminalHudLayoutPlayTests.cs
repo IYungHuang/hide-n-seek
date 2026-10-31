@@ -50,7 +50,7 @@ namespace HideNSeek.Tests
             {
                 GrayboxHUD.HudCorners c = GrayboxHUD.CornerRects(half);
                 Assert.LessOrEqual(c.DispPanel.width, half.width * 0.5f + 0.01f, "width in " + half);
-                Assert.LessOrEqual(c.DispPanel.x, half.x + 30f, "hugs the left side in " + half);
+                Assert.LessOrEqual(c.DispPanel.x, half.x + 20f * TacticalUI.ScaleFor(half.height), "hugs the left side in " + half);
                 AssertInside(c.DispPanel, half, "panel in " + half);
                 Assert.IsFalse(c.DispPanel.Overlaps(c.TopLeft), "panel clear of top left in " + half);
                 Assert.IsFalse(c.DispPanel.Overlaps(c.BottomLeft), "panel clear of bottom left in " + half);
