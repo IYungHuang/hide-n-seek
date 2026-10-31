@@ -72,6 +72,15 @@ namespace HideNSeek
         public Color DamageColor = new Color(0.85f, 0.05f, 0.05f, 1.0f);
 
         public Shader Shader;
+
+        /// <summary>
+        /// A depth-only camera (the player's hands) painted into the frame just before the effect, so hands get the same CRT
+        /// look as the world. It never renders on its own; null = nothing extra.
+        /// </summary>
+        public Camera Overlay;
+
+        /// <summary>A second depth-only camera painted after <see cref="Overlay"/>: the player's own hands and held item with their own FOV.</summary>
+        public Camera HandsOverlay;
         private Material material;
         private PlayerRig rig;
         private int lastHealth = -1;
@@ -230,6 +239,20 @@ namespace HideNSeek
 
         private void OnRenderImage(RenderTexture src, RenderTexture dest)
         {
+            if (Overlay != null)
+            {
+                Overlay.targetTexture = src;
+                Overlay.Render();
+                Overlay.targetTexture = null;
+            }
+
+            if (HandsOverlay != null)
+            {
+                HandsOverlay.targetTexture = src;
+                HandsOverlay.Render();
+                HandsOverlay.targetTexture = null;
+            }
+
             EnsureMaterial();
 
             if (material == null)

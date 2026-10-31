@@ -64,6 +64,16 @@ namespace HideNSeek.EditorTools
                 Debug.LogWarning("No gas cylinder array model at " + GasCylinderPath + "; gas cylinder props will stay graybox cubes.");
             }
 
+            SurvivorImport.ConfigureAll();
+            graybox.PlayerBodyModel = AssetDatabase.LoadAssetAtPath<GameObject>(SurvivorImport.ModelPath);
+            graybox.PlayerBodyController = AssetDatabase.LoadAssetAtPath<RuntimeAnimatorController>(SurvivorImport.ControllerPath);
+            graybox.PlayerBodyMaterialP1 = AssetDatabase.LoadAssetAtPath<Material>(SurvivorImport.MaterialP1Path);
+            graybox.PlayerBodyMaterialP2 = AssetDatabase.LoadAssetAtPath<Material>(SurvivorImport.MaterialP2Path);
+            if (graybox.PlayerBodyModel == null || graybox.PlayerBodyController == null)
+            {
+                Debug.LogWarning("No survivor model or controller at " + SurvivorImport.Folder + "; players keep the capsule look.");
+            }
+
             graybox.RoboticArmModel = AssetDatabase.LoadAssetAtPath<GameObject>(RoboticArmPath);
             if (graybox.RoboticArmModel == null)
             {

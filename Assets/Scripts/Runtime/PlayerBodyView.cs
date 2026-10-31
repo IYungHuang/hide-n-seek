@@ -1,0 +1,1210 @@
+using HideNSeek.Core;
+using UnityEngine;
+
+namespace HideNSeek
+{
+    /// <summary>
+    /// A player's whole body: one rigged human (Mixamo skeleton, Humanoid) under the player, played by an Animator that only
+    /// reads what the rules already say (speed, posture, slide, grab, knockdown), plus authored arm poses (baked bone rotations
+    /// for the right arm or both arms) for the held item, the flashlight, the aim and the grab. Purely a look (D-039): no collider, and no rule ever reads a bone.
+    ///
+    /// Two looks share one skeleton. The owner's camera draws a headless torso on <see cref="GrayboxLayers.SelfBody"/> + id, so
+    /// looking down shows chest, hands and feet and never the inside of a head; everyone else draws the whole person on the
+    /// body-marker layer. The camera stays where the controller puts it; the body is hung under it, never the other way round.
+    /// </summary>
+    [DefaultExecutionOrder(150)]
+    public sealed class PlayerBodyView : MonoBehaviour, ICharacterView
+    {
+        /// <summary>What the hands are doing; every mode but None puts the right hand somewhere on purpose.</summary>
+        public enum HandMode { None, Hold, Flashlight, Aim, Push }
+
+        /// <summary>
+        /// The twelve authored arm poses (<c>ArmPoses.fbx</c>). Push, Aim and their variants pose both arms, the others only the right.
+        /// PushFar / PushPulled / AimStart are blend ends of Push and Aim (never the <see cref="Pose"/> itself); AimRelease is the throw.
+        /// </summary>
+        public enum ArmPose { None, Flashlight, Push, Syringe, Canister, Bar, Penknife, Card, Aim, PushFar, PushPulled, AimStart, AimRelease }
+
+        /// <summary>
+        /// How much of the hand's authored place in the view is kept against the walk sway of the animated torso (0 = hands ride the
+        /// torso, 1 = hands nailed to the view). The rest of the sway shows in the hands.
+        /// </summary>
+        public const float HandPinWeight = 0.7f;
+
+        private const float PulledSeconds = 0.3f;
+
+        /// <summary>How fast the average of the torso's animation is followed (per second); the stride's sway is faster than this.</summary>
+        private const float TorsoMeanRate = 1.5f;
+
+        /// <summary>The head bone sits this far below the camera (metres): eyes are above the joint.</summary>
+        private const float HeadBelowEye = 0.10f;
+
+        /// <summary>The body hangs this far behind the camera, so the chest never fills the lens.</summary>
+        private const float BackOffset = 0.14f;
+        private const float SlideBackOffset = 0.5f;
+
+        /// <summary>
+        /// The body may sink this far to follow a camera lower than the clip's head (the controller's crouch is deeper than the
+        /// mocap one); never up, so it never floats. Foot IK keeps the feet from going through the floor.
+        /// </summary>
+        private const float MaxDrop = 0.3f;
+        private const float PoseMaxLift = 0.15f;
+
+        /// <summary>How fast the head's height against the root is followed.</summary>
+        private const float HeadFollowRate = 8f;
+
+        /// <summary>The same for sideways and forward sway, which the clips swing by a hand's width every stride.</summary>
+        private const float HeadSwayRate = 2.5f;
+        private const float SlideSwayRate = 16f;
+
+        /// <summary>With a pose up the hips are held at rest, so the head is followed almost at once: the drafts' eye-to-hand relation stays exact.</summary>
+        private const float PoseSwayRate = 30f;
+
+        /// <summary>
+        /// Anything of the owner's body closer than this to the lens is not drawn (a shader hole, <c>HideNSeek/SurvivorBody</c>):
+        /// the collar, a shoulder or the inside of the chest never fills the view. Others' copies are not clipped.
+        /// </summary>
+        public const float EyeClipRadius = 0.12f;
+
+        public const float WideEyeClipRadius = 0.6f;
+
+        /// <summary>The hole around the lens right now.</summary>
+        public float ClipRadius { get; private set; } = EyeClipRadius;
+
+        /// <summary>The arm poses fade in and out over this long (as the hand IK used to).</summary>
+        private const float IkBlendSeconds = 0.2f;
+        private const float PoseCrossFadeSeconds = 0.1f;
+        private const float SnapSeconds = 0.2f;
+
+        /// <summary>The approved arm drafts had the eye this far in front of the head bone (and 0.10 above it): while a pose is up the body hangs there.</summary>
+        private const float PoseBackOffset = 0.17f;
+
+        /// <summary>The torso follows the camera pitch up to this many degrees while an arm pose is active.</summary>
+        public const float MaxAimPitch = 60f;
+
+        private PlayerRig rig;
+        private PlayerController controller;
+        private Animator animator;
+        private Transform hips;
+        private Transform head;
+        private Quaternion facing = Quaternion.identity;
+        private SkinnedMeshRenderer selfRenderer;
+        private SkinnedMeshRenderer headRenderer;
+        private SkinnedMeshRenderer othersRenderer;
+        private SkinnedMeshRenderer armsRenderer;
+        private SkinnedMeshRenderer armsOthersRenderer;
+        private GameObject itemBox;
+        private GameObject itemCylinder;
+        private GameObject torch;
+        private PickupType shownItem = (PickupType)(-1);
+        private ItemLook shownLook;
+
+        // The right hand and its finger bones (index, middle, ring, little: proximal, intermediate, distal) the placeholders follow.
+        private Transform rightHandBone;
+        private readonly Transform[,] fistBones = new Transform[4, 3];
+        private Transform[] spine = new Transform[0];
+        private HumanBodyBones[] spineIds = new HumanBodyBones[0];
+
+        // The baked arm poses: every arm / hand / finger bone, and for each pose the local rotation it takes (null = as animated).
+        private sealed class ArmBone
+        {
+            public Transform Bone;
+            public bool Left;
+            public bool Torso;
+            public Quaternion Animated;
+            public Quaternion PassOne;
+            public Quaternion Mean;
+            public bool MeanSet;
+            public readonly Quaternion?[] Rotation = new Quaternion?[PoseCount];
+        }
+
+        private const int PoseCount = 13;
+        private readonly System.Collections.Generic.List<ArmBone> armBones = new System.Collections.Generic.List<ArmBone>();
+        private ArmPose previousPose;
+        private float crossFade = 1f;
+
+        private CharacterPose pose;
+        private bool knockedDownBefore;
+        private float back = BackOffset;
+        private MaterialPropertyBlock clipBlock;
+        private Vector3 headFromRoot;
+        private bool headPlaced;
+        private float ankleHeight = 0.08f;
+
+        private float rightWeight;
+        private float bothWeight;
+        private float snapLeft;
+        private float pulled;
+        private float aimCharge;
+        private readonly Transform[] pinBones = new Transform[6];
+        private readonly Vector3[] pinPosition = new Vector3[2];
+        private readonly Quaternion[] pinRotation = new Quaternion[2];
+        private Quaternion hipsAnimated;
+        private readonly Quaternion[] spineAnimated = new Quaternion[3];
+
+        /// <summary>How far the escape has pushed the arms out (0..1) and how far they are pulled in right now (0..1); look only.</summary>
+        public float PushPulled => pulled;
+
+        /// <summary>The wind-up of the aim (0 = just raised, 1 = fully drawn back).</summary>
+        public float AimCharge => aimCharge;
+        private int lastThrowCount;
+
+        public Animator Animator => animator;
+        public Transform Hips => hips;
+        public Transform HeadBone => head;
+
+        /// <summary>The headless torso only the owner's camera draws.</summary>
+        public SkinnedMeshRenderer SelfRenderer => selfRenderer;
+
+        /// <summary>Head and hair, drawn by everyone else.</summary>
+        public SkinnedMeshRenderer HeadRenderer => headRenderer;
+
+        /// <summary>The owner's forearms and hands: on the self body layer while they hang, on the hands layer while a hand mode is active.</summary>
+        public SkinnedMeshRenderer ArmsRenderer => armsRenderer;
+
+        /// <summary>The forearms and hands everyone else sees (teammate, spectate, map); null for a lone player.</summary>
+        public SkinnedMeshRenderer ArmsOthersRenderer => armsOthersRenderer;
+
+        /// <summary>True while the owner's forearms are drawn by the hands camera.</summary>
+        public bool ArmsOnHandsLayer => armsRenderer != null && armsRenderer.gameObject.layer == GrayboxLayers.SelfHands + rig.Id;
+
+        /// <summary>The torso copy everyone else draws (same mesh and skeleton as <see cref="SelfRenderer"/>); null for a lone player.</summary>
+        public SkinnedMeshRenderer OthersBodyRenderer => othersRenderer;
+
+        public bool ShowsItem => (itemBox != null && itemBox.activeSelf) || (itemCylinder != null && itemCylinder.activeSelf);
+        public bool ShowsTorch => torch != null && torch.activeSelf;
+
+        /// <summary>The placeholder in the hand (not the torch): box for cards, cylinder for the rest.</summary>
+        public Renderer ItemRenderer
+        {
+            get
+            {
+                if (itemBox != null && itemBox.activeSelf)
+                {
+                    return itemBox.GetComponent<Renderer>();
+                }
+
+                return itemCylinder != null ? itemCylinder.GetComponent<Renderer>() : null;
+            }
+        }
+
+        public Renderer TorchRenderer => torch != null ? torch.GetComponent<Renderer>() : null;
+
+        /// <summary>Where the torch beam points (out of the pinky side of the fist).</summary>
+        public Vector3 TorchDirection => torch != null ? torch.transform.up : Vector3.forward;
+
+        /// <summary>How the right hand is gripping right now.</summary>
+        public GripKind Grip { get; private set; }
+
+        /// <summary>The arm pose playing (or fading out); None once the arms are free again.</summary>
+        public ArmPose Pose { get; private set; }
+        public HandMode Mode { get; private set; }
+
+        public Transform Bone(HumanBodyBones bone) => animator != null ? animator.GetBoneTransform(bone) : null;
+
+        /// <summary>
+        /// Hangs a copy of <paramref name="model"/> under the player. <paramref name="showToOthers"/> is whether anyone else will
+        /// ever see this player (a lone player has no whole-body copy).
+        /// </summary>
+        public static PlayerBodyView Create(
+            PlayerRig owner, GameObject model, RuntimeAnimatorController animatorController, Material material, bool showToOthers)
+        {
+            GameObject obj = Instantiate(model, owner.transform);
+            obj.name = "PlayerBody";
+            obj.transform.localPosition = Vector3.zero;
+            obj.transform.localRotation = Quaternion.identity;
+            PlayerBodyView view = obj.AddComponent<PlayerBodyView>();
+            view.Build(owner, animatorController, material, showToOthers);
+            return view;
+        }
+
+        private void Build(PlayerRig owner, RuntimeAnimatorController animatorController, Material material, bool showToOthers)
+        {
+            rig = owner;
+            controller = owner.Controller;
+
+            // The body is only drawn: nothing here may collide.
+            foreach (Collider collider in GetComponentsInChildren<Collider>(true))
+            {
+                Destroy(collider);
+            }
+
+            animator = GetComponent<Animator>();
+            if (animator == null)
+            {
+                animator = gameObject.AddComponent<Animator>();
+            }
+
+            animator.runtimeAnimatorController = animatorController;
+            animator.applyRootMotion = false;
+            animator.cullingMode = AnimatorCullingMode.AlwaysAnimate;
+            animator.keepAnimatorStateOnDisable = true;
+
+            hips = animator.GetBoneTransform(HumanBodyBones.Hips);
+            head = animator.GetBoneTransform(HumanBodyBones.Head);
+            facing = DetectFacing();
+            System.Collections.Generic.List<Transform> chain = new System.Collections.Generic.List<Transform>();
+            System.Collections.Generic.List<HumanBodyBones> chainIds = new System.Collections.Generic.List<HumanBodyBones>();
+            foreach (HumanBodyBones id in new[] { HumanBodyBones.Spine, HumanBodyBones.Chest, HumanBodyBones.UpperChest })
+            {
+                Transform bone = animator.GetBoneTransform(id);
+                if (bone != null && bone.parent != null)
+                {
+                    chain.Add(bone);
+                    chainIds.Add(id);
+                }
+            }
+
+            spine = chain.ToArray();
+            spineIds = chainIds.ToArray();
+            LoadArmPoses();
+            Transform ankle = animator.GetBoneTransform(HumanBodyBones.LeftFoot);
+            if (ankle != null)
+            {
+                ankleHeight = Mathf.Max(0.02f, ankle.position.y - transform.position.y);
+            }
+
+            foreach (SkinnedMeshRenderer skinned in GetComponentsInChildren<SkinnedMeshRenderer>(true))
+            {
+                if (skinned.name == "Body")
+                {
+                    selfRenderer = skinned;
+                }
+                else if (skinned.name == "Body_Head")
+                {
+                    headRenderer = skinned;
+                }
+                else if (skinned.name == "Body_Arms")
+                {
+                    armsRenderer = skinned;
+                }
+            }
+
+            if (selfRenderer == null || headRenderer == null || armsRenderer == null)
+            {
+                Debug.LogError("PlayerBodyView: the model needs meshes named Body, Body_Arms and Body_Head.");
+                return;
+            }
+
+            if (showToOthers)
+            {
+                othersRenderer = CopyRenderer(selfRenderer, "Body_Others");
+                armsOthersRenderer = CopyRenderer(armsRenderer, "Body_ArmsOthers");
+            }
+
+            if (material != null)
+            {
+                selfRenderer.sharedMaterial = material;
+                headRenderer.sharedMaterial = material;
+                armsRenderer.sharedMaterial = material;
+                if (othersRenderer != null)
+                {
+                    othersRenderer.sharedMaterial = material;
+                    armsOthersRenderer.sharedMaterial = material;
+                }
+            }
+
+            foreach (SkinnedMeshRenderer skinned in new[] { selfRenderer, headRenderer, othersRenderer, armsRenderer, armsOthersRenderer })
+            {
+                if (skinned != null)
+                {
+                    skinned.updateWhenOffscreen = true;
+                }
+            }
+
+            // Nobody sees a lone player's whole body, and the map must not show a floating head.
+            headRenderer.enabled = showToOthers;
+            // The owner's copy casts no shadow of its own (B-022 is not in scope); the whole body does for the others.
+            selfRenderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            selfRenderer.receiveShadows = false;
+            armsRenderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            armsRenderer.receiveShadows = false;
+
+            SetLayers(GrayboxLayers.SelfBody + owner.Id, GrayboxLayers.FirstBody + owner.Id);
+            BuildItems();
+        }
+
+        /// <summary>The owner's headless torso goes on <paramref name="selfLayer"/>; head, hair and the whole-body copy on <paramref name="othersLayer"/>.</summary>
+        public void SetLayers(int selfLayer, int othersLayer)
+        {
+            if (selfRenderer != null)
+            {
+                selfRenderer.gameObject.layer = selfLayer;
+            }
+
+            if (headRenderer != null)
+            {
+                headRenderer.gameObject.layer = othersLayer;
+            }
+
+            if (othersRenderer != null)
+            {
+                othersRenderer.gameObject.layer = othersLayer;
+            }
+
+            if (armsRenderer != null)
+            {
+                armsRenderer.gameObject.layer = selfLayer;
+            }
+
+            if (armsOthersRenderer != null)
+            {
+                armsOthersRenderer.gameObject.layer = GrayboxLayers.OthersArms + rig.Id;
+            }
+        }
+
+        private SkinnedMeshRenderer CopyRenderer(SkinnedMeshRenderer source, string copyName)
+        {
+            GameObject obj = new GameObject(copyName);
+            obj.transform.SetParent(source.transform.parent, false);
+            obj.transform.localPosition = source.transform.localPosition;
+            obj.transform.localRotation = source.transform.localRotation;
+            obj.transform.localScale = source.transform.localScale;
+            SkinnedMeshRenderer copy = obj.AddComponent<SkinnedMeshRenderer>();
+            copy.sharedMesh = source.sharedMesh;
+            copy.bones = source.bones;
+            copy.rootBone = source.rootBone;
+            copy.localBounds = source.localBounds;
+            copy.sharedMaterials = source.sharedMaterials;
+            return copy;
+        }
+
+        /// <summary>Turns the model so the way its toes point is the player's forward (the import's axes decide this, not us).</summary>
+        private Quaternion DetectFacing()
+        {
+            Transform foot = animator.GetBoneTransform(HumanBodyBones.LeftFoot);
+            Transform toes = animator.GetBoneTransform(HumanBodyBones.LeftToes);
+            if (foot == null || toes == null)
+            {
+                return Quaternion.identity;
+            }
+
+            Vector3 local = transform.InverseTransformDirection(toes.position - foot.position);
+            local.y = 0f;
+            if (local.sqrMagnitude < 1e-6f)
+            {
+                return Quaternion.identity;
+            }
+
+            float yaw = -Mathf.Atan2(local.x, local.z) * Mathf.Rad2Deg;
+            return Quaternion.Euler(0f, Mathf.Round(yaw / 90f) * 90f, 0f);
+        }
+
+        private void BuildItems()
+        {
+            Transform hand = animator.GetBoneTransform(HumanBodyBones.RightHand);
+            if (hand == null)
+            {
+                return;
+            }
+
+            rightHandBone = hand;
+            HumanBodyBones[][] fingerIds =
+            {
+                new[] { HumanBodyBones.RightIndexProximal, HumanBodyBones.RightIndexIntermediate, HumanBodyBones.RightIndexDistal },
+                new[] { HumanBodyBones.RightMiddleProximal, HumanBodyBones.RightMiddleIntermediate, HumanBodyBones.RightMiddleDistal },
+                new[] { HumanBodyBones.RightRingProximal, HumanBodyBones.RightRingIntermediate, HumanBodyBones.RightRingDistal },
+                new[] { HumanBodyBones.RightLittleProximal, HumanBodyBones.RightLittleIntermediate, HumanBodyBones.RightLittleDistal }
+            };
+            for (int f = 0; f < 4; f++)
+            {
+                for (int j = 0; j < 3; j++)
+                {
+                    fistBones[f, j] = animator.GetBoneTransform(fingerIds[f][j]);
+                }
+            }
+
+            int layer = ViewmodelCamera.HandsLayerFor(rig.Id);
+            itemBox = MakeProp(PrimitiveType.Cube, "HeldItem", hand, layer);
+            itemCylinder = MakeProp(PrimitiveType.Cylinder, "HeldCylinder", hand, layer);
+            torch = MakeProp(PrimitiveType.Cylinder, "HeldTorch", hand, layer);
+        }
+
+        private static GameObject MakeProp(PrimitiveType type, string propName, Transform hand, int layer)
+        {
+            Material material = new Material(Shader.Find("Standard")) { name = propName + "Mat", color = new Color(0.45f, 0.46f, 0.48f) };
+            GameObject prop = GameObject.CreatePrimitive(type);
+            prop.name = propName;
+            DestroyImmediate(prop.GetComponent<Collider>());
+            prop.transform.SetParent(hand, false);
+            Renderer renderer = prop.GetComponent<Renderer>();
+            renderer.sharedMaterial = material;
+            renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            renderer.receiveShadows = false;
+            prop.layer = layer;
+            prop.SetActive(false);
+            return prop;
+        }
+
+        // ---- animation from the rules ----
+
+        public void Apply(in CharacterPose newPose, float deltaTime)
+        {
+            pose = newPose;
+            if (animator == null || !animator.isActiveAndEnabled || animator.runtimeAnimatorController == null)
+            {
+                return;
+            }
+
+            float speed = controller != null ? controller.PlanarVelocity.magnitude : 0f;
+            if (deltaTime > 0f)
+            {
+                animator.SetFloat("Speed", speed, 0.08f, deltaTime);
+            }
+            else
+            {
+                animator.SetFloat("Speed", speed);
+            }
+
+            animator.SetBool("Crouched", pose.Posture == Posture.Crouch);
+            animator.SetBool("Sliding", controller != null && controller.IsSliding);
+
+            PlayerGrab grab = rig != null ? rig.Grab : null;
+            animator.SetBool("Held", grab != null && grab.IsHolding);
+            bool down = grab != null && grab.IsKnockedDown;
+            if (down && !knockedDownBefore)
+            {
+                animator.SetTrigger("KnockedDown");
+            }
+
+            knockedDownBefore = down;
+        }
+
+        /// <summary>
+        /// The body hangs under the camera's height, on the player's own spot: the head bone sits at the lens height (a little
+        /// behind it), feet on the floor. Sideways lean and head bob are the camera's alone, so the body never slides off the
+        /// capsule; and how the clip moves the head against the root is smoothed, so a stride does not drag the feet around.
+        /// </summary>
+        private void LateUpdate()
+        {
+            if (rig == null || rig.Camera == null || head == null)
+            {
+                return;
+            }
+
+            transform.localRotation = facing;
+            // Pass one: the arms posed on a torso at rest. That fixes where the head sits against the lens and where the hands are
+            // in the view (the authored drafts); pass two below lets the torso move with the animation.
+            SnapshotAnimated();
+            ApplyArmPose(true);
+            ApplyAimOffset();
+            Transform floor = rig.transform;
+            float dt = Time.deltaTime;
+            // In a slide the bent knee rises toward the lens: hang the body further back so the view clears it and looks down the shins to the boots.
+            back = Mathf.MoveTowards(back, controller != null && controller.IsSliding ? SlideBackOffset : Mathf.Lerp(BackOffset, PoseBackOffset, PoseWeight), dt * 3f);
+            float eyeHeight = rig.Camera.transform.localPosition.y;
+            Transform cam = rig.Camera.transform;
+            Vector3 desired = floor.position + Vector3.up * (eyeHeight - HeadBelowEye) - floor.forward * back;
+            // With a pose up the head hangs where the approved drafts had it from the eye: 0.10 m below and 0.17 m behind it,
+            // measured in the camera's own frame so the torso tilting with the pitch keeps the hands where they are in the view.
+            Vector3 posed = cam.position + cam.rotation * new Vector3(0f, -HeadBelowEye, -PoseBackOffset);
+            desired = Vector3.Lerp(desired, posed, PoseWeight);
+
+            // Where the animation holds the head against the body root, in the body's own frame.
+            Vector3 headLocal = Quaternion.Inverse(transform.rotation) * (head.position - transform.position);
+            if (headPlaced)
+            {
+                // Sideways and forward sway is averaged over a few strides; the height follows a posture change quickly.
+                // The slide clip carries the head over a metre ahead of its root: follow it at once so the legs trail behind the lens.
+                float sway = controller != null && controller.IsSliding ? SlideSwayRate : Mathf.Lerp(HeadSwayRate, PoseSwayRate, PoseWeight);
+                headFromRoot.x = Mathf.Lerp(headFromRoot.x, headLocal.x, 1f - Mathf.Exp(-sway * dt));
+                headFromRoot.z = Mathf.Lerp(headFromRoot.z, headLocal.z, 1f - Mathf.Exp(-sway * dt));
+                headFromRoot.y = Mathf.Lerp(headFromRoot.y, headLocal.y, 1f - Mathf.Exp(-Mathf.Lerp(HeadFollowRate, PoseSwayRate, PoseWeight) * dt));
+            }
+            else
+            {
+                headFromRoot = headLocal;
+            }
+
+            headPlaced = true;
+            Vector3 offset = transform.rotation * headFromRoot;
+            // Never lifted, except a little while a pose is up: tilting the torso with a steep look would otherwise pull the head off the lens.
+            float y = Mathf.Clamp(desired.y - offset.y, floor.position.y - MaxDrop, floor.position.y + PoseMaxLift * PoseWeight);
+            transform.position = new Vector3(desired.x - offset.x, y, desired.z - offset.z);
+
+            if (PoseActive)
+            {
+                // Pass two: hips, spine and chest go back to the animation (the pitch offset still on top), the arms are posed again
+                // and each posed hand is pulled most of the way back to where pass one had it in the view.
+                CaptureHandTargets();
+                RestoreAnimatedTorso();
+                ApplyArmPose(false);
+                ApplyAimOffset();
+                SolveHands();
+            }
+
+            SwitchArmsLayer();
+            clipBlock ??= new MaterialPropertyBlock();
+            selfRenderer.GetPropertyBlock(clipBlock);
+            // The lens drops a metre in a tenth of a second at the start of a slide while the clip lowers the body more slowly:
+            // until the head has come down to the lens, a wider hole keeps the inside of the chest out of the view.
+            float headAbove = head.position.y - cam.position.y;
+            ClipRadius = Mathf.Lerp(EyeClipRadius, WideEyeClipRadius, Mathf.Clamp01((headAbove - 0.1f) / 0.3f));
+            clipBlock.SetFloat("_EyeClip", ClipRadius);
+            clipBlock.SetVector("_EyePos", cam.position);
+            selfRenderer.SetPropertyBlock(clipBlock);
+            if (!ArmsOnHandsLayer)
+            {
+                armsRenderer.SetPropertyBlock(clipBlock);
+            }
+            else
+            {
+                clipBlock.SetFloat("_EyeClip", 0f);
+                armsRenderer.SetPropertyBlock(clipBlock);
+            }
+
+            UpdateHeld();
+        }
+
+        // ---- arm poses ----
+
+        private HandMode ReadMode()
+        {
+            if (rig == null || !rig.IsActive)
+            {
+                return HandMode.None;
+            }
+
+            PlayerGrab grab = rig.Grab;
+            if (grab != null && grab.IsHolding && grab.Struggle != null)
+            {
+                return HandMode.Push;
+            }
+
+            ThrowAim aim = rig.ThrowAim;
+            if (aim.IsAiming || snapLeft > 0f)
+            {
+                return HandMode.Aim;
+            }
+
+            PickupType slot = rig.Inventory != null ? rig.Inventory.Slot : PickupType.None;
+            if (slot == PickupType.TacticalFlashlight)
+            {
+                return HandMode.Flashlight;
+            }
+
+            return slot != PickupType.None ? HandMode.Hold : HandMode.None;
+        }
+
+        /// <summary>The pose a hand mode plays: flashlight / push / aim by mode, a held item by its grip.</summary>
+        public static ArmPose PoseFor(HandMode mode, GripKind grip, bool thrown = false)
+        {
+            switch (mode)
+            {
+                case HandMode.Push: return ArmPose.Push;
+                case HandMode.Aim: return thrown ? ArmPose.AimRelease : ArmPose.Aim;
+                case HandMode.Flashlight: return ArmPose.Flashlight;
+                case HandMode.Hold:
+                    switch (grip)
+                    {
+                        case GripKind.Reverse: return ArmPose.Flashlight;
+                        case GripKind.Syringe: return ArmPose.Syringe;
+                        case GripKind.Canister: return ArmPose.Canister;
+                        case GripKind.Bar: return ArmPose.Bar;
+                        case GripKind.Tool: return ArmPose.Penknife;
+                        case GripKind.Card: return ArmPose.Card;
+                    }
+
+                    return ArmPose.None;
+                default: return ArmPose.None;
+            }
+        }
+
+        /// <summary>The Animator state (and take name suffix) of a pose; the same name in the right-arm and both-arms layers.</summary>
+        public static string StateName(ArmPose pose) => pose.ToString().ToLowerInvariant();
+
+        private void LoadArmPoses()
+        {
+            ArmPoseSet set = Resources.Load<ArmPoseSet>(ArmPoseSet.ResourceName);
+            if (set == null)
+            {
+                Debug.LogWarning("PlayerBodyView: no ArmPoseSet asset (run Hide-N-Seek > Configure Survivor Assets); the arms keep the clip.");
+                return;
+            }
+
+            var byName = new System.Collections.Generic.Dictionary<string, ArmBone>();
+            Transform[] all = GetComponentsInChildren<Transform>(true);
+            foreach (ArmPoseSet.Pose pose in set.Poses)
+            {
+                ArmPose kind;
+                if (!System.Enum.TryParse(pose.Name.Replace("_", ""), true, out kind))
+                {
+                    continue;
+                }
+
+                foreach (ArmPoseSet.BoneRotation entry in pose.Bones)
+                {
+                    if (!byName.TryGetValue(entry.Bone, out ArmBone arm))
+                    {
+                        Transform found = System.Array.Find(all, t => t.name == entry.Bone);
+                        if (found == null)
+                        {
+                            continue;
+                        }
+
+                        arm = new ArmBone { Bone = found, Left = entry.Bone.Contains("Left"), Torso = entry.Bone.Contains("Spine") || entry.Bone.EndsWith("Hips") };
+                        byName[entry.Bone] = arm;
+                        armBones.Add(arm);
+                    }
+
+                    arm.Rotation[(int)kind] = entry.Rotation;
+                }
+            }
+        }
+
+        /// <summary>
+        /// Runs once a frame before the body is drawn: picks the pose from the hand mode and fades it in and out over 0.2 s. The
+        /// right arm alone is posed for an item, both arms for the push and the aim; everything else keeps playing the body clips.
+        /// </summary>
+        private void Update()
+        {
+            if (rig == null || rig.Camera == null || animator == null)
+            {
+                return;
+            }
+
+            float dt = Time.deltaTime;
+            ThrowAim aim = rig.ThrowAim;
+            if (aim.ThrowCount != lastThrowCount)
+            {
+                lastThrowCount = aim.ThrowCount;
+                snapLeft = SnapSeconds;
+            }
+            else if (snapLeft > 0f)
+            {
+                snapLeft -= dt;
+            }
+
+            Mode = ReadMode();
+            Grip = WantedGrip();
+            ArmPose wanted = PoseFor(Mode, Grip, !aim.IsAiming);
+            UpdatePoseDrivers(dt, aim);
+            if (wanted != ArmPose.None && wanted != Pose)
+            {
+                // Arriving from nothing is a plain fade; from another pose, the two cross-fade.
+                previousPose = PoseWeight > 0.01f ? Pose : wanted;
+                crossFade = 0f;
+            }
+
+            if (wanted != ArmPose.None)
+            {
+                Pose = wanted;
+            }
+
+            if (crossFade < 1f)
+            {
+                crossFade = Mathf.MoveTowards(crossFade, 1f, dt / PoseCrossFadeSeconds);
+            }
+
+            bool active = wanted != ArmPose.None;
+            bool bothArms = wanted == ArmPose.Push || wanted == ArmPose.Aim || wanted == ArmPose.AimRelease;
+            float blend = dt > 0f ? dt / IkBlendSeconds : 1f;
+            rightWeight = Mathf.MoveTowards(rightWeight, active && !bothArms ? 1f : 0f, blend);
+            bothWeight = Mathf.MoveTowards(bothWeight, bothArms ? 1f : 0f, blend);
+            if (!active && rightWeight <= 0f && bothWeight <= 0f)
+            {
+                Pose = ArmPose.None;
+            }
+        }
+
+        /// <summary>The look-only drivers of the push (how much the arms give) and the aim (how far the throw is drawn back).</summary>
+        private void UpdatePoseDrivers(float dt, ThrowAim aim)
+        {
+            GrabStruggle struggle = rig.Grab != null ? rig.Grab.Struggle : null;
+            if (Mode == HandMode.Push && struggle != null)
+            {
+                // Not gaining ground: the elbows collapse and the hands are pulled in; gaining: the arms go out.
+                float want = struggle.ProgressRate <= 0f ? 1f : 0f;
+                pulled = Mathf.MoveTowards(pulled, want, dt / PulledSeconds);
+            }
+            else
+            {
+                pulled = Mathf.MoveTowards(pulled, 0f, dt / PulledSeconds);
+            }
+
+            if (aim.IsAiming)
+            {
+                ThrowTuning tuning = ThrowAim.Tuning;
+                aimCharge = Mathf.Clamp01((aim.HeldSeconds - tuning.TapSeconds) / tuning.ChargeSeconds);
+            }
+            else if (snapLeft <= 0f)
+            {
+                aimCharge = 0f;
+            }
+        }
+
+        /// <summary>The local rotation a bone takes in a pose; the push and the aim are blends of their end takes.</summary>
+        private Quaternion? Sample(ArmBone arm, ArmPose kind)
+        {
+            Quaternion? basis = arm.Rotation[(int)kind];
+            if (basis == null)
+            {
+                return null;
+            }
+
+            Quaternion result = basis.Value;
+            if (kind == ArmPose.Push)
+            {
+                GrabStruggle struggle = rig.Grab != null ? rig.Grab.Struggle : null;
+                float progress = struggle != null ? Mathf.Clamp01(struggle.Progress) : 0f;
+                Quaternion? far = arm.Rotation[(int)ArmPose.PushFar];
+                if (far != null)
+                {
+                    result = Quaternion.Slerp(result, far.Value, progress);
+                }
+
+                Quaternion? pull = arm.Rotation[(int)ArmPose.PushPulled];
+                if (pull != null)
+                {
+                    result = Quaternion.Slerp(result, pull.Value, pulled);
+                }
+            }
+            else if (kind == ArmPose.Aim)
+            {
+                Quaternion? start = arm.Rotation[(int)ArmPose.AimStart];
+                if (start != null)
+                {
+                    result = Quaternion.Slerp(start.Value, result, aimCharge);
+                }
+            }
+
+            return result;
+        }
+
+        /// <summary>
+        /// Writes the pose onto the arm bones after the Animator has run (and before anything reads them). The first pass
+        /// (<paramref name="torso"/>) also puts hips and spine at the rig's rest, which fixes where the hands are in the view;
+        /// the second pass leaves the torso as animated and only poses the arms.
+        /// </summary>
+        private void ApplyArmPose(bool torso)
+        {
+            float rightBlend = Mathf.Clamp01(rightWeight + bothWeight);
+            if (Pose == ArmPose.None || rightBlend <= 0f)
+            {
+                return;
+            }
+
+            foreach (ArmBone arm in armBones)
+            {
+                float weight = arm.Left ? bothWeight : rightBlend;
+                if (weight <= 0f || (arm.Torso && !torso))
+                {
+                    continue;
+                }
+
+                Quaternion? to = Sample(arm, Pose);
+                if (to == null)
+                {
+                    continue;
+                }
+
+                Quaternion target = to.Value;
+                Quaternion? from = Sample(arm, previousPose);
+                if (crossFade < 1f && from != null)
+                {
+                    target = Quaternion.Slerp(from.Value, target, crossFade);
+                }
+
+                arm.Bone.localRotation = Quaternion.Slerp(arm.Animated, target, weight);
+                if (arm.Torso)
+                {
+                    arm.PassOne = arm.Bone.localRotation;
+                }
+            }
+        }
+
+        private bool PoseActive => Pose != ArmPose.None && Mathf.Clamp01(rightWeight + bothWeight) > 0f;
+
+        /// <summary>Remembers what the Animator did to the arms and the torso this frame.</summary>
+        private void SnapshotAnimated()
+        {
+            float follow = 1f - Mathf.Exp(-TorsoMeanRate * Time.deltaTime);
+            foreach (ArmBone arm in armBones)
+            {
+                arm.Animated = arm.Bone.localRotation;
+                if (arm.Torso)
+                {
+                    // The clip's own average pose of this bone, followed slowly: what is left after taking it out is the sway.
+                    arm.Mean = arm.MeanSet ? Quaternion.Slerp(arm.Mean, arm.Animated, follow) : arm.Animated;
+                    arm.MeanSet = true;
+                }
+            }
+
+            if (hips != null)
+            {
+                hipsAnimated = hips.localRotation;
+            }
+
+            for (int i = 0; i < spine.Length && i < spineAnimated.Length; i++)
+            {
+                spineAnimated[i] = spine[i].localRotation;
+            }
+        }
+
+        /// <summary>Gives hips and spine back what the Animator did to them.</summary>
+        private void RestoreAnimatedTorso()
+        {
+            if (hips != null)
+            {
+                hips.localRotation = hipsAnimated;
+            }
+
+            for (int i = 0; i < spine.Length && i < spineAnimated.Length; i++)
+            {
+                spine[i].localRotation = spineAnimated[i];
+            }
+
+            // The torso keeps the authored upright pose (pass one) on average, with the sway of the animation about its own average on top.
+            float weight = Mathf.Clamp01(rightWeight + bothWeight);
+            foreach (ArmBone arm in armBones)
+            {
+                if (arm.Torso)
+                {
+                    Quaternion sway = Quaternion.Inverse(arm.Mean) * arm.Animated;
+                    arm.Bone.localRotation = arm.PassOne * Quaternion.Slerp(Quaternion.identity, sway, weight);
+                }
+            }
+        }
+
+        /// <summary>Where each hand sits in the camera's frame right now (with the torso held at rest): the authored place in the view.</summary>
+        private void CaptureHandTargets()
+        {
+            EnsurePinBones();
+
+            Transform cam = rig.Camera.transform;
+            for (int arm = 0; arm < 2; arm++)
+            {
+                Transform hand = pinBones[arm * 3 + 2];
+                if (hand == null)
+                {
+                    continue;
+                }
+
+                // Measured from the head bone and put where the drafts had the head from the eye: the root is placed from the
+                // animated torso, so the rest-torso head is not exactly there, but the hand's place against the head is.
+                pinPosition[arm] = new Vector3(0f, -HeadBelowEye, -PoseBackOffset) + Quaternion.Inverse(cam.rotation) * (hand.position - head.position);
+                pinRotation[arm] = Quaternion.Inverse(cam.rotation) * hand.rotation;
+            }
+        }
+
+        private bool pinsFound;
+        private void EnsurePinBones()
+        {
+            if (pinsFound)
+            {
+                return;
+            }
+
+            pinsFound = true;
+            HumanBodyBones[] ids =
+            {
+                HumanBodyBones.RightUpperArm, HumanBodyBones.RightLowerArm, HumanBodyBones.RightHand,
+                HumanBodyBones.LeftUpperArm, HumanBodyBones.LeftLowerArm, HumanBodyBones.LeftHand
+            };
+            for (int i = 0; i < ids.Length; i++)
+            {
+                pinBones[i] = animator.GetBoneTransform(ids[i]);
+            }
+        }
+
+        /// <summary>Where the authored pose puts the right hand, in the camera's frame (valid while a pose is up); tests compare it with the real hand.</summary>
+        public Vector3 RightHandTarget => pinPosition[0];
+
+        /// <summary>
+        /// The torso is animated again, so the hands moved with it: bring each posed hand back toward its authored place in the
+        /// view by <see cref="HandPinWeight"/> (two-bone solve over upper arm and forearm, elbow kept on the authored side), and
+        /// turn it to the authored rotation. The fingers are children of the hand and keep their pose.
+        /// </summary>
+        private void SolveHands()
+        {
+            Transform cam = rig.Camera.transform;
+            for (int arm = 0; arm < 2; arm++)
+            {
+                float fade = arm == 0 ? Mathf.Clamp01(rightWeight + bothWeight) : bothWeight;
+                Transform upper = pinBones[arm * 3];
+                Transform lower = pinBones[arm * 3 + 1];
+                Transform hand = pinBones[arm * 3 + 2];
+                if (fade <= 0f || upper == null || lower == null || hand == null)
+                {
+                    continue;
+                }
+
+                Vector3 raw = cam.InverseTransformPoint(hand.position) - pinPosition[arm];
+                Vector3 wantedCam = pinPosition[arm] + (1f - HandPinWeight) * raw;
+                Vector3 target = Vector3.Lerp(hand.position, cam.TransformPoint(wantedCam), fade);
+                Quaternion targetRotation = Quaternion.Slerp(hand.rotation, cam.rotation * pinRotation[arm], HandPinWeight * fade);
+                SolveTwoBone(upper, lower, hand, target);
+                hand.rotation = targetRotation;
+            }
+        }
+
+        private static void SolveTwoBone(Transform upper, Transform lower, Transform hand, Vector3 target)
+        {
+            Vector3 a = upper.position;
+            Vector3 b = lower.position;
+            Vector3 c = hand.position;
+            float l1 = (b - a).magnitude;
+            float l2 = (c - b).magnitude;
+            Vector3 toTarget = target - a;
+            float d = toTarget.magnitude;
+            if (l1 < 1e-4f || l2 < 1e-4f || d < 1e-4f)
+            {
+                return;
+            }
+
+            Vector3 dir = toTarget / d;
+            d = Mathf.Clamp(d, Mathf.Abs(l1 - l2) + 1e-3f, l1 + l2 - 1e-3f);
+
+            // The elbow stays on the side of the shoulder-hand line it was on.
+            Vector3 line = (c - a).normalized;
+            Vector3 pole = (b - a) - line * Vector3.Dot(b - a, line);
+            pole -= dir * Vector3.Dot(pole, dir);
+            if (pole.sqrMagnitude < 1e-8f)
+            {
+                pole = Vector3.Cross(dir, Vector3.up);
+                if (pole.sqrMagnitude < 1e-8f)
+                {
+                    pole = Vector3.right;
+                }
+            }
+
+            pole.Normalize();
+            float along = (l1 * l1 - l2 * l2 + d * d) / (2f * d);
+            float height = Mathf.Sqrt(Mathf.Max(0f, l1 * l1 - along * along));
+            Vector3 elbow = a + dir * along + pole * height;
+            upper.rotation = Quaternion.FromToRotation(b - a, elbow - a) * upper.rotation;
+            // The forearm now starts at the new elbow: point it at the hand's wanted place.
+            lower.rotation = Quaternion.FromToRotation(hand.position - lower.position, a + dir * d - lower.position) * lower.rotation;
+        }
+
+        /// <summary>How much of an arm pose is blended in (0..1): the larger of the two.</summary>
+        public float PoseWeight => Mathf.Max(rightWeight, bothWeight);
+
+        /// <summary>How much the right-arm-only poses (flashlight and items) are blended in.</summary>
+        public float RightPoseWeight => rightWeight;
+
+        /// <summary>How much the two-arm poses (push, aim) are blended in.</summary>
+        public float BothPoseWeight => bothWeight;
+
+        /// <summary>The camera pitch (degrees, down positive) the torso is tilted by right now, already weighted and clamped.</summary>
+        public float AimPitch { get; private set; }
+
+        private void OnAnimatorIK(int layerIndex)
+        {
+            if (rig == null || rig.Camera == null)
+            {
+                return;
+            }
+
+            PlantFeet();
+        }
+
+        /// <summary>
+        /// The poses are body-relative, so looking up or down would leave the item out of view: while one is active the
+        /// torso (spine, chest, upper chest) tilts by the camera pitch about the player's right axis, as a person bends to look.
+        /// Written onto the bones in LateUpdate, after the Animator and the pose (the parent frames are the ones the chain has by then).
+        /// </summary>
+        private void ApplyAimOffset()
+        {
+            float pitch = rig.Camera.transform.localEulerAngles.x;
+            if (pitch > 180f)
+            {
+                pitch -= 360f;
+            }
+
+            AimPitch = Mathf.Clamp(pitch, -MaxAimPitch, MaxAimPitch) * PoseWeight;
+            if (spine.Length == 0 || Mathf.Abs(AimPitch) < 0.01f)
+            {
+                return;
+            }
+
+            Vector3 axis = rig.transform.right;
+            float each = AimPitch / spine.Length;
+            foreach (Transform bone in spine)
+            {
+                // Same axis in the parent's frame for every bone of the chain, whatever the ones below it have already turned by.
+                Vector3 local = Quaternion.Inverse(bone.parent.rotation) * axis;
+                bone.localRotation = Quaternion.AngleAxis(each, local) * bone.localRotation;
+            }
+        }
+
+        private GripKind WantedGrip()
+        {
+            if (Mode == HandMode.Hold || Mode == HandMode.Flashlight || Mode == HandMode.Aim)
+            {
+                PickupType slot = rig.Inventory != null ? rig.Inventory.Slot : PickupType.None;
+                return ItemGrips.For(slot).Grip;
+            }
+
+            return GripKind.None;
+        }
+
+        /// <summary>
+        /// When the body sinks to follow a low camera, the animated feet would go through the floor: lift each foot that is
+        /// below it back up (legs bend more) and leave the others exactly as animated.
+        /// </summary>
+        private void PlantFeet()
+        {
+            float floorY = rig.transform.position.y + ankleHeight;
+            foreach (AvatarIKGoal goal in new[] { AvatarIKGoal.LeftFoot, AvatarIKGoal.RightFoot })
+            {
+                Vector3 position = animator.GetIKPosition(goal);
+                float weight = Mathf.Clamp01((floorY + 0.03f - position.y) / 0.03f);
+                animator.SetIKPositionWeight(goal, weight);
+                if (weight > 0f)
+                {
+                    position.y = Mathf.Max(position.y, floorY);
+                    animator.SetIKPosition(goal, position);
+                }
+            }
+        }
+
+        /// <summary>
+        /// While an arm pose is active (any layer weight above zero) the forearms are drawn by the hands camera; otherwise they hang
+        /// on the self body layer and the main camera draws them, so the arms meet the shoulders when looking down.
+        /// </summary>
+        private void SwitchArmsLayer()
+        {
+            bool handMode = rightWeight > 0f || bothWeight > 0f;
+            int layer = handMode ? ViewmodelCamera.HandsLayerFor(rig.Id) : GrayboxLayers.SelfBody + rig.Id;
+            if (armsRenderer.gameObject.layer != layer)
+            {
+                armsRenderer.gameObject.layer = layer;
+            }
+        }
+
+        /// <summary>The body's frame tilted by the torso aim offset: what "upright" and "forward" mean to the hands.</summary>
+        private Quaternion PoseFrame() => Quaternion.AngleAxis(AimPitch, rig.transform.right) * rig.transform.rotation;
+
+        private static void SetWorldScale(Transform t, Vector3 world)
+        {
+            Vector3 parent = t.parent != null ? t.parent.lossyScale : Vector3.one;
+            t.localScale = new Vector3(world.x / Mathf.Max(1e-4f, parent.x), world.y / Mathf.Max(1e-4f, parent.y), world.z / Mathf.Max(1e-4f, parent.z));
+        }
+
+        private Vector3 BoneEnd(Transform bone, Transform before)
+        {
+            if (bone.childCount > 0)
+            {
+                return bone.GetChild(0).position;
+            }
+
+            return bone.position + (bone.position - before.position).normalized * 0.02f;
+        }
+
+        /// <summary>Mean of the four fingers' knuckle heads and tips: where a closed fist is.</summary>
+        private Vector3 FistCenter()
+        {
+            Vector3 sum = Vector3.zero;
+            int count = 0;
+            for (int f = 0; f < 4; f++)
+            {
+                Transform proximal = fistBones[f, 0];
+                Transform intermediate = fistBones[f, 1];
+                Transform distal = fistBones[f, 2];
+                if (proximal == null || intermediate == null || distal == null)
+                {
+                    continue;
+                }
+
+                sum += proximal.position + BoneEnd(distal, intermediate);
+                count += 2;
+            }
+
+            return count > 0 ? sum / count : rightHandBone.position;
+        }
+
+        /// <summary>
+        /// Shows the held item (a placeholder until real models) where the approved Blender drafts had it, worked out from the
+        /// finger bones: the pose owns the fingers, the item only follows them.
+        /// </summary>
+        private void UpdateHeld()
+        {
+            if (itemBox == null || rightHandBone == null)
+            {
+                return;
+            }
+
+            HandMode mode = Mode;
+            bool first = rig.IsActive && rig.View == PlayerView.FirstPerson && rig.Camera.enabled;
+            bool aimingItem = mode == HandMode.Aim && rig.ThrowAim.IsAiming;
+            PickupType slot = rig.Inventory != null ? rig.Inventory.Slot : PickupType.None;
+            if (slot != shownItem)
+            {
+                shownItem = slot;
+                shownLook = ItemGrips.For(slot);
+                foreach (GameObject prop in new[] { itemBox, itemCylinder, torch })
+                {
+                    prop.GetComponent<Renderer>().sharedMaterial.color = shownLook.Tint;
+                }
+            }
+
+            bool holding = first && (mode == HandMode.Hold || aimingItem) && shownLook.Grip != GripKind.None;
+            bool torchOn = first && mode == HandMode.Flashlight;
+            itemBox.SetActive(holding && shownLook.Shape == PropShape.Box);
+            itemCylinder.SetActive(holding && shownLook.Shape == PropShape.Cylinder);
+            torch.SetActive(torchOn);
+            if (!itemBox.activeSelf && !itemCylinder.activeSelf && !torch.activeSelf)
+            {
+                return;
+            }
+
+            Quaternion frame = PoseFrame();
+            Vector3 up = frame * Vector3.up;
+            Vector3 forward = frame * Vector3.forward;
+            Vector3 right = frame * Vector3.right;
+            Vector3 fist = FistCenter();
+            Vector3 size = shownLook.Size;
+            GripKind grip = torchOn ? GripKind.Reverse : shownLook.Grip;
+            switch (grip)
+            {
+                case GripKind.Reverse:
+                    PlaceCylinder(torch.transform, fist + forward * 0.04f, forward, size.x, size.y);
+                    break;
+                case GripKind.Syringe:
+                    PlaceCylinder(itemCylinder.transform, fist - up * 0.02f, up, size.x, size.y);
+                    break;
+                case GripKind.Canister:
+                    PlaceCylinder(itemCylinder.transform, fist, up, size.x, size.y);
+                    break;
+                case GripKind.Bar:
+                    PlaceCylinder(itemCylinder.transform, fist, Quaternion.AngleAxis(-10f, up) * right, size.x, size.y);
+                    break;
+                case GripKind.Tool:
+                    PlacePenknife(fist, size.x);
+                    break;
+                case GripKind.Card:
+                    Transform intermediate = fistBones[0, 1];
+                    Transform thumbTip = animator.GetBoneTransform(HumanBodyBones.RightThumbDistal);
+                    Vector3 toThumb = intermediate != null && thumbTip != null ? (thumbTip.position - intermediate.position).normalized : Vector3.zero;
+                    Vector3 at = (intermediate != null ? intermediate.position : fist) + toThumb * 0.012f + forward * 0.035f;
+                    itemBox.transform.SetPositionAndRotation(at, frame);
+                    SetWorldScale(itemBox.transform, size);
+                    break;
+            }
+        }
+
+        private void PlaceCylinder(Transform t, Vector3 center, Vector3 axis, float diameter, float length)
+        {
+            t.SetPositionAndRotation(center, Quaternion.FromToRotation(Vector3.up, axis));
+            SetWorldScale(t, new Vector3(diameter, length * 0.5f, diameter));
+        }
+
+        /// <summary>A thin blade along the index finger: from a little behind the fist to a little past the fingertip.</summary>
+        private void PlacePenknife(Vector3 fist, float diameter)
+        {
+            Transform proximal = fistBones[0, 0];
+            Transform intermediate = fistBones[0, 1];
+            Transform distal = fistBones[0, 2];
+            if (proximal == null || distal == null)
+            {
+                return;
+            }
+
+            Vector3 tip = BoneEnd(distal, intermediate);
+            Vector3 dir = (tip - proximal.position).normalized;
+            Vector3 a = fist - dir * 0.03f;
+            Vector3 b = tip + dir * 0.05f;
+            PlaceCylinder(itemCylinder.transform, (a + b) * 0.5f, (b - a).normalized, diameter, (b - a).magnitude);
+        }
+    }
+}

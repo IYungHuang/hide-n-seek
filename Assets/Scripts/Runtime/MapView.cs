@@ -39,7 +39,10 @@ namespace HideNSeek
             int hidden = (1 << GrayboxLayers.TallWall) | (1 << GrayboxLayers.Leaf) |
                          (showOnis ? 0 : 1 << GrayboxLayers.Oni) |
                          (1 << GrayboxLayers.MapExit) |
-                         (1 << GrayboxLayers.MapPickup);
+                         (1 << GrayboxLayers.MapPickup) |
+                         (1 << GrayboxLayers.FirstViewmodel) | (1 << (GrayboxLayers.FirstViewmodel + 1)) |
+                         (1 << GrayboxLayers.SelfBody) | (1 << (GrayboxLayers.SelfBody + 1)) |
+                         (1 << GrayboxLayers.SelfHands) | (1 << (GrayboxLayers.SelfHands + 1));
             camera.cullingMask = ~hidden;
             camera.enabled = false;
 

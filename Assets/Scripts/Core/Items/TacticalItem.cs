@@ -80,13 +80,13 @@ namespace HideNSeek.Core
                 case PickupType.AdrenalineShot:
                     return "8 秒內移動速度 +25% 且體力快速回復";
                 case PickupType.DecoyBeacon:
-                    return "按 F 投擲拋射金屬罐，碰撞聲東擊西引誘魔王轉向";
+                    return "按住 F 舉手瞄準，放開丟出金屬罐（輕按直接丟），碰撞聲東擊西引誘魔王轉向";
                 case PickupType.LockpickKit:
                     return "專業開鎖工具，開鎖速度提升 2.5 倍且不消耗髮夾";
                 case PickupType.DoorJammer:
                     return "對關閉的門長按 E 安裝卡死，魔王需猛砸 3 下才能破門";
                 case PickupType.SmokeGrenade:
-                    return "按 F 投擲爆開 3.5m 濃霧，阻斷魔王視野錐 5 秒";
+                    return "按住 F 舉手瞄準，放開丟出（輕按直接丟），落地處爆開 3.5m 濃霧，阻斷魔王視野錐 5 秒；被抓住時按 F 在腳邊爆開掙脫";
                 case PickupType.TacticalFlashlight:
                     return "微光探路，按 F 爆閃強光晃瞎正面魔王 2.5 秒 (電量有限)";
                 case PickupType.BlueKeycard:

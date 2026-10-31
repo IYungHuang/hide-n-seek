@@ -1,0 +1,952 @@
+using System.Collections;
+using HideNSeek.Core;
+using NUnit.Framework;
+using UnityEditor.SceneManagement;
+using UnityEngine;
+using UnityEngine.TestTools;
+
+namespace HideNSeek.Tests
+{
+    /// <summary>The players' full-body model (plan 2): animation from the rules, two looks, authored arm poses. Nothing here may change a rule (D-039).</summary>
+    public class PlayerBodyPlayTests
+    {
+        private PlayerRig rig;
+        private ScriptedPlayerInput input;
+
+        [TearDown]
+        public void TearDown()
+        {
+            GrayboxBootstrap.PlayerCount = 1;
+            GrayboxBootstrap.BodiesEnabled = true;
+            GrayboxBootstrap.StartDifficulty = DifficultyCatalog.Default;
+            Time.captureFramerate = 0;
+        }
+
+        private IEnumerator Load(int players)
+        {
+            GrayboxBootstrap.PlayerCount = players;
+            GrayboxBootstrap.StartDifficulty = DifficultyCatalog.Default;
+            EditorSceneManager.LoadSceneInPlayMode(
+                "Assets/Scenes/Graybox.unity",
+                new UnityEngine.SceneManagement.LoadSceneParameters(UnityEngine.SceneManagement.LoadSceneMode.Single));
+            yield return null;
+            yield return null;
+            foreach (OniController oni in Object.FindObjectsOfType<OniController>())
+            {
+                oni.enabled = false;
+            }
+
+            rig = GrayboxGame.Instance.Players[0];
+            input = new ScriptedPlayerInput();
+            rig.Controller.InputSource = input;
+        }
+
+        private static IEnumerator Seconds(float seconds)
+        {
+            float start = Time.time;
+            while (Time.time - start < seconds)
+            {
+                yield return null;
+            }
+        }
+
+        private static bool Sees(Camera camera, int layer) => (camera.cullingMask & (1 << layer)) != 0;
+
+        /// <summary>Starts near one side of the room facing across it, so a sprint and a slide have room.</summary>
+        private IEnumerator RunUp()
+        {
+            Time.captureFramerate = 60;
+            Room room = GrayboxGame.Instance.Map.Nearest(rig.transform.position);
+            Vector3 across = Vector3.forward;
+            Vector3 start = new Vector3(room.Center.x, rig.transform.position.y, room.Center.z) - across * 5.5f;
+            rig.Controller.Teleport(start + Vector3.up * 0.05f);
+            rig.transform.rotation = Quaternion.LookRotation(across, Vector3.up);
+            Physics.SyncTransforms();
+            yield return Seconds(0.7f);
+        }
+
+        private float HipsHeight => rig.BodyView.Hips.position.y - rig.transform.position.y;
+
+        // ---- Task 3: animation from rule state ----
+
+        [UnityTest]
+        public IEnumerator EachPlayerGetsABodyWithAnAnimator()
+        {
+            yield return Load(1);
+            Assert.NotNull(rig.BodyView, "the scene assigns the survivor model");
+            Assert.IsTrue(rig.BodyView.transform.IsChildOf(rig.transform));
+            Assert.NotNull(rig.BodyView.Animator);
+            Assert.IsTrue(rig.BodyView.Animator.avatar.isHuman);
+            Assert.IsFalse(rig.BodyView.Animator.applyRootMotion, "the physics moves the body, not the clip");
+            Assert.IsNull(rig.GetComponent<GrayboxCharacterView>(), "no capsule look");
+        }
+
+        [UnityTest]
+        public IEnumerator WalkingSetsSpeed()
+        {
+            yield return Load(1);
+            yield return Seconds(0.5f);
+            Assert.AreEqual(0f, rig.BodyView.Animator.GetFloat("Speed"), 0.2f, "standing still");
+            input.Current.MoveY = 1f;
+            yield return Seconds(1.2f);
+            float speed = rig.Controller.PlanarVelocity.magnitude;
+            Assert.Greater(speed, 1.5f);
+            Assert.AreEqual(speed, rig.BodyView.Animator.GetFloat("Speed"), 0.5f, "the clip speed follows the real speed");
+        }
+
+        [UnityTest]
+        public IEnumerator SprintPlaysFastRun()
+        {
+            yield return Load(1);
+            yield return RunUp();
+            input.Current.MoveY = 1f;
+            input.Current.Sprint = true;
+            yield return Seconds(1.2f);
+            Assert.GreaterOrEqual(rig.Controller.PlanarVelocity.magnitude, 5.5f);
+            Assert.GreaterOrEqual(rig.BodyView.Animator.GetFloat("Speed"), 5.5f, "at the fast-run end of the blend");
+            Assert.IsTrue(rig.BodyView.Animator.GetCurrentAnimatorStateInfo(0).IsName("Locomotion"));
+        }
+
+        [UnityTest]
+        public IEnumerator CrouchAndSlideLowerTheBody()
+        {
+            yield return Load(1);
+            yield return RunUp();
+            float standing = HipsHeight;
+            Assert.Greater(standing, 0.8f, "hips about a metre off the floor when standing");
+
+            input.Current.Crouch = true;
+            yield return Seconds(1.0f);
+            Assert.AreEqual(Posture.Crouch, rig.Controller.Posture);
+            Assert.IsTrue(rig.BodyView.Animator.GetBool("Crouched"));
+            Assert.Less(HipsHeight, standing - 0.2f, "crouched hips are lower");
+
+            input.Current.Crouch = true;
+            yield return Seconds(1.0f);
+            Assert.AreEqual(Posture.Stand, rig.Controller.Posture);
+            Assert.AreEqual(standing, HipsHeight, 0.1f, "back on both feet");
+
+            input.Current.MoveY = 1f;
+            input.Current.Sprint = true;
+            yield return Seconds(1.0f);
+            input.Current.Crouch = true;
+            float lowest = standing;
+            float until = Time.time + 0.8f;
+            while (Time.time < until)
+            {
+                yield return null;
+                lowest = Mathf.Min(lowest, HipsHeight);
+            }
+
+            Assert.IsTrue(rig.BodyView.Animator.GetBool("Sliding") || rig.Controller.IsSliding || lowest < standing - 0.3f);
+            Assert.Less(lowest, standing - 0.3f, "a slide drops the hips well below standing");
+        }
+
+        [UnityTest]
+        public IEnumerator OnlyTheCrouchingPlayersBodyLowers()
+        {
+            yield return Load(2);
+            PlayerRig first = GrayboxGame.Instance.Players[0];
+            PlayerRig second = GrayboxGame.Instance.Players[1];
+            ScriptedPlayerInput pad = new ScriptedPlayerInput();
+            second.Controller.InputSource = pad;
+            first.Controller.InputSource = new ScriptedPlayerInput();
+            yield return Seconds(0.6f);
+            float firstStanding = first.BodyView.Hips.position.y - first.transform.position.y;
+            float secondStanding = second.BodyView.Hips.position.y - second.transform.position.y;
+            pad.Current.Crouch = true;
+            yield return Seconds(1.0f);
+            Assert.AreEqual(1.8f, first.Controller.CurrentHeight, 0.02f);
+            Assert.AreEqual(1.1f, second.Controller.CurrentHeight, 0.02f);
+            Assert.AreEqual(firstStanding, first.BodyView.Hips.position.y - first.transform.position.y, 0.05f, "the standing player's body is unchanged");
+            Assert.Less(second.BodyView.Hips.position.y - second.transform.position.y, secondStanding - 0.2f, "the crouching one's is lower");
+            Assert.AreEqual(GrayboxLayers.FirstBody + 1, second.BodyView.HeadRenderer.gameObject.layer, "still hidden from its own camera");
+        }
+
+        [UnityTest]
+        public IEnumerator TheOwnArmsFollowTheHandMode()
+        {
+            yield return Load(1);
+            yield return Seconds(0.5f);
+            int hanging = GrayboxLayers.SelfBody + rig.Id;
+            int hands = GrayboxLayers.SelfHands + rig.Id;
+            Assert.AreEqual(hanging, rig.BodyView.ArmsRenderer.gameObject.layer, "arms hang on the self body layer, drawn by the main camera");
+            Assert.IsTrue(Sees(rig.Camera, hanging));
+            rig.Inventory.Slot = PickupType.MedicalInjector;
+            yield return Seconds(0.1f);
+            Assert.AreEqual(hands, rig.BodyView.ArmsRenderer.gameObject.layer, "a hand mode puts them on the hands layer at once");
+            Assert.IsTrue(rig.BodyView.ArmsOnHandsLayer);
+            yield return Seconds(0.5f);
+            Assert.AreEqual(hands, rig.BodyView.ArmsRenderer.gameObject.layer);
+            rig.Inventory.Slot = PickupType.None;
+            yield return Seconds(0.6f);
+            Assert.AreEqual(hanging, rig.BodyView.ArmsRenderer.gameObject.layer, "and back once the IK weight is zero again");
+            Assert.IsFalse(Sees(rig.Camera, hands));
+        }
+
+        [UnityTest]
+        public IEnumerator NoWorldCameraDrawsTheHandsLayers()
+        {
+            yield return Load(2);
+            foreach (PlayerRig each in GrayboxGame.Instance.Players)
+            {
+                foreach (Camera camera in new[] { each.Camera, each.SpectateCamera, each.GodView.Camera })
+                {
+                    Assert.IsFalse(Sees(camera, GrayboxLayers.SelfHands), camera.name + " layer 19");
+                    Assert.IsFalse(Sees(camera, GrayboxLayers.SelfHands + 1), camera.name + " layer 20");
+                }
+
+                Assert.AreEqual(1 << (GrayboxLayers.SelfHands + each.Id), each.Viewmodel.HandsCamera.cullingMask, "the hands camera draws only its own player's");
+            }
+
+            Assert.AreEqual(1 << GrayboxLayers.SelfHands, GrayboxGame.Instance.Players[0].Viewmodel.HandsCamera.cullingMask & ~(1 << (GrayboxLayers.SelfHands + 1)));
+        }
+
+        [UnityTest]
+        public IEnumerator TheHandsCameraSitsAtTheEyeWithTheDraftsFov()
+        {
+            yield return Load(1);
+            Camera hands = rig.Viewmodel.HandsCamera;
+            Assert.AreEqual(60f, ViewmodelCamera.HandFov, 1e-4f, "the approved drafts were rendered at vertical FOV 60");
+            Assert.AreEqual(0f, ViewmodelCamera.HandCameraBack, 1e-4f, "not pulled back");
+            Assert.AreEqual(ViewmodelCamera.HandFov, hands.fieldOfView, 1e-3f);
+            Assert.AreEqual(0f, hands.transform.localPosition.z, 1e-4f, "at the eye");
+            Assert.AreEqual(CameraClearFlags.Depth, hands.clearFlags, "depth cleared: hands never clip walls");
+            Assert.IsFalse(hands.enabled, "rendered inside the main frame, never on its own");
+            Assert.AreSame(hands, rig.PostProcess.HandsOverlay);
+            Assert.AreSame(rig.Viewmodel.Camera, rig.PostProcess.Overlay, "the arc pass still uses the main FOV");
+            Assert.AreEqual(rig.Camera.fieldOfView, rig.Viewmodel.Camera.fieldOfView, 1e-3f);
+        }
+
+        [UnityTest]
+        public IEnumerator PlaceholdersAreOnTheHandsLayerAndTheArcOnTheViewmodelLayer()
+        {
+            yield return Load(1);
+            rig.Inventory.Slot = PickupType.SmokeGrenade;
+            yield return Seconds(0.5f);
+            Assert.AreEqual(GrayboxLayers.SelfHands, rig.BodyView.ItemRenderer.gameObject.layer);
+            Assert.AreEqual(GrayboxLayers.SelfHands, rig.BodyView.TorchRenderer.gameObject.layer);
+            input.Current.UseItemHeld = true;
+            yield return Seconds(0.6f);
+            Assert.IsTrue(rig.ThrowAim.IsAiming);
+            bool arc = false;
+            foreach (LineRenderer line in Object.FindObjectsOfType<LineRenderer>())
+            {
+                arc |= line.gameObject.layer == GrayboxLayers.FirstViewmodel;
+            }
+
+            Assert.IsTrue(arc, "the aim arc is still drawn on layer 15 with the world's FOV");
+            Assert.AreEqual(GrayboxLayers.SelfHands, rig.BodyView.ItemRenderer.gameObject.layer);
+        }
+
+        [UnityTest]
+        public IEnumerator FeetStayOnTheFloorWhileCrouched()
+        {
+            yield return Load(1);
+            yield return RunUp();
+            input.Current.Crouch = true;
+            yield return Seconds(1.0f);
+            float floor = rig.transform.position.y;
+            foreach (HumanBodyBones foot in new[] { HumanBodyBones.LeftFoot, HumanBodyBones.RightFoot })
+            {
+                float y = rig.BodyView.Bone(foot).position.y - floor;
+                Assert.That(y, Is.InRange(-0.05f, 0.35f), foot + " near the floor, not sunk and not floating");
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator AKnockdownPlaysTheStumble()
+        {
+            yield return Load(1);
+            GrayboxGame.Instance.Run.MarkGrabbed();
+            OniController oni = Object.FindObjectOfType<OniController>();
+            oni.enabled = true;
+            oni.transform.position = rig.transform.position + Vector3.right * 1f + Vector3.up * 0.9f;
+            Physics.SyncTransforms();
+            Assert.IsTrue(rig.Grab.Begin(oni, 0f));
+            yield return Seconds(0.3f);
+            Assert.IsTrue(rig.BodyView.Animator.GetBool("Held"), "grabbed");
+            float until = Time.time + 4f;
+            while (Time.time < until && !rig.Grab.IsKnockedDown)
+            {
+                yield return null;
+            }
+
+            Assert.IsTrue(rig.Grab.IsKnockedDown);
+            yield return Seconds(0.4f);
+            Assert.IsTrue(rig.BodyView.Animator.GetCurrentAnimatorStateInfo(0).IsName("Stumble"), "the fall plays");
+        }
+
+        [UnityTest]
+        public IEnumerator TheBodyHasNoColliders()
+        {
+            yield return Load(2);
+            foreach (PlayerRig each in GrayboxGame.Instance.Players)
+            {
+                Assert.AreEqual(0, each.BodyView.GetComponentsInChildren<Collider>(true).Length);
+                Assert.AreEqual(0, each.BodyView.GetComponentsInChildren<Rigidbody>(true).Length);
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator TheBodyFacesWhereThePlayerLooksAndSitsUnderTheCamera()
+        {
+            yield return Load(1);
+            yield return Seconds(0.5f);
+            Transform head = rig.BodyView.Bone(HumanBodyBones.Head);
+            Transform toes = rig.BodyView.Bone(HumanBodyBones.LeftToes);
+            Transform foot = rig.BodyView.Bone(HumanBodyBones.LeftFoot);
+            Assert.Greater(Vector3.Dot(toes.position - foot.position, rig.transform.forward), 0.02f, "the feet point the way the player faces");
+            Vector3 flat = head.position - rig.Camera.transform.position;
+            flat.y = 0f;
+            Assert.Less(flat.magnitude, 0.3f, "the head is under the camera");
+            Assert.AreEqual(rig.Camera.transform.position.y, head.position.y, 0.2f, "at eye height");
+        }
+
+        // ---- Task 4: two looks ----
+
+        [UnityTest]
+        public IEnumerator TheOwnCameraNeverSeesTheHead()
+        {
+            yield return Load(2);
+            foreach (PlayerRig each in GrayboxGame.Instance.Players)
+            {
+                PlayerBodyView body = each.BodyView;
+                Camera camera = each.Camera;
+                Assert.IsFalse(Sees(camera, body.HeadRenderer.gameObject.layer), "the head is not on a layer the owner draws");
+                Assert.IsTrue(Sees(camera, body.SelfRenderer.gameObject.layer), "the headless body is");
+                Assert.AreEqual(GrayboxLayers.SelfBody + each.Id, body.SelfRenderer.gameObject.layer);
+            }
+
+            // At standing and crouched heights, and every pitch, nothing the owner draws reaches up to the eyes.
+            PlayerBodyView own = rig.BodyView;
+            Mesh baked = new Mesh();
+            foreach (bool crouched in new[] { false, true })
+            {
+                if (crouched)
+                {
+                    input.Current.Crouch = true;
+                    yield return Seconds(1.2f);
+                }
+                else
+                {
+                    yield return Seconds(0.5f);
+                }
+
+                own.SelfRenderer.BakeMesh(baked);
+                Matrix4x4 toWorld = own.SelfRenderer.transform.localToWorldMatrix;
+                float top = float.MinValue;
+                foreach (Vector3 vertex in baked.vertices)
+                {
+                    top = Mathf.Max(top, toWorld.MultiplyPoint3x4(vertex).y);
+                }
+
+                float eye = rig.Camera.transform.position.y;
+                Assert.Less(top, eye - 0.02f, (crouched ? "crouched" : "standing") + ": the neck stump stays below the eyes");
+                foreach (float pitch in new[] { -80f, 0f, 80f })
+                {
+                    rig.Camera.transform.localEulerAngles = new Vector3(pitch, 0f, 0f);
+                    yield return null;
+                    Assert.IsFalse(Sees(rig.Camera, own.HeadRenderer.gameObject.layer), "pitch " + pitch);
+                }
+            }
+
+            // Sliding: the lens is low and the body is on its back, yet the owner still draws no head.
+            input.Current.Crouch = true;
+            yield return Seconds(1.0f);
+            Assert.AreEqual(Posture.Stand, rig.Controller.Posture);
+            input.Current.MoveY = 1f;
+            input.Current.Sprint = true;
+            yield return Seconds(1.0f);
+            input.Current.Crouch = true;
+            float slideUntil = Time.time + 0.6f;
+            bool slid = false;
+            // The test resumes after Update and before the body's LateUpdate, so the hole is still where last frame's lens was.
+            Vector3 lastLens = rig.Camera.transform.position;
+            while (Time.time < slideUntil)
+            {
+                yield return null;
+                slid |= rig.Controller.IsSliding;
+                foreach (float pitch in new[] { -80f, 0f, 80f })
+                {
+                    rig.Camera.transform.localEulerAngles = new Vector3(pitch, 0f, 0f);
+                    Assert.IsFalse(Sees(rig.Camera, own.HeadRenderer.gameObject.layer), "sliding, pitch " + pitch);
+                }
+
+                Assert.IsTrue(own.SelfRenderer.enabled, "the body is never switched off for a slide");
+                MaterialPropertyBlock block = new MaterialPropertyBlock();
+                own.SelfRenderer.GetPropertyBlock(block);
+                Assert.GreaterOrEqual(block.GetFloat("_EyeClip"), PlayerBodyView.EyeClipRadius - 1e-4f, "anything within 0.12 m of the eye is not drawn");
+                Assert.That(Vector3.Distance(block.GetVector("_EyePos"), lastLens), Is.LessThan(0.05f), "the hole is around the lens");
+                lastLens = rig.Camera.transform.position;
+            }
+
+            Assert.IsTrue(slid, "the slide happened");
+        }
+
+        [UnityTest]
+        public IEnumerator TheTeammateSeesTheWholeBody()
+        {
+            yield return Load(2);
+            for (int i = 0; i < 2; i++)
+            {
+                PlayerRig each = GrayboxGame.Instance.Players[i];
+                PlayerRig other = GrayboxGame.Instance.Players[1 - i];
+                PlayerBodyView body = each.BodyView;
+                Assert.AreSame(body.gameObject, each.Body);
+                Assert.AreEqual(GrayboxLayers.FirstBody + i, body.HeadRenderer.gameObject.layer, "head on the others' layer");
+                Assert.AreEqual(GrayboxLayers.FirstBody + i, body.OthersBodyRenderer.gameObject.layer, "a full torso copy on the others' layer");
+                Assert.AreSame(body.SelfRenderer.sharedMesh, body.OthersBodyRenderer.sharedMesh, "the same mesh");
+                Assert.IsTrue(Sees(other.Camera, GrayboxLayers.FirstBody + i), "your teammate sees the whole person");
+                Assert.IsFalse(Sees(other.Camera, GrayboxLayers.SelfBody + i), "and never the headless copy");
+                Assert.IsFalse(Sees(each.Camera, GrayboxLayers.FirstBody + i), "you do not see your own full body");
+                Assert.IsTrue(body.HeadRenderer.enabled && body.OthersBodyRenderer.enabled);
+                Assert.AreEqual(GrayboxLayers.OthersArms + i, body.ArmsOthersRenderer.gameObject.layer, "the forearms and hands as others see them");
+                Assert.AreSame(body.ArmsRenderer.sharedMesh, body.ArmsOthersRenderer.sharedMesh, "the same arms mesh");
+                Assert.IsTrue(Sees(other.Camera, GrayboxLayers.OthersArms + i), "the teammate sees the arms");
+                Assert.IsFalse(Sees(each.Camera, GrayboxLayers.OthersArms + i), "the owner draws their own arms from their own layers");
+                Assert.IsTrue(body.ArmsOthersRenderer.enabled);
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator SpectateAndGodViewShowTheRightBodies()
+        {
+            yield return Load(2);
+            PlayerRig one = GrayboxGame.Instance.Players[0];
+            PlayerRig two = GrayboxGame.Instance.Players[1];
+            // Looking through the teammate's eyes shows what they see (the headless body: their own head would fill the lens).
+            Assert.IsTrue(Sees(one.SpectateCamera, GrayboxLayers.SelfBody + 1), "the teammate's body as they see it");
+            Assert.IsFalse(Sees(one.SpectateCamera, GrayboxLayers.FirstBody + 1), "not the head around the lens");
+            Assert.IsFalse(Sees(one.SpectateCamera, GrayboxLayers.SelfBody), "never the own headless copy");
+            Assert.IsTrue(Sees(one.SpectateCamera, GrayboxLayers.OthersArms + 1), "the teammate's arms through the others' arms layer");
+            Assert.IsTrue(Sees(two.SpectateCamera, GrayboxLayers.OthersArms));
+            Assert.IsFalse(Sees(one.SpectateCamera, GrayboxLayers.OthersArms), "not their own");
+            Assert.IsTrue(Sees(two.SpectateCamera, GrayboxLayers.SelfBody));
+            Assert.IsFalse(Sees(two.SpectateCamera, GrayboxLayers.SelfBody + 1));
+            // The map from above shows whole people, never a headless copy.
+            foreach (PlayerRig each in new[] { one, two })
+            {
+                Camera map = each.GodView.Camera;
+                Assert.IsTrue(Sees(map, GrayboxLayers.FirstBody), "player 1's whole body");
+                Assert.IsTrue(Sees(map, GrayboxLayers.FirstBody + 1), "player 2's whole body");
+                Assert.IsTrue(Sees(map, GrayboxLayers.OthersArms) && Sees(map, GrayboxLayers.OthersArms + 1), "whole people include their arms");
+                Assert.IsFalse(Sees(map, GrayboxLayers.SelfBody));
+                Assert.IsFalse(Sees(map, GrayboxLayers.SelfBody + 1));
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator PlayerTwoHasItsOwnColour()
+        {
+            yield return Load(2);
+            Material one = GrayboxGame.Instance.Players[0].BodyView.SelfRenderer.sharedMaterial;
+            Material two = GrayboxGame.Instance.Players[1].BodyView.SelfRenderer.sharedMaterial;
+            Assert.AreNotSame(one, two);
+            Assert.AreNotSame(one.mainTexture, two.mainTexture, "the second survivor is dressed blue-grey");
+            Assert.AreSame(two, GrayboxGame.Instance.Players[1].BodyView.HeadRenderer.sharedMaterial);
+            Assert.AreSame(two, GrayboxGame.Instance.Players[1].BodyView.OthersBodyRenderer.sharedMaterial);
+        }
+
+        [UnityTest]
+        public IEnumerator NoBodyModelKeepsTheCapsule()
+        {
+            GrayboxBootstrap.BodiesEnabled = false;
+            yield return Load(2);
+            foreach (PlayerRig each in GrayboxGame.Instance.Players)
+            {
+                Assert.IsNull(each.BodyView);
+                Assert.NotNull(each.GetComponent<GrayboxCharacterView>());
+                Assert.AreEqual(GrayboxLayers.FirstBody + each.Id, each.Body.layer);
+            }
+
+            input.Current.MoveY = 1f;
+            yield return Seconds(0.5f);
+            Assert.IsTrue(rig.Controller.IsMoving, "the game runs as before");
+        }
+
+        [UnityTest]
+        public IEnumerator ASinglePlayerShowsNoWholeBodyToAnyone()
+        {
+            yield return Load(1);
+            Assert.IsNull(rig.Body);
+            Assert.IsFalse(rig.BodyView.HeadRenderer.enabled, "nobody would see it");
+            Assert.IsNull(rig.BodyView.OthersBodyRenderer);
+            Assert.IsTrue(Sees(rig.Camera, GrayboxLayers.SelfBody));
+        }
+
+        [UnityTest]
+        public IEnumerator LookingDownShowsTheFeet()
+        {
+            yield return Load(1);
+            yield return Seconds(0.5f);
+            rig.Camera.transform.localEulerAngles = new Vector3(70f, 0f, 0f);
+            yield return null;
+            int seen = 0;
+            foreach (HumanBodyBones bone in new[] { HumanBodyBones.LeftFoot, HumanBodyBones.RightFoot, HumanBodyBones.LeftToes, HumanBodyBones.RightToes })
+            {
+                Vector3 view = rig.Camera.WorldToViewportPoint(rig.BodyView.Bone(bone).position);
+                if (view.z > 0.2f && view.x > 0f && view.x < 1f && view.y > 0f && view.y < 1f)
+                {
+                    seen++;
+                }
+            }
+
+            Assert.GreaterOrEqual(seen, 2, "both feet are in the lower view when looking down");
+            bool handInView = false;
+            foreach (HumanBodyBones bone in new[] { HumanBodyBones.LeftHand, HumanBodyBones.RightHand })
+            {
+                Vector3 view = rig.Camera.WorldToViewportPoint(rig.BodyView.Bone(bone).position);
+                handInView |= view.z > 0.1f && view.x > 0f && view.x < 1f && view.y > 0f && view.y < 1f;
+            }
+
+            Assert.IsTrue(handInView, "and a hand hanging at the side");
+        }
+
+        // ---- Task 5: hand IK ----
+
+        private Vector3 RightHandInCamera() => rig.Camera.transform.InverseTransformPoint(rig.BodyView.Bone(HumanBodyBones.RightHand).position);
+
+        [UnityTest]
+        public IEnumerator AHeldItemStaysInView()
+        {
+            yield return Load(1);
+            yield return RunUp();
+            rig.Inventory.Slot = PickupType.MedicalInjector;
+            input.Current.MoveY = 1f;
+            input.Current.Sprint = true;
+            for (int step = 0; step < 4; step++)
+            {
+                yield return Seconds(0.3f);
+                Assert.IsTrue(rig.BodyView.ShowsItem, "the held item is drawn");
+                Renderer item = rig.BodyView.ItemRenderer;
+                Assert.AreEqual(ViewmodelCamera.HandsLayerFor(rig.Id), item.gameObject.layer, "on the hands layer, never clipped by a wall");
+                Vector3 view = rig.Viewmodel.HandsCamera.WorldToViewportPoint(item.bounds.center);
+                Assert.Greater(view.z, 0.25f, "not inside the lens");
+                Assert.Greater(view.x, 0.5f, "right half");
+                Assert.Less(view.x, 1f);
+                Assert.Greater(view.y, 0f);
+                Assert.Less(view.y, 0.5f, "lower half");
+            }
+        }
+
+        [Test]
+        public void EveryItemHasAGrip()
+        {
+            foreach (PickupType item in System.Enum.GetValues(typeof(PickupType)))
+            {
+                if (item == PickupType.None)
+                {
+                    Assert.AreEqual(GripKind.None, ItemGrips.For(item).Grip);
+                    continue;
+                }
+
+                Assert.AreNotEqual(GripKind.None, ItemGrips.For(item).Grip, item + " has a grip");
+            }
+
+            Assert.AreEqual(GripKind.Reverse, ItemGrips.For(PickupType.TacticalFlashlight).Grip);
+            Assert.AreEqual(GripKind.Syringe, ItemGrips.For(PickupType.MedicalInjector).Grip);
+            Assert.AreEqual(GripKind.Syringe, ItemGrips.For(PickupType.AdrenalineShot).Grip);
+            foreach (PickupType item in new[] { PickupType.DecoyBeacon, PickupType.SmokeGrenade })
+            {
+                Assert.AreEqual(GripKind.Canister, ItemGrips.For(item).Grip, item.ToString());
+            }
+
+            Assert.AreEqual(GripKind.Card, ItemGrips.For(PickupType.BlueKeycard).Grip);
+            Assert.AreEqual(GripKind.Card, ItemGrips.For(PickupType.RedKeycard).Grip);
+            Assert.AreEqual(GripKind.Tool, ItemGrips.For(PickupType.LockpickKit).Grip, "the penknife grip");
+            foreach (PickupType item in new[] { PickupType.FuseCell, PickupType.DoorJammer, PickupType.ManualCrank })
+            {
+                Assert.AreEqual(GripKind.Bar, ItemGrips.For(item).Grip, item.ToString());
+            }
+        }
+
+        /// <summary>How far the middle finger bends at its knuckle (degrees between the hand-to-knuckle line and the next bone).</summary>
+        private float MiddleBend()
+        {
+            Vector3 a = rig.BodyView.Bone(HumanBodyBones.RightMiddleProximal).position - rig.BodyView.Bone(HumanBodyBones.RightHand).position;
+            Vector3 b = rig.BodyView.Bone(HumanBodyBones.RightMiddleIntermediate).position - rig.BodyView.Bone(HumanBodyBones.RightMiddleProximal).position;
+            Vector3 c = rig.BodyView.Bone(HumanBodyBones.RightMiddleDistal).position - rig.BodyView.Bone(HumanBodyBones.RightMiddleIntermediate).position;
+            return Vector3.Angle(a, b) + Vector3.Angle(b, c);
+        }
+
+        [UnityTest]
+        public IEnumerator TheFingersComeFromThePoseNotFromCode()
+        {
+            yield return Load(1);
+            yield return Seconds(0.6f);
+            float open = MiddleBend();
+            rig.Inventory.Slot = PickupType.SmokeGrenade;
+            yield return Seconds(0.6f);
+            Assert.AreEqual(PlayerBodyView.ArmPose.Canister, rig.BodyView.Pose);
+            Assert.Greater(MiddleBend(), open + 30f, "the canister pose closes the fingers around it");
+            rig.Inventory.Slot = PickupType.None;
+            yield return Seconds(0.6f);
+            Assert.AreEqual(PlayerBodyView.ArmPose.None, rig.BodyView.Pose);
+            Assert.AreEqual(open, MiddleBend(), 8f, "empty hands go back to the clip's fingers");
+            Assert.IsNull(typeof(PlayerBodyView).GetMethod("FingerCurl"), "the fingers are not curled by code any more");
+        }
+
+        [UnityTest]
+        public IEnumerator ThePoseWeightFollowsTheHandMode()
+        {
+            yield return Load(1);
+            yield return Seconds(0.5f);
+            PlayerBodyView body = rig.BodyView;
+            Assert.AreEqual(0f, body.RightPoseWeight, 1e-4f, "nothing held: no pose");
+            Assert.AreEqual(0f, body.BothPoseWeight, 1e-4f);
+            rig.Inventory.Slot = PickupType.MedicalInjector;
+            yield return Seconds(0.1f);
+            float early = body.RightPoseWeight;
+            Assert.IsTrue(early > 0f && early < 1f, "fades in over 0.2 s, not at once");
+            yield return Seconds(0.4f);
+            Assert.AreEqual(1f, body.RightPoseWeight, 1e-3f);
+            Assert.AreEqual(0f, body.BothPoseWeight, 1e-3f, "one item poses only the right arm");
+            input.Current.UseItemHeld = true;
+            rig.Inventory.Slot = PickupType.DecoyBeacon;
+            yield return Seconds(0.8f);
+            Assert.IsTrue(rig.ThrowAim.IsAiming);
+            Assert.AreEqual(PlayerBodyView.ArmPose.Aim, body.Pose);
+            Assert.AreEqual(1f, body.BothPoseWeight, 1e-3f, "aiming poses both arms");
+            Assert.AreEqual(0f, body.RightPoseWeight, 1e-3f);
+            input.Current.UseItemHeld = false;
+            rig.Inventory.Slot = PickupType.None;
+            yield return Seconds(0.8f);
+            Assert.AreEqual(0f, body.RightPoseWeight, 1e-3f);
+            Assert.AreEqual(0f, body.BothPoseWeight, 1e-3f, "and back to none");
+            Assert.AreEqual(PlayerBodyView.ArmPose.None, body.Pose);
+        }
+
+        [Test]
+        public void TheBakedPosesCoverEveryTakeAndBothArmsOnlyWhereTheyShould()
+        {
+            ArmPoseSet set = Resources.Load<ArmPoseSet>(ArmPoseSet.ResourceName);
+            Assert.IsNotNull(set, "SurvivorImport bakes the poses into Resources");
+            var bothArms = new System.Collections.Generic.HashSet<string> { "push", "aim", "push_far", "push_pulled", "aim_start", "aim_release" };
+            Assert.AreEqual(12, set.Poses.Length);
+            foreach (string name in new[] { "flashlight", "push", "syringe", "canister", "bar", "penknife", "card", "aim", "push_far", "push_pulled", "aim_start", "aim_release" })
+            {
+                ArmPoseSet.Pose pose = set.Find(name);
+                Assert.IsNotNull(pose, name);
+                Assert.Greater(pose.Bones.Length, 20, name + " poses the arm and every finger");
+                bool anyLeft = System.Array.Exists(pose.Bones, b => b.Bone.Contains("Left"));
+                Assert.IsTrue(anyLeft || !bothArms.Contains(name), name + " poses the left arm");
+                Assert.IsTrue(System.Array.Exists(pose.Bones, b => b.Bone.Contains("Shoulder")), name + " bakes the shoulders");
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator EachItemPlaysItsPose()
+        {
+            yield return Load(1);
+            yield return Seconds(0.5f);
+            var expected = new System.Collections.Generic.Dictionary<PickupType, PlayerBodyView.ArmPose>
+            {
+                { PickupType.TacticalFlashlight, PlayerBodyView.ArmPose.Flashlight },
+                { PickupType.MedicalInjector, PlayerBodyView.ArmPose.Syringe },
+                { PickupType.AdrenalineShot, PlayerBodyView.ArmPose.Syringe },
+                { PickupType.DecoyBeacon, PlayerBodyView.ArmPose.Canister },
+                { PickupType.SmokeGrenade, PlayerBodyView.ArmPose.Canister },
+                { PickupType.FuseCell, PlayerBodyView.ArmPose.Bar },
+                { PickupType.DoorJammer, PlayerBodyView.ArmPose.Bar },
+                { PickupType.ManualCrank, PlayerBodyView.ArmPose.Bar },
+                { PickupType.LockpickKit, PlayerBodyView.ArmPose.Penknife },
+                { PickupType.BlueKeycard, PlayerBodyView.ArmPose.Card },
+                { PickupType.RedKeycard, PlayerBodyView.ArmPose.Card }
+            };
+            foreach (var pair in expected)
+            {
+                rig.Inventory.Slot = pair.Key;
+                yield return Seconds(0.45f);
+                Assert.AreEqual(pair.Value, rig.BodyView.Pose, pair.Key.ToString());
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator TheTorsoTiltsWithThePitchWhileAPoseIsUp()
+        {
+            yield return Load(1);
+            yield return Seconds(0.5f);
+            rig.Camera.transform.localEulerAngles = new Vector3(40f, 0f, 0f);
+            yield return Seconds(0.3f);
+            Assert.AreEqual(0f, rig.BodyView.AimPitch, 1e-3f, "no pose, no tilt");
+            rig.Inventory.Slot = PickupType.SmokeGrenade;
+            rig.Camera.transform.localEulerAngles = new Vector3(40f, 0f, 0f);
+            yield return Seconds(0.6f);
+            Assert.AreEqual(40f, rig.BodyView.AimPitch, 0.5f, "follows the pitch");
+            rig.Camera.transform.localEulerAngles = new Vector3(-30f, 0f, 0f);
+            yield return Seconds(0.1f);
+            Assert.AreEqual(-30f, rig.BodyView.AimPitch, 0.5f, "up is negative");
+            rig.Camera.transform.localEulerAngles = new Vector3(85f, 0f, 0f);
+            yield return Seconds(0.1f);
+            Assert.AreEqual(PlayerBodyView.MaxAimPitch, rig.BodyView.AimPitch, 0.5f, "clamped at 60");
+            // The held item stays in the lens at a steep look, which the unpitched body would have left behind.
+            rig.Camera.transform.localEulerAngles = new Vector3(45f, 0f, 0f);
+            yield return Seconds(0.2f);
+            Vector3 view = rig.Viewmodel.HandsCamera.WorldToViewportPoint(rig.BodyView.ItemRenderer.bounds.center);
+            Assert.IsTrue(view.z > 0.1f && view.x > 0f && view.x < 1f && view.y > 0f && view.y < 1f, "the item follows the look");
+        }
+
+        [UnityTest]
+        public IEnumerator EachGripPlacesItsPlaceholderInThePalm()
+        {
+            yield return Load(1);
+            yield return Seconds(0.5f);
+            Transform hand = rig.BodyView.Bone(HumanBodyBones.RightHand);
+            foreach (PickupType item in System.Enum.GetValues(typeof(PickupType)))
+            {
+                if (item == PickupType.None)
+                {
+                    continue;
+                }
+
+                rig.Inventory.Slot = item;
+                yield return Seconds(0.45f);
+                Assert.IsTrue(item == PickupType.TacticalFlashlight ? rig.BodyView.ShowsTorch : rig.BodyView.ShowsItem, item + " is drawn");
+                Renderer prop = item == PickupType.TacticalFlashlight ? rig.BodyView.TorchRenderer : rig.BodyView.ItemRenderer;
+                Assert.Less(Vector3.Distance(prop.bounds.center, hand.position), 0.2f, item + " is in the hand (wrist to fingertips is about 0.19 m), not floating beside it");
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator TheFlashlightIsHeldBesideTheHead()
+        {
+            yield return Load(1);
+            rig.Inventory.Slot = PickupType.TacticalFlashlight;
+            yield return Seconds(0.7f);
+            Assert.IsTrue(rig.BodyView.ShowsTorch);
+            Assert.IsFalse(rig.BodyView.ShowsItem);
+            Assert.AreEqual(GripKind.Reverse, rig.BodyView.Grip);
+            Transform hand = rig.BodyView.Bone(HumanBodyBones.RightHand);
+            Assert.Greater(hand.position.y, rig.BodyView.Bone(HumanBodyBones.Chest).position.y, "raised above the chest");
+            Assert.Less(Vector3.Distance(hand.position, rig.Camera.transform.position), 0.45f, "the authored pose holds it about a forearm ahead of the eye, low right (was 0.25 m with the IK targets)");
+            float angle = Vector3.Angle(rig.BodyView.TorchDirection, rig.Camera.transform.forward);
+            Assert.Less(angle, 15f, "the beam leaves the fist along the view");
+            Vector3 view = rig.Viewmodel.HandsCamera.WorldToViewportPoint(rig.BodyView.TorchRenderer.bounds.center);
+            Assert.IsTrue(view.z > 0f && view.x > 0.6f && view.x < 1f && view.y > 0f && view.y < 1f, "in view at the right edge");
+            rig.Inventory.Slot = PickupType.None;
+            yield return Seconds(0.6f);
+            Assert.IsFalse(rig.BodyView.ShowsTorch);
+        }
+
+        [UnityTest]
+        public IEnumerator SlidingShowsTheLegs()
+        {
+            yield return Load(1);
+            yield return RunUp();
+            input.Current.MoveY = 1f;
+            input.Current.Sprint = true;
+            yield return Seconds(1.0f);
+            input.Current.Crouch = true;
+            yield return Seconds(0.1f);
+            Assert.IsTrue(rig.Controller.IsSliding);
+            Assert.IsTrue(rig.BodyView.SelfRenderer.enabled, "never switched off");
+            yield return Seconds(0.3f);
+            foreach (float pitch in new[] { 0f, 30f })
+            {
+                rig.Camera.transform.localEulerAngles = new Vector3(pitch, 0f, 0f);
+                yield return null;
+                Assert.IsTrue(rig.Controller.IsSliding, "still sliding at pitch " + pitch);
+                int visible = 0;
+                foreach (HumanBodyBones bone in new[] { HumanBodyBones.LeftFoot, HumanBodyBones.RightFoot })
+                {
+                    Vector3 view = rig.Camera.WorldToViewportPoint(rig.BodyView.Bone(bone).position);
+                    if (view.z > 0.2f && view.x > 0f && view.x < 1f && view.y > 0f && view.y < 1f)
+                    {
+                        visible++;
+                    }
+                }
+
+                Assert.GreaterOrEqual(visible, 1, "a boot is in view ahead while sliding, pitch " + pitch);
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator RealisticHandsStayDownWhenNothingIsHeld()
+        {
+            yield return Load(1);
+            yield return RunUp();
+            input.Current.MoveY = 1f;
+            input.Current.Sprint = true;
+            yield return Seconds(1.0f);
+            for (int i = 0; i < 12; i++)
+            {
+                yield return null;
+                Vector3 view = rig.Camera.WorldToViewportPoint(rig.BodyView.Bone(HumanBodyBones.RightHand).position);
+                Debug.Log("HANDLOG z " + view.z.ToString("F3") + " y " + view.y.ToString("F3"));
+                if (view.z > 0.05f)
+                {
+                    Assert.Less(view.y, 0.3f, "a running fist is at the very bottom of the view, not raised into it");
+                }
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator AimingPlaysTheAimPoseAndSnapsBackOnRelease()
+        {
+            yield return Load(1);
+            rig.Inventory.Slot = PickupType.DecoyBeacon;
+            yield return Seconds(0.6f);
+            Assert.AreEqual(PlayerBodyView.ArmPose.Canister, rig.BodyView.Pose);
+            input.Current.UseItemHeld = true;
+            yield return Seconds(1.0f);
+            Assert.IsTrue(rig.ThrowAim.IsAiming);
+            Assert.AreEqual(PlayerBodyView.ArmPose.Aim, rig.BodyView.Pose);
+            Assert.IsTrue(rig.BodyView.ShowsItem, "the throwable is in it");
+            input.Current.UseItemHeld = false;
+            yield return Seconds(0.1f);
+            Assert.AreEqual(PlayerBodyView.ArmPose.AimRelease, rig.BodyView.Pose, "the release pose holds for the snap");
+            yield return Seconds(0.8f);
+            Assert.AreNotEqual(PlayerBodyView.ArmPose.Aim, rig.BodyView.Pose);
+        }
+
+        [UnityTest]
+        public IEnumerator GrabbedHandsPushForward()
+        {
+            yield return Load(1);
+            // Gaining ground (the arms go out); the pulled-in look has its own test.
+            yield return GrabbedWithFrozenStruggle(0.5f, 1f);
+            yield return Seconds(0.5f);
+            Assert.IsTrue(rig.Grab.IsHolding);
+            Assert.AreEqual(PlayerBodyView.ArmPose.Push, rig.BodyView.Pose);
+            Assert.AreEqual(1f, rig.BodyView.BothPoseWeight, 1e-3f, "both arms are posed");
+            Transform chest = rig.BodyView.Bone(HumanBodyBones.Chest);
+            foreach (HumanBodyBones hand in new[] { HumanBodyBones.RightHand, HumanBodyBones.LeftHand })
+            {
+                float forward = Vector3.Dot(rig.BodyView.Bone(hand).position - chest.position, rig.transform.forward);
+                Assert.Greater(forward, 0.3f, hand + " is thrust out in front of the chest");
+                HumanBodyBones knuckle = hand == HumanBodyBones.RightHand ? HumanBodyBones.RightMiddleProximal : HumanBodyBones.LeftMiddleProximal;
+                Vector3 view = rig.Viewmodel.HandsCamera.WorldToViewportPoint(rig.BodyView.Bone(knuckle).position);
+                Assert.IsTrue(view.z > 0.25f && view.x > 0f && view.x < 1f && view.y > 0f && view.y < 1f, hand + " is in view");
+                Assert.Greater(view.z, 0.22f, hand + " is not right at the lens (the arm is nearly straight; the knuckle is a reach away)");
+            }
+
+            Assert.Greater(GrabPushRules.Reach(0.8f, 1f), GrabPushRules.Reach(0.1f, 1f), "and farther as the escape advances");
+        }
+
+        // ---- plan 3: the push gives, the aim winds up, the torso moves ----
+
+        private IEnumerator GrabbedWithFrozenStruggle(float progress, float rate)
+        {
+            GrayboxGame.Instance.Run.MarkGrabbed();
+            yield return Seconds(0.3f);
+            OniController oni = Object.FindObjectOfType<OniController>();
+            oni.enabled = true;
+            oni.transform.position = rig.transform.position + Vector3.right * 1f + Vector3.up * 0.9f;
+            Physics.SyncTransforms();
+            Assert.IsTrue(rig.Grab.Begin(oni, 0f));
+            // Stop the struggle ticking, so the look can be read at an exact progress and rate.
+            rig.Grab.enabled = false;
+            SetStruggle(progress, rate);
+        }
+
+        private void SetStruggle(float progress, float rate)
+        {
+            var flags = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+            typeof(GrabStruggle).GetField("<Progress>k__BackingField", flags).SetValue(rig.Grab.Struggle, progress);
+            typeof(GrabStruggle).GetField("<ProgressRate>k__BackingField", flags).SetValue(rig.Grab.Struggle, rate);
+        }
+
+        [UnityTest]
+        public IEnumerator ThePushGivesWhenNotGainingAndReachesWhenGaining()
+        {
+            yield return Load(1);
+            yield return GrabbedWithFrozenStruggle(0f, 0f);
+            yield return Seconds(0.8f);
+            Assert.AreEqual(PlayerBodyView.ArmPose.Push, rig.BodyView.Pose);
+            Assert.AreEqual(1f, rig.BodyView.PushPulled, 1e-3f, "not gaining: pulled in");
+            float pulled = RightHandInCamera().z;
+            SetStruggle(0.5f, 1f);
+            yield return Seconds(0.8f);
+            SetStruggle(1f, 1f);
+            yield return Seconds(0.8f);
+            Assert.AreEqual(0f, rig.BodyView.PushPulled, 1e-3f, "gaining: not pulled");
+            float reaching = RightHandInCamera().z;
+            Debug.Log("PUSHLOG pulled " + pulled + " reaching " + reaching);
+            Assert.GreaterOrEqual(reaching - pulled, 0.08f, "the wrist is farther ahead of the lens (camera depth) when the arms go out");
+        }
+
+        [UnityTest]
+        public IEnumerator TheAimDrawsTheHandBackAndReleaseIsItsOwnPose()
+        {
+            yield return Load(1);
+            rig.Inventory.Slot = PickupType.DecoyBeacon;
+            yield return Seconds(0.6f);
+            input.Current.UseItemHeld = true;
+            yield return Seconds(0.25f);
+            Assert.IsTrue(rig.ThrowAim.IsAiming);
+            Assert.AreEqual(0f, rig.BodyView.AimCharge, 0.1f);
+            float early = RightHandInCamera().z;
+            yield return Seconds(1.0f);
+            Assert.AreEqual(1f, rig.BodyView.AimCharge, 1e-3f, "fully drawn after the tap time and the charge time");
+            float drawn = RightHandInCamera().z;
+            Debug.Log("AIMLOG early " + early + " drawn " + drawn);
+            Assert.Less(drawn, early, "the right hand has gone back");
+            input.Current.UseItemHeld = false;
+            yield return Seconds(0.05f);
+            Assert.AreEqual(PlayerBodyView.ArmPose.AimRelease, rig.BodyView.Pose, "right after the throw");
+            yield return Seconds(0.8f);
+            Assert.AreEqual(PlayerBodyView.ArmPose.None, rig.BodyView.Pose);
+        }
+
+        [UnityTest]
+        public IEnumerator ATapThrowGoesStraightToTheReleasePose()
+        {
+            yield return Load(1);
+            rig.Inventory.Slot = PickupType.DecoyBeacon;
+            yield return Seconds(0.6f);
+            int before = rig.ThrowAim.ThrowCount;
+            input.Current.UseItemHeld = true;
+            yield return null;
+            input.Current.UseItemHeld = false;
+            yield return Seconds(0.1f);
+            Assert.Greater(rig.ThrowAim.ThrowCount, before, "the tap threw");
+            Assert.AreEqual(PlayerBodyView.ArmPose.AimRelease, rig.BodyView.Pose);
+            Assert.AreEqual(0f, rig.BodyView.AimCharge, 1e-3f, "never wound up");
+        }
+
+        [UnityTest]
+        public IEnumerator TheTorsoSwaysWhileWalkingButTheHandStaysNearItsPlaceInTheView()
+        {
+            yield return Load(1);
+            yield return RunUp();
+            rig.Inventory.Slot = PickupType.SmokeGrenade;
+            input.Current.MoveY = 1f;
+            yield return Seconds(0.8f);
+            Assert.AreEqual(PlayerBodyView.ArmPose.Canister, rig.BodyView.Pose);
+            Transform spineBone = rig.BodyView.Bone(HumanBodyBones.Spine);
+            ArmPoseSet.Pose baked = Resources.Load<ArmPoseSet>(ArmPoseSet.ResourceName).Find("canister");
+            Quaternion rest = System.Array.Find(baked.Bones, b => b.Bone == spineBone.name).Rotation;
+            float maxFromRest = 0f;
+            float minAngle = 999f;
+            float maxAngle = 0f;
+            float maxHandError = 0f;
+            float until = Time.time + 1.0f;
+            while (Time.time < until)
+            {
+                yield return null;
+                float angle = Quaternion.Angle(spineBone.localRotation, rest);
+                maxFromRest = Mathf.Max(maxFromRest, angle);
+                minAngle = Mathf.Min(minAngle, angle);
+                maxAngle = Mathf.Max(maxAngle, angle);
+                maxHandError = Mathf.Max(maxHandError, (RightHandInCamera() - rig.BodyView.RightHandTarget).magnitude);
+            }
+
+            Debug.Log("SWAYLOG fromRest " + maxFromRest + " range " + (maxAngle - minAngle) + " handError " + maxHandError);
+            Assert.Greater(maxFromRest, 0.5f, "the spine is not locked at the rig's rest");
+            Assert.Greater(maxAngle - minAngle, 0.3f, "and it moves over a stride");
+            Assert.Less(maxHandError, 0.05f, "while the right hand stays near its authored place in the view");
+        }
+
+        [UnityTest]
+        public IEnumerator OutPlayersHideTheirBody()
+        {
+            yield return Load(2);
+            PlayerRig two = GrayboxGame.Instance.Players[1];
+            Assert.IsTrue(two.BodyView.gameObject.activeSelf);
+            two.SetOut();
+            yield return null;
+            Assert.IsFalse(two.BodyView.gameObject.activeSelf, "the teammate no longer sees an out player");
+        }
+    }
+}

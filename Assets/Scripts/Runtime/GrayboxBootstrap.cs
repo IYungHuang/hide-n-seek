@@ -47,6 +47,21 @@ namespace HideNSeek
         /// <summary>The gas cylinder array model the scene builder assigns for procedural prop banks.</summary>
         public GameObject GasCylinderArrayModel;
 
+        /// <summary>Tests turn this off to run with the capsule look instead of the full body (as when no model is assigned).</summary>
+        public static bool BodiesEnabled = true;
+
+        /// <summary>The rigged survivor (Mixamo Humanoid; meshes Body and Body_Head) every player is shown as; null = the capsule look.</summary>
+        public GameObject PlayerBodyModel;
+
+        /// <summary>Animator controller the body is played with (Speed, Crouched, Sliding, KnockedDown, Held).</summary>
+        public RuntimeAnimatorController PlayerBodyController;
+
+        /// <summary>Player 1's clothes.</summary>
+        public Material PlayerBodyMaterialP1;
+
+        /// <summary>Player 2's clothes (blue-grey), so the two are told apart.</summary>
+        public Material PlayerBodyMaterialP2;
+
         /// <summary>The robotic arm model the scene builder assigns for procedural props.</summary>
         public GameObject RoboticArmModel;
 
@@ -1353,6 +1368,18 @@ namespace HideNSeek
             }
 
             camera.cullingMask &= ~(1 << GrayboxLayers.MapWall);
+            // Hands and the throw arc sit on per-player viewmodel layers that only their own near camera draws.
+            camera.cullingMask &= ~((1 << GrayboxLayers.FirstViewmodel) | (1 << (GrayboxLayers.FirstViewmodel + 1)));
+            bool useBody = BodiesEnabled && PlayerBodyModel != null && PlayerBodyController != null;
+            if (useBody)
+            {
+                // Each camera draws only its own player's headless body; the whole bodies on the marker layers are for the others.
+                camera.cullingMask &= ~((1 << GrayboxLayers.SelfBody) | (1 << (GrayboxLayers.SelfBody + 1)));
+                camera.cullingMask |= 1 << (GrayboxLayers.SelfBody + index);
+                // Own forearms and held items belong to the hands camera; the arms others see are drawn from their own layer.
+                camera.cullingMask &= ~((1 << GrayboxLayers.SelfHands) | (1 << (GrayboxLayers.SelfHands + 1)) | (1 << (GrayboxLayers.OthersArms + index)));
+            }
+
             controller.Cam = camera;
             controller.ApplyBody();
             PlayerCameraBob bob = player.AddComponent<PlayerCameraBob>();
@@ -1366,15 +1393,25 @@ namespace HideNSeek
             rig.Peek = peek;
             rig.Grab = player.AddComponent<PlayerGrab>();
             rig.Camera = camera;
+            rig.Viewmodel = ViewmodelCamera.Create(camera, index);
+            if (useBody)
+            {
+                Material clothes = index == 0 ? PlayerBodyMaterialP1 : PlayerBodyMaterialP2;
+                rig.BodyView = PlayerBodyView.Create(rig, PlayerBodyModel, PlayerBodyController, clothes, count > 1);
+            }
+
             RetroIndustrialCameraEffect postProcess = cameraObject.AddComponent<RetroIndustrialCameraEffect>();
             postProcess.Setup(rig);
             rig.PostProcess = postProcess;
+            // The hands are painted into the main camera's frame before the effect, so they get the same CRT look.
+            postProcess.Overlay = rig.Viewmodel.Camera;
+            postProcess.HandsOverlay = rig.Viewmodel.HandsCamera;
             rig.Map = roomMap;
             rig.Spawn = spawn;
 
             if (count > 1)
             {
-                rig.Body = CreatePlayerBody(controller, index);
+                rig.Body = useBody ? rig.BodyView.gameObject : CreatePlayerBody(controller, index);
                 camera.cullingMask &= ~(1 << (FirstBodyLayer + index));
 
                 // Out or escaped players get the map (or the teammate's eyes) in their own half of the screen.
@@ -1387,6 +1424,13 @@ namespace HideNSeek
                 spectateCamera.clearFlags = CameraClearFlags.SolidColor;
                 spectateCamera.backgroundColor = camera.backgroundColor;
                 spectateCamera.cullingMask = camera.cullingMask;
+                if (useBody)
+                {
+                    // Through the teammate's eyes: the headless body they see, not their own head around the lens, and not this player's own.
+                    int mate = 1 - index;
+                    spectateCamera.cullingMask &= ~((1 << (GrayboxLayers.SelfBody + index)) | (1 << (FirstBodyLayer + mate)));
+                    spectateCamera.cullingMask |= 1 << (GrayboxLayers.SelfBody + mate);
+                }
                 spectateCamera.depth = 6;
                 spectateCamera.rect = half;
                 spectateCamera.enabled = false;

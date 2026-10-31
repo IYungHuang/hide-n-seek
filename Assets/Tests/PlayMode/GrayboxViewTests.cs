@@ -13,6 +13,7 @@ namespace HideNSeek.Tests
         public void TearDown()
         {
             GrayboxBootstrap.PlayerCount = 1;
+            GrayboxBootstrap.BodiesEnabled = true;
             Time.captureFramerate = 0;
         }
 
@@ -134,6 +135,8 @@ namespace HideNSeek.Tests
         [UnityTest]
         public IEnumerator PlayerMarkersComeFromTheViewAndStayHiddenFromTheirOwnCamera()
         {
+            // The capsule marker is what players look like when the survivor model is off.
+            GrayboxBootstrap.BodiesEnabled = false;
             yield return Load(2);
             GrayboxGame game = GrayboxGame.Instance;
             for (int i = 0; i < 2; i++)

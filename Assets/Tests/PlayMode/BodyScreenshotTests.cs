@@ -1,0 +1,621 @@
+using System.Collections;
+using System.IO;
+using HideNSeek.Core;
+using NUnit.Framework;
+using UnityEditor.SceneManagement;
+using UnityEngine;
+using UnityEngine.TestTools;
+
+namespace HideNSeek.Tests
+{
+    /// <summary>
+    /// By hand: renders what each player's camera sees to PNG files (needs a graphics device, so run without -nographics) and
+    /// writes them to the folder in the HIDENSEEK_SHOTS environment variable. Looking at them is the check, not an assertion.
+    /// </summary>
+    [Explicit("writes screenshots; run by name")]
+    public class BodyScreenshotTests
+    {
+        private PlayerRig rig;
+        private ScriptedPlayerInput input;
+        private string folder;
+
+        [TearDown]
+        public void TearDown()
+        {
+            GrayboxBootstrap.PlayerCount = 1;
+            Time.captureFramerate = 0;
+        }
+
+        private IEnumerator Load(int players)
+        {
+            folder = System.Environment.GetEnvironmentVariable("HIDENSEEK_SHOTS") ?? Path.Combine(Application.temporaryCachePath, "shots");
+            Directory.CreateDirectory(folder);
+            GrayboxBootstrap.PlayerCount = players;
+            EditorSceneManager.LoadSceneInPlayMode(
+                "Assets/Scenes/Graybox.unity",
+                new UnityEngine.SceneManagement.LoadSceneParameters(UnityEngine.SceneManagement.LoadSceneMode.Single));
+            yield return null;
+            yield return null;
+            foreach (OniController oni in Object.FindObjectsOfType<OniController>())
+            {
+                oni.enabled = false;
+            }
+
+            GameObject sun = new GameObject("TestSun");
+            Light light = sun.AddComponent<Light>();
+            light.type = LightType.Directional;
+            light.intensity = 0.55f;
+            light.transform.rotation = Quaternion.Euler(55f, 30f, 0f);
+            RenderSettings.ambientLight = new Color(0.3f, 0.3f, 0.33f);
+            RenderSettings.fog = false;
+            rig = GrayboxGame.Instance.Players[0];
+            input = new ScriptedPlayerInput();
+            rig.Controller.InputSource = input;
+            Time.captureFramerate = 60;
+        }
+
+        private static IEnumerator Seconds(float seconds)
+        {
+            float start = Time.time;
+            while (Time.time - start < seconds)
+            {
+                yield return null;
+            }
+        }
+
+        private void Shot(PlayerRig who, string file)
+        {
+            Camera camera = who.Camera;
+            Rect rect = camera.rect;
+            camera.rect = new Rect(0f, 0f, 1f, 1f);
+            RenderTexture target = new RenderTexture(1280, 720, 24);
+            camera.targetTexture = target;
+            camera.Render();
+            RenderTexture.active = target;
+            Texture2D image = new Texture2D(1280, 720, TextureFormat.RGB24, false);
+            image.ReadPixels(new Rect(0, 0, 1280, 720), 0, 0);
+            image.Apply();
+            RenderTexture.active = null;
+            camera.targetTexture = null;
+            camera.rect = rect;
+            File.WriteAllBytes(Path.Combine(folder, file + ".png"), image.EncodeToPNG());
+            Object.Destroy(target);
+            Object.Destroy(image);
+        }
+
+        private IEnumerator RunUp(PlayerRig who)
+        {
+            Room room = GrayboxGame.Instance.Map.Nearest(who.transform.position);
+            Vector3 start = new Vector3(room.Center.x, who.transform.position.y, room.Center.z) - Vector3.forward * 5.5f;
+            who.Controller.Teleport(start + Vector3.up * 0.05f);
+            who.transform.rotation = Quaternion.LookRotation(Vector3.forward, Vector3.up);
+            Physics.SyncTransforms();
+            yield return Seconds(0.7f);
+        }
+
+        private void Pitch(float down) => rig.Camera.transform.localEulerAngles = new Vector3(down, 0f, 0f);
+
+
+        private void ShotFrom(Vector3 position, Vector3 lookAt, string file, int mask = ~0)
+        {
+            GameObject obj = new GameObject("ShotCam");
+            Camera camera = obj.AddComponent<Camera>();
+            camera.transform.position = position;
+            camera.transform.rotation = Quaternion.LookRotation(lookAt - position, Vector3.up);
+            camera.cullingMask = mask;
+            camera.clearFlags = CameraClearFlags.SolidColor;
+            camera.backgroundColor = new Color(0.3f, 0.35f, 0.4f);
+            camera.fieldOfView = 40f;
+            RenderTexture target = new RenderTexture(900, 900, 24);
+            camera.targetTexture = target;
+            camera.Render();
+            RenderTexture.active = target;
+            Texture2D image = new Texture2D(900, 900, TextureFormat.RGB24, false);
+            image.ReadPixels(new Rect(0, 0, 900, 900), 0, 0);
+            image.Apply();
+            RenderTexture.active = null;
+            File.WriteAllBytes(Path.Combine(folder, file + ".png"), image.EncodeToPNG());
+            Object.Destroy(obj);
+            Object.Destroy(target);
+            Object.Destroy(image);
+        }
+
+        [UnityTest]
+        public IEnumerator Orbit()
+        {
+            yield return Load(2);
+            yield return RunUp(rig);
+            // Everything the world draws, the whole person as the teammate sees it.
+            int others = ~(1 << GrayboxLayers.SelfBody) & ~(1 << (GrayboxLayers.SelfBody + 1));
+            Vector3 mid = rig.transform.position + Vector3.up * 0.9f;
+            ShotFrom(mid + Vector3.forward * 3.2f, mid, "orbit_front", others);
+            ShotFrom(mid + Vector3.right * 3.2f, mid, "orbit_side", others);
+            ShotFrom(mid - Vector3.forward * 3.2f, mid, "orbit_back", others);
+            ShotFrom(mid + Vector3.up * 3.5f + Vector3.forward * 0.5f, mid, "orbit_top", others);
+            // What the owner draws only: headless.
+            int own = ~(1 << GrayboxLayers.FirstBody) & ~(1 << (GrayboxLayers.FirstBody + 1)) & ~(1 << (GrayboxLayers.SelfBody + 1));
+            ShotFrom(mid + Vector3.right * 3.2f, mid, "orbit_side_headless", own);
+            input.Current.Crouch = true;
+            yield return Seconds(1.0f);
+            ShotFrom(mid + Vector3.right * 3.2f, mid, "orbit_crouch_side", others);
+            input.Current.Crouch = true;
+            yield return Seconds(1.0f);
+            input.Current.MoveY = 1f;
+            input.Current.Sprint = true;
+            yield return Seconds(1.0f);
+            input.Current.Crouch = true;
+            yield return Seconds(0.2f);
+            mid = rig.transform.position + Vector3.up * 0.6f;
+            ShotFrom(mid + Vector3.right * 3.0f, mid, "orbit_slide_side", others);
+            ShotFrom(mid + Vector3.forward * 3.0f, mid, "orbit_slide_front", others);
+        }
+
+        [UnityTest]
+        public IEnumerator OwnViews()
+        {
+            yield return Load(1);
+            yield return RunUp(rig);
+            yield return Seconds(0.3f);
+            Shot(rig, "own_standing");
+            foreach (float pitch in new[] { 40f, 60f, 70f, 80f })
+            {
+                Pitch(pitch);
+                yield return null;
+                Shot(rig, "own_down_" + (int)pitch);
+            }
+
+            Pitch(-70f);
+            yield return null;
+            Shot(rig, "own_up_70");
+
+            // Crouched.
+            Pitch(0f);
+            input.Current.Crouch = true;
+            yield return Seconds(1.0f);
+            Shot(rig, "own_crouch_level");
+            Pitch(50f);
+            yield return null;
+            Shot(rig, "own_crouch_down50");
+            input.Current.Crouch = true;
+            yield return Seconds(1.0f);
+
+            // Sprinting, then sliding.
+            Pitch(0f);
+            input.Current.MoveY = 1f;
+            input.Current.Sprint = true;
+            yield return Seconds(0.9f);
+            Shot(rig, "own_sprint");
+            Pitch(35f);
+            yield return null;
+            Shot(rig, "own_sprint_down35");
+            Pitch(0f);
+            input.Current.Crouch = true;
+            for (int i = 0; i < 4; i++)
+            {
+                yield return Seconds(0.12f);
+                Shot(rig, "own_slide_" + i);
+            }
+
+            Pitch(40f);
+            yield return null;
+            Shot(rig, "own_slide_down40");
+        }
+
+
+        [UnityTest]
+        public IEnumerator KnockdownAndWall()
+        {
+            yield return Load(1);
+            yield return RunUp(rig);
+            // Held item about 0.4 m from a wall.
+            rig.Inventory.Slot = PickupType.MedicalInjector;
+            if (Physics.Raycast(rig.Camera.transform.position, Vector3.forward, out RaycastHit hit, 30f))
+            {
+                rig.Controller.Teleport(new Vector3(hit.point.x, rig.transform.position.y, hit.point.z - 0.28f));
+                Physics.SyncTransforms();
+            }
+
+            yield return Seconds(0.7f);
+            Shot(rig, "wall_item_level");
+            Pitch(30f);
+            yield return null;
+            Shot(rig, "wall_item_down30");
+            Pitch(0f);
+            rig.Inventory.Slot = PickupType.None;
+            yield return Seconds(0.3f);
+            Shot(rig, "wall_empty");
+
+            // Knocked down.
+            yield return RunUp(rig);
+            GrayboxGame.Instance.Run.MarkGrabbed();
+            OniController oni = Object.FindObjectOfType<OniController>();
+            oni.enabled = true;
+            oni.transform.position = rig.transform.position + rig.transform.right * 1f + Vector3.up * 0.9f;
+            Physics.SyncTransforms();
+            rig.Grab.Begin(oni, 0f);
+            float until = Time.time + 4f;
+            while (Time.time < until && !rig.Grab.IsKnockedDown)
+            {
+                yield return null;
+            }
+
+            for (int i = 0; i < 4; i++)
+            {
+                yield return Seconds(0.25f);
+                Pitch(i % 2 == 0 ? 0f : 50f);
+                yield return null;
+                Shot(rig, "knockdown_" + i + (i % 2 == 0 ? "_level" : "_down50"));
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator DriftWithBobAndLean()
+        {
+            PlayerCameraBob.Enabled = true;
+            yield return Load(2);
+            yield return RunUp(rig);
+            rig.BodyView.transform.hasChanged = false;
+            Bounds sprint = new Bounds(rig.BodyView.transform.localPosition, Vector3.zero);
+            input.Current.MoveY = 1f;
+            input.Current.Sprint = true;
+            float until = Time.time + 1.2f;
+            while (Time.time < until)
+            {
+                yield return null;
+                sprint.Encapsulate(rig.BodyView.transform.localPosition);
+            }
+
+            input.Current.MoveY = 0f;
+            input.Current.Sprint = false;
+            yield return Seconds(0.8f);
+            Bounds still = new Bounds(rig.BodyView.transform.localPosition, Vector3.zero);
+            input.Current.LeanRight = true;
+            until = Time.time + 1.0f;
+            while (Time.time < until)
+            {
+                yield return null;
+                still.Encapsulate(rig.BodyView.transform.localPosition);
+            }
+
+            Debug.Log("DRIFTLOG sprint root range " + sprint.size.ToString("F3") + " lean root range " + still.size.ToString("F3"));
+            PlayerCameraBob.Enabled = false;
+        }
+
+
+        [UnityTest]
+        public IEnumerator SlideShots()
+        {
+            yield return Load(1);
+            yield return RunUp(rig);
+            input.Current.MoveY = 1f;
+            input.Current.Sprint = true;
+            yield return Seconds(1.0f);
+            input.Current.Crouch = true;
+            float start = Time.time;
+            foreach (float t in new[] { 0.1f, 0.3f, 0.6f, 1.0f })
+            {
+                while (Time.time - start < t)
+                {
+                    yield return null;
+                }
+
+                foreach (float pitch in new[] { 0f, 40f })
+                {
+                    Pitch(pitch);
+                    yield return null;
+                    Debug.Log("SLIDELOG t " + t + " pitch " + pitch + " sliding " + rig.Controller.IsSliding + " min vertex dist " + MinVertexDistance() + " foot " + rig.Camera.transform.InverseTransformPoint(rig.BodyView.Bone(HumanBodyBones.LeftFoot).position).ToString("F2") + " head " + rig.Camera.transform.InverseTransformPoint(rig.BodyView.Bone(HumanBodyBones.Head).position).ToString("F2") + " hips " + rig.Camera.transform.InverseTransformPoint(rig.BodyView.Hips.position).ToString("F2"));
+                    Shot(rig, "own_slide_t" + (int)(t * 10) + (pitch == 0f ? "_level" : "_down40"));
+                }
+            }
+        }
+
+        private float MinVertexDistance()
+        {
+            Mesh baked = new Mesh();
+            rig.BodyView.SelfRenderer.BakeMesh(baked);
+            Matrix4x4 m = rig.BodyView.SelfRenderer.transform.localToWorldMatrix;
+            Vector3 eye = rig.Camera.transform.position;
+            float min = float.MaxValue;
+            foreach (Vector3 v in baked.vertices)
+            {
+                min = Mathf.Min(min, (m.MultiplyPoint3x4(v) - eye).magnitude);
+            }
+
+            Object.Destroy(baked);
+            return min;
+        }
+
+
+        [UnityTest]
+        public IEnumerator ArmPoseShots()
+        {
+            yield return Load(1);
+            yield return RunUp(rig);
+            Pitch(60f);
+            yield return null;
+            Shot(rig, "own_down_60");
+            foreach (PickupType item in new[] { PickupType.TacticalFlashlight, PickupType.MedicalInjector, PickupType.SmokeGrenade, PickupType.ManualCrank, PickupType.LockpickKit, PickupType.BlueKeycard })
+            {
+                rig.Inventory.Slot = item;
+                Pitch(0f);
+                yield return Seconds(0.8f);
+                Shot(rig, "own_item_" + item + "_level");
+                Pitch(30f);
+                yield return Seconds(0.15f);
+                Shot(rig, "own_item_" + item + "_down30");
+                if (item == PickupType.SmokeGrenade)
+                {
+                    Pitch(-30f);
+                    yield return Seconds(0.15f);
+                    Shot(rig, "own_item_SmokeGrenade_up30");
+                }
+
+                Pitch(0f);
+            }
+
+            rig.Inventory.Slot = PickupType.DecoyBeacon;
+            yield return Seconds(0.5f);
+            input.Current.UseItemHeld = true;
+            yield return Seconds(1.3f);
+            Shot(rig, "own_aim_drawn");
+            input.Current.UseItemHeld = false;
+            yield return Seconds(0.8f);
+            rig.Inventory.Slot = PickupType.None;
+            GrayboxGame.Instance.Run.MarkGrabbed();
+            OniController oni = Object.FindObjectOfType<OniController>();
+            oni.enabled = true;
+            oni.transform.position = rig.transform.position + rig.transform.right * 1f + Vector3.up * 0.9f;
+            Physics.SyncTransforms();
+            rig.Grab.Begin(oni, 0f);
+            yield return Seconds(0.3f);
+            Shot(rig, "own_grabbed_early");
+        }
+
+        private void SetStruggle(float progress, float rate)
+        {
+            var flags = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+            typeof(GrabStruggle).GetField("<Progress>k__BackingField", flags).SetValue(rig.Grab.Struggle, progress);
+            typeof(GrabStruggle).GetField("<ProgressRate>k__BackingField", flags).SetValue(rig.Grab.Struggle, rate);
+        }
+
+        /// <summary>The push following the escape, the aim winding up and the torso swaying under pinned hands (plan 3).</summary>
+        [UnityTest]
+        public IEnumerator PushAimAndSway()
+        {
+            yield return Load(1);
+            yield return RunUp(rig);
+            // Walking with a canister, two stride times.
+            rig.Inventory.Slot = PickupType.SmokeGrenade;
+            input.Current.MoveY = 1f;
+            yield return Seconds(1.0f);
+            Shot(rig, "walk_canister_a");
+            yield return Seconds(0.23f);
+            Shot(rig, "walk_canister_b");
+            yield return Seconds(0.17f);
+            Shot(rig, "walk_canister_c");
+            input.Current.MoveY = 0f;
+            yield return Seconds(0.5f);
+
+            // The aim: held 0.2 / 0.7 / 1.2 s, then just after the release.
+            rig.Inventory.Slot = PickupType.DecoyBeacon;
+            yield return Seconds(0.6f);
+            input.Current.UseItemHeld = true;
+            yield return Seconds(0.2f);
+            Shot(rig, "aim_held_0_2");
+            yield return Seconds(0.5f);
+            Shot(rig, "aim_held_0_7");
+            yield return Seconds(0.5f);
+            Shot(rig, "aim_held_1_2");
+            input.Current.UseItemHeld = false;
+            yield return Seconds(0.05f);
+            Shot(rig, "aim_release_0_05");
+            yield return Seconds(1.0f);
+            rig.Inventory.Slot = PickupType.None;
+
+            // The push: not gaining, half way and gaining, full.
+            GrayboxGame.Instance.Run.MarkGrabbed();
+            OniController oni = Object.FindObjectOfType<OniController>();
+            oni.enabled = true;
+            oni.transform.position = rig.transform.position + rig.transform.right * 1f + Vector3.up * 0.9f;
+            Physics.SyncTransforms();
+            rig.Grab.Begin(oni, 0f);
+            rig.Grab.enabled = false;
+            SetStruggle(0f, 0f);
+            yield return Seconds(0.8f);
+            Shot(rig, "push_progress0_notgaining");
+            SetStruggle(0.5f, 1f);
+            yield return Seconds(0.8f);
+            Shot(rig, "push_progress05_gaining");
+            SetStruggle(1f, 1f);
+            yield return Seconds(0.8f);
+            Shot(rig, "push_progress1_gaining");
+        }
+
+        [UnityTest]
+        public IEnumerator Grips()
+        {
+            yield return Load(1);
+            yield return RunUp(rig);
+            foreach (PickupType item in new[] { PickupType.TacticalFlashlight, PickupType.MedicalInjector, PickupType.SmokeGrenade, PickupType.BlueKeycard, PickupType.LockpickKit })
+            {
+                rig.Inventory.Slot = item;
+                yield return Seconds(0.7f);
+                Pitch(0f);
+                yield return null;
+                Shot(rig, "own_item_" + item + "_level");
+                Pitch(30f);
+                yield return null;
+                Shot(rig, "own_item_" + item + "_down30");
+                Pitch(0f);
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator GrabbedProgress()
+        {
+            yield return Load(1);
+            yield return RunUp(rig);
+            GrayboxGame.Instance.Run.MarkGrabbed();
+            OniController oni = Object.FindObjectOfType<OniController>();
+            oni.enabled = true;
+            oni.transform.position = rig.transform.position + rig.transform.right * 1f + Vector3.up * 0.9f;
+            Physics.SyncTransforms();
+            rig.Grab.Begin(oni, 0f);
+            yield return Seconds(0.3f);
+            Shot(rig, "own_grabbed_early");
+            input.Current.MoveX = -1f;
+            float until = Time.time + 1.6f;
+            while (Time.time < until && rig.Grab.IsHolding)
+            {
+                yield return null;
+            }
+
+            if (rig.Grab.IsHolding)
+            {
+                Debug.Log("GRABLOG progress " + rig.Grab.Struggle.Progress);
+                Shot(rig, "own_grabbed_late");
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator MateWithItems()
+        {
+            yield return Load(2);
+            PlayerRig one = GrayboxGame.Instance.Players[0];
+            PlayerRig two = GrayboxGame.Instance.Players[1];
+            Room room = GrayboxGame.Instance.Map.Nearest(one.transform.position);
+            Vector3 center = new Vector3(room.Center.x, one.transform.position.y, room.Center.z);
+            two.Controller.Teleport(center - Vector3.forward * 3f + Vector3.up * 0.05f);
+            two.transform.rotation = Quaternion.LookRotation(Vector3.forward, Vector3.up);
+            one.Controller.Teleport(center + Vector3.up * 0.05f);
+            one.transform.rotation = Quaternion.LookRotation(Vector3.back, Vector3.up);
+            Physics.SyncTransforms();
+            one.Inventory.Slot = PickupType.TacticalFlashlight;
+            yield return Seconds(0.9f);
+            Shot(two, "mate_flashlight_front");
+            one.Inventory.Slot = PickupType.BlueKeycard;
+            yield return Seconds(0.9f);
+            Shot(two, "mate_card_front");
+            one.transform.rotation = Quaternion.LookRotation(Vector3.forward, Vector3.up);
+            one.Inventory.Slot = PickupType.TacticalFlashlight;
+            yield return Seconds(0.9f);
+            Shot(two, "mate_flashlight_back");
+        }
+
+
+        [UnityTest]
+        public IEnumerator ModeSwitch()
+        {
+            yield return Load(1);
+            yield return RunUp(rig);
+            foreach (float pitch in new[] { 0f, 40f })
+            {
+                rig.Inventory.Slot = PickupType.None;
+                yield return Seconds(0.8f);
+                Pitch(pitch);
+                yield return null;
+                rig.Inventory.Slot = PickupType.MedicalInjector;
+                for (int i = 0; i < 8; i++)
+                {
+                    yield return null;
+                    Shot(rig, "switch_on_p" + (int)pitch + "_" + i);
+                }
+
+                yield return Seconds(0.8f);
+                rig.Inventory.Slot = PickupType.None;
+                for (int i = 0; i < 12; i++)
+                {
+                    yield return null;
+                    Shot(rig, "switch_off_p" + (int)pitch + "_" + i);
+                }
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator HoldingAndGrabbed()
+        {
+            yield return Load(1);
+            yield return RunUp(rig);
+            rig.Inventory.Slot = PickupType.MedicalInjector;
+            yield return Seconds(0.6f);
+            Shot(rig, "own_item_standing");
+            Pitch(45f);
+            yield return null;
+            Shot(rig, "own_item_down45");
+            Pitch(0f);
+            input.Current.MoveY = 1f;
+            input.Current.Sprint = true;
+            yield return Seconds(1.0f);
+            Shot(rig, "own_item_sprint");
+            input.Current.MoveY = 0f;
+            input.Current.Sprint = false;
+            yield return Seconds(0.6f);
+
+            rig.Inventory.Slot = PickupType.TacticalFlashlight;
+            yield return Seconds(0.6f);
+            Shot(rig, "own_flashlight");
+
+            rig.Inventory.Slot = PickupType.DecoyBeacon;
+            yield return Seconds(0.5f);
+            input.Current.UseItemHeld = true;
+            yield return Seconds(0.3f);
+            Shot(rig, "own_aim_early");
+            yield return Seconds(0.9f);
+            Shot(rig, "own_aim_drawn");
+            input.Current.UseItemHeld = false;
+            yield return Seconds(0.4f);
+
+            rig.Inventory.Slot = PickupType.None;
+            GrayboxGame.Instance.Run.MarkGrabbed();
+            OniController oni = Object.FindObjectOfType<OniController>();
+            oni.enabled = true;
+            oni.transform.position = rig.transform.position + rig.transform.right * 1f + Vector3.up * 0.9f;
+            Physics.SyncTransforms();
+            rig.Grab.Begin(oni, 0f);
+            yield return Seconds(0.5f);
+            Shot(rig, "own_grabbed");
+            Pitch(40f);
+            yield return null;
+            Shot(rig, "own_grabbed_down40");
+        }
+
+        [UnityTest]
+        public IEnumerator TeammateView()
+        {
+            yield return Load(2);
+            PlayerRig one = GrayboxGame.Instance.Players[0];
+            PlayerRig two = GrayboxGame.Instance.Players[1];
+            Room room = GrayboxGame.Instance.Map.Nearest(one.transform.position);
+            Vector3 center = new Vector3(room.Center.x, one.transform.position.y, room.Center.z);
+            two.Controller.Teleport(center - Vector3.forward * 4f + Vector3.up * 0.05f);
+            two.transform.rotation = Quaternion.LookRotation(Vector3.forward, Vector3.up);
+            one.Controller.Teleport(center + Vector3.up * 0.05f);
+            one.transform.rotation = Quaternion.LookRotation(Vector3.forward, Vector3.up);
+            Physics.SyncTransforms();
+            yield return Seconds(0.7f);
+            Shot(two, "mate_standing_back");
+
+            one.transform.rotation = Quaternion.LookRotation(Vector3.back, Vector3.up);
+            yield return Seconds(0.3f);
+            Shot(two, "mate_standing_front");
+
+            ScriptedPlayerInput scripted = new ScriptedPlayerInput();
+            one.Controller.InputSource = scripted;
+            one.transform.rotation = Quaternion.LookRotation(Vector3.forward, Vector3.up);
+            one.Inventory.Slot = PickupType.MedicalInjector;
+            scripted.Current.MoveY = 1f;
+            scripted.Current.Sprint = true;
+            yield return Seconds(0.5f);
+            Shot(two, "mate_sprint_back");
+            scripted.Current.Crouch = true;
+            yield return Seconds(0.15f);
+            Shot(two, "mate_slide_back");
+            yield return Seconds(0.3f);
+            Shot(two, "mate_slide_back2");
+            scripted.Current.MoveY = 0f;
+            scripted.Current.Sprint = false;
+            yield return Seconds(1.2f);
+            Shot(two, "mate_crouch_back");
+        }
+    }
+}

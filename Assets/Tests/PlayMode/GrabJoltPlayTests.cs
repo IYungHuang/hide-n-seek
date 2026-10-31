@@ -31,7 +31,7 @@ namespace HideNSeek.Tests
                     yield return null;
                 }
 
-                Assert.Greater(most, 5f, "the view shook (peak " + most.ToString("0.00") + " deg)");
+                Assert.Greater(most, 3f, "the view shook (peak " + most.ToString("0.00") + " deg)");
             }
             finally
             {

@@ -23,5 +23,17 @@ namespace HideNSeek
 
         /// <summary>Tactical pickup items; culled from the map preview camera unless the Supply Sensor capability is active.</summary>
         public const int MapPickup = 14;
+
+        /// <summary>First player's hands and throw arc, drawn only by that player's near camera; the next player uses the next layer.</summary>
+        public const int FirstViewmodel = 15;
+
+        /// <summary>First player's headless body, drawn only by that player's own camera (looking down shows chest and feet, never the head); the next player uses the next layer.</summary>
+        public const int SelfBody = 17;
+
+        /// <summary>First player's own forearms and held item while a hand mode is active, drawn only by that player's hands camera (narrow FOV, pulled back); the next player uses the next layer.</summary>
+        public const int SelfHands = 19;
+
+        /// <summary>First player's forearms and hands as everyone else (teammate, spectate, map) sees them; the next player uses the next layer.</summary>
+        public const int OthersArms = 21;
     }
 }

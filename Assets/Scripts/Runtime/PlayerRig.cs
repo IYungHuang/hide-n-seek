@@ -16,11 +16,17 @@ namespace HideNSeek
         public PlayerPeek Peek;
         public PlayerGrab Grab;
         public Camera Camera;
+
+        /// <summary>Draws this player's hands and throw arc over the world (child of <see cref="Camera"/>).</summary>
+        public ViewmodelCamera Viewmodel;
+
+        /// <summary>This player's full-body look; null when no survivor model is assigned (the capsule look stays).</summary>
+        public PlayerBodyView BodyView;
         public RetroIndustrialCameraEffect PostProcess;
         public RoomMap Map;
         public Vector3 Spawn;
 
-        /// <summary>Third-person marker other players see; hidden once this player is out or escaped.</summary>
+        /// <summary>What other players see of this player (the whole body, or the capsule marker); hidden once out or escaped. Null for a lone player.</summary>
         public GameObject Body;
 
         /// <summary>Map camera shown in this player's half once they are out or escaped. Only exists with two players.</summary>
@@ -71,6 +77,7 @@ namespace HideNSeek
             }
 
             Status = status;
+            ThrowAim.Cancel();
             Grab?.Clear();
             if (Peek != null)
             {
@@ -231,6 +238,7 @@ namespace HideNSeek
         public void ResetForRound()
         {
             Status = PlayerStatus.Alive;
+            ThrowAim.Cancel();
             Controller.Frozen = false;
             Character.enabled = true;
             Pressure.enabled = true;
@@ -259,6 +267,53 @@ namespace HideNSeek
             }
 
             ExitToFirstPerson();
+        }
+
+        /// <summary>Items that are aimed and thrown instead of taking effect on the press.</summary>
+        public static bool IsThrowable(Core.PickupType item)
+        {
+            return item == Core.PickupType.DecoyBeacon || item == Core.PickupType.SmokeGrenade;
+        }
+
+        private ThrowAim throwAim;
+
+        public ThrowAim ThrowAim => throwAim != null ? throwAim : (throwAim = GetComponent<ThrowAim>() ?? gameObject.AddComponent<ThrowAim>());
+
+        /// <summary>
+        /// One frame of the use button. A throwable is aimed while it is held and thrown on release (a quick press throws at once);
+        /// everything else, and anything used while an oni has hold, takes effect on the press.
+        /// </summary>
+        public void TickUseItem(bool pressed, bool held)
+        {
+            bool busy = Grab != null && Grab.IsBusy;
+            bool canAim = IsActive && !busy && Inventory != null && IsThrowable(Inventory.Slot);
+            if (canAim || ThrowAim.IsAiming)
+            {
+                ThrowAim.Tick(pressed, held, canAim);
+            }
+            else if (pressed)
+            {
+                UseTacticalItem();
+            }
+        }
+
+        /// <summary>Spends the selected throwable and launches it at this velocity from just ahead of the eyes.</summary>
+        public void Throw(Vector3 velocity)
+        {
+            if (!IsActive || Inventory == null || !IsThrowable(Inventory.Slot))
+            {
+                return;
+            }
+
+            ThrownPayload payload = Inventory.Slot == Core.PickupType.SmokeGrenade ? ThrownPayload.Smoke : ThrownPayload.Decoy;
+            Inventory.Use();
+            Vector3 camPos = Camera != null ? Camera.transform.position : (transform.position + Vector3.up * 1.5f);
+            Vector3 dir = velocity.sqrMagnitude > 0f ? velocity.normalized : transform.forward;
+            ThrowableCanister.Launch(camPos + dir * 0.4f, velocity, Map, payload, transform);
+            if (GrayboxGame.Instance != null)
+            {
+                GrayboxGame.Instance.Stats.AddItemUsed();
+            }
         }
 
         public void UseTacticalItem()
@@ -328,16 +383,18 @@ namespace HideNSeek
                     break;
 
                 case PickupType.DecoyBeacon:
+                    // Normally thrown through ThrowAim; here only a plain throw is left (no used-item count: the tail below adds it).
                     Inventory.Use();
                     {
                         Vector3 camPos = Camera != null ? Camera.transform.position : (transform.position + Vector3.up * 1.5f);
                         Vector3 camFwd = Camera != null ? Camera.transform.forward : transform.forward;
                         Vector3 vel = camFwd * 13f + Vector3.up * 3.2f;
-                        ThrowableCanister.Launch(camPos + camFwd * 0.4f, vel, Map);
+                        ThrowableCanister.Launch(camPos + camFwd * 0.4f, vel, Map, ThrownPayload.Decoy, transform);
                     }
                     break;
 
                 case PickupType.SmokeGrenade:
+                    // Only reached held by an oni: the canister bursts at the feet to break the grip.
                     Inventory.Use();
                     {
                         Vector3 spawnPos = transform.position + transform.forward * 1.2f + Vector3.up * 0.4f;

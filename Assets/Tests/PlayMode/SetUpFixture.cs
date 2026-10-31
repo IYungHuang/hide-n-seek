@@ -16,7 +16,9 @@ namespace HideNSeek.Tests
             GrayboxBootstrap.PropsEnabled = false;
             GrayboxBootstrap.ArchetypesEnabled = false;
             PlayerCameraBob.Enabled = false;
-            FloorMetricsLog.PathOverride = System.IO.Path.Combine(UnityEngine.Application.temporaryCachePath, "test-playtest-metrics.csv");
+            // Per process: two checkouts of the project testing at once share the temporary cache folder.
+            FloorMetricsLog.PathOverride = System.IO.Path.Combine(UnityEngine.Application.temporaryCachePath,
+                $"test-playtest-metrics-{System.Diagnostics.Process.GetCurrentProcess().Id}.csv");
         }
 
         [OneTimeTearDown]

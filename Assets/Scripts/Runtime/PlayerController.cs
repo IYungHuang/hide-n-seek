@@ -282,10 +282,7 @@ namespace HideNSeek
                 }
             }
 
-            if (frame.UseItem || Input.GetKeyDown(KeyCode.F))
-            {
-                rig?.UseTacticalItem();
-            }
+            rig?.TickUseItem(frame.UseItem || Input.GetKeyDown(KeyCode.F), frame.UseItemHeld);
         }
 
         private PlayerGrab grab;

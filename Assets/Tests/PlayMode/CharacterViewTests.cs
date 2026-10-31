@@ -183,6 +183,8 @@ namespace HideNSeek.Tests
         public IEnumerator SecondPlayerCrouchesAndOnlyItsMarkerShrinks()
         {
             GrayboxBootstrap.PlayerCount = 2;
+            // The capsule marker is what players look like without the survivor model.
+            GrayboxBootstrap.BodiesEnabled = false;
             try
             {
                 yield return Setup();
@@ -205,6 +207,7 @@ namespace HideNSeek.Tests
             finally
             {
                 GrayboxBootstrap.PlayerCount = 1;
+                GrayboxBootstrap.BodiesEnabled = true;
             }
         }
 

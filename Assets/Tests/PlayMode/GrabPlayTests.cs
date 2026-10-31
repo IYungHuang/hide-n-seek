@@ -350,7 +350,8 @@ namespace HideNSeek.Tests
 
             yield return Until(() => rig.Grab.IsKnockedDown, 3.5f);
             yield return Until(() => !rig.Grab.IsBusy, 2f);
-            Assert.AreEqual(PickupType.None, rig.Inventory.Slots[0], "not collected again after the get-up");
+            // The knockdown can land the player on one of the map's own pickups (a seeded flashlight, say), so only the lockpick is checked.
+            Assert.AreNotEqual(PickupType.LockpickKit, rig.Inventory.Slots[0], "not collected again after the get-up");
             bool dropped = false;
             foreach (PickupItem pickup in Object.FindObjectsOfType<PickupItem>())
             {

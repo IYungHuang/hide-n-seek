@@ -133,8 +133,16 @@ namespace HideNSeek.Tests
             PlayerRig rig = player.GetComponent<PlayerRig>();
             Assert.IsTrue(rig.Grab.Begin(oni, 0f));
 
-            yield return Record(30, new Sample[1]);
-            Assert.Greater(bob.Pivot.localPosition.x, 0.01f, "the view drifts toward the oni (to the right)");
+            yield return Record(15, new Sample[1]);
+            // The shake and tremor are zero-mean noise on top of the pull, so one frame can dip below it: the mean is the drift.
+            float sum = 0f;
+            for (int i = 0; i < 15; i++)
+            {
+                yield return null;
+                sum += bob.Pivot.localPosition.x;
+            }
+
+            Assert.Greater(sum / 15f, 0.01f, "the view drifts toward the oni (to the right)");
             // Bounded: the pull plus the grab's jolt and the hold's tremor (playtest 2026-10-29), nothing wild.
             Assert.LessOrEqual(bob.Pivot.localPosition.x, PlayerCameraBob.PullDrift + PlayerCameraBob.ShakeMetres * 2.5f + PlayerCameraBob.TremorMetres + 0.02f);
             Assert.IsTrue(rig.Grab.IsHolding);

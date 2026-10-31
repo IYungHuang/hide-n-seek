@@ -1,0 +1,1311 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 19889058bb3e94be7af167aef56910d6, type: 3}
+  m_Name: ArmPoseSet
+  m_EditorClassIdentifier: HideNSeek.Runtime::HideNSeek.ArmPoseSet
+  Poses:
+  - Name: flashlight
+    Bones:
+    - Bone: ArmPoses
+      Rotation: {x: -0.7071069, y: 0, z: -0, w: 0.70710677}
+    - Bone: mixamorig:Hips
+      Rotation: {x: 0.7071069, y: 0, z: 0, w: 0.70710677}
+    - Bone: mixamorig:Spine
+      Rotation: {x: -0.06472967, y: 0, z: 0, w: 0.99790287}
+    - Bone: mixamorig:Spine1
+      Rotation: {x: 0.00000007450581, y: 0, z: 0, w: 1}
+    - Bone: mixamorig:Spine2
+      Rotation: {x: -0.000000007450581, y: 0, z: 0, w: 1}
+    - Bone: mixamorig:LeftShoulder
+      Rotation: {x: 0.57808536, y: -0.39228263, z: 0.6122399, w: 0.37026218}
+    - Bone: mixamorig:LeftArm
+      Rotation: {x: 0.24508968, y: -0.14572781, z: 0.037291627, w: 0.9577598}
+    - Bone: mixamorig:LeftForeArm
+      Rotation: {x: -0.04313893, y: 0.15305422, z: -0.26783204, w: 0.9502523}
+    - Bone: mixamorig:LeftHand
+      Rotation: {x: 0.08489446, y: -0.087481625, z: -0.01932338, w: 0.99235404}
+    - Bone: mixamorig:LeftHandIndex1
+      Rotation: {x: 0.08443672, y: -0.0055255312, z: -0.06508224, w: 0.9942858}
+    - Bone: mixamorig:LeftHandIndex2
+      Rotation: {x: 0.055308253, y: 0.0000005633812, z: 0.000000097006044, w: 0.99846935}
+    - Bone: mixamorig:LeftHandIndex3
+      Rotation: {x: 0.0021256728, y: -0.0000029392613, z: -0.0000006537899, w: 0.99999774}
+    - Bone: mixamorig:LeftHandIndex4
+      Rotation: {x: 0.00000045448544, y: 0.000000093132265, z: 0.00000065937644, w: 1}
+    - Bone: mixamorig:LeftHandMiddle1
+      Rotation: {x: 0.1322189, y: 0.0047614947, z: 0.03566165, w: 0.9905674}
+    - Bone: mixamorig:LeftHandMiddle2
+      Rotation: {x: 0.07286193, y: 0.0000011934022, z: -0.000000072369865, w: 0.99734205}
+    - Bone: mixamorig:LeftHandMiddle3
+      Rotation: {x: -0.037512828, y: -0.0000021976055, z: 0.00000017893989, w: 0.9992962}
+    - Bone: mixamorig:LeftHandMiddle4
+      Rotation: {x: 0.0000009462237, y: -0.00000016205013, z: -0.0000008651986, w: 1}
+    - Bone: mixamorig:LeftHandPinky1
+      Rotation: {x: 0.20018715, y: 0.04481756, z: 0.2138247, w: 0.9550893}
+    - Bone: mixamorig:LeftHandPinky2
+      Rotation: {x: 0.108676314, y: -0.000009256671, z: -0.0000012947562, w: 0.9940772}
+    - Bone: mixamorig:LeftHandPinky3
+      Rotation: {x: -0.0692081, y: 0.000008531234, z: 0.0000010728954, w: 0.9976023}
+    - Bone: mixamorig:LeftHandPinky4
+      Rotation: {x: -0.000000004307367, y: -0.000000003085006, z: -2.3283075e-10, w: 1}
+    - Bone: mixamorig:LeftHandRing1
+      Rotation: {x: 0.13597298, y: 0.01646341, z: 0.11905709, w: 0.983395}
+    - Bone: mixamorig:LeftHandRing2
+      Rotation: {x: 0.09905022, y: -0.000006169618, z: -0.0000007908565, w: 0.99508244}
+    - Bone: mixamorig:LeftHandRing3
+      Rotation: {x: -0.011194907, y: 0.0000059636322, z: 0.00000038512604, w: 0.99993736}
+    - Bone: mixamorig:LeftHandRing4
+      Rotation: {x: 0.0000013830139, y: 0.000000060070306, z: -0.0000004847534, w: 1}
+    - Bone: mixamorig:LeftHandThumb1
+      Rotation: {x: 0.14008886, y: -0.02851172, z: -0.1973892, w: 0.96984524}
+    - Bone: mixamorig:LeftHandThumb2
+      Rotation: {x: 0.06491925, y: 0.00000021279045, z: -0.00000012226117, w: 0.99789053}
+    - Bone: mixamorig:LeftHandThumb3
+      Rotation: {x: -0.12693392, y: -0.0000002647747, z: -0.000000020186723, w: 0.9919112}
+    - Bone: mixamorig:LeftHandThumb4
+      Rotation: {x: 0.00000001862645, y: 0.000000059604645, z: 0.000000040978193, w: 1}
+    - Bone: mixamorig:RightShoulder
+      Rotation: {x: -0.5765095, y: -0.39335427, z: 0.61349463, w: -0.3695045}
+    - Bone: mixamorig:RightArm
+      Rotation: {x: 0.16709433, y: 0.016380556, z: 0.6093013, w: 0.7749601}
+    - Bone: mixamorig:RightForeArm
+      Rotation: {x: -0.047618903, y: -0.1399547, z: 0.3185719, w: 0.9362997}
+    - Bone: mixamorig:RightHand
+      Rotation: {x: -0.16401766, y: -0.21926025, z: 0.40381488, w: 0.8729013}
+    - Bone: mixamorig:RightHandIndex1
+      Rotation: {x: 0.7506495, y: -0.010233996, z: -0.009008047, w: 0.66055995}
+    - Bone: mixamorig:RightHandIndex2
+      Rotation: {x: 0.77087814, y: -0.0000029031412, z: 0.0000026113773, w: 0.6369827}
+    - Bone: mixamorig:RightHandIndex3
+      Rotation: {x: 0.47838917, y: 0.0000009566188, z: -0.0000009359381, w: 0.87814796}
+    - Bone: mixamorig:RightHandIndex4
+      Rotation: {x: -0.0000028302895, y: 0.0000001708977, z: 0.00000012479722, w: 1}
+    - Bone: mixamorig:RightHandMiddle1
+      Rotation: {x: 0.75642544, y: -0.02461079, z: -0.021253498, w: 0.65327114}
+    - Bone: mixamorig:RightHandMiddle2
+      Rotation: {x: 0.7873859, y: 0.00000046129333, z: -0.00000032586235, w: 0.61646044}
+    - Bone: mixamorig:RightHandMiddle3
+      Rotation: {x: 0.56225634, y: -0.00000044991532, z: 0.0000000028155023, w: 0.826963}
+    - Bone: mixamorig:RightHandMiddle4
+      Rotation: {x: -0.00000007264316, y: 0.00000044563785, z: 0.000000031664968, w: 1}
+    - Bone: mixamorig:RightHandPinky1
+      Rotation: {x: 0.77240795, y: -0.17035538, z: -0.13177775, w: 0.5974945}
+    - Bone: mixamorig:RightHandPinky2
+      Rotation: {x: 0.8412887, y: -0.0000008369063, z: 0.00000081144486, w: 0.5405861}
+    - Bone: mixamorig:RightHandPinky3
+      Rotation: {x: 0.48324433, y: 0.00000069225393, z: -0.00000017658729, w: 0.8754856}
+    - Bone: mixamorig:RightHandPinky4
+      Rotation: {x: -0.000000057742007, y: -0.00000003073365, z: -0.0000002551824, w: 1}
+    - Bone: mixamorig:RightHandRing1
+      Rotation: {x: 0.810259, y: -0.094732136, z: -0.067163944, w: 0.5744521}
+    - Bone: mixamorig:RightHandRing2
+      Rotation: {x: 0.7540441, y: -0.0000037028408, z: 0.0000038096766, w: 0.6568239}
+    - Bone: mixamorig:RightHandRing3
+      Rotation: {x: 0.53271765, y: 0.0000014834377, z: -0.00000065258064, w: 0.84629303}
+    - Bone: mixamorig:RightHandRing4
+      Rotation: {x: -0.0000015497209, y: -0.0000011434313, z: -0.00000019371512, w: 1}
+    - Bone: mixamorig:RightHandThumb1
+      Rotation: {x: -0.35271296, y: -0.1504079, z: 0.27730963, w: 0.8809486}
+    - Bone: mixamorig:RightHandThumb2
+      Rotation: {x: 0.559528, y: -0.00000033485802, z: -0.0000000584316, w: 0.82881147}
+    - Bone: mixamorig:RightHandThumb3
+      Rotation: {x: 0.28332993, y: 0.0000013935522, z: -0.0000006933773, w: 0.9590225}
+    - Bone: mixamorig:RightHandThumb4
+      Rotation: {x: -0.00000057090074, y: 0.00000016577543, z: 0.0000008381903, w: 1}
+  - Name: push
+    Bones:
+    - Bone: ArmPoses
+      Rotation: {x: -0.7071069, y: 0, z: -0, w: 0.70710677}
+    - Bone: mixamorig:Hips
+      Rotation: {x: 0.7071069, y: 0, z: 0, w: 0.70710677}
+    - Bone: mixamorig:Spine
+      Rotation: {x: -0.06472967, y: 0, z: 0, w: 0.99790287}
+    - Bone: mixamorig:Spine1
+      Rotation: {x: 0.00000007450581, y: 0, z: 0, w: 1}
+    - Bone: mixamorig:Spine2
+      Rotation: {x: -0.000000007450581, y: 0, z: 0, w: 1}
+    - Bone: mixamorig:LeftShoulder
+      Rotation: {x: 0.57808536, y: -0.39228263, z: 0.6122399, w: 0.37026218}
+    - Bone: mixamorig:LeftArm
+      Rotation: {x: 0.157851, y: -0.008510733, z: -0.5761134, w: 0.80193764}
+    - Bone: mixamorig:LeftForeArm
+      Rotation: {x: -0.054612003, y: 0.14934562, z: -0.3390638, w: 0.9272266}
+    - Bone: mixamorig:LeftHand
+      Rotation: {x: -0.4380459, y: -0.37719792, z: -0.115704454, w: 0.80774385}
+    - Bone: mixamorig:LeftHandIndex1
+      Rotation: {x: 0.119022116, y: -0.0043085264, z: -0.13421288, w: 0.98376936}
+    - Bone: mixamorig:LeftHandIndex2
+      Rotation: {x: 0.12482324, y: 0.00000054630243, z: 0.00000004505586, w: 0.99217904}
+    - Bone: mixamorig:LeftHandIndex3
+      Rotation: {x: 0.07187678, y: -0.0000029870266, z: -0.00000045846522, w: 0.9974135}
+    - Bone: mixamorig:LeftHandIndex4
+      Rotation: {x: 0.00000047218052, y: 0.000000057742, z: 0.0000006556511, w: 1}
+    - Bone: mixamorig:LeftHandMiddle1
+      Rotation: {x: 0.1667088, y: 0.006003283, z: 0.0354738, w: 0.9853496}
+    - Bone: mixamorig:LeftHandMiddle2
+      Rotation: {x: 0.14225556, y: 0.0000011921098, z: -0.0000001420747, w: 0.98983}
+    - Bone: mixamorig:LeftHandMiddle3
+      Rotation: {x: 0.032286003, y: -0.0000021822952, z: 0.00000036526887, w: 0.9994787}
+    - Bone: mixamorig:LeftHandMiddle4
+      Rotation: {x: 0.00000093597924, y: -0.0000001611188, z: -0.0000008493663, w: 1}
+    - Bone: mixamorig:LeftHandPinky1
+      Rotation: {x: 0.23632106, y: 0.028539456, z: 0.34388003, w: 0.9083416}
+    - Bone: mixamorig:LeftHandPinky2
+      Rotation: {x: 0.17775491, y: -0.000009282235, z: -0.0000006284056, w: 0.98407483}
+    - Bone: mixamorig:LeftHandPinky3
+      Rotation: {x: 0.00054971146, y: 0.000008579345, z: 0.00000046752405, w: 0.9999999}
+    - Bone: mixamorig:LeftHandPinky4
+      Rotation: {x: -0.000000014901163, y: 0.000000011175872, z: -0.000000009313226, w: 1}
+    - Bone: mixamorig:LeftHandRing1
+      Rotation: {x: 0.17065348, y: 0.013473153, z: 0.18700904, w: 0.967328}
+    - Bone: mixamorig:LeftHandRing2
+      Rotation: {x: 0.16822238, y: -0.000006234648, z: -0.00000035996368, w: 0.98574907}
+    - Bone: mixamorig:LeftHandRing3
+      Rotation: {x: 0.05858449, y: 0.000005967923, z: -0.00000003078658, w: 0.9982825}
+    - Bone: mixamorig:LeftHandRing4
+      Rotation: {x: 0.0000013690442, y: 0.00000006193296, z: -0.00000048708176, w: 1}
+    - Bone: mixamorig:LeftHandThumb1
+      Rotation: {x: 0.14008896, y: -0.028511604, z: -0.19738913, w: 0.96984524}
+    - Bone: mixamorig:LeftHandThumb2
+      Rotation: {x: 0.06491922, y: 0.00000022958967, z: -0.00000011386155, w: 0.99789053}
+    - Bone: mixamorig:LeftHandThumb3
+      Rotation: {x: -0.12693393, y: -0.00000026101904, z: -0.00000007699121, w: 0.9919112}
+    - Bone: mixamorig:LeftHandThumb4
+      Rotation: {x: 0.000000051688414, y: 0.00000006146729, z: 0.000000040978197, w: 1}
+    - Bone: mixamorig:RightShoulder
+      Rotation: {x: -0.5765095, y: -0.39335427, z: 0.61349463, w: -0.3695045}
+    - Bone: mixamorig:RightArm
+      Rotation: {x: 0.15767999, y: 0.0042469725, z: 0.58552563, w: 0.79515964}
+    - Bone: mixamorig:RightForeArm
+      Rotation: {x: -0.04870515, y: -0.13958038, z: 0.3258387, w: 0.93379563}
+    - Bone: mixamorig:RightHand
+      Rotation: {x: -0.44513482, y: 0.37054428, z: 0.11386038, w: 0.80720985}
+    - Bone: mixamorig:RightHandIndex1
+      Rotation: {x: 0.14138493, y: -0.006977993, z: 0.05610363, w: 0.988339}
+    - Bone: mixamorig:RightHandIndex2
+      Rotation: {x: 0.12070518, y: -0.0000039319216, z: -0.00000006426551, w: 0.9926884}
+    - Bone: mixamorig:RightHandIndex3
+      Rotation: {x: -0.04222006, y: 0.0000012453577, z: -0.00000030481436, w: 0.9991084}
+    - Bone: mixamorig:RightHandIndex4
+      Rotation: {x: -0.000002739253, y: 0.00000018533322, z: 0.00000010896477, w: 1}
+    - Bone: mixamorig:RightHandMiddle1
+      Rotation: {x: 0.15092479, y: -0.004911188, z: -0.032144643, w: 0.9880103}
+    - Bone: mixamorig:RightHandMiddle2
+      Rotation: {x: 0.14680615, y: 0.00000053007795, z: 0.00000012804725, w: 0.9891653}
+    - Bone: mixamorig:RightHandMiddle3
+      Rotation: {x: 0.056030367, y: -0.000000431881, z: -0.00000022666752, w: 0.9984291}
+    - Bone: mixamorig:RightHandMiddle4
+      Rotation: {x: -0.000000042142343, y: 0.0000004386529, z: 0.000000015832484, w: 1}
+    - Bone: mixamorig:RightHandPinky1
+      Rotation: {x: 0.20141836, y: -0.0251397, z: -0.34344682, w: 0.9169749}
+    - Bone: mixamorig:RightHandPinky2
+      Rotation: {x: 0.2381343, y: -0.0000011353474, z: -0.000000032602852, w: 0.97123224}
+    - Bone: mixamorig:RightHandPinky3
+      Rotation: {x: -0.036687374, y: 0.00000070082643, z: 0.00000016029541, w: 0.9993268}
+    - Bone: mixamorig:RightHandPinky4
+      Rotation: {x: 0.000000016763805, y: -0.00000006519258, z: -0.00000023841856, w: 1}
+    - Bone: mixamorig:RightHandRing1
+      Rotation: {x: 0.24388646, y: -0.0161194, z: -0.18051828, w: 0.9527186}
+    - Bone: mixamorig:RightHandRing2
+      Rotation: {x: 0.09483663, y: -0.0000053531567, z: 0.00000027224203, w: 0.9954929}
+    - Bone: mixamorig:RightHandRing3
+      Rotation: {x: 0.020754905, y: 0.0000015807951, z: 0.00000019934598, w: 0.9997846}
+    - Bone: mixamorig:RightHandRing4
+      Rotation: {x: -0.0000015981495, y: -0.0000011092053, z: -0.00000017881393, w: 1}
+    - Bone: mixamorig:RightHandThumb1
+      Rotation: {x: 0.13276461, y: 0.025948938, z: 0.19006257, w: 0.9724076}
+    - Bone: mixamorig:RightHandThumb2
+      Rotation: {x: 0.07015975, y: -0.00000025207828, z: -0.00000017925565, w: 0.99753577}
+    - Bone: mixamorig:RightHandThumb3
+      Rotation: {x: -0.07917174, y: 0.0000015415218, z: -0.0000001382698, w: 0.99686104}
+    - Bone: mixamorig:RightHandThumb4
+      Rotation: {x: -0.0000005145557, y: 0.0000001490116, z: 0.00000084191566, w: 1}
+  - Name: syringe
+    Bones:
+    - Bone: ArmPoses
+      Rotation: {x: -0.7071069, y: 0, z: -0, w: 0.70710677}
+    - Bone: mixamorig:Hips
+      Rotation: {x: 0.7071069, y: 0, z: 0, w: 0.70710677}
+    - Bone: mixamorig:Spine
+      Rotation: {x: -0.06472967, y: 0, z: 0, w: 0.99790287}
+    - Bone: mixamorig:Spine1
+      Rotation: {x: 0.00000007450581, y: 0, z: 0, w: 1}
+    - Bone: mixamorig:Spine2
+      Rotation: {x: -0.000000007450581, y: 0, z: 0, w: 1}
+    - Bone: mixamorig:LeftShoulder
+      Rotation: {x: 0.57808536, y: -0.39228263, z: 0.6122399, w: 0.37026218}
+    - Bone: mixamorig:LeftArm
+      Rotation: {x: 0.24508968, y: -0.14572781, z: 0.037291627, w: 0.9577598}
+    - Bone: mixamorig:LeftForeArm
+      Rotation: {x: -0.04313893, y: 0.15305422, z: -0.26783204, w: 0.9502523}
+    - Bone: mixamorig:LeftHand
+      Rotation: {x: 0.08489446, y: -0.087481625, z: -0.01932338, w: 0.99235404}
+    - Bone: mixamorig:LeftHandIndex1
+      Rotation: {x: 0.08443672, y: -0.0055255312, z: -0.06508224, w: 0.9942858}
+    - Bone: mixamorig:LeftHandIndex2
+      Rotation: {x: 0.055308253, y: 0.0000005633812, z: 0.000000097006044, w: 0.99846935}
+    - Bone: mixamorig:LeftHandIndex3
+      Rotation: {x: 0.0021256728, y: -0.0000029392613, z: -0.0000006537899, w: 0.99999774}
+    - Bone: mixamorig:LeftHandIndex4
+      Rotation: {x: 0.00000045448544, y: 0.000000093132265, z: 0.00000065937644, w: 1}
+    - Bone: mixamorig:LeftHandMiddle1
+      Rotation: {x: 0.1322189, y: 0.0047614947, z: 0.03566165, w: 0.9905674}
+    - Bone: mixamorig:LeftHandMiddle2
+      Rotation: {x: 0.07286193, y: 0.0000011934022, z: -0.000000072369865, w: 0.99734205}
+    - Bone: mixamorig:LeftHandMiddle3
+      Rotation: {x: -0.037512828, y: -0.0000021976055, z: 0.00000017893989, w: 0.9992962}
+    - Bone: mixamorig:LeftHandMiddle4
+      Rotation: {x: 0.0000009462237, y: -0.00000016205013, z: -0.0000008651986, w: 1}
+    - Bone: mixamorig:LeftHandPinky1
+      Rotation: {x: 0.20018715, y: 0.04481756, z: 0.2138247, w: 0.9550893}
+    - Bone: mixamorig:LeftHandPinky2
+      Rotation: {x: 0.108676314, y: -0.000009256671, z: -0.0000012947562, w: 0.9940772}
+    - Bone: mixamorig:LeftHandPinky3
+      Rotation: {x: -0.0692081, y: 0.000008531234, z: 0.0000010728954, w: 0.9976023}
+    - Bone: mixamorig:LeftHandPinky4
+      Rotation: {x: -0.000000004307367, y: -0.000000003085006, z: -2.3283075e-10, w: 1}
+    - Bone: mixamorig:LeftHandRing1
+      Rotation: {x: 0.13597298, y: 0.01646341, z: 0.11905709, w: 0.983395}
+    - Bone: mixamorig:LeftHandRing2
+      Rotation: {x: 0.09905022, y: -0.000006169618, z: -0.0000007908565, w: 0.99508244}
+    - Bone: mixamorig:LeftHandRing3
+      Rotation: {x: -0.011194907, y: 0.0000059636322, z: 0.00000038512604, w: 0.99993736}
+    - Bone: mixamorig:LeftHandRing4
+      Rotation: {x: 0.0000013830139, y: 0.000000060070306, z: -0.0000004847534, w: 1}
+    - Bone: mixamorig:LeftHandThumb1
+      Rotation: {x: 0.14008886, y: -0.02851172, z: -0.1973892, w: 0.96984524}
+    - Bone: mixamorig:LeftHandThumb2
+      Rotation: {x: 0.06491925, y: 0.00000021279045, z: -0.00000012226117, w: 0.99789053}
+    - Bone: mixamorig:LeftHandThumb3
+      Rotation: {x: -0.12693392, y: -0.0000002647747, z: -0.000000020186723, w: 0.9919112}
+    - Bone: mixamorig:LeftHandThumb4
+      Rotation: {x: 0.00000001862645, y: 0.000000059604645, z: 0.000000040978193, w: 1}
+    - Bone: mixamorig:RightShoulder
+      Rotation: {x: -0.5765095, y: -0.39335427, z: 0.61349463, w: -0.3695045}
+    - Bone: mixamorig:RightArm
+      Rotation: {x: 0.100940034, y: -0.067010134, z: 0.7228499, w: 0.6803006}
+    - Bone: mixamorig:RightForeArm
+      Rotation: {x: -0.008568283, y: -0.14758544, z: 0.057322014, w: 0.9873496}
+    - Bone: mixamorig:RightHand
+      Rotation: {x: 0.09410907, y: -0.32458624, z: 0.04056304, w: 0.94028825}
+    - Bone: mixamorig:RightHandIndex1
+      Rotation: {x: 0.7211218, y: -0.009831305, z: -0.009445756, w: 0.69267416}
+    - Bone: mixamorig:RightHandIndex2
+      Rotation: {x: 0.77087814, y: -0.00000308708, z: 0.0000026379569, w: 0.6369827}
+    - Bone: mixamorig:RightHandIndex3
+      Rotation: {x: 0.47838917, y: 0.0000009732562, z: -0.0000010915744, w: 0.87814796}
+    - Bone: mixamorig:RightHandIndex4
+      Rotation: {x: -0.000002812828, y: 0.00000021740566, z: 0.00000018160794, w: 1}
+    - Bone: mixamorig:RightHandMiddle1
+      Rotation: {x: 0.72721016, y: -0.023660287, z: -0.022306621, w: 0.6856442}
+    - Bone: mixamorig:RightHandMiddle2
+      Rotation: {x: 0.7873859, y: 0.0000002581468, z: -0.00000025134574, w: 0.61646044}
+    - Bone: mixamorig:RightHandMiddle3
+      Rotation: {x: 0.56225646, y: -0.00000050003126, z: -0.0000001675217, w: 0.82696295}
+    - Bone: mixamorig:RightHandMiddle4
+      Rotation: {x: -0.00000008684582, y: 0.00000049662776, z: 0.000000083819046, w: 1}
+    - Bone: mixamorig:RightHandPinky1
+      Rotation: {x: 0.7456104, y: -0.16444522, z: -0.13908298, w: 0.6306178}
+    - Bone: mixamorig:RightHandPinky2
+      Rotation: {x: 0.8412887, y: -0.0000010096012, z: 0.0000008512977, w: 0.5405861}
+    - Bone: mixamorig:RightHandPinky3
+      Rotation: {x: 0.48324424, y: 0.0000005962476, z: -0.00000033495712, w: 0.8754856}
+    - Bone: mixamorig:RightHandPinky4
+      Rotation: {x: -0.00000002441811, y: 0.00000004284083, z: -0.0000002327142, w: 1}
+    - Bone: mixamorig:RightHandRing1
+      Rotation: {x: 0.7844305, y: -0.09171231, z: -0.07123203, w: 0.6092484}
+    - Bone: mixamorig:RightHandRing2
+      Rotation: {x: 0.7540442, y: -0.0000039080987, z: 0.0000039257857, w: 0.6568237}
+    - Bone: mixamorig:RightHandRing3
+      Rotation: {x: 0.53271765, y: 0.0000014526504, z: -0.00000083613617, w: 0.84629303}
+    - Bone: mixamorig:RightHandRing4
+      Rotation: {x: -0.000001605723, y: -0.0000010860023, z: -0.0000001288463, w: 1}
+    - Bone: mixamorig:RightHandThumb1
+      Rotation: {x: -0.38338795, y: 0.0065319426, z: 0.07479887, w: 0.9205304}
+    - Bone: mixamorig:RightHandThumb2
+      Rotation: {x: 0.44655976, y: -0.00000043612465, z: -0.00000003408848, w: 0.8947538}
+    - Bone: mixamorig:RightHandThumb3
+      Rotation: {x: 0.19438922, y: 0.0000014621277, z: -0.00000059197174, w: 0.9809245}
+    - Bone: mixamorig:RightHandThumb4
+      Rotation: {x: -0.00000056810694, y: 0.00000016530977, z: 0.00000084005313, w: 1}
+  - Name: canister
+    Bones:
+    - Bone: ArmPoses
+      Rotation: {x: -0.7071069, y: 0, z: -0, w: 0.70710677}
+    - Bone: mixamorig:Hips
+      Rotation: {x: 0.7071069, y: 0, z: 0, w: 0.70710677}
+    - Bone: mixamorig:Spine
+      Rotation: {x: -0.06472967, y: 0, z: 0, w: 0.99790287}
+    - Bone: mixamorig:Spine1
+      Rotation: {x: 0.00000007450581, y: 0, z: 0, w: 1}
+    - Bone: mixamorig:Spine2
+      Rotation: {x: -0.000000007450581, y: 0, z: 0, w: 1}
+    - Bone: mixamorig:LeftShoulder
+      Rotation: {x: 0.57808536, y: -0.39228263, z: 0.6122399, w: 0.37026218}
+    - Bone: mixamorig:LeftArm
+      Rotation: {x: 0.24508968, y: -0.14572781, z: 0.037291627, w: 0.9577598}
+    - Bone: mixamorig:LeftForeArm
+      Rotation: {x: -0.04313893, y: 0.15305422, z: -0.26783204, w: 0.9502523}
+    - Bone: mixamorig:LeftHand
+      Rotation: {x: 0.08489446, y: -0.087481625, z: -0.01932338, w: 0.99235404}
+    - Bone: mixamorig:LeftHandIndex1
+      Rotation: {x: 0.08443672, y: -0.0055255312, z: -0.06508224, w: 0.9942858}
+    - Bone: mixamorig:LeftHandIndex2
+      Rotation: {x: 0.055308253, y: 0.0000005633812, z: 0.000000097006044, w: 0.99846935}
+    - Bone: mixamorig:LeftHandIndex3
+      Rotation: {x: 0.0021256728, y: -0.0000029392613, z: -0.0000006537899, w: 0.99999774}
+    - Bone: mixamorig:LeftHandIndex4
+      Rotation: {x: 0.00000045448544, y: 0.000000093132265, z: 0.00000065937644, w: 1}
+    - Bone: mixamorig:LeftHandMiddle1
+      Rotation: {x: 0.1322189, y: 0.0047614947, z: 0.03566165, w: 0.9905674}
+    - Bone: mixamorig:LeftHandMiddle2
+      Rotation: {x: 0.07286193, y: 0.0000011934022, z: -0.000000072369865, w: 0.99734205}
+    - Bone: mixamorig:LeftHandMiddle3
+      Rotation: {x: -0.037512828, y: -0.0000021976055, z: 0.00000017893989, w: 0.9992962}
+    - Bone: mixamorig:LeftHandMiddle4
+      Rotation: {x: 0.0000009462237, y: -0.00000016205013, z: -0.0000008651986, w: 1}
+    - Bone: mixamorig:LeftHandPinky1
+      Rotation: {x: 0.20018715, y: 0.04481756, z: 0.2138247, w: 0.9550893}
+    - Bone: mixamorig:LeftHandPinky2
+      Rotation: {x: 0.108676314, y: -0.000009256671, z: -0.0000012947562, w: 0.9940772}
+    - Bone: mixamorig:LeftHandPinky3
+      Rotation: {x: -0.0692081, y: 0.000008531234, z: 0.0000010728954, w: 0.9976023}
+    - Bone: mixamorig:LeftHandPinky4
+      Rotation: {x: -0.000000004307367, y: -0.000000003085006, z: -2.3283075e-10, w: 1}
+    - Bone: mixamorig:LeftHandRing1
+      Rotation: {x: 0.13597298, y: 0.01646341, z: 0.11905709, w: 0.983395}
+    - Bone: mixamorig:LeftHandRing2
+      Rotation: {x: 0.09905022, y: -0.000006169618, z: -0.0000007908565, w: 0.99508244}
+    - Bone: mixamorig:LeftHandRing3
+      Rotation: {x: -0.011194907, y: 0.0000059636322, z: 0.00000038512604, w: 0.99993736}
+    - Bone: mixamorig:LeftHandRing4
+      Rotation: {x: 0.0000013830139, y: 0.000000060070306, z: -0.0000004847534, w: 1}
+    - Bone: mixamorig:LeftHandThumb1
+      Rotation: {x: 0.14008886, y: -0.02851172, z: -0.1973892, w: 0.96984524}
+    - Bone: mixamorig:LeftHandThumb2
+      Rotation: {x: 0.06491925, y: 0.00000021279045, z: -0.00000012226117, w: 0.99789053}
+    - Bone: mixamorig:LeftHandThumb3
+      Rotation: {x: -0.12693392, y: -0.0000002647747, z: -0.000000020186723, w: 0.9919112}
+    - Bone: mixamorig:LeftHandThumb4
+      Rotation: {x: 0.00000001862645, y: 0.000000059604645, z: 0.000000040978193, w: 1}
+    - Bone: mixamorig:RightShoulder
+      Rotation: {x: -0.5765095, y: -0.39335427, z: 0.61349463, w: -0.3695045}
+    - Bone: mixamorig:RightArm
+      Rotation: {x: 0.100940034, y: -0.067010134, z: 0.7228499, w: 0.6803006}
+    - Bone: mixamorig:RightForeArm
+      Rotation: {x: -0.008568283, y: -0.14758544, z: 0.057322014, w: 0.9873496}
+    - Bone: mixamorig:RightHand
+      Rotation: {x: 0.09410907, y: -0.32458624, z: 0.04056304, w: 0.94028825}
+    - Bone: mixamorig:RightHandIndex1
+      Rotation: {x: 0.5541063, y: -0.007553819, z: -0.0113497665, w: 0.8323343}
+    - Bone: mixamorig:RightHandIndex2
+      Rotation: {x: 0.54365504, y: -0.0000035466562, z: 0.0000016816448, w: 0.8393088}
+    - Bone: mixamorig:RightHandIndex3
+      Rotation: {x: 0.27698338, y: 0.000001070046, z: -0.0000006750789, w: 0.96087474}
+    - Bone: mixamorig:RightHandIndex4
+      Rotation: {x: -0.0000027832575, y: 0.00000014156103, z: 0.00000011688098, w: 1}
+    - Bone: mixamorig:RightHandMiddle1
+      Rotation: {x: 0.56157196, y: -0.018271415, z: -0.026898928, w: 0.8267887}
+    - Bone: mixamorig:RightHandMiddle2
+      Rotation: {x: 0.56556994, y: 0.0000005402222, z: -0.0000001055883, w: 0.82470036}
+    - Bone: mixamorig:RightHandMiddle3
+      Rotation: {x: 0.3699411, y: -0.00000051105667, z: -0.00000007192508, w: 0.9290552}
+    - Bone: mixamorig:RightHandMiddle4
+      Rotation: {x: -0.000000068452216, y: 0.00000040023593, z: 0.00000004284084, w: 1}
+    - Bone: mixamorig:RightHandPinky1
+      Rotation: {x: 0.59144586, y: -0.13044415, z: -0.17137861, w: 0.77704924}
+    - Bone: mixamorig:RightHandPinky2
+      Rotation: {x: 0.639794, y: -0.0000010624813, z: 0.00000049198997, w: 0.76854646}
+    - Bone: mixamorig:RightHandPinky3
+      Rotation: {x: 0.28229955, y: 0.00000067228524, z: -0.000000050239358, w: 0.9593263}
+    - Bone: mixamorig:RightHandPinky4
+      Rotation: {x: -0.00000004016329, y: -0.00000002747402, z: -0.00000023934993, w: 1}
+    - Bone: mixamorig:RightHandRing1
+      Rotation: {x: 0.6339711, y: -0.07412096, z: -0.089393765, w: 0.7645885}
+    - Bone: mixamorig:RightHandRing2
+      Rotation: {x: 0.5216339, y: -0.0000047021426, z: 0.0000025941779, w: 0.85316944}
+    - Bone: mixamorig:RightHandRing3
+      Rotation: {x: 0.33691865, y: 0.0000015491536, z: -0.00000031309452, w: 0.9415338}
+    - Bone: mixamorig:RightHandRing4
+      Rotation: {x: -0.0000015782663, y: -0.0000011682913, z: -0.00000016485501, w: 1}
+    - Bone: mixamorig:RightHandThumb1
+      Rotation: {x: -0.38338795, y: 0.0065319426, z: 0.07479887, w: 0.9205304}
+    - Bone: mixamorig:RightHandThumb2
+      Rotation: {x: 0.662923, y: -0.00000048327075, z: 0.00000008645385, w: 0.7486877}
+    - Bone: mixamorig:RightHandThumb3
+      Rotation: {x: 0.36989337, y: 0.0000013149246, z: -0.0000008783706, w: 0.9290742}
+    - Bone: mixamorig:RightHandThumb4
+      Rotation: {x: -0.0000004876638, y: 0.0000001497101, z: 0.00000078976166, w: 1}
+  - Name: bar
+    Bones:
+    - Bone: ArmPoses
+      Rotation: {x: -0.7071069, y: 0, z: -0, w: 0.70710677}
+    - Bone: mixamorig:Hips
+      Rotation: {x: 0.7071069, y: 0, z: 0, w: 0.70710677}
+    - Bone: mixamorig:Spine
+      Rotation: {x: -0.06472967, y: 0, z: 0, w: 0.99790287}
+    - Bone: mixamorig:Spine1
+      Rotation: {x: 0.00000007450581, y: 0, z: 0, w: 1}
+    - Bone: mixamorig:Spine2
+      Rotation: {x: -0.000000007450581, y: 0, z: 0, w: 1}
+    - Bone: mixamorig:LeftShoulder
+      Rotation: {x: 0.57808536, y: -0.39228263, z: 0.6122399, w: 0.37026218}
+    - Bone: mixamorig:LeftArm
+      Rotation: {x: 0.24508968, y: -0.14572781, z: 0.037291627, w: 0.9577598}
+    - Bone: mixamorig:LeftForeArm
+      Rotation: {x: -0.04313893, y: 0.15305422, z: -0.26783204, w: 0.9502523}
+    - Bone: mixamorig:LeftHand
+      Rotation: {x: 0.08489446, y: -0.087481625, z: -0.01932338, w: 0.99235404}
+    - Bone: mixamorig:LeftHandIndex1
+      Rotation: {x: 0.08443672, y: -0.0055255312, z: -0.06508224, w: 0.9942858}
+    - Bone: mixamorig:LeftHandIndex2
+      Rotation: {x: 0.055308253, y: 0.0000005633812, z: 0.000000097006044, w: 0.99846935}
+    - Bone: mixamorig:LeftHandIndex3
+      Rotation: {x: 0.0021256728, y: -0.0000029392613, z: -0.0000006537899, w: 0.99999774}
+    - Bone: mixamorig:LeftHandIndex4
+      Rotation: {x: 0.00000045448544, y: 0.000000093132265, z: 0.00000065937644, w: 1}
+    - Bone: mixamorig:LeftHandMiddle1
+      Rotation: {x: 0.1322189, y: 0.0047614947, z: 0.03566165, w: 0.9905674}
+    - Bone: mixamorig:LeftHandMiddle2
+      Rotation: {x: 0.07286193, y: 0.0000011934022, z: -0.000000072369865, w: 0.99734205}
+    - Bone: mixamorig:LeftHandMiddle3
+      Rotation: {x: -0.037512828, y: -0.0000021976055, z: 0.00000017893989, w: 0.9992962}
+    - Bone: mixamorig:LeftHandMiddle4
+      Rotation: {x: 0.0000009462237, y: -0.00000016205013, z: -0.0000008651986, w: 1}
+    - Bone: mixamorig:LeftHandPinky1
+      Rotation: {x: 0.20018715, y: 0.04481756, z: 0.2138247, w: 0.9550893}
+    - Bone: mixamorig:LeftHandPinky2
+      Rotation: {x: 0.108676314, y: -0.000009256671, z: -0.0000012947562, w: 0.9940772}
+    - Bone: mixamorig:LeftHandPinky3
+      Rotation: {x: -0.0692081, y: 0.000008531234, z: 0.0000010728954, w: 0.9976023}
+    - Bone: mixamorig:LeftHandPinky4
+      Rotation: {x: -0.000000004307367, y: -0.000000003085006, z: -2.3283075e-10, w: 1}
+    - Bone: mixamorig:LeftHandRing1
+      Rotation: {x: 0.13597298, y: 0.01646341, z: 0.11905709, w: 0.983395}
+    - Bone: mixamorig:LeftHandRing2
+      Rotation: {x: 0.09905022, y: -0.000006169618, z: -0.0000007908565, w: 0.99508244}
+    - Bone: mixamorig:LeftHandRing3
+      Rotation: {x: -0.011194907, y: 0.0000059636322, z: 0.00000038512604, w: 0.99993736}
+    - Bone: mixamorig:LeftHandRing4
+      Rotation: {x: 0.0000013830139, y: 0.000000060070306, z: -0.0000004847534, w: 1}
+    - Bone: mixamorig:LeftHandThumb1
+      Rotation: {x: 0.14008886, y: -0.02851172, z: -0.1973892, w: 0.96984524}
+    - Bone: mixamorig:LeftHandThumb2
+      Rotation: {x: 0.06491925, y: 0.00000021279045, z: -0.00000012226117, w: 0.99789053}
+    - Bone: mixamorig:LeftHandThumb3
+      Rotation: {x: -0.12693392, y: -0.0000002647747, z: -0.000000020186723, w: 0.9919112}
+    - Bone: mixamorig:LeftHandThumb4
+      Rotation: {x: 0.00000001862645, y: 0.000000059604645, z: 0.000000040978193, w: 1}
+    - Bone: mixamorig:RightShoulder
+      Rotation: {x: -0.5765095, y: -0.39335427, z: 0.61349463, w: -0.3695045}
+    - Bone: mixamorig:RightArm
+      Rotation: {x: 0.11454033, y: -0.049106143, z: 0.6354555, w: 0.7620141}
+    - Bone: mixamorig:RightForeArm
+      Rotation: {x: -0.051815245, y: -0.13845594, z: 0.3466457, w: 0.9262731}
+    - Bone: mixamorig:RightHand
+      Rotation: {x: 0.1792175, y: 0.40890983, z: -0.12644757, w: 0.8858244}
+    - Bone: mixamorig:RightHandIndex1
+      Rotation: {x: 0.6902215, y: -0.009409877, z: -0.009865578, w: 0.72346973}
+    - Bone: mixamorig:RightHandIndex2
+      Rotation: {x: 0.71242785, y: -0.0000030901797, z: 0.0000024006858, w: 0.7017454}
+    - Bone: mixamorig:RightHandIndex3
+      Rotation: {x: 0.4000331, y: 0.0000009861951, z: -0.0000007941386, w: 0.9165007}
+    - Bone: mixamorig:RightHandIndex4
+      Rotation: {x: -0.0000026777855, y: 0.00000017695129, z: 0.00000013317913, w: 1}
+    - Bone: mixamorig:RightHandMiddle1
+      Rotation: {x: 0.69661075, y: -0.022664726, z: -0.02331743, w: 0.71671206}
+    - Bone: mixamorig:RightHandMiddle2
+      Rotation: {x: 0.7306615, y: 0.00000049686645, z: -0.00000019820486, w: 0.6827399}
+    - Bone: mixamorig:RightHandMiddle3
+      Rotation: {x: 0.48804224, y: -0.0000005159076, z: 0.000000008636254, w: 0.87282}
+    - Bone: mixamorig:RightHandMiddle4
+      Rotation: {x: -0.0000000069849193, y: 0.00000045192428, z: 0.00000005355105, w: 1}
+    - Bone: mixamorig:RightHandPinky1
+      Rotation: {x: 0.7173937, y: -0.15822193, z: -0.14612354, w: 0.66254056}
+    - Bone: mixamorig:RightHandPinky2
+      Rotation: {x: 0.79097205, y: -0.0000009267192, z: 0.0000006777584, w: 0.6118523}
+    - Bone: mixamorig:RightHandPinky3
+      Rotation: {x: 0.40510163, y: 0.0000006845326, z: -0.00000012911383, w: 0.91427165}
+    - Bone: mixamorig:RightHandPinky4
+      Rotation: {x: 0.000000022118913, y: 0.000000031664968, z: -0.00000023003669, w: 1}
+    - Bone: mixamorig:RightHandRing1
+      Rotation: {x: 0.7571089, y: -0.08851785, z: -0.07516464, w: 0.6428849}
+    - Bone: mixamorig:RightHandRing2
+      Rotation: {x: 0.69392884, y: -0.0000040216632, z: 0.0000035448745, w: 0.72004366}
+    - Bone: mixamorig:RightHandRing3
+      Rotation: {x: 0.4569311, y: 0.0000015063937, z: -0.0000004903633, w: 0.8895021}
+    - Bone: mixamorig:RightHandRing4
+      Rotation: {x: -0.0000015042752, y: -0.0000011124648, z: -0.00000015320256, w: 1}
+    - Bone: mixamorig:RightHandThumb1
+      Rotation: {x: -0.38898945, y: 0.08551077, z: -0.02925539, w: 0.9167984}
+    - Bone: mixamorig:RightHandThumb2
+      Rotation: {x: 0.3259505, y: -0.00000034282291, z: -0.00000009112388, w: 0.9453869}
+    - Bone: mixamorig:RightHandThumb3
+      Rotation: {x: 0.10381756, y: 0.0000014963389, z: -0.00000045250678, w: 0.99459636}
+    - Bone: mixamorig:RightHandThumb4
+      Rotation: {x: -0.0000004993053, y: 0.00000015099067, z: 0.00000083516363, w: 1}
+  - Name: penknife
+    Bones:
+    - Bone: ArmPoses
+      Rotation: {x: -0.7071069, y: 0, z: -0, w: 0.70710677}
+    - Bone: mixamorig:Hips
+      Rotation: {x: 0.7071069, y: 0, z: 0, w: 0.70710677}
+    - Bone: mixamorig:Spine
+      Rotation: {x: -0.06472967, y: 0, z: 0, w: 0.99790287}
+    - Bone: mixamorig:Spine1
+      Rotation: {x: 0.00000007450581, y: 0, z: 0, w: 1}
+    - Bone: mixamorig:Spine2
+      Rotation: {x: -0.000000007450581, y: 0, z: 0, w: 1}
+    - Bone: mixamorig:LeftShoulder
+      Rotation: {x: 0.57808536, y: -0.39228263, z: 0.6122399, w: 0.37026218}
+    - Bone: mixamorig:LeftArm
+      Rotation: {x: 0.24508968, y: -0.14572781, z: 0.037291627, w: 0.9577598}
+    - Bone: mixamorig:LeftForeArm
+      Rotation: {x: -0.04313893, y: 0.15305422, z: -0.26783204, w: 0.9502523}
+    - Bone: mixamorig:LeftHand
+      Rotation: {x: 0.08489446, y: -0.087481625, z: -0.01932338, w: 0.99235404}
+    - Bone: mixamorig:LeftHandIndex1
+      Rotation: {x: 0.08443672, y: -0.0055255312, z: -0.06508224, w: 0.9942858}
+    - Bone: mixamorig:LeftHandIndex2
+      Rotation: {x: 0.055308253, y: 0.0000005633812, z: 0.000000097006044, w: 0.99846935}
+    - Bone: mixamorig:LeftHandIndex3
+      Rotation: {x: 0.0021256728, y: -0.0000029392613, z: -0.0000006537899, w: 0.99999774}
+    - Bone: mixamorig:LeftHandIndex4
+      Rotation: {x: 0.00000045448544, y: 0.000000093132265, z: 0.00000065937644, w: 1}
+    - Bone: mixamorig:LeftHandMiddle1
+      Rotation: {x: 0.1322189, y: 0.0047614947, z: 0.03566165, w: 0.9905674}
+    - Bone: mixamorig:LeftHandMiddle2
+      Rotation: {x: 0.07286193, y: 0.0000011934022, z: -0.000000072369865, w: 0.99734205}
+    - Bone: mixamorig:LeftHandMiddle3
+      Rotation: {x: -0.037512828, y: -0.0000021976055, z: 0.00000017893989, w: 0.9992962}
+    - Bone: mixamorig:LeftHandMiddle4
+      Rotation: {x: 0.0000009462237, y: -0.00000016205013, z: -0.0000008651986, w: 1}
+    - Bone: mixamorig:LeftHandPinky1
+      Rotation: {x: 0.20018715, y: 0.04481756, z: 0.2138247, w: 0.9550893}
+    - Bone: mixamorig:LeftHandPinky2
+      Rotation: {x: 0.108676314, y: -0.000009256671, z: -0.0000012947562, w: 0.9940772}
+    - Bone: mixamorig:LeftHandPinky3
+      Rotation: {x: -0.0692081, y: 0.000008531234, z: 0.0000010728954, w: 0.9976023}
+    - Bone: mixamorig:LeftHandPinky4
+      Rotation: {x: -0.000000004307367, y: -0.000000003085006, z: -2.3283075e-10, w: 1}
+    - Bone: mixamorig:LeftHandRing1
+      Rotation: {x: 0.13597298, y: 0.01646341, z: 0.11905709, w: 0.983395}
+    - Bone: mixamorig:LeftHandRing2
+      Rotation: {x: 0.09905022, y: -0.000006169618, z: -0.0000007908565, w: 0.99508244}
+    - Bone: mixamorig:LeftHandRing3
+      Rotation: {x: -0.011194907, y: 0.0000059636322, z: 0.00000038512604, w: 0.99993736}
+    - Bone: mixamorig:LeftHandRing4
+      Rotation: {x: 0.0000013830139, y: 0.000000060070306, z: -0.0000004847534, w: 1}
+    - Bone: mixamorig:LeftHandThumb1
+      Rotation: {x: 0.14008886, y: -0.02851172, z: -0.1973892, w: 0.96984524}
+    - Bone: mixamorig:LeftHandThumb2
+      Rotation: {x: 0.06491925, y: 0.00000021279045, z: -0.00000012226117, w: 0.99789053}
+    - Bone: mixamorig:LeftHandThumb3
+      Rotation: {x: -0.12693392, y: -0.0000002647747, z: -0.000000020186723, w: 0.9919112}
+    - Bone: mixamorig:LeftHandThumb4
+      Rotation: {x: 0.00000001862645, y: 0.000000059604645, z: 0.000000040978193, w: 1}
+    - Bone: mixamorig:RightShoulder
+      Rotation: {x: -0.5765095, y: -0.39335427, z: 0.61349463, w: -0.3695045}
+    - Bone: mixamorig:RightArm
+      Rotation: {x: 0.13116331, y: -0.03024508, z: 0.6412216, w: 0.75545776}
+    - Bone: mixamorig:RightForeArm
+      Rotation: {x: -0.04231426, y: -0.14164884, z: 0.28308353, w: 0.9476333}
+    - Bone: mixamorig:RightHand
+      Rotation: {x: 0.089383006, y: -0.32651857, z: -0.15209052, w: 0.9285822}
+    - Bone: mixamorig:RightHandIndex1
+      Rotation: {x: 0.19340682, y: -0.0026354797, z: -0.013376535, w: 0.98102397}
+    - Bone: mixamorig:RightHandIndex2
+      Rotation: {x: 0.12070525, y: -0.0000039169695, z: -0.000000060454084, w: 0.9926884}
+    - Bone: mixamorig:RightHandIndex3
+      Rotation: {x: -0.06835928, y: 0.0000012632673, z: -0.00000026943323, w: 0.99766076}
+    - Bone: mixamorig:RightHandIndex4
+      Rotation: {x: -0.0000027343851, y: 0.000000195927, z: 0.00000010081568, w: 1}
+    - Bone: mixamorig:RightHandMiddle1
+      Rotation: {x: 0.7272101, y: -0.023660399, z: -0.02230657, w: 0.68564427}
+    - Bone: mixamorig:RightHandMiddle2
+      Rotation: {x: 0.75974685, y: 0.00000027431844, z: -0.0000004088153, w: 0.6502191}
+    - Bone: mixamorig:RightHandMiddle3
+      Rotation: {x: 0.52564967, y: -0.00000031599959, z: -0.00000014144779, w: 0.8507012}
+    - Bone: mixamorig:RightHandMiddle4
+      Rotation: {x: -0.000000035712223, y: 0.00000041574094, z: 0.000000106127125, w: 1}
+    - Bone: mixamorig:RightHandPinky1
+      Rotation: {x: 0.7977352, y: -0.17594147, z: -0.12422125, w: 0.56323373}
+    - Bone: mixamorig:RightHandPinky2
+      Rotation: {x: 0.8169078, y: -0.0000009120468, z: 0.00000075357855, w: 0.5767683}
+    - Bone: mixamorig:RightHandPinky3
+      Rotation: {x: 0.4445962, y: 0.00000064463546, z: -0.00000013334596, w: 0.8957311}
+    - Bone: mixamorig:RightHandPinky4
+      Rotation: {x: 0.0000000088475645, y: -0.000000004656613, z: -0.0000001899898, w: 1}
+    - Bone: mixamorig:RightHandRing1
+      Rotation: {x: 0.81025904, y: -0.09473227, z: -0.06716372, w: 0.57445204}
+    - Bone: mixamorig:RightHandRing2
+      Rotation: {x: 0.72467625, y: -0.0000040970795, z: 0.0000035971536, w: 0.68908954}
+    - Bone: mixamorig:RightHandRing3
+      Rotation: {x: 0.49529567, y: 0.0000016472167, z: -0.000000761161, w: 0.8687245}
+    - Bone: mixamorig:RightHandRing4
+      Rotation: {x: -0.0000015100231, y: -0.0000011535594, z: -0.0000001047738, w: 1}
+    - Bone: mixamorig:RightHandThumb1
+      Rotation: {x: -0.14245765, y: 0.12309795, z: -0.17047825, w: 0.96720725}
+    - Bone: mixamorig:RightHandThumb2
+      Rotation: {x: 0.3259505, y: -0.00000039441875, z: -0.000000065018156, w: 0.9453869}
+    - Bone: mixamorig:RightHandThumb3
+      Rotation: {x: 0.10381746, y: 0.0000014900186, z: -0.00000044946353, w: 0.99459636}
+    - Bone: mixamorig:RightHandThumb4
+      Rotation: {x: -0.000000468106, y: 0.00000018556602, z: 0.00000086426735, w: 1}
+  - Name: card
+    Bones:
+    - Bone: ArmPoses
+      Rotation: {x: -0.7071069, y: 0, z: -0, w: 0.70710677}
+    - Bone: mixamorig:Hips
+      Rotation: {x: 0.7071069, y: 0, z: 0, w: 0.70710677}
+    - Bone: mixamorig:Spine
+      Rotation: {x: -0.06472967, y: 0, z: 0, w: 0.99790287}
+    - Bone: mixamorig:Spine1
+      Rotation: {x: 0.00000007450581, y: 0, z: 0, w: 1}
+    - Bone: mixamorig:Spine2
+      Rotation: {x: -0.000000007450581, y: 0, z: 0, w: 1}
+    - Bone: mixamorig:LeftShoulder
+      Rotation: {x: 0.57808536, y: -0.39228263, z: 0.6122399, w: 0.37026218}
+    - Bone: mixamorig:LeftArm
+      Rotation: {x: 0.24508968, y: -0.14572781, z: 0.037291627, w: 0.9577598}
+    - Bone: mixamorig:LeftForeArm
+      Rotation: {x: -0.04313893, y: 0.15305422, z: -0.26783204, w: 0.9502523}
+    - Bone: mixamorig:LeftHand
+      Rotation: {x: 0.08489446, y: -0.087481625, z: -0.01932338, w: 0.99235404}
+    - Bone: mixamorig:LeftHandIndex1
+      Rotation: {x: 0.08443672, y: -0.0055255312, z: -0.06508224, w: 0.9942858}
+    - Bone: mixamorig:LeftHandIndex2
+      Rotation: {x: 0.055308253, y: 0.0000005633812, z: 0.000000097006044, w: 0.99846935}
+    - Bone: mixamorig:LeftHandIndex3
+      Rotation: {x: 0.0021256728, y: -0.0000029392613, z: -0.0000006537899, w: 0.99999774}
+    - Bone: mixamorig:LeftHandIndex4
+      Rotation: {x: 0.00000045448544, y: 0.000000093132265, z: 0.00000065937644, w: 1}
+    - Bone: mixamorig:LeftHandMiddle1
+      Rotation: {x: 0.1322189, y: 0.0047614947, z: 0.03566165, w: 0.9905674}
+    - Bone: mixamorig:LeftHandMiddle2
+      Rotation: {x: 0.07286193, y: 0.0000011934022, z: -0.000000072369865, w: 0.99734205}
+    - Bone: mixamorig:LeftHandMiddle3
+      Rotation: {x: -0.037512828, y: -0.0000021976055, z: 0.00000017893989, w: 0.9992962}
+    - Bone: mixamorig:LeftHandMiddle4
+      Rotation: {x: 0.0000009462237, y: -0.00000016205013, z: -0.0000008651986, w: 1}
+    - Bone: mixamorig:LeftHandPinky1
+      Rotation: {x: 0.20018715, y: 0.04481756, z: 0.2138247, w: 0.9550893}
+    - Bone: mixamorig:LeftHandPinky2
+      Rotation: {x: 0.108676314, y: -0.000009256671, z: -0.0000012947562, w: 0.9940772}
+    - Bone: mixamorig:LeftHandPinky3
+      Rotation: {x: -0.0692081, y: 0.000008531234, z: 0.0000010728954, w: 0.9976023}
+    - Bone: mixamorig:LeftHandPinky4
+      Rotation: {x: -0.000000004307367, y: -0.000000003085006, z: -2.3283075e-10, w: 1}
+    - Bone: mixamorig:LeftHandRing1
+      Rotation: {x: 0.13597298, y: 0.01646341, z: 0.11905709, w: 0.983395}
+    - Bone: mixamorig:LeftHandRing2
+      Rotation: {x: 0.09905022, y: -0.000006169618, z: -0.0000007908565, w: 0.99508244}
+    - Bone: mixamorig:LeftHandRing3
+      Rotation: {x: -0.011194907, y: 0.0000059636322, z: 0.00000038512604, w: 0.99993736}
+    - Bone: mixamorig:LeftHandRing4
+      Rotation: {x: 0.0000013830139, y: 0.000000060070306, z: -0.0000004847534, w: 1}
+    - Bone: mixamorig:LeftHandThumb1
+      Rotation: {x: 0.14008886, y: -0.02851172, z: -0.1973892, w: 0.96984524}
+    - Bone: mixamorig:LeftHandThumb2
+      Rotation: {x: 0.06491925, y: 0.00000021279045, z: -0.00000012226117, w: 0.99789053}
+    - Bone: mixamorig:LeftHandThumb3
+      Rotation: {x: -0.12693392, y: -0.0000002647747, z: -0.000000020186723, w: 0.9919112}
+    - Bone: mixamorig:LeftHandThumb4
+      Rotation: {x: 0.00000001862645, y: 0.000000059604645, z: 0.000000040978193, w: 1}
+    - Bone: mixamorig:RightShoulder
+      Rotation: {x: -0.5765095, y: -0.39335427, z: 0.61349463, w: -0.3695045}
+    - Bone: mixamorig:RightArm
+      Rotation: {x: 0.13116331, y: -0.03024508, z: 0.6412216, w: 0.75545776}
+    - Bone: mixamorig:RightForeArm
+      Rotation: {x: -0.04231426, y: -0.14164884, z: 0.28308353, w: 0.9476333}
+    - Bone: mixamorig:RightHand
+      Rotation: {x: 0.08158124, y: -0.32855466, z: -0.12993221, w: 0.931941}
+    - Bone: mixamorig:RightHandIndex1
+      Rotation: {x: 0.5541063, y: -0.0075538806, z: -0.0113497265, w: 0.8323343}
+    - Bone: mixamorig:RightHandIndex2
+      Rotation: {x: 0.57974774, y: -0.000003468688, z: 0.0000018331074, w: 0.81479603}
+    - Bone: mixamorig:RightHandIndex3
+      Rotation: {x: 0.23480703, y: 0.0000010881129, z: -0.0000006663651, w: 0.972042}
+    - Bone: mixamorig:RightHandIndex4
+      Rotation: {x: -0.0000027929495, y: 0.00000014039688, z: 0.000000084488434, w: 1}
+    - Bone: mixamorig:RightHandMiddle1
+      Rotation: {x: 0.6314943, y: -0.020546338, z: -0.025204064, w: 0.7746984}
+    - Bone: mixamorig:RightHandMiddle2
+      Rotation: {x: 0.6683763, y: 0.00000051616786, z: -0.00000015221516, w: 0.7438233}
+    - Bone: mixamorig:RightHandMiddle3
+      Rotation: {x: 0.41011387, y: -0.0000005416077, z: -0.000000050981644, w: 0.91203433}
+    - Bone: mixamorig:RightHandMiddle4
+      Rotation: {x: -0.00000008796633, y: 0.00000037671998, z: 0.000000037485734, w: 1}
+    - Bone: mixamorig:RightHandPinky1
+      Rotation: {x: 0.7173936, y: -0.15822208, z: -0.14612357, w: 0.6625407}
+    - Bone: mixamorig:RightHandPinky2
+      Rotation: {x: 0.7346357, y: -0.0000009875646, z: 0.0000005971027, w: 0.6784618}
+    - Bone: mixamorig:RightHandPinky3
+      Rotation: {x: 0.32387626, y: 0.00000066051973, z: -0.00000007678175, w: 0.94609946}
+    - Bone: mixamorig:RightHandPinky4
+      Rotation: {x: -0.00000007543713, y: -0.000000048428774, z: -0.0000002644956, w: 1}
+    - Bone: mixamorig:RightHandRing1
+      Rotation: {x: 0.7283461, y: -0.08515512, z: -0.078954205, w: 0.67529756}
+    - Bone: mixamorig:RightHandRing2
+      Rotation: {x: 0.6285323, y: -0.0000043271257, z: 0.0000031806094, w: 0.7777836}
+    - Bone: mixamorig:RightHandRing3
+      Rotation: {x: 0.37766722, y: 0.0000015192791, z: -0.00000038472322, w: 0.9259414}
+    - Bone: mixamorig:RightHandRing4
+      Rotation: {x: -0.0000016321427, y: -0.0000011981464, z: -0.00000016856937, w: 1}
+    - Bone: mixamorig:RightHandThumb1
+      Rotation: {x: -0.0019324104, y: 0.03465893, z: 0.06660561, w: 0.9971754}
+    - Bone: mixamorig:RightHandThumb2
+      Rotation: {x: 0.07015974, y: -0.0000002643321, z: -0.00000017151682, w: 0.99753577}
+    - Bone: mixamorig:RightHandThumb3
+      Rotation: {x: -0.07917174, y: 0.0000015468354, z: -0.00000017193217, w: 0.99686104}
+    - Bone: mixamorig:RightHandThumb4
+      Rotation: {x: -0.0000005019829, y: 0.00000013824321, z: 0.00000083843787, w: 1}
+  - Name: aim
+    Bones:
+    - Bone: ArmPoses
+      Rotation: {x: -0.7071069, y: 0, z: -0, w: 0.70710677}
+    - Bone: mixamorig:Hips
+      Rotation: {x: 0.7071069, y: 0, z: 0, w: 0.70710677}
+    - Bone: mixamorig:Spine
+      Rotation: {x: -0.06472967, y: 0, z: 0, w: 0.99790287}
+    - Bone: mixamorig:Spine1
+      Rotation: {x: 0.00000007450581, y: 0, z: 0, w: 1}
+    - Bone: mixamorig:Spine2
+      Rotation: {x: -0.000000007450581, y: 0, z: 0, w: 1}
+    - Bone: mixamorig:LeftShoulder
+      Rotation: {x: 0.57808536, y: -0.39228263, z: 0.6122399, w: 0.37026218}
+    - Bone: mixamorig:LeftArm
+      Rotation: {x: 0.04536888, y: 0.05634298, z: -0.76541144, w: 0.63946265}
+    - Bone: mixamorig:LeftForeArm
+      Rotation: {x: -0.0005312029, y: 0.15901662, z: -0.0032981315, w: 0.9872703}
+    - Bone: mixamorig:LeftHand
+      Rotation: {x: 0.025203701, y: -0.55121034, z: -0.018462155, w: 0.8337812}
+    - Bone: mixamorig:LeftHandIndex1
+      Rotation: {x: 0.08443678, y: -0.005525483, z: -0.06508221, w: 0.99428576}
+    - Bone: mixamorig:LeftHandIndex2
+      Rotation: {x: 0.055308275, y: 0.0000005524214, z: 0.00000009202166, w: 0.99846935}
+    - Bone: mixamorig:LeftHandIndex3
+      Rotation: {x: 0.0021256602, y: -0.0000029441499, z: -0.00000065658384, w: 0.99999774}
+    - Bone: mixamorig:LeftHandIndex4
+      Rotation: {x: 0.00000045821074, y: 0.00000006984919, z: 0.00000065099454, w: 1}
+    - Bone: mixamorig:LeftHandMiddle1
+      Rotation: {x: 0.13221897, y: 0.004761552, z: 0.03566162, w: 0.9905674}
+    - Bone: mixamorig:LeftHandMiddle2
+      Rotation: {x: 0.07286193, y: 0.0000011817151, z: -0.00000006058058, w: 0.99734205}
+    - Bone: mixamorig:LeftHandMiddle3
+      Rotation: {x: -0.037512813, y: -0.0000021950134, z: 0.00000018919165, w: 0.9992962}
+    - Bone: mixamorig:LeftHandMiddle4
+      Rotation: {x: 0.000000943197, y: -0.00000018134598, z: -0.000000850996, w: 1}
+    - Bone: mixamorig:LeftHandPinky1
+      Rotation: {x: 0.20018716, y: 0.044817574, z: 0.21382469, w: 0.9550893}
+    - Bone: mixamorig:LeftHandPinky2
+      Rotation: {x: 0.1086763, y: -0.000009246922, z: -0.000001267587, w: 0.9940772}
+    - Bone: mixamorig:LeftHandPinky3
+      Rotation: {x: -0.0692081, y: 0.000008526215, z: 0.00000106426, w: 0.9976023}
+    - Bone: mixamorig:LeftHandPinky4
+      Rotation: {x: 0.0000000037252907, y: -5.527313e-24, z: -0.000000010244548, w: 1}
+    - Bone: mixamorig:LeftHandRing1
+      Rotation: {x: 0.13597308, y: 0.01646347, z: 0.11905711, w: 0.983395}
+    - Bone: mixamorig:LeftHandRing2
+      Rotation: {x: 0.099050224, y: -0.000006188688, z: -0.00000077968394, w: 0.99508244}
+    - Bone: mixamorig:LeftHandRing3
+      Rotation: {x: -0.011194903, y: 0.0000059608383, z: 0.00000038093484, w: 0.99993736}
+    - Bone: mixamorig:LeftHandRing4
+      Rotation: {x: 0.0000013932586, y: 0.00000004656613, z: -0.0000004824251, w: 1}
+    - Bone: mixamorig:LeftHandThumb1
+      Rotation: {x: 0.14008889, y: -0.028511675, z: -0.19738913, w: 0.96984524}
+    - Bone: mixamorig:LeftHandThumb2
+      Rotation: {x: 0.06491924, y: 0.00000022282335, z: -0.00000014932662, w: 0.99789053}
+    - Bone: mixamorig:LeftHandThumb3
+      Rotation: {x: -0.12693395, y: -0.00000025632443, z: -0.0000000953001, w: 0.9919112}
+    - Bone: mixamorig:LeftHandThumb4
+      Rotation: {x: 0.00000003352761, y: 0.00000007729978, z: 0.000000057742007, w: 1}
+    - Bone: mixamorig:RightShoulder
+      Rotation: {x: -0.5765095, y: -0.39335427, z: 0.61349463, w: -0.3695045}
+    - Bone: mixamorig:RightArm
+      Rotation: {x: -0.15260997, y: -0.25128454, z: 0.24778946, w: 0.9231287}
+    - Bone: mixamorig:RightForeArm
+      Rotation: {x: -0.119736515, y: -0.08670627, z: 0.80104154, w: 0.5800669}
+    - Bone: mixamorig:RightHand
+      Rotation: {x: -0.19791533, y: -0.71966445, z: -0.08092899, w: 0.66057795}
+    - Bone: mixamorig:RightHandIndex1
+      Rotation: {x: 0.5541065, y: -0.0075537693, z: -0.01134965, w: 0.83233416}
+    - Bone: mixamorig:RightHandIndex2
+      Rotation: {x: 0.54365504, y: -0.0000035624685, z: 0.0000016422532, w: 0.8393088}
+    - Bone: mixamorig:RightHandIndex3
+      Rotation: {x: 0.2769835, y: 0.0000010850694, z: -0.00000069397913, w: 0.96087474}
+    - Bone: mixamorig:RightHandIndex4
+      Rotation: {x: -0.000002797693, y: 0.00000018253922, z: 0.000000082887716, w: 1}
+    - Bone: mixamorig:RightHandMiddle1
+      Rotation: {x: 0.5615721, y: -0.018271307, z: -0.02689884, w: 0.8267886}
+    - Bone: mixamorig:RightHandMiddle2
+      Rotation: {x: 0.56556994, y: 0.00000050366157, z: -0.00000007679149, w: 0.82470036}
+    - Bone: mixamorig:RightHandMiddle3
+      Rotation: {x: 0.36994112, y: -0.00000053179474, z: -0.000000093226916, w: 0.9290552}
+    - Bone: mixamorig:RightHandMiddle4
+      Rotation: {x: -0.000000036321584, y: 0.00000043958428, z: 0.00000001862645, w: 1}
+    - Bone: mixamorig:RightHandPinky1
+      Rotation: {x: 0.59144604, y: -0.13044408, z: -0.1713785, w: 0.7770491}
+    - Bone: mixamorig:RightHandPinky2
+      Rotation: {x: 0.6397938, y: -0.0000010359352, z: 0.0000005016842, w: 0.7685466}
+    - Bone: mixamorig:RightHandPinky3
+      Rotation: {x: 0.28229958, y: 0.00000069267224, z: -0.000000047569664, w: 0.9593263}
+    - Bone: mixamorig:RightHandPinky4
+      Rotation: {x: 0.000000012572855, y: -0.000000012107194, z: -0.0000002514571, w: 1}
+    - Bone: mixamorig:RightHandRing1
+      Rotation: {x: 0.6339711, y: -0.07412091, z: -0.08939369, w: 0.7645885}
+    - Bone: mixamorig:RightHandRing2
+      Rotation: {x: 0.5216339, y: -0.000004723304, z: 0.0000025849167, w: 0.85316944}
+    - Bone: mixamorig:RightHandRing3
+      Rotation: {x: 0.3369187, y: 0.0000015420925, z: -0.00000032048618, w: 0.94153374}
+    - Bone: mixamorig:RightHandRing4
+      Rotation: {x: -0.0000015855768, y: -0.0000011506489, z: -0.00000021979214, w: 1}
+    - Bone: mixamorig:RightHandThumb1
+      Rotation: {x: -0.13207327, y: 0.025668627, z: 0.07055973, w: 0.9883922}
+    - Bone: mixamorig:RightHandThumb2
+      Rotation: {x: 0.32595038, y: -0.0000002581023, z: -0.00000009063136, w: 0.9453869}
+    - Bone: mixamorig:RightHandThumb3
+      Rotation: {x: 0.10381747, y: 0.0000015300488, z: -0.00000045929556, w: 0.99459636}
+    - Bone: mixamorig:RightHandThumb4
+      Rotation: {x: -0.00000052014366, y: 0.00000016391279, z: 0.0000008489006, w: 1}
+  - Name: push_far
+    Bones:
+    - Bone: ArmPoses
+      Rotation: {x: -0.7071069, y: 0, z: -0, w: 0.70710677}
+    - Bone: mixamorig:Hips
+      Rotation: {x: 0.7071069, y: 0, z: 0, w: 0.70710677}
+    - Bone: mixamorig:Spine
+      Rotation: {x: -0.06472967, y: 0, z: 0, w: 0.99790287}
+    - Bone: mixamorig:Spine1
+      Rotation: {x: 0.00000007450581, y: 0, z: 0, w: 1}
+    - Bone: mixamorig:Spine2
+      Rotation: {x: -0.000000007450581, y: 0, z: 0, w: 1}
+    - Bone: mixamorig:LeftShoulder
+      Rotation: {x: 0.68352723, y: -0.30959713, z: 0.5117031, w: 0.4184497}
+    - Bone: mixamorig:LeftArm
+      Rotation: {x: -0.04521848, y: 0.033708464, z: -0.61621153, w: 0.7855587}
+    - Bone: mixamorig:LeftForeArm
+      Rotation: {x: -0.000505211, y: 0.15901682, z: -0.0031366765, w: 0.9872708}
+    - Bone: mixamorig:LeftHand
+      Rotation: {x: -0.49984866, y: -0.23340496, z: -0.1709391, w: 0.8163659}
+    - Bone: mixamorig:LeftHandIndex1
+      Rotation: {x: 0.119022116, y: -0.0043085264, z: -0.13421288, w: 0.98376936}
+    - Bone: mixamorig:LeftHandIndex2
+      Rotation: {x: 0.12482331, y: 0.0000005585052, z: 0.000000054442516, w: 0.99217904}
+    - Bone: mixamorig:LeftHandIndex3
+      Rotation: {x: 0.071876794, y: -0.000002980491, z: -0.0000004715375, w: 0.9974135}
+    - Bone: mixamorig:LeftHandIndex4
+      Rotation: {x: 0.00000046705833, y: 0.00000006239863, z: 0.0000006482006, w: 1}
+    - Bone: mixamorig:LeftHandMiddle1
+      Rotation: {x: 0.16670883, y: 0.006003282, z: 0.03547381, w: 0.9853496}
+    - Bone: mixamorig:LeftHandMiddle2
+      Rotation: {x: 0.14225556, y: 0.0000011855236, z: -0.0000001411338, w: 0.98982996}
+    - Bone: mixamorig:LeftHandMiddle3
+      Rotation: {x: 0.032286, y: -0.0000021804312, z: 0.00000036247346, w: 0.9994787}
+    - Bone: mixamorig:LeftHandMiddle4
+      Rotation: {x: 0.0000009001234, y: -0.00000017788263, z: -0.0000008605422, w: 1}
+    - Bone: mixamorig:LeftHandPinky1
+      Rotation: {x: 0.23632105, y: 0.028539443, z: 0.3438801, w: 0.9083415}
+    - Bone: mixamorig:LeftHandPinky2
+      Rotation: {x: 0.17775494, y: -0.000009280341, z: -0.00000063029836, w: 0.98407483}
+    - Bone: mixamorig:LeftHandPinky3
+      Rotation: {x: 0.0005497487, y: 0.0000085625825, z: 0.0000004768373, w: 0.9999999}
+    - Bone: mixamorig:LeftHandPinky4
+      Rotation: {x: -0.000000022351744, y: -0.000000011175871, z: -0.000000014901161, w: 1}
+    - Bone: mixamorig:LeftHandRing1
+      Rotation: {x: 0.1706535, y: 0.01347315, z: 0.18700908, w: 0.967328}
+    - Bone: mixamorig:LeftHandRing2
+      Rotation: {x: 0.16822243, y: -0.000006220476, z: -0.00000034957102, w: 0.98574907}
+    - Bone: mixamorig:LeftHandRing3
+      Rotation: {x: 0.05858449, y: 0.0000059571917, z: -0.00000004198164, w: 0.9982825}
+    - Bone: mixamorig:LeftHandRing4
+      Rotation: {x: 0.0000013839455, y: 0.00000005075708, z: -0.000000490807, w: 1}
+    - Bone: mixamorig:LeftHandThumb1
+      Rotation: {x: 0.14008898, y: -0.028511608, z: -0.19738911, w: 0.96984524}
+    - Bone: mixamorig:LeftHandThumb2
+      Rotation: {x: 0.06491922, y: 0.00000023892258, z: -0.00000012132787, w: 0.99789053}
+    - Bone: mixamorig:LeftHandThumb3
+      Rotation: {x: -0.12693396, y: -0.00000026101904, z: -0.000000073235555, w: 0.9919112}
+    - Bone: mixamorig:LeftHandThumb4
+      Rotation: {x: 0.000000027939675, y: 0.00000006519258, z: 0.000000052154064, w: 1}
+    - Bone: mixamorig:RightShoulder
+      Rotation: {x: 0.68221486, y: 0.3108191, z: -0.5131926, w: 0.41786093}
+    - Bone: mixamorig:RightArm
+      Rotation: {x: -0.0115041705, y: -0.07122869, z: 0.6223273, w: 0.77942467}
+    - Bone: mixamorig:RightForeArm
+      Rotation: {x: -0.00043051425, y: -0.14783329, z: 0.0028809325, w: 0.989008}
+    - Bone: mixamorig:RightHand
+      Rotation: {x: -0.49455675, y: 0.26695874, z: 0.18759115, w: 0.8055782}
+    - Bone: mixamorig:RightHandIndex1
+      Rotation: {x: 0.14138493, y: -0.0069779954, z: 0.056103647, w: 0.988339}
+    - Bone: mixamorig:RightHandIndex2
+      Rotation: {x: 0.12070517, y: -0.0000039300453, z: -0.000000061450876, w: 0.9926884}
+    - Bone: mixamorig:RightHandIndex3
+      Rotation: {x: -0.042220026, y: 0.0000012434931, z: -0.00000030294999, w: 0.9991084}
+    - Bone: mixamorig:RightHandIndex4
+      Rotation: {x: -0.0000027655624, y: 0.00000019185245, z: 0.00000010803342, w: 1}
+    - Bone: mixamorig:RightHandMiddle1
+      Rotation: {x: 0.15092479, y: -0.0049111866, z: -0.03214464, w: 0.9880103}
+    - Bone: mixamorig:RightHandMiddle2
+      Rotation: {x: 0.14680609, y: 0.00000053101945, z: 0.000000138404, w: 0.9891653}
+    - Bone: mixamorig:RightHandMiddle3
+      Rotation: {x: 0.056030374, y: -0.0000004309482, z: -0.0000002238692, w: 0.9984291}
+    - Bone: mixamorig:RightHandMiddle4
+      Rotation: {x: -0.000000038882717, y: 0.00000043213367, z: 0.0000000139698395, w: 1}
+    - Bone: mixamorig:RightHandPinky1
+      Rotation: {x: 0.20141827, y: -0.025139693, z: -0.3434468, w: 0.91697496}
+    - Bone: mixamorig:RightHandPinky2
+      Rotation: {x: 0.23813426, y: -0.0000011315117, z: -0.00000003452071, w: 0.97123224}
+    - Bone: mixamorig:RightHandPinky3
+      Rotation: {x: -0.036687355, y: 0.00000071946545, z: 0.00000014165641, w: 0.9993268}
+    - Bone: mixamorig:RightHandPinky4
+      Rotation: {x: 0.000000007450581, y: -0.000000024214387, z: -0.00000024214387, w: 1}
+    - Bone: mixamorig:RightHandRing1
+      Rotation: {x: 0.24388649, y: -0.016119402, z: -0.18051834, w: 0.9527186}
+    - Bone: mixamorig:RightHandRing2
+      Rotation: {x: 0.09483663, y: -0.000005374673, z: 0.00000025727337, w: 0.9954929}
+    - Bone: mixamorig:RightHandRing3
+      Rotation: {x: 0.020754904, y: 0.0000015789317, z: 0.00000019748292, w: 0.9997846}
+    - Bone: mixamorig:RightHandRing4
+      Rotation: {x: -0.0000016093254, y: -0.0000011185184, z: -0.00000019557775, w: 1}
+    - Bone: mixamorig:RightHandThumb1
+      Rotation: {x: 0.13276455, y: 0.02594893, z: 0.19006251, w: 0.9724076}
+    - Bone: mixamorig:RightHandThumb2
+      Rotation: {x: 0.07015974, y: -0.00000025021103, z: -0.0000001755212, w: 0.99753577}
+    - Bone: mixamorig:RightHandThumb3
+      Rotation: {x: -0.07917174, y: 0.0000015433903, z: -0.00000014013834, w: 0.99686104}
+    - Bone: mixamorig:RightHandThumb4
+      Rotation: {x: -0.00000050524255, y: 0.00000015087427, z: 0.0000008400531, w: 1}
+  - Name: push_pulled
+    Bones:
+    - Bone: ArmPoses
+      Rotation: {x: -0.7071069, y: 0, z: -0, w: 0.70710677}
+    - Bone: mixamorig:Hips
+      Rotation: {x: 0.7071069, y: 0, z: 0, w: 0.70710677}
+    - Bone: mixamorig:Spine
+      Rotation: {x: -0.06472967, y: 0, z: 0, w: 0.99790287}
+    - Bone: mixamorig:Spine1
+      Rotation: {x: 0.00000007450581, y: 0, z: 0, w: 1}
+    - Bone: mixamorig:Spine2
+      Rotation: {x: -0.000000007450581, y: 0, z: 0, w: 1}
+    - Bone: mixamorig:LeftShoulder
+      Rotation: {x: 0.51855624, y: -0.42929766, z: 0.6557031, w: 0.34184268}
+    - Bone: mixamorig:LeftArm
+      Rotation: {x: 0.11379958, y: -0.10545728, z: -0.59204787, w: 0.7908273}
+    - Bone: mixamorig:LeftForeArm
+      Rotation: {x: -0.074793845, y: 0.14032997, z: -0.4643644, w: 0.87125146}
+    - Bone: mixamorig:LeftHand
+      Rotation: {x: -0.5374821, y: -0.3337972, z: -0.06750858, w: 0.77145}
+    - Bone: mixamorig:LeftHandIndex1
+      Rotation: {x: 0.11902211, y: -0.0043085245, z: -0.13421288, w: 0.98376936}
+    - Bone: mixamorig:LeftHandIndex2
+      Rotation: {x: 0.12482329, y: 0.0000005641371, z: 0.000000058197166, w: 0.99217904}
+    - Bone: mixamorig:LeftHandIndex3
+      Rotation: {x: 0.071876846, y: -0.0000029823582, z: -0.00000045753146, w: 0.9974135}
+    - Bone: mixamorig:LeftHandIndex4
+      Rotation: {x: 0.00000045355412, y: 0.00000006519258, z: 0.0000006575138, w: 1}
+    - Bone: mixamorig:LeftHandMiddle1
+      Rotation: {x: 0.16670883, y: 0.0060032886, z: 0.0354738, w: 0.98534954}
+    - Bone: mixamorig:LeftHandMiddle2
+      Rotation: {x: 0.14225556, y: 0.0000011855235, z: -0.00000013925204, w: 0.98983}
+    - Bone: mixamorig:LeftHandMiddle3
+      Rotation: {x: 0.032286018, y: -0.0000021916132, z: 0.00000036154174, w: 0.9994787}
+    - Bone: mixamorig:LeftHandMiddle4
+      Rotation: {x: 0.00000088568777, y: -0.00000017136334, z: -0.00000086240476, w: 1}
+    - Bone: mixamorig:LeftHandPinky1
+      Rotation: {x: 0.23632106, y: 0.02853946, z: 0.3438801, w: 0.9083415}
+    - Bone: mixamorig:LeftHandPinky2
+      Rotation: {x: 0.17775491, y: -0.000009283654, z: -0.00000061137047, w: 0.98407483}
+    - Bone: mixamorig:LeftHandPinky3
+      Rotation: {x: 0.0005497152, y: 0.000008576552, z: 0.0000004814939, w: 0.9999999}
+    - Bone: mixamorig:LeftHandPinky4
+      Rotation: {x: -0.000000007450582, y: 0.000000010244549, z: -0.000000011175871, w: 1}
+    - Bone: mixamorig:LeftHandRing1
+      Rotation: {x: 0.17065355, y: 0.013473165, z: 0.18700911, w: 0.967328}
+    - Bone: mixamorig:LeftHandRing2
+      Rotation: {x: 0.16822243, y: -0.000006209139, z: -0.0000003642152, w: 0.98574907}
+    - Bone: mixamorig:LeftHandRing3
+      Rotation: {x: 0.058584504, y: 0.0000059604604, z: -0.00000002892077, w: 0.9982825}
+    - Bone: mixamorig:LeftHandRing4
+      Rotation: {x: 0.0000013932585, y: 0.000000054016702, z: -0.0000004731118, w: 1}
+    - Bone: mixamorig:LeftHandThumb1
+      Rotation: {x: 0.14008896, y: -0.028511597, z: -0.19738911, w: 0.96984524}
+    - Bone: mixamorig:LeftHandThumb2
+      Rotation: {x: 0.06491922, y: 0.00000023425615, z: -0.00000011199497, w: 0.99789053}
+    - Bone: mixamorig:LeftHandThumb3
+      Rotation: {x: -0.12693395, y: -0.00000026195792, z: -0.000000063376916, w: 0.9919112}
+    - Bone: mixamorig:LeftHandThumb4
+      Rotation: {x: 0.000000033527613, y: 0.00000006239862, z: 0.00000005075708, w: 1}
+    - Bone: mixamorig:RightShoulder
+      Rotation: {x: -0.51686525, y: -0.4302832, z: 0.6568247, w: -0.34101024}
+    - Bone: mixamorig:RightArm
+      Rotation: {x: 0.11357743, y: 0.1007698, z: 0.6004706, w: 0.78509915}
+    - Bone: mixamorig:RightForeArm
+      Rotation: {x: -0.06814325, y: -0.13119197, z: 0.4558808, w: 0.87767756}
+    - Bone: mixamorig:RightHand
+      Rotation: {x: -0.54320216, y: 0.32882994, z: 0.06312342, w: 0.7699466}
+    - Bone: mixamorig:RightHandIndex1
+      Rotation: {x: 0.14138494, y: -0.0069779996, z: 0.05610365, w: 0.988339}
+    - Bone: mixamorig:RightHandIndex2
+      Rotation: {x: 0.120705135, y: -0.000003917145, z: -0.000000056760022, w: 0.9926884}
+    - Bone: mixamorig:RightHandIndex3
+      Rotation: {x: -0.042220052, y: 0.000001252815, z: -0.00000030201792, w: 0.9991084}
+    - Bone: mixamorig:RightHandIndex4
+      Rotation: {x: -0.0000027476344, y: 0.00000019185245, z: 0.00000010244549, w: 1}
+    - Bone: mixamorig:RightHandMiddle1
+      Rotation: {x: 0.15092479, y: -0.0049111876, z: -0.032144632, w: 0.9880103}
+    - Bone: mixamorig:RightHandMiddle2
+      Rotation: {x: 0.14680609, y: 0.0000005460838, z: 0.00000015158531, w: 0.9891653}
+    - Bone: mixamorig:RightHandMiddle3
+      Rotation: {x: 0.05603038, y: -0.00000045146953, z: -0.00000023319704, w: 0.9984291}
+    - Bone: mixamorig:RightHandMiddle4
+      Rotation: {x: -0.000000043772168, y: 0.0000004395843, z: 0.000000022351745, w: 1}
+    - Bone: mixamorig:RightHandPinky1
+      Rotation: {x: 0.20141828, y: -0.025139684, z: -0.3434468, w: 0.91697496}
+    - Bone: mixamorig:RightHandPinky2
+      Rotation: {x: 0.23813428, y: -0.0000011454158, z: -0.000000056575576, w: 0.97123224}
+    - Bone: mixamorig:RightHandPinky3
+      Rotation: {x: -0.036687367, y: 0.00000069523475, z: 0.00000016169335, w: 0.9993268}
+    - Bone: mixamorig:RightHandPinky4
+      Rotation: {x: 0.000000007450581, y: -0.00000004377216, z: -0.00000024400651, w: 1}
+    - Bone: mixamorig:RightHandRing1
+      Rotation: {x: 0.24388649, y: -0.016119404, z: -0.18051833, w: 0.9527186}
+    - Bone: mixamorig:RightHandRing2
+      Rotation: {x: 0.09483663, y: -0.000005351284, z: 0.00000027832294, w: 0.9954929}
+    - Bone: mixamorig:RightHandRing3
+      Rotation: {x: 0.020754881, y: 0.0000015798635, z: 0.00000020679819, w: 0.9997846}
+    - Bone: mixamorig:RightHandRing4
+      Rotation: {x: -0.0000016242266, y: -0.0000011213125, z: -0.00000017974526, w: 1}
+    - Bone: mixamorig:RightHandThumb1
+      Rotation: {x: 0.13276458, y: 0.025948938, z: 0.19006252, w: 0.9724076}
+    - Bone: mixamorig:RightHandThumb2
+      Rotation: {x: 0.07015974, y: -0.0000002492774, z: -0.00000017178668, w: 0.99753577}
+    - Bone: mixamorig:RightHandThumb3
+      Rotation: {x: -0.07917173, y: 0.000001546193, z: -0.00000015415215, w: 0.99686104}
+    - Bone: mixamorig:RightHandThumb4
+      Rotation: {x: -0.0000004931353, y: 0.00000014714897, z: 0.00000084936624, w: 1}
+  - Name: aim_start
+    Bones:
+    - Bone: ArmPoses
+      Rotation: {x: -0.7071069, y: 0, z: -0, w: 0.70710677}
+    - Bone: mixamorig:Hips
+      Rotation: {x: 0.7071069, y: 0, z: 0, w: 0.70710677}
+    - Bone: mixamorig:Spine
+      Rotation: {x: -0.06472967, y: 0, z: 0, w: 0.99790287}
+    - Bone: mixamorig:Spine1
+      Rotation: {x: 0.00000007450581, y: 0, z: 0, w: 1}
+    - Bone: mixamorig:Spine2
+      Rotation: {x: -0.000000007450581, y: 0, z: 0, w: 1}
+    - Bone: mixamorig:LeftShoulder
+      Rotation: {x: 0.57808536, y: -0.39228263, z: 0.6122399, w: 0.37026218}
+    - Bone: mixamorig:LeftArm
+      Rotation: {x: 0.18292947, y: 0.028829422, z: -0.64469767, w: 0.74166745}
+    - Bone: mixamorig:LeftForeArm
+      Rotation: {x: -0.047657803, y: 0.15170772, z: -0.29589418, w: 0.94189185}
+    - Bone: mixamorig:LeftHand
+      Rotation: {x: 0.07765704, y: -0.6224218, z: 0.0841145, w: 0.77426434}
+    - Bone: mixamorig:LeftHandIndex1
+      Rotation: {x: 0.08443677, y: -0.00552549, z: -0.065082215, w: 0.9942858}
+    - Bone: mixamorig:LeftHandIndex2
+      Rotation: {x: 0.055308282, y: 0.00000055102225, z: 0.000000085463256, w: 0.99846935}
+    - Bone: mixamorig:LeftHandIndex3
+      Rotation: {x: 0.0021256623, y: -0.0000029578873, z: -0.0000006537899, w: 0.99999774}
+    - Bone: mixamorig:LeftHandIndex4
+      Rotation: {x: 0.000000461936, y: 0.000000071944655, z: 0.00000065378845, w: 1}
+    - Bone: mixamorig:LeftHandMiddle1
+      Rotation: {x: 0.13221896, y: 0.0047615375, z: 0.03566162, w: 0.9905674}
+    - Bone: mixamorig:LeftHandMiddle2
+      Rotation: {x: 0.072861925, y: 0.0000011872304, z: -0.000000059063147, w: 0.99734205}
+    - Bone: mixamorig:LeftHandMiddle3
+      Rotation: {x: -0.037512813, y: -0.0000022074207, z: 0.00000018849265, w: 0.9992962}
+    - Bone: mixamorig:LeftHandMiddle4
+      Rotation: {x: 0.00000094179995, y: -0.00000017113054, z: -0.00000085169444, w: 1}
+    - Bone: mixamorig:LeftHandPinky1
+      Rotation: {x: 0.20018715, y: 0.044817563, z: 0.21382466, w: 0.9550893}
+    - Bone: mixamorig:LeftHandPinky2
+      Rotation: {x: 0.108676314, y: -0.000009254416, z: -0.000001282577, w: 0.9940772}
+    - Bone: mixamorig:LeftHandPinky3
+      Rotation: {x: -0.069208115, y: 0.000008518748, z: 0.0000010698612, w: 0.9976023}
+    - Bone: mixamorig:LeftHandPinky4
+      Rotation: {x: -0.0000000037252907, y: 0.0000000055879363, z: -0.00000001396984, w: 1}
+    - Bone: mixamorig:LeftHandRing1
+      Rotation: {x: 0.1359731, y: 0.016463451, z: 0.11905711, w: 0.983395}
+    - Bone: mixamorig:LeftHandRing2
+      Rotation: {x: 0.09905022, y: -0.0000061785095, z: -0.00000078459766, w: 0.99508244}
+    - Bone: mixamorig:LeftHandRing3
+      Rotation: {x: -0.0111949, y: 0.000005958976, z: 0.00000037627797, w: 0.99993736}
+    - Bone: mixamorig:LeftHandRing4
+      Rotation: {x: 0.0000013820827, y: 0.000000048428774, z: -0.00000048708176, w: 1}
+    - Bone: mixamorig:LeftHandThumb1
+      Rotation: {x: 0.14008892, y: -0.028511688, z: -0.19738917, w: 0.96984524}
+    - Bone: mixamorig:LeftHandThumb2
+      Rotation: {x: 0.06491924, y: 0.0000002358894, z: -0.00000016799244, w: 0.99789053}
+    - Bone: mixamorig:LeftHandThumb3
+      Rotation: {x: -0.12693395, y: -0.0000002553855, z: -0.00000008872768, w: 0.9919112}
+    - Bone: mixamorig:LeftHandThumb4
+      Rotation: {x: 0.000000026077032, y: 0.000000063329935, z: 0.00000005913898, w: 1}
+    - Bone: mixamorig:RightShoulder
+      Rotation: {x: -0.5765095, y: -0.39335427, z: 0.61349463, w: -0.3695045}
+    - Bone: mixamorig:RightArm
+      Rotation: {x: 0.100940034, y: -0.067010134, z: 0.7228499, w: 0.6803006}
+    - Bone: mixamorig:RightForeArm
+      Rotation: {x: -0.008568268, y: -0.14758551, z: 0.057322003, w: 0.9873496}
+    - Bone: mixamorig:RightHand
+      Rotation: {x: 0.09410907, y: -0.32458627, z: 0.04056306, w: 0.9402882}
+    - Bone: mixamorig:RightHandIndex1
+      Rotation: {x: 0.55410635, y: -0.0075537493, z: -0.011349827, w: 0.8323342}
+    - Bone: mixamorig:RightHandIndex2
+      Rotation: {x: 0.54365504, y: -0.0000035448527, z: 0.0000016733226, w: 0.8393088}
+    - Bone: mixamorig:RightHandIndex3
+      Rotation: {x: 0.27698335, y: 0.0000010739233, z: -0.0000006814396, w: 0.96087474}
+    - Bone: mixamorig:RightHandIndex4
+      Rotation: {x: -0.0000028286597, y: 0.00000014994293, z: 0.000000113795984, w: 1}
+    - Bone: mixamorig:RightHandMiddle1
+      Rotation: {x: 0.56157196, y: -0.018271344, z: -0.026899, w: 0.8267887}
+    - Bone: mixamorig:RightHandMiddle2
+      Rotation: {x: 0.56556994, y: 0.00000054248073, z: -0.0000000990949, w: 0.82470036}
+    - Bone: mixamorig:RightHandMiddle3
+      Rotation: {x: 0.36994112, y: -0.00000051425195, z: -0.000000068917764, w: 0.9290552}
+    - Bone: mixamorig:RightHandMiddle4
+      Rotation: {x: -0.0000001306835, y: 0.0000004108297, z: 0.000000029336666, w: 1}
+    - Bone: mixamorig:RightHandPinky1
+      Rotation: {x: 0.591446, y: -0.13044412, z: -0.17137869, w: 0.7770491}
+    - Bone: mixamorig:RightHandPinky2
+      Rotation: {x: 0.6397938, y: -0.000001065113, z: 0.0000004883544, w: 0.7685466}
+    - Bone: mixamorig:RightHandPinky3
+      Rotation: {x: 0.2822995, y: 0.0000006815079, z: -0.00000004756966, w: 0.9593263}
+    - Bone: mixamorig:RightHandPinky4
+      Rotation: {x: -0.000000046915375, y: -0.000000017229468, z: -0.00000024633482, w: 1}
+    - Bone: mixamorig:RightHandRing1
+      Rotation: {x: 0.6339711, y: -0.074120894, z: -0.089393824, w: 0.7645885}
+    - Bone: mixamorig:RightHandRing2
+      Rotation: {x: 0.52163386, y: -0.000004703319, z: 0.0000025932568, w: 0.85316944}
+    - Bone: mixamorig:RightHandRing3
+      Rotation: {x: 0.33691856, y: 0.0000015534182, z: -0.00000031508443, w: 0.9415338}
+    - Bone: mixamorig:RightHandRing4
+      Rotation: {x: -0.000001667688, y: -0.0000011597485, z: -0.0000001737426, w: 1}
+    - Bone: mixamorig:RightHandThumb1
+      Rotation: {x: -0.3833881, y: 0.0065319864, z: 0.074798904, w: 0.9205303}
+    - Bone: mixamorig:RightHandThumb2
+      Rotation: {x: 0.66292304, y: -0.00000046709957, z: 0.00000010200312, w: 0.74868757}
+    - Bone: mixamorig:RightHandThumb3
+      Rotation: {x: 0.36989337, y: 0.0000013042737, z: -0.0000008773682, w: 0.9290742}
+    - Bone: mixamorig:RightHandThumb4
+      Rotation: {x: -0.0000005023321, y: 0.00000011303928, z: 0.0000007990747, w: 1}
+  - Name: aim_release
+    Bones:
+    - Bone: ArmPoses
+      Rotation: {x: -0.7071069, y: 0, z: -0, w: 0.70710677}
+    - Bone: mixamorig:Hips
+      Rotation: {x: 0.7071069, y: 0, z: 0, w: 0.70710677}
+    - Bone: mixamorig:Spine
+      Rotation: {x: -0.06472967, y: 0, z: 0, w: 0.99790287}
+    - Bone: mixamorig:Spine1
+      Rotation: {x: 0.00000007450581, y: 0, z: 0, w: 1}
+    - Bone: mixamorig:Spine2
+      Rotation: {x: -0.000000007450581, y: 0, z: 0, w: 1}
+    - Bone: mixamorig:LeftShoulder
+      Rotation: {x: 0.6436767, y: -0.3439478, z: 0.5539663, w: 0.4006265}
+    - Bone: mixamorig:LeftArm
+      Rotation: {x: 0.33029205, y: -0.17946662, z: -0.16079707, w: 0.9126024}
+    - Bone: mixamorig:LeftForeArm
+      Rotation: {x: -0.12047359, y: 0.10378918, z: -0.7479859, w: 0.64438426}
+    - Bone: mixamorig:LeftHand
+      Rotation: {x: 0.06775074, y: -0.6517981, z: 0.06048161, w: 0.75293493}
+    - Bone: mixamorig:LeftHandIndex1
+      Rotation: {x: 0.0844368, y: -0.005525437, z: -0.06508222, w: 0.99428576}
+    - Bone: mixamorig:LeftHandIndex2
+      Rotation: {x: 0.055308294, y: 0.00000057130967, z: 0.00000007292943, w: 0.99846935}
+    - Bone: mixamorig:LeftHandIndex3
+      Rotation: {x: 0.0021256541, y: -0.0000029401917, z: -0.00000063609474, w: 0.99999774}
+    - Bone: mixamorig:LeftHandIndex4
+      Rotation: {x: 0.00000045448544, y: 0.00000009313227, z: 0.0000006509945, w: 1}
+    - Bone: mixamorig:LeftHandMiddle1
+      Rotation: {x: 0.13221897, y: 0.004761615, z: 0.03566161, w: 0.9905674}
+    - Bone: mixamorig:LeftHandMiddle2
+      Rotation: {x: 0.07286193, y: 0.0000011817297, z: -0.000000064199064, w: 0.99734205}
+    - Bone: mixamorig:LeftHandMiddle3
+      Rotation: {x: -0.037512813, y: -0.0000021964408, z: 0.00000018639574, w: 0.9992962}
+    - Bone: mixamorig:LeftHandMiddle4
+      Rotation: {x: 0.0000009415672, y: -0.00000016903503, z: -0.0000008577481, w: 1}
+    - Bone: mixamorig:LeftHandPinky1
+      Rotation: {x: 0.20018718, y: 0.044817626, z: 0.21382461, w: 0.9550893}
+    - Bone: mixamorig:LeftHandPinky2
+      Rotation: {x: 0.108676314, y: -0.000009257229, z: -0.0000012783611, w: 0.9940772}
+    - Bone: mixamorig:LeftHandPinky3
+      Rotation: {x: -0.06920809, y: 0.00000853275, z: 0.0000010689278, w: 0.9976023}
+    - Bone: mixamorig:LeftHandPinky4
+      Rotation: {x: -0.000000008847565, y: 0.000000002793968, z: -0.000000009313227, w: 1}
+    - Bone: mixamorig:LeftHandRing1
+      Rotation: {x: 0.13597308, y: 0.016463514, z: 0.1190571, w: 0.983395}
+    - Bone: mixamorig:LeftHandRing2
+      Rotation: {x: 0.09905023, y: -0.000006168441, z: -0.0000007833985, w: 0.99508244}
+    - Bone: mixamorig:LeftHandRing3
+      Rotation: {x: -0.011194909, y: 0.0000059659615, z: 0.000000375463, w: 0.99993736}
+    - Bone: mixamorig:LeftHandRing4
+      Rotation: {x: 0.0000013862737, y: 0.000000051921244, z: -0.0000004863832, w: 1}
+    - Bone: mixamorig:LeftHandThumb1
+      Rotation: {x: 0.14008887, y: -0.02851163, z: -0.19738922, w: 0.9698452}
+    - Bone: mixamorig:LeftHandThumb2
+      Rotation: {x: 0.06491923, y: 0.0000002463889, z: -0.000000108261794, w: 0.99789053}
+    - Bone: mixamorig:LeftHandThumb3
+      Rotation: {x: -0.12693395, y: -0.00000024364903, z: -0.000000041781817, w: 0.9919112}
+    - Bone: mixamorig:LeftHandThumb4
+      Rotation: {x: 0.000000024214387, y: 0.00000006146729, z: 0.00000005494802, w: 1}
+    - Bone: mixamorig:RightShoulder
+      Rotation: {x: 0.6422535, y: 0.34511408, z: -0.55536693, w: 0.39996788}
+    - Bone: mixamorig:RightArm
+      Rotation: {x: -0.20264453, y: 0.08127599, z: 0.6624229, w: 0.7166068}
+    - Bone: mixamorig:RightForeArm
+      Rotation: {x: -0.017779231, y: -0.1467611, z: 0.118943684, w: 0.98183376}
+    - Bone: mixamorig:RightHand
+      Rotation: {x: 0.16632564, y: 0.16120572, z: -0.08024997, w: 0.96948874}
+    - Bone: mixamorig:RightHandIndex1
+      Rotation: {x: 0.14138488, y: -0.0069780056, z: 0.056103643, w: 0.988339}
+    - Bone: mixamorig:RightHandIndex2
+      Rotation: {x: 0.08598732, y: -0.0000039100623, z: -0.00000019137804, w: 0.9962962}
+    - Bone: mixamorig:RightHandIndex3
+      Rotation: {x: -0.09445153, y: 0.0000012607829, z: -0.00000023517627, w: 0.9955295}
+    - Bone: mixamorig:RightHandIndex4
+      Rotation: {x: -0.0000027976935, y: 0.00000020376322, z: 0.000000086286505, w: 1}
+    - Bone: mixamorig:RightHandMiddle1
+      Rotation: {x: 0.16814496, y: -0.0054714466, z: -0.03205401, w: 0.9852258}
+    - Bone: mixamorig:RightHandMiddle2
+      Rotation: {x: 0.12086244, y: 0.0000005127265, z: 0.00000015151937, w: 0.9926693}
+    - Bone: mixamorig:RightHandMiddle3
+      Rotation: {x: 0.012426099, y: -0.0000004340299, z: -0.0000002356428, w: 0.9999228}
+    - Bone: mixamorig:RightHandMiddle4
+      Rotation: {x: -0.000000066065695, y: 0.0000004856847, z: 0.0000000088475645, w: 1}
+    - Bone: mixamorig:RightHandPinky1
+      Rotation: {x: 0.24939004, y: -0.04461201, z: -0.32529575, w: 0.91104174}
+    - Bone: mixamorig:RightHandPinky2
+      Rotation: {x: 0.23813428, y: -0.0000011737038, z: -0.0000000536988, w: 0.97123224}
+    - Bone: mixamorig:RightHandPinky3
+      Rotation: {x: -0.062834114, y: 0.0000006662809, z: 0.00000018103431, w: 0.998024}
+    - Bone: mixamorig:RightHandPinky4
+      Rotation: {x: -0.0000000409782, y: 0.000000020489098, z: -0.00000031292439, w: 1}
+    - Bone: mixamorig:RightHandRing1
+      Rotation: {x: 0.27699462, y: -0.024901235, z: -0.16283733, w: 0.9466456}
+    - Bone: mixamorig:RightHandRing2
+      Rotation: {x: 0.077448465, y: -0.0000053740423, z: 0.00000016253843, w: 0.9969964}
+    - Bone: mixamorig:RightHandRing3
+      Rotation: {x: -0.014149762, y: 0.0000015778185, z: 0.0000002505509, w: 0.9998999}
+    - Bone: mixamorig:RightHandRing4
+      Rotation: {x: -0.0000016335399, y: -0.0000011110677, z: -0.00000022351742, w: 1}
+    - Bone: mixamorig:RightHandThumb1
+      Rotation: {x: 0.13525355, y: 0.0025003846, z: 0.3560319, w: 0.92463046}
+    - Bone: mixamorig:RightHandThumb2
+      Rotation: {x: 0.070159726, y: -0.00000024834378, z: -0.00000017085306, w: 0.99753577}
+    - Bone: mixamorig:RightHandThumb3
+      Rotation: {x: -0.07917174, y: 0.0000015546012, z: -0.00000015368498, w: 0.99686104}
+    - Bone: mixamorig:RightHandThumb4
+      Rotation: {x: -0.0000005867333, y: 0.00000014156105, z: 0.00000088568777, w: 1}

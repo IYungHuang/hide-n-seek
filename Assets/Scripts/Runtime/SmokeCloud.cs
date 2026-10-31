@@ -91,6 +91,7 @@ namespace HideNSeek
 
             // Create primary ParticleSystem
             ps = gameObject.AddComponent<ParticleSystem>();
+            ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear); // a new system plays at once; its duration can only change while stopped
             var main = ps.main;
             main.duration = Duration;
             main.loop = false;

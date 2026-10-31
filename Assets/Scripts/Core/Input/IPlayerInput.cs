@@ -42,6 +42,9 @@ namespace HideNSeek.Core
         /// <summary>Use tactical item button (Key F / Gamepad Right Trigger or North/Triangle).</summary>
         public bool UseItem;
 
+        /// <summary>The use button is held (level, not edge): a throwable is aimed while it is down and thrown on release.</summary>
+        public bool UseItemHeld;
+
         /// <summary>Directly select quick slot 1..4 (0 means none).</summary>
         public int SelectSlot;
 
