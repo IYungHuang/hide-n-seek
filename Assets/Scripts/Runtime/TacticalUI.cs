@@ -8,6 +8,64 @@ namespace HideNSeek
     /// </summary>
     public static class TacticalUI
     {
+        private static Font font;
+        private static bool fontTried;
+
+        /// <summary>Cubic 11 bitmap font (OFL 1.1). Null if it fails to load; the game then falls back to the default font.</summary>
+        public static Font Font
+        {
+            get
+            {
+                if (!fontTried)
+                {
+                    fontTried = true;
+                    font = Resources.Load<Font>("Fonts/Cubic11");
+                    if (font == null)
+                    {
+                        Debug.LogWarning("TacticalUI: Fonts/Cubic11 not found; using the default font.");
+                    }
+                    else if (font.material != null && font.material.mainTexture != null)
+                    {
+                        font.material.mainTexture.filterMode = FilterMode.Point;
+                    }
+                }
+                return font;
+            }
+        }
+
+        /// <summary>The bitmap font's native size is 11 px; every text size is a whole multiple of it.</summary>
+        public const int BaseFontSize = 11;
+
+        /// <summary>Filled and empty cells of a character bar.</summary>
+        public const string FilledCell = "■";
+        public const string EmptyCell = "□";
+
+        public static int UnitSize(int units)
+        {
+            return BaseFontSize * Mathf.Max(1, units);
+        }
+
+        /// <summary>Whole-number screen scale (1 at 720p, 2 at 1440p) so the bitmap stays crisp.</summary>
+        public static int Scale
+        {
+            get { return Mathf.Max(1, Mathf.RoundToInt(Screen.height / 720f)); }
+        }
+
+        public static GUIStyle MakeStyle(int units, Color color, TextAnchor anchor = TextAnchor.MiddleLeft, FontStyle style = FontStyle.Normal)
+        {
+            var result = new GUIStyle()
+            {
+                font = Font,
+                fontSize = UnitSize(units) * Scale,
+                fontStyle = style,
+                alignment = anchor,
+                clipping = TextClipping.Overflow,
+                wordWrap = false
+            };
+            result.normal.textColor = color;
+            return result;
+        }
+
         // Tactical Sci-Fi Color Palette
         public static readonly Color BgDark = new Color(0.04f, 0.06f, 0.09f, 0.94f);
         public static readonly Color BgCard = new Color(0.08f, 0.11f, 0.16f, 0.95f);
