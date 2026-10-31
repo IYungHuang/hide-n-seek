@@ -560,5 +560,75 @@ namespace HideNSeek.Tests
             Assert.IsTrue(oni.IsGrabbing);
             Assert.IsFalse(other.IsGrabbing);
         }
+
+        [UnityTest]
+        public IEnumerator TheHeavyOniHoldingAPlayerStaysOutOfTheirView()
+        {
+            // The heavy model's attack swing reached 1.17 m forward at eye height against a 1.0 m hold, straight through the view.
+            GrayboxBootstrap.ArchetypesEnabled = true;
+            try
+            {
+                yield return Load(1);
+            }
+            finally
+            {
+                GrayboxBootstrap.ArchetypesEnabled = false;
+            }
+
+            GrayboxGame game = GrayboxGame.Instance;
+            game.Run.MarkGrabbed();
+            PlayerRig held = game.Players[0];
+            held.Controller.InputSource = new ScriptedPlayerInput();
+            OniController breaker = null;
+            foreach (OniController each in Object.FindObjectsOfType<OniController>())
+            {
+                if (each.Archetype == OniArchetype.Breaker && each.GetComponentInChildren<HeavyOniCharacterView>() != null)
+                {
+                    breaker = each;
+                }
+                else
+                {
+                    each.enabled = false;
+                }
+            }
+
+            if (breaker == null)
+            {
+                Assert.Ignore("no heavy oni model in this scene");
+            }
+
+            // Without a rendering camera (batch mode) the model's Animator would cull and never play the swing.
+            foreach (Animator animator in breaker.GetComponentsInChildren<Animator>())
+            {
+                animator.cullingMode = AnimatorCullingMode.AlwaysAnimate;
+            }
+
+            Vector3 ahead = breaker.transform.forward;
+            Teleport(held.Controller, breaker.transform.position + ahead * 1.0f + new Vector3(0f, -0.9f, 0f));
+            held.transform.rotation = Quaternion.LookRotation(-ahead);
+            Physics.SyncTransforms();
+            Assert.IsTrue(held.Grab.Begin(breaker, 0f));
+            float start = Time.time;
+            float closest = 99f;
+            Mesh baked = new Mesh();
+            while (Time.time - start < 2f && held.Grab.IsHolding)
+            {
+                yield return null;
+                Vector3 eye = held.Camera.transform.position;
+                foreach (SkinnedMeshRenderer skin in breaker.GetComponentsInChildren<SkinnedMeshRenderer>())
+                {
+                    skin.BakeMesh(baked, true);
+                    Matrix4x4 toWorld = skin.transform.localToWorldMatrix;
+                    foreach (Vector3 vertex in baked.vertices)
+                    {
+                        closest = Mathf.Min(closest, Vector3.Distance(toWorld.MultiplyPoint3x4(vertex), eye));
+                    }
+                }
+            }
+
+            Object.Destroy(baked);
+            Debug.Log("Heavy oni closest to the held player's eye: " + closest.ToString("F2") + " m");
+            Assert.Greater(closest, 0.2f, "the heavy oni's body never comes within 0.2 m of the held player's eye");
+        }
     }
 }

@@ -86,7 +86,8 @@ namespace HideNSeek
             nextCatchAt = Time.time + CatchCooldown;
             planar = default;
             pressing = Vector3.zero;
-            TriggerAttack();
+            // No attack swing here: the heavy model's attack sweeps an arm through the 1 m in front of it, straight through the
+            // held player's view (measured 2026-10-31: mesh 1.17 m out at eye height against a 1.0 m hold).
         }
 
         /// <summary>The teammate who last shoved this oni while it held someone, and when.</summary>
