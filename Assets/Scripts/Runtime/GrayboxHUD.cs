@@ -1145,136 +1145,108 @@ namespace HideNSeek
             }
         }
 
+        /// <summary>Every fixed string of the pause screen, so the glyph scan and tests can see them.</summary>
+        internal static readonly string[] PauseLabels =
+        {
+            "繼續", "減少畫面晃動", "螢幕特效", "重來本層", "離開",
+            "PAUSED", "PAUSE", "STANDBY", "OPERATOR", "FLOOR", "操作",
+            "移動", "衝刺", "慢走", "跳躍", "滑行", "蹲伏", "探頭", "道具", "狀態讀數", "地圖"
+        };
+
+        private readonly System.Collections.Generic.List<string> pauseScratch = new System.Collections.Generic.List<string>();
+
+        /// <summary>The pause screen: a standby terminal, not a frozen game. Five entries, each also on its own key.</summary>
         private void DrawPauseOverlay()
         {
-            // Dark Backdrop
-            Color oldColor = GUI.color;
-            GUI.color = new Color(0.02f, 0.04f, 0.07f, 0.95f);
-            GUI.DrawTexture(new Rect(0f, 0f, Screen.width, Screen.height), TacticalUI.WhiteTexture);
-            GUI.color = oldColor;
+            int s = TacticalUI.Scale;
+            Rect screen = new Rect(0f, 0f, Screen.width, Screen.height);
+            Color old = GUI.color;
+            GUI.color = new Color(0.01f, 0.06f, 0.045f, 1f);
+            GUI.DrawTexture(screen, TacticalUI.WhiteTexture);
+            GUI.color = old;
 
-            float centerX = Screen.width * 0.5f;
-            float topY = 40f;
+            Rect body = new Rect(ChromeInset, ChromeInset, Screen.width - ChromeInset * 2f, Screen.height - ChromeInset * 2f);
+            TacticalUI.DrawDeviceFrame(body);
 
-            GUI.Label(new Rect(0f, topY, Screen.width, 52f), "// 任務暫停 · 戰術檔案 TACTICAL DOSSIER //", pauseTitleStyle);
-            GUI.Label(new Rect(0f, topY + 52f, Screen.width, 30f), "滑鼠游標已解鎖 · 隨時按 [Esc] 返回遊戲", pauseTextStyle);
-            GUI.Label(new Rect(0f, topY + 76f, Screen.width, 24f),
-                "減少畫面晃動：" + (PlayerCameraBob.ReduceMotion ? "開" : "關") + " [V]　　螢幕特效：" + (Core.CrtScreen.SimplifiedFx ? "簡化" : "完整") + " [B]", pauseTextStyle);
+            // Faint PAUSED watermark.
+            Color wm = TacticalUI.Phosphor;
+            wm.a = 0.1f;
+            HudText(new Rect(0f, Screen.height * 0.5f - 60f * s, Screen.width, 120f * s), "PAUSED", 6, wm, TextAnchor.MiddleCenter);
 
-            // Two Information Glass Panels: Controls & Status
-            float colWidth = Mathf.Min(480f, Screen.width * 0.44f);
-            float colHeight = 350f;
-            float gap = 24f;
-            float startX = centerX - colWidth - gap * 0.5f;
-            float cardY = topY + 108f;
+            float m = ChromeInset + 12f;
+            float lh = (TacticalUI.UnitSize(2) + 4) * s;
+            bool lampLit = Core.CrtHudRules.RecLit(Time.unscaledTime);
+            HudText(new Rect(m, m, 40f * s, lh), "●", 2, lampLit ? TacticalUI.Danger : TacticalUI.PhosphorDim);
+            HudText(new Rect(m + 14f * s, m, 400f * s, lh), "PAUSE " + Core.CrtHudRules.Timecode(Game.Stats.Seconds), 2, TacticalUI.Phosphor);
+            HudText(new Rect(Screen.width - m - 300f * s, m, 300f * s, lh), "STANDBY", 2, TacticalUI.Phosphor, TextAnchor.MiddleRight);
 
-            // Column 1: Controls Manual
-            Rect col1 = new Rect(startX, cardY, colWidth, colHeight);
-            TacticalUI.DrawGlassPanel(col1, TacticalUI.BgCard, TacticalUI.CyanAccent, 1.5f);
-            GUI.Label(new Rect(col1.x + 16f, col1.y + 14f, col1.width - 32f, 28f), "操作控制指南 CONTROLS", pauseHeaderStyle);
+            int floor = Game.Run != null ? Game.Run.CurrentFloor : 1;
+            string diff = Game.Run != null ? Game.Run.Difficulty.Name : "";
+            float opW = 420f * s;
+            HudText(new Rect(Screen.width - m - opW, Screen.height - m - lh * 2f, opW, lh), "OPERATOR: P1", 2, TacticalUI.Phosphor, TextAnchor.MiddleRight);
+            HudText(new Rect(Screen.width - m - opW, Screen.height - m - lh, opW, lh), "FLOOR " + floor.ToString("00") + " / " + diff, 2, TacticalUI.Phosphor, TextAnchor.MiddleRight);
 
-            string[] controls = new[]
+            // Menu: five entries with a highlight bar on the hovered one.
+            string[] names = { "繼續", "減少畫面晃動", "螢幕特效", "重來本層", "離開" };
+            string[] keys = { "[Esc]", "[V]", "[B]", "[R]", "[Q]" };
+            string[] values =
             {
-                "【 W / A / S / D 】  前後左右移動",
-                "【 Shift 鍵 】  衝刺快跑 (消耗體力)",
-                "【 Ctrl 鍵 】   靜音慢走 (無腳步聲)",
-                "【 Space 空白鍵 】  跳躍 / 滑行 (衝刺中按跳)",
-                "【 1 / 2 / 3 / 4 / 滾輪 】 切換戰術背包欄位",
-                "【 E 鍵 】     窺視門縫 / 拾取收納道具",
-                "【 F 鍵 】     使用當前手持戰術道具",
-                "【 Tab 鍵 】   切換全景俯瞰地圖 (單人/陣亡)"
+                "",
+                PlayerCameraBob.ReduceMotion ? "開" : "關",
+                Core.CrtScreen.SimplifiedFx ? "簡化" : "完整",
+                "",
+                ""
             };
-
-            for (int i = 0; i < controls.Length; i++)
+            float rowH = lh * 1.4f;
+            float menuW = Mathf.Min(520f * s, Screen.width * 0.5f);
+            float menuX = m + 20f * s;
+            float menuY = Screen.height * 0.5f - rowH * 2.5f - 80f * s;
+            Event e = Event.current;
+            for (int i = 0; i < names.Length; i++)
             {
-                GUI.Label(new Rect(col1.x + 18f, col1.y + 50f + i * 35f, col1.width - 36f, 28f), controls[i], pauseItemStyle);
-            }
-
-            // Column 2: Tactical Status & Active Perks
-            Rect col2 = new Rect(startX + colWidth + gap, cardY, colWidth, colHeight);
-            TacticalUI.DrawGlassPanel(col2, TacticalUI.BgCard, TacticalUI.GoldAccent, 1.5f);
-            GUI.Label(new Rect(col2.x + 16f, col2.y + 14f, col2.width - 32f, 28f), "當前裝備與戰術能力 STATUS", pauseHeaderStyle);
-
-            // Backpack 4 slots summary
-            PlayerRig p1 = Game.Players != null && Game.Players.Count > 0 ? Game.Players[0] : null;
-            string backpackInfo = "背包欄位：";
-            if (p1 != null && p1.Inventory != null)
-            {
-                for (int s = 0; s < Core.PlayerInventory.SlotCount; s++)
+                Rect row = new Rect(menuX, menuY + i * rowH, menuW, rowH);
+                bool hover = e != null && row.Contains(e.mousePosition);
+                if (hover)
                 {
-                    Core.PickupType it = p1.Inventory.Slots[s];
-                    string prefix = (s == p1.Inventory.SelectedIndex) ? ">" : "";
-                    string itemLabel = it != Core.PickupType.None ? (GetItemIcon(it) + " " + Core.TacticalItemInfo.GetName(it)) : "—";
-                    backpackInfo += prefix + "[" + (s + 1) + ":" + itemLabel + "] ";
+                    old = GUI.color;
+                    GUI.color = new Color(TacticalUI.Phosphor.r, TacticalUI.Phosphor.g, TacticalUI.Phosphor.b, 0.85f);
+                    GUI.DrawTexture(row, TacticalUI.WhiteTexture);
+                    GUI.color = old;
                 }
-            }
-            else
-            {
-                backpackInfo += "(空)";
-            }
-            GUI.Label(new Rect(col2.x + 18f, col2.y + 48f, col2.width - 36f, 28f), backpackInfo, pauseItemStyle);
-
-            // Mission Key Pouch
-            string keyInfo = "鑰匙包：";
-            if (p1 != null && p1.Inventory != null)
-            {
-                bool hasK = false;
-                if (p1.HairpinCount > 0) { keyInfo += "髮夾x" + p1.HairpinCount + " "; hasK = true; }
-                if (p1.HasLockpickKit) { keyInfo += "開鎖組 "; hasK = true; }
-                if (p1.Inventory.HasKeyItem(Core.PickupType.BlueKeycard)) { keyInfo += "藍卡 "; hasK = true; }
-                if (p1.Inventory.HasKeyItem(Core.PickupType.RedKeycard)) { keyInfo += "紅卡 "; hasK = true; }
-                if (p1.Inventory.HasKeyItem(Core.PickupType.ManualCrank)) { keyInfo += "曲柄 "; hasK = true; }
-                if (p1.Inventory.HasKeyItem(Core.PickupType.FuseCell)) { keyInfo += "保險絲 "; hasK = true; }
-                if (!hasK) keyInfo += "(空)";
-            }
-            GUI.Label(new Rect(col2.x + 18f, col2.y + 78f, col2.width - 36f, 28f), keyInfo, pauseItemStyle);
-
-            // Active cards
-            var activeCards = Game.Run != null ? Game.Run.ActiveCards : null;
-            string perkHeader = "已啟動戰術模組 (" + (activeCards != null ? activeCards.Count : 0) + " 項)：";
-            GUI.Label(new Rect(col2.x + 18f, col2.y + 116f, col2.width - 36f, 28f), perkHeader, pauseHeaderStyle);
-
-            if (activeCards == null || activeCards.Count == 0)
-            {
-                GUI.Label(new Rect(col2.x + 18f, col2.y + 150f, col2.width - 36f, 28f), "◆ 尚未解鎖被動能力 (突破第 1 層後可 3 選 1)", pauseItemStyle);
-            }
-            else
-            {
-                float aY = col2.y + 150f;
-                for (int c = 0; c < activeCards.Count && c < 5; c++)
+                Color text = hover ? new Color(0.01f, 0.06f, 0.045f, 1f) : TacticalUI.Phosphor;
+                HudText(new Rect(row.x + 8f * s, row.y, row.width * 0.6f, row.height), (hover ? "> " : "  ") + names[i] + (values[i].Length > 0 ? "：" + values[i] : ""), 2, text);
+                HudText(new Rect(row.x, row.y, row.width - 8f * s, row.height), keys[i], 2, hover ? text : TacticalUI.TextMuted, TextAnchor.MiddleRight);
+                if (e != null && e.type == EventType.MouseDown && row.Contains(e.mousePosition))
                 {
-                    var card = activeCards[c];
-                    GUI.Label(new Rect(col2.x + 18f, aY, col2.width - 36f, 32f), "◆ " + card.Name + "：" + card.Description, pauseItemStyle);
-                    aY += 34f;
+                    e.Use();
+                    switch (i)
+                    {
+                        case 0: Game.TogglePause(); break;
+                        case 1: Game.ToggleReduceMotion(); break;
+                        case 2: Game.ToggleSimplifiedFx(); break;
+                        case 3: Game.TogglePause(); Game.ResetRound(); break;
+                        default: Game.QuitGame(); break;
+                    }
+                    return;
                 }
             }
 
-            // Bottom action buttons
-            float btnWidth = 260f;
-            float btnHeight = 54f;
-            float btnGap = 20f;
-            float totalBtnW = btnWidth * 3 + btnGap * 2;
-            float btnStartX = centerX - totalBtnW * 0.5f;
-            float btnY = cardY + colHeight + 35f;
-
-            if (GUI.Button(new Rect(btnStartX, btnY, btnWidth, btnHeight), "繼續遊戲 RESUME (Esc)", pauseButtonStyle))
+            // Controls as plain terminal text, right of the menu.
+            string[] controls =
             {
-                Game.TogglePause();
-            }
-
-            if (GUI.Button(new Rect(btnStartX + btnWidth + btnGap, btnY, btnWidth, btnHeight), "重新挑戰 RESTART (R)", pauseButtonStyle))
+                "操作", "",
+                "W A S D      移動", "Shift        衝刺", "Ctrl         慢走", "Space        跳躍 / 滑行",
+                "C            蹲伏 / 滑行", "Q E          探頭", "1-4 滾輪     道具", "F            使用道具",
+                "Tab (按住)   狀態讀數", "Tab (出局)   地圖"
+            };
+            float cx = menuX + menuW + 40f * s;
+            float cw = Screen.width - cx - m - 380f * s;
+            if (cw > 200f * s)
             {
-                Game.ResetRound();
-            }
-
-            Rect quitRect = new Rect(btnStartX + (btnWidth + btnGap) * 2, btnY, btnWidth, btnHeight);
-            Event currentEvent = Event.current;
-            bool quitClicked = GUI.Button(quitRect, "退出遊戲 QUIT (Q)", pauseButtonStyle) ||
-                (currentEvent != null && currentEvent.type == EventType.MouseDown && quitRect.Contains(currentEvent.mousePosition));
-
-            if (quitClicked)
-            {
-                Game.QuitGame();
+                for (int i = 0; i < controls.Length; i++)
+                {
+                    HudText(new Rect(cx, menuY + i * lh * 0.9f, cw, lh), controls[i], 1, i == 0 ? TacticalUI.PhosphorDim : TacticalUI.Phosphor);
+                }
             }
         }
 

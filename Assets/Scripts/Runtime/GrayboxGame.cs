@@ -150,13 +150,11 @@ namespace HideNSeek
             {
                 if (Input.GetKeyDown(KeyCode.V))
                 {
-                    PlayerCameraBob.ReduceMotion = !PlayerCameraBob.ReduceMotion;
-                    PlayerPrefs.SetInt(ReduceMotionPref, PlayerCameraBob.ReduceMotion ? 1 : 0);
+                    ToggleReduceMotion();
                 }
                 else if (Input.GetKeyDown(KeyCode.B))
                 {
-                    CrtScreen.SimplifiedFx = !CrtScreen.SimplifiedFx;
-                    PlayerPrefs.SetInt(CrtFxPref, CrtScreen.SimplifiedFx ? 1 : 0);
+                    ToggleSimplifiedFx();
                 }
                 else if (Input.GetKeyDown(KeyCode.Q))
                 {
@@ -175,6 +173,18 @@ namespace HideNSeek
             {
                 ResetRound();
             }
+        }
+
+        public void ToggleReduceMotion()
+        {
+            PlayerCameraBob.ReduceMotion = !PlayerCameraBob.ReduceMotion;
+            PlayerPrefs.SetInt(ReduceMotionPref, PlayerCameraBob.ReduceMotion ? 1 : 0);
+        }
+
+        public void ToggleSimplifiedFx()
+        {
+            CrtScreen.SimplifiedFx = !CrtScreen.SimplifiedFx;
+            PlayerPrefs.SetInt(CrtFxPref, CrtScreen.SimplifiedFx ? 1 : 0);
         }
 
         public void TogglePause()
