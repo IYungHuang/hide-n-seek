@@ -1530,19 +1530,21 @@ namespace HideNSeek
             int mins = Mathf.FloorToInt(stats.Seconds / 60f);
             int secs = Mathf.FloorToInt(stats.Seconds % 60f);
             float score = Core.Debrief.Score(stats, null);
-            string[] dLabels = { "用時", "追逐", "地刺", "評級", "戰術評分" };
+            string[] dLabels = { "用時", "追逐", "地刺", "搜集道具", "被抓住", "評級", "戰術評分" };
             string[] dValues =
             {
-                mins + ":" + secs.ToString("00"), stats.Chases.ToString(), stats.SpikeHits.ToString(), grade.ToString(),
+                mins + ":" + secs.ToString("00"), stats.Chases.ToString(), stats.SpikeHits.ToString(),
+                stats.ItemsCollected + " 件", stats.Grabs + "（掙脫 " + stats.Escapes + "）", grade.ToString(),
                 Mathf.RoundToInt(score) + " / 100"
             };
             float dy = r.Debrief.y + 24f * s;
+            float dStep = Mathf.Min(lh2 * 1.1f, (r.Debrief.height - 28f * s) / dLabels.Length);
             for (int i = 0; i < dLabels.Length; i++)
             {
-                Color dc = i == 3 && grade == Core.DebriefGrade.S ? TacticalUI.Notice : TacticalUI.Phosphor;
+                Color dc = i == 5 && grade == Core.DebriefGrade.S ? TacticalUI.Notice : TacticalUI.Phosphor;
                 HudText(new Rect(r.Debrief.x + 10f * s, dy, r.Debrief.width * 0.5f, lh2), dLabels[i], u, TacticalUI.TextMuted);
                 HudText(new Rect(r.Debrief.x + 10f * s, dy, r.Debrief.width - 20f * s, lh2), dValues[i], u, dc, TextAnchor.MiddleRight);
-                dy += lh2 * 1.1f;
+                dy += dStep;
             }
 
             // Modules: names only; the picked one opens up.
