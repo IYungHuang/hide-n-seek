@@ -305,10 +305,9 @@ namespace HideNSeek
 
             if (!string.IsNullOrEmpty(Game.Message) && Game.Flow.Phase != Core.MatchPhase.Over)
             {
-                float msgW = 680f;
-                Rect msgRect = new Rect(Screen.width * 0.5f - msgW * 0.5f, 58f, msgW, 46f);
-                TacticalUI.DrawGlassPanel(msgRect, TacticalUI.BgDark, TacticalUI.BorderSubtle, 1.2f);
-                GUI.Label(msgRect, Game.Message, messageStyle);
+                Rect full = new Rect(0f, 0f, Screen.width, Screen.height);
+                BeginPrompts(full, CornerRects(full));
+                DrawPrompt(full, Game.Message, "", PromptKind.Info, -1f, true);
             }
 
             if (Game.IsPaused)
@@ -753,6 +752,71 @@ namespace HideNSeek
             GUI.EndGroup();
         }
 
+        private enum PromptKind { Info, Notice, Danger }
+
+        private float promptBottom;
+        private float promptTop;
+
+        /// <summary>Rough width of a line in the bitmap font: wide characters are one em, ASCII about 0.6.</summary>
+        private static float TextWidth(string text, float pixelSize)
+        {
+            float em = 0f;
+            foreach (char ch in text)
+            {
+                em += ch < 128 ? 0.6f : 1f;
+            }
+
+            return em * pixelSize * 1.05f;
+        }
+
+        /// <summary>Starts the prompt stacks of one player's half: upward from above the bottom corners, downward from below the top ones.</summary>
+        private void BeginPrompts(Rect half, HudCorners c)
+        {
+            float sc = TacticalUI.ScaleFor(half.height);
+            promptBottom = Mathf.Min(c.BottomLeft.y, c.BottomRight.y) - 10f * sc;
+            promptTop = c.TopLeft.yMax + 8f * sc;
+        }
+
+        /// <summary>
+        /// One terminal prompt: a title (two font units when it fits) and an optional description, sized to its text and
+        /// stacked so panels never overlap. <paramref name="top"/> puts it in the top stack instead of the bottom one.
+        /// </summary>
+        private void DrawPrompt(Rect half, string title, string desc, PromptKind kind, float progress = -1f, bool top = false)
+        {
+            int sc = TacticalUI.ScaleFor(half.height);
+            Color accent = kind == PromptKind.Danger ? TacticalUI.Danger : kind == PromptKind.Notice ? TacticalUI.Notice : TacticalUI.Phosphor;
+            float w = Mathf.Min(720f * sc, half.width - 2f * (ChromeInset + 10f) * sc);
+            float inner = Mathf.Max(40f, w - 16f * sc);
+
+            int tu = TextWidth(title, TacticalUI.UnitSize(2) * sc) <= inner ? 2 : 1;
+            float tPx = TacticalUI.UnitSize(tu) * sc;
+            float tH = (TacticalUI.UnitSize(tu) + 4) * sc;
+            int tLines = Mathf.Max(1, Mathf.CeilToInt(TextWidth(title, tPx) / inner));
+
+            int du = !string.IsNullOrEmpty(desc) && TextWidth(desc, TacticalUI.UnitSize(2) * sc) <= inner ? 2 : 1;
+            float dPx = TacticalUI.UnitSize(du) * sc;
+            float dH = (TacticalUI.UnitSize(du) + 4) * sc;
+            int dLines = string.IsNullOrEmpty(desc) ? 0 : Mathf.Max(1, Mathf.CeilToInt(TextWidth(desc, dPx) / inner));
+
+            float h = 8f * sc + tLines * tH + dLines * dH + (progress >= 0f ? 14f * sc : 0f);
+            float y = top ? promptTop : promptBottom - h;
+            Rect r = new Rect(half.center.x - w * 0.5f, y, w, h);
+            if (top) promptTop += h + 6f * sc; else promptBottom -= h + 6f * sc;
+
+            TacticalUI.DrawGlassPanel(r, TacticalUI.BgDark, accent);
+            HudText(new Rect(r.x + 8f * sc, r.y + 4f * sc, inner, tLines * tH), title, tu, accent, TextAnchor.UpperCenter, true);
+            if (dLines > 0)
+            {
+                HudText(new Rect(r.x + 8f * sc, r.y + 4f * sc + tLines * tH, inner, dLines * dH), desc, du, TacticalUI.Phosphor, TextAnchor.UpperCenter, true);
+            }
+
+            if (progress >= 0f)
+            {
+                int cells = Mathf.Clamp(Mathf.FloorToInt(inner / (dPx * 1.09f)), 4, 60);
+                TacticalUI.DrawBar(new Rect(r.x + 8f * sc, r.yMax - 16f * sc, inner, 12f * sc), progress, accent, cells);
+            }
+        }
+
         private void DrawPlayer(PlayerRig rig, Rect half, bool labelled)
         {
             PlayerHealth health = rig.Health;
@@ -771,6 +835,7 @@ namespace HideNSeek
                 GUI.color = oldColor;
             }
 
+            BeginPrompts(half, corners);
             DrawGrabCues(rig, half);
 
             if (IsTubeLit(rig))
@@ -780,25 +845,20 @@ namespace HideNSeek
                 DrawDispPanel(rig, half, corners);
             }
 
-            // Real-time Pick-up Toast Notification (Large 30pt & 22pt)
+            // Item toasts, exit-gate banners and the "what can I do here" prompts. All of them go through DrawPrompt,
+            // which stacks panels upward from the bottom corners (or down from the top), so two never share a place.
+            bool grabbed = rig.Grab != null && rig.Grab.IsBusy;
+
             if (Time.time - rig.LastAcquiredTime < 3.5f && rig.LastAcquiredItem != Core.PickupType.None)
             {
                 float elapsed = Time.time - rig.LastAcquiredTime;
                 float alpha = elapsed < 2.7f ? 1f : Mathf.Clamp01((3.5f - elapsed) / 0.8f);
                 Color oldGuiColor = GUI.color;
                 GUI.color = new Color(1f, 1f, 1f, alpha);
-
-                float toastW = Mathf.Min(560f, half.width - 40f);
-                Rect toastRect = new Rect(half.center.x - toastW * 0.5f, half.yMax - 200f, toastW, 68f);
-                TacticalUI.DrawGlassPanel(toastRect, new Color(0.04f, 0.12f, 0.18f, 0.96f), TacticalUI.CyanAccent, 2.0f);
-
                 string tIcon = GetItemIcon(rig.LastAcquiredItem);
                 string tName = Core.TacticalItemInfo.GetName(rig.LastAcquiredItem);
                 string tDesc = Core.TacticalItemInfo.GetDescription(rig.LastAcquiredItem);
-
-                GUI.Label(new Rect(toastRect.x + 8f, toastRect.y + 6f, toastRect.width - 16f, 32f), "【 拾獲道具 】" + tIcon + " " + tName, toastTitleStyle);
-                GUI.Label(new Rect(toastRect.x + 8f, toastRect.y + 38f, toastRect.width - 16f, 24f), tDesc + "  [按 F 使用]", toastDescStyle);
-
+                DrawPrompt(half, "拾獲道具 " + tIcon + " " + tName, tDesc + "  [按 F 使用]", PromptKind.Info);
                 GUI.color = oldGuiColor;
             }
             else if (Time.time - rig.LastAcquiredTime < 3.2f && rig.HairpinCount > 0)
@@ -807,97 +867,63 @@ namespace HideNSeek
                 float alpha = elapsed < 2.5f ? 1f : Mathf.Clamp01((3.2f - elapsed) / 0.7f);
                 Color oldGuiColor = GUI.color;
                 GUI.color = new Color(1f, 1f, 1f, alpha);
-
-                float toastW = Mathf.Min(560f, half.width - 40f);
-                Rect toastRect = new Rect(half.center.x - toastW * 0.5f, half.yMax - 200f, toastW, 68f);
-                TacticalUI.DrawGlassPanel(toastRect, new Color(0.05f, 0.12f, 0.08f, 0.96f), TacticalUI.GoldAccent, 2.0f);
-
-                GUI.Label(new Rect(toastRect.x + 8f, toastRect.y + 6f, toastRect.width - 16f, 32f), "【 拾獲開鎖物資 】開鎖髮夾 +1", toastTitleStyle);
-                GUI.Label(new Rect(toastRect.x + 8f, toastRect.y + 38f, toastRect.width - 16f, 24f), "可用於解鎖逃生防爆大門 (目前持有: x" + rig.HairpinCount + ")", toastDescStyle);
-
+                DrawPrompt(half, "拾獲開鎖物資 開鎖髮夾 +1", "可用於解鎖逃生防爆大門 (目前持有: x" + rig.HairpinCount + ")", PromptKind.Notice);
                 GUI.color = oldGuiColor;
             }
 
-            // Exit Gate Holdout & Lockpicking Interaction Overlays
+            // Exit gate holdout banner and lockpicking prompts
             if (ExitGate.Instance != null)
             {
                 var gate = ExitGate.Instance;
                 var state = gate.State;
 
-                // 1. Top Emergency Alarm Holdout Banner
                 if (state.Stage == Core.ExtractionStage.Opening)
                 {
-                    float bannerW = Mathf.Min(620f, half.width - 40f);
-                    Rect bannerRect = new Rect(half.center.x - bannerW * 0.5f, half.y + 18f, bannerW, 68f);
-                    TacticalUI.DrawGlassPanel(bannerRect, new Color(0.24f, 0.04f, 0.04f, 0.96f), TacticalUI.RedAccent, 2.5f);
-                    string secStr = state.RemainingGateSeconds.ToString("0.0") + "s";
-                    GUI.Label(new Rect(bannerRect.x, bannerRect.y + 6f, bannerRect.width, 28f), "逃生警報已觸發！魔王正在逼近！", toastTitleStyle);
-                    GUI.Label(new Rect(bannerRect.x, bannerRect.y + 34f, bannerRect.width, 24f), "防爆閘門液壓開啟中：" + secStr + "  [就地掩護！]", toastDescStyle);
+                    DrawPrompt(half, "逃生警報已觸發！魔王正在逼近！", "防爆閘門液壓開啟中：" + state.RemainingGateSeconds.ToString("0.0") + "s  [就地掩護！]", PromptKind.Danger, -1f, true);
                 }
                 else if (state.Stage == Core.ExtractionStage.Escaping)
                 {
-                    float bannerW = Mathf.Min(520f, half.width - 40f);
-                    Rect bannerRect = new Rect(half.center.x - bannerW * 0.5f, half.y + 18f, bannerW, 56f);
-                    TacticalUI.DrawGlassPanel(bannerRect, new Color(0.04f, 0.20f, 0.08f, 0.96f), TacticalUI.GreenAccent, 2.0f);
-                    GUI.Label(new Rect(bannerRect.x, bannerRect.y + 6f, bannerRect.width, 26f), "閘門已開啟 — 立即撤離！", toastTitleStyle);
-                    GUI.Label(new Rect(bannerRect.x, bannerRect.y + 30f, bannerRect.width, 20f), "穿過閘門進入撤離光圈", toastDescStyle);
+                    DrawPrompt(half, "閘門已開啟 — 立即撤離！", "穿過閘門進入撤離光圈", PromptKind.Info, -1f, true);
                 }
 
-                // 2. Lockpicking & Locked Prompt near gate
-                if (gate.IsPlayerInRange(rig))
+                if (!grabbed && gate.IsPlayerInRange(rig))
                 {
                     if (state.Stage == Core.ExtractionStage.Lockpicking)
                     {
-                        float pickW = Mathf.Min(480f, half.width - 40f);
-                        Rect pickRect = new Rect(half.center.x - pickW * 0.5f, half.center.y + 45f, pickW, 68f);
-                        TacticalUI.DrawGlassPanel(pickRect, new Color(0.06f, 0.12f, 0.18f, 0.96f), TacticalUI.AmberAccent, 2.0f);
                         int pct = Mathf.RoundToInt(state.PickProgress * 100f);
                         string pickTitle = rig.HasLockpickKit ? ("專業工具包開鎖中... " + pct + "%") : ("撥動鎖芯開鎖中... " + pct + "%");
-                        GUI.Label(new Rect(pickRect.x, pickRect.y + 8f, pickRect.width, 24f), pickTitle, itemTitleStyle);
-                        TacticalUI.DrawProgressBar(new Rect(pickRect.x + 24f, pickRect.y + 38f, pickRect.width - 48f, 16f), state.PickProgress, TacticalUI.AmberAccent);
+                        DrawPrompt(half, pickTitle, "", PromptKind.Notice, state.PickProgress);
                     }
                     else if (state.Stage == Core.ExtractionStage.Locked)
                     {
-                        float promptW = Mathf.Min(560f, half.width - 40f);
-                        Rect promptRect = new Rect(half.center.x - promptW * 0.5f, half.center.y + 55f, promptW, 60f);
                         if (rig.HasLockpickKit || rig.HairpinCount > 0)
                         {
-                            TacticalUI.DrawGlassPanel(promptRect, new Color(0.04f, 0.14f, 0.10f, 0.96f), TacticalUI.CyanAccent, 2.0f);
                             string toolText = rig.HasLockpickKit
                                 ? "【長按 E】使用專業工具包開鎖 (極速 1.5s)"
                                 : ("【長按 E】使用開鎖髮夾開鎖 (持有髮夾: x" + rig.HairpinCount + ")");
-                            GUI.Label(new Rect(promptRect.x, promptRect.y + 6f, promptRect.width, 24f), "逃生閘門已加鎖鎖死", toastTitleStyle);
-                            GUI.Label(new Rect(promptRect.x, promptRect.y + 32f, promptRect.width, 22f), toolText, toastDescStyle);
+                            DrawPrompt(half, "逃生閘門已加鎖鎖死", toolText, PromptKind.Info);
                         }
                         else
                         {
-                            TacticalUI.DrawGlassPanel(promptRect, new Color(0.18f, 0.04f, 0.04f, 0.96f), TacticalUI.RedAccent, 2.0f);
-                            GUI.Label(new Rect(promptRect.x, promptRect.y + 6f, promptRect.width, 24f), "逃生閘門已鎖死！", toastTitleStyle);
-                            GUI.Label(new Rect(promptRect.x, promptRect.y + 32f, promptRect.width, 22f), "需要在迷宮房間中搜尋【開鎖髮夾】或【開鎖工具包】！", toastDescStyle);
+                            DrawPrompt(half, "逃生閘門已鎖死！", "需要在迷宮房間中搜尋【開鎖髮夾】或【開鎖工具包】！", PromptKind.Danger);
                         }
                     }
                 }
             }
 
-            // Barricade Door Prompt when holding DoorJammer and facing a door
-            if (rig.Inventory != null && rig.Inventory.Slot == Core.PickupType.DoorJammer && rig.Peek != null)
+            // Barricade prompt when holding the door jammer and facing a door
+            if (!grabbed && rig.Inventory != null && rig.Inventory.Slot == Core.PickupType.DoorJammer && rig.Peek != null)
             {
                 Door targetDoor = rig.Peek.FindDoor();
                 if (targetDoor != null && targetDoor.IsClosed && !targetDoor.IsBarricaded)
                 {
-                    float promptW = Mathf.Min(480f, half.width - 40f);
-                    Rect promptRect = new Rect(half.center.x - promptW * 0.5f, half.yMax - 250f, promptW, 46f);
-                    TacticalUI.DrawGlassPanel(promptRect, new Color(0.16f, 0.08f, 0.02f, 0.96f), TacticalUI.AmberAccent, 2.0f);
-                    GUI.Label(promptRect, "【按 F 鍵】安裝戰術阻門器 (卡死門板 · 抗 3 次猛撞)", toastDescStyle);
+                    DrawPrompt(half, "【按 F 鍵】安裝戰術阻門器", "卡死門板 · 抗 3 次猛撞", PromptKind.Notice);
                 }
             }
 
-            // Pickup / Swap Item Prompt if standing on an item
-            if (rig.NearbyPickup != null && rig.Inventory != null)
+            // Pickup / swap prompt when standing on an item
+            if (!grabbed && rig.NearbyPickup != null && rig.Inventory != null)
             {
-                float promptW = Mathf.Min(520f, half.width - 40f);
-                Rect promptRect = new Rect(half.center.x - promptW * 0.5f, half.yMax - 195f, promptW, 44f);
-                TacticalUI.DrawGlassPanel(promptRect, new Color(0.14f, 0.09f, 0.02f, 0.94f), TacticalUI.AmberAccent, 1.8f);
                 string nIcon = GetItemIcon(rig.NearbyPickup.Type);
                 string nName = Core.TacticalItemInfo.GetName(rig.NearbyPickup.Type);
 
@@ -920,26 +946,21 @@ namespace HideNSeek
                 else
                 {
                     bool hasEmpty = false;
-                    for (int s = 0; s < rig.Inventory.UnlockedSlots; s++)
+                    for (int slot = 0; slot < rig.Inventory.UnlockedSlots; slot++)
                     {
-                        if (rig.Inventory.Slots[s] == Core.PickupType.None) { hasEmpty = true; break; }
+                        if (rig.Inventory.Slots[slot] == Core.PickupType.None) { hasEmpty = true; break; }
                     }
-                    if (hasEmpty)
-                    {
-                        promptMsg = "按 [E] 拾取 " + nIcon + " " + nName + " (收納至背包空位)";
-                    }
-                    else
-                    {
-                        promptMsg = "背包已滿 · 按 [E] 置換第 " + (rig.Inventory.SelectedIndex + 1) + " 欄為 " + nIcon + " " + nName;
-                    }
+                    promptMsg = hasEmpty
+                        ? "按 [E] 拾取 " + nIcon + " " + nName + " (收納至背包空位)"
+                        : "背包已滿 · 按 [E] 置換第 " + (rig.Inventory.SelectedIndex + 1) + " 欄為 " + nIcon + " " + nName;
                 }
-                GUI.Label(promptRect, promptMsg, toastDescStyle);
+                DrawPrompt(half, promptMsg, "", PromptKind.Notice);
             }
 
-            // Prompt when near a Turnstile Gate
+            // Prompt near a turnstile gate
             Door nearTurnstile = null;
             float nearTurnstileDist = 2.4f;
-            if (Game != null && Game.Map != null && Game.Map.Doors != null)
+            if (!grabbed && Game != null && Game.Map != null && Game.Map.Doors != null)
             {
                 for (int d = 0; d < Game.Map.Doors.Count; d++)
                 {
@@ -960,26 +981,20 @@ namespace HideNSeek
             {
                 Vector3 toTurnstile = rig.transform.position - nearTurnstile.Midpoint;
                 float dotNormal = Vector3.Dot(toTurnstile, nearTurnstile.Normal);
-
-                float promptW = Mathf.Min(560f, half.width - 40f);
-                Rect turnstilePromptRect = new Rect(half.center.x - promptW * 0.5f, half.yMax - 250f, promptW, 46f);
-
-                if (dotNormal < 0.15f) // Room A (entrance side)
+                if (dotNormal < 0.15f)
                 {
-                    TacticalUI.DrawGlassPanel(turnstilePromptRect, new Color(0.04f, 0.16f, 0.10f, 0.95f), TacticalUI.GreenAccent, 2.0f);
-                    GUI.Label(turnstilePromptRect, "【單向旋轉安全閥門】向前推動進入 · 機械棘輪單向鎖定 (不可逆)", toastDescStyle);
+                    DrawPrompt(half, "【單向旋轉安全閥門】向前推動進入", "機械棘輪單向鎖定 (不可逆)", PromptKind.Info);
                 }
-                else // Room B (exit/locked side)
+                else
                 {
-                    TacticalUI.DrawGlassPanel(turnstilePromptRect, new Color(0.20f, 0.05f, 0.05f, 0.95f), TacticalUI.RedAccent, 2.0f);
-                    GUI.Label(turnstilePromptRect, "【安全閥門反向鎖死】棘輪機構單向咬死 · 無法逆向返回！", toastDescStyle);
+                    DrawPrompt(half, "【安全閥門反向鎖死】", "棘輪機構單向咬死 · 無法逆向返回！", PromptKind.Danger);
                 }
             }
 
-            // Prompt when near a Roll-up Grate
+            // Prompt near a roll-up grate
             Door nearGrate = null;
             float nearGrateDist = 2.5f;
-            if (Game != null && Game.Map != null && Game.Map.Doors != null)
+            if (!grabbed && Game != null && Game.Map != null && Game.Map.Doors != null)
             {
                 for (int d = 0; d < Game.Map.Doors.Count; d++)
                 {
@@ -999,37 +1014,28 @@ namespace HideNSeek
             if (nearGrate != null)
             {
                 bool hasCrank = rig.Inventory != null && rig.Inventory.HasKeyItem(Core.PickupType.ManualCrank);
-                float promptW = Mathf.Min(560f, half.width - 40f);
-                Rect gratePromptRect = new Rect(half.center.x - promptW * 0.5f, half.yMax - 250f, promptW, 52f);
-
                 if (hasCrank)
                 {
                     if (nearGrate.GrateLiftProgress > 0f && nearGrate.GrateLiftProgress < 1f)
                     {
-                        TacticalUI.DrawGlassPanel(gratePromptRect, new Color(0.16f, 0.12f, 0.04f, 0.95f), TacticalUI.AmberAccent, 2.0f);
                         int pct = Mathf.RoundToInt(nearGrate.GrateLiftProgress * 100f);
-                        GUI.Label(new Rect(gratePromptRect.x, gratePromptRect.y + 4f, gratePromptRect.width, 22f), "齒輪曲柄轉動升起中... " + pct + "%", toastDescStyle);
-                        TacticalUI.DrawProgressBar(new Rect(gratePromptRect.x + 20f, gratePromptRect.y + 28f, gratePromptRect.width - 40f, 14f), nearGrate.GrateLiftProgress, TacticalUI.GoldAccent);
+                        DrawPrompt(half, "齒輪曲柄轉動升起中... " + pct + "%", "", PromptKind.Notice, nearGrate.GrateLiftProgress);
                     }
                     else
                     {
-                        TacticalUI.DrawGlassPanel(gratePromptRect, new Color(0.04f, 0.14f, 0.18f, 0.95f), TacticalUI.CyanAccent, 2.0f);
-                        GUI.Label(new Rect(gratePromptRect.x, gratePromptRect.y + 4f, gratePromptRect.width, 22f), "【長按 E】插入手動曲柄旋轉齒輪升起捲門", toastTitleStyle);
-                        GUI.Label(new Rect(gratePromptRect.x, gratePromptRect.y + 26f, gratePromptRect.width, 22f), "或【蹲下 C】/ 衝刺按跳【滑行鑽過門底】逃生！", toastDescStyle);
+                        DrawPrompt(half, "【長按 E】插入手動曲柄升起捲門", "或【蹲下 C】/ 衝刺按跳【滑行鑽過門底】逃生！", PromptKind.Info);
                     }
                 }
                 else
                 {
-                    TacticalUI.DrawGlassPanel(gratePromptRect, new Color(0.18f, 0.08f, 0.02f, 0.95f), TacticalUI.AmberAccent, 2.0f);
-                    GUI.Label(new Rect(gratePromptRect.x, gratePromptRect.y + 4f, gratePromptRect.width, 22f), "【重型格柵捲門】需搜尋【手動曲柄】升起", toastTitleStyle);
-                    GUI.Label(new Rect(gratePromptRect.x, gratePromptRect.y + 26f, gratePromptRect.width, 22f), "或【蹲下 C】/ 衝刺按跳【滑行鑽過門底 1.2m 縫隙】脫逃！", toastDescStyle);
+                    DrawPrompt(half, "【重型格柵捲門】需搜尋【手動曲柄】升起", "或【蹲下 C】/ 衝刺按跳【滑行鑽過門底 1.2m 縫隙】脫逃！", PromptKind.Notice);
                 }
             }
 
-            // Prompt when near a Bulkhead Door
+            // Prompt near a bulkhead door
             Door nearBulkhead = null;
             float nearBulkheadDist = 2.5f;
-            if (Game != null && Game.Map != null && Game.Map.Doors != null)
+            if (!grabbed && Game != null && Game.Map != null && Game.Map.Doors != null)
             {
                 for (int d = 0; d < Game.Map.Doors.Count; d++)
                 {
@@ -1048,23 +1054,16 @@ namespace HideNSeek
 
             if (nearBulkhead != null)
             {
-                float promptW = Mathf.Min(560f, half.width - 40f);
-                Rect bhPromptRect = new Rect(half.center.x - promptW * 0.5f, half.yMax - 250f, promptW, 52f);
-
                 if (nearBulkhead.RequiresFuse && !nearBulkhead.HasPower)
                 {
                     bool hasFuse = rig.Inventory != null && rig.Inventory.HasKeyItem(Core.PickupType.FuseCell);
                     if (hasFuse)
                     {
-                        TacticalUI.DrawGlassPanel(bhPromptRect, new Color(0.18f, 0.12f, 0.04f, 0.95f), TacticalUI.AmberAccent, 2.0f);
-                        GUI.Label(new Rect(bhPromptRect.x, bhPromptRect.y + 4f, bhPromptRect.width, 22f), "【配電箱保險絲燒毀】按 [E] 裝填【高壓保險絲】", toastTitleStyle);
-                        GUI.Label(new Rect(bhPromptRect.x, bhPromptRect.y + 26f, bhPromptRect.width, 22f), "修復電路以啟動雙開氣動防爆門系統", toastDescStyle);
+                        DrawPrompt(half, "【配電箱保險絲燒毀】按 [E] 裝填【高壓保險絲】", "修復電路以啟動雙開氣動防爆門系統", PromptKind.Notice);
                     }
                     else
                     {
-                        TacticalUI.DrawGlassPanel(bhPromptRect, new Color(0.20f, 0.06f, 0.06f, 0.95f), TacticalUI.RedAccent, 2.0f);
-                        GUI.Label(new Rect(bhPromptRect.x, bhPromptRect.y + 4f, bhPromptRect.width, 22f), "【防爆門斷電鎖死】配電箱保險絲燒斷", toastTitleStyle);
-                        GUI.Label(new Rect(bhPromptRect.x, bhPromptRect.y + 26f, bhPromptRect.width, 22f), "請搜尋迷宮房間尋找【高壓保險絲】更換供電", toastDescStyle);
+                        DrawPrompt(half, "【防爆門斷電鎖死】配電箱保險絲燒斷", "請搜尋迷宮房間尋找【高壓保險絲】更換供電", PromptKind.Danger);
                     }
                 }
                 else
@@ -1073,31 +1072,24 @@ namespace HideNSeek
                     string cardName = Core.TacticalItemInfo.GetName(nearBulkhead.RequiredKeycard);
                     if (nearBulkhead.IsBulkheadOpen)
                     {
-                        TacticalUI.DrawGlassPanel(bhPromptRect, new Color(0.04f, 0.16f, 0.10f, 0.95f), TacticalUI.GreenAccent, 2.0f);
-                        GUI.Label(new Rect(bhPromptRect.x, bhPromptRect.y + 4f, bhPromptRect.width, 22f), "【氣壓雙開防爆門 · 通行中】按 [E] 氣密閉鎖", toastTitleStyle);
-                        GUI.Label(new Rect(bhPromptRect.x, bhPromptRect.y + 26f, bhPromptRect.width, 22f), "可關閉防爆門隔絕魔王追擊", toastDescStyle);
+                        DrawPrompt(half, "【氣壓雙開防爆門 · 通行中】按 [E] 氣密閉鎖", "可關閉防爆門隔絕魔王追擊", PromptKind.Info);
                     }
                     else if (hasCard)
                     {
-                        TacticalUI.DrawGlassPanel(bhPromptRect, new Color(0.04f, 0.14f, 0.18f, 0.95f), TacticalUI.CyanAccent, 2.0f);
-                        GUI.Label(new Rect(bhPromptRect.x, bhPromptRect.y + 4f, bhPromptRect.width, 22f), "【氣壓防爆門】按 [E] 感應【" + cardName + "】開啟", toastTitleStyle);
-                        GUI.Label(new Rect(bhPromptRect.x, bhPromptRect.y + 26f, bhPromptRect.width, 22f), "RFID 授權通過 · 氣動活塞雙向卸壓滑動", toastDescStyle);
+                        DrawPrompt(half, "【氣壓防爆門】按 [E] 感應【" + cardName + "】開啟", "RFID 授權通過 · 氣動活塞雙向卸壓滑動", PromptKind.Info);
                     }
                     else
                     {
-                        TacticalUI.DrawGlassPanel(bhPromptRect, new Color(0.20f, 0.06f, 0.06f, 0.95f), TacticalUI.RedAccent, 2.0f);
-                        GUI.Label(new Rect(bhPromptRect.x, bhPromptRect.y + 4f, bhPromptRect.width, 22f), "【需要 " + cardName + "】安全許可不足", toastTitleStyle);
-                        GUI.Label(new Rect(bhPromptRect.x, bhPromptRect.y + 26f, bhPromptRect.width, 22f), "RFID 終端拒絕通行 · 請在迷宮搜尋門禁卡", toastDescStyle);
+                        DrawPrompt(half, "【需要 " + cardName + "】安全許可不足", "RFID 終端拒絕通行 · 請在迷宮搜尋門禁卡", PromptKind.Danger);
                     }
                 }
             }
 
             if (!rig.IsActive)
             {
-                string state = rig.Status == Core.PlayerStatus.Escaped ? "ESCAPED 撤離成功" : "OUT 倒地失聯";
+                string state = rig.Status == Core.PlayerStatus.Escaped ? "撤離成功" : "OUT 倒地失聯";
                 string hint = rig.Id == 0 ? "按 [Tab] 查看地圖 / 隊友視角" : "按 [△] 查看地圖 / 隊友視角";
-                GUI.Label(new Rect(half.x, half.yMax - 140f, half.width, 50f), state, pauseTitleStyle);
-                GUI.Label(new Rect(half.x, half.yMax - 85f, half.width, 32f), hint, pauseTextStyle);
+                DrawPrompt(half, state, hint, rig.Status == Core.PlayerStatus.Escaped ? PromptKind.Info : PromptKind.Danger);
                 return;
             }
 
@@ -1105,20 +1097,11 @@ namespace HideNSeek
             {
                 if (pressure.IsStandingOnSpikeFloor)
                 {
-                    GUI.Label(
-                        new Rect(half.center.x - 240f, half.yMax - 140f, 480f, 50f),
-                        "停留過久 · 地刺啟動 ",
-                        warningStyle
-                    );
+                    DrawPrompt(half, "停留過久 · 地刺啟動", "", PromptKind.Danger);
                 }
                 else
                 {
-                    GUIStyle safeStyle = new GUIStyle(warningStyle) { normal = { textColor = TacticalUI.CyanAccent } };
-                    GUI.Label(
-                        new Rect(half.center.x - 240f, half.yMax - 140f, 480f, 50f),
-                        "避難於高處 · 地刺傷害無效 ",
-                        safeStyle
-                    );
+                    DrawPrompt(half, "避難於高處 · 地刺傷害無效", "", PromptKind.Info);
                 }
             }
 
@@ -1149,13 +1132,12 @@ namespace HideNSeek
                 GUI.color = new Color(0.9f, 0.05f, 0.05f, 0.16f);
                 GUI.DrawTexture(half, TacticalUI.WhiteTexture);
                 GUI.color = old;
-                GUIStyle tired = new GUIStyle(warningStyle) { normal = { textColor = TacticalUI.RedAccent } };
-                GUI.Label(new Rect(half.center.x - 280f, half.yMax - 200f, 560f, 50f), "太累了 · 倒下就爬不起來", tired);
+                DrawPrompt(half, "太累了 · 倒下就爬不起來", "", PromptKind.Danger);
             }
 
             if (grab.HasHint)
             {
-                GUI.Label(new Rect(half.center.x - 320f, half.yMax - 260f, 640f, 50f), grab.Hint, warningStyle);
+                DrawPrompt(half, grab.Hint, "", PromptKind.Notice);
             }
         }
 
