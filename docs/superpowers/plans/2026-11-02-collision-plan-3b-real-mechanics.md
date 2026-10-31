@@ -4,7 +4,7 @@
 
 **Goal:** 把計畫 3（`22f964e`）裡為了湊結果而做的近似拿掉，推、拖、搬、門推物件、魔王繞路成本全部改由真實力學決定：力作用在真正的接觸點，大小受真實的人體力量與鞋底摩擦限制，運動交給 PhysX 或 F = m·a。
 
-**Architecture:** 力量上限是資料（Core `StrengthSpec`，掛在 `BodySpec`），由人體力學資料推出；接觸與握持是「有上限的力」，作用力與反作用力同時加在物件與角色身上（物件用 `AddForceAtPosition`，角色用 `TakeImpulse`）。現有雙開扇門不推物件，只被物件擋住（Task 4，待確認）；真正照力學傳力的鉸鏈門是另一種門（附錄，backlog B-020）。角色本身仍是 `CharacterController`（見「取捨 2」）。
+**Architecture:** 力量上限是資料（Core `StrengthSpec`，掛在 `BodySpec`），由人體力學資料推出；接觸與握持是「有上限的力」，作用力與反作用力同時加在物件與角色身上（物件用 `AddForceAtPosition`，角色用 `TakeImpulse`）。現有雙開扇門照碰撞推開物件（Task 4）；真正照力學傳力的鉸鏈門是另一種門（附錄，backlog B-020）。角色本身仍是 `CharacterController`（見「取捨 2」）。
 
 **Tech Stack:** Unity 6000.3.10f1, C#, PhysX（Improved Patch Friction 已開）, NUnit EditMode/PlayMode。
 
@@ -16,7 +16,7 @@
 
 > 使用者 2026-11-02：「如果實在太難以達成，就讓我去判斷取捨。」
 
-1. **門扇改成鉸鏈剛體、門弓器讓門關得慢（原 1、3）**：使用者定為**另一種門**（門弓器鉸鏈門），記在 backlog B-020 第 4 種，不取代現有的雙開扇門；原 Task 4 移出本計畫。現有雙開扇門碰到物件怎麼處理：**待使用者回答**（見 Task 4）。
+1. **門扇改成鉸鏈剛體、門弓器讓門關得慢（原 1、3）**：使用者定為**另一種門**（門弓器鉸鏈門），記在 backlog B-020 第 4 種，不取代現有的雙開扇門；原 Task 4 移出本計畫。現有雙開扇門碰到物件：**照碰撞推開**（使用者選，Task 4）。
 2. **角色不是剛體**：待使用者回答（我補充說明後）。
 3. （併入 1）
 4. **魔王的手臂力量依體重放大**（使用者選）：肌肉力量與肌肉截面積成正比，截面積隨體重的 2/3 次方增加，所以手臂上限 = 人的數值 × (魔王體重 ÷ 70 kg)^(2/3)。標準（150 kg）1.66 倍，舉 41 kg；破壞者（220 kg）2.14 倍，舉 54 kg；潛行（65 kg）0.95 倍，舉 24 kg。（之前寫的破壞者 2.4 倍、59 kg 算錯了。）
@@ -96,15 +96,16 @@
 - [ ] 失敗測試：`ACarriedCrateHangsUnderGravity`（搬著 15 kg 箱子不動時，箱子在手的目標下方的下垂量 = 由彈簧推出的 m·g ÷ k，誤差 < 0.01 m）、`ACarriedCrateSlowsTheTurn`（同一個轉身，搬箱子比空手的角速度小，因為反作用力）、`TooHeavyToHoldIsDropped`（25.5 kg 測試物件在 0.3 s 後鬆手）、`DraggingTheCylinderPullsAtMostFourHundredNewtons`（記錄每個 FixedUpdate 的拉力 ≤ 400 N + 1）、`DraggingSlowsThePlayer`（拖著 70 kg 鋼瓶的穩定速度 < 空手走路，數值由 400 N 減滾動阻力推出 ±15%）。
 - [ ] 實作、通過；拿掉 `CarriedMass`、`LimitRope`、`RopeSlack`。
 
-### Task 4: 現有雙開扇門碰到物件（待使用者回答）
+### Task 4: 現有雙開扇門照碰撞推開物件（使用者 2026-11-02 選）
 
-計畫 3 的門推物件（力 × 槓桿上限 3 倍、0.175 s 的第一下、物件速度上限 2.5 m/s、門開著時門扇與物件互不碰撞）全部拿掉。現有雙開扇門不是剛體（角度由 Core `SwingDoor` 推進），所以兩個做法：
-- **A（建議）**：門扇碰到物件就停在那個角度（被擋住，算卡住），不推它；物件要推開得由人直接去推。物理上不完整（真實的門會把力傳過去），但沒有任何假公式。真正會把力傳給物件的門是 B-020 的門弓器鉸鏈門。
-- **B**：照計畫 2 推門那一下的做法（非彈性碰撞、門扇在推點的等效質量 I/r²），把門扇與物件也當成一次非彈性碰撞，之後靠推門者持續的力 × 真實力臂比（不設上限、不設時間窗）推物件。比 A 完整，但現有門不是剛體，持續推的部分仍是我們自己解的接觸，不是 PhysX。
+拿掉計畫 3 的近似：力 × 槓桿上限 3 倍（`MaxLever`）、0.175 s 的第一下（`BlowSeconds`）、物件速度上限 2.5 m/s（`MaxPropSpeed`）、門開著時門扇與物件互不碰撞（`SyncPropCollisions` 的用途改掉，見下）。
 
-拿掉：`Door.PushBlockingProp`、`SyncPropCollisions`、`BlowSeconds`、`MaxPropSpeed`、`MaxLever`。保留 `Door.PropLimit`（門扇在物件前停下）。
-- [ ] 測試（A）：`ADoorStopsAtAPropBehindIt`（門角度停在物件允許的角度 ± 2°，物件位移 < 0.01 m）、`ADoorStoppedByAPropIsJammed`。
-- [ ] 實作、通過；`DoorPropPlayTests` 裡依賴推物件的斷言改掉並列在回報。
+做法（現有門不是剛體，接觸由我們照力學解，不交給 PhysX）：
+- **第一下**：門扇碰到物件時，照計畫 2 推門那一下的同一條公式解一次碰撞：門扇在接觸點的等效質量 M_leaf = I ÷ r²（I = m·w²/3，r = 接觸點到鉸鏈的距離），推門者在門扇上的等效質量 = m_body × (r_body ÷ r)²（推門者的手仍貼在門扇上，與門扇一起動），物件在接觸點的等效質量 = 1 ÷ (1/m + (r_p × n)² / I_p)（含轉動）；e 取兩者較小的恢復係數。衝量以 `TakeImpulseAt` 加在物件接觸點，門扇與推門者依同一衝量減速（門的角速度與推門者的 `PlanarVelocity` 都扣）。
+- **持續推**：之後每幀，推門者的出力經門扇傳到物件：接觸點上的力 = 推門者的推力 × (r_body ÷ r)（真實的力臂比，不設上限）；物件不動時這個力就壓在物件上（由摩擦擋住，傾倒由 PhysX 依力矩決定），門停在接觸角度（卡住）；物件動了，門的角度跟著物件接觸點的位置走（門扇不穿過物件，也不比物件跑得快）。
+- 門扇與可動物件在 PhysX 裡照常碰撞的話，瞬移的門扇會把物件彈飛；所以 PhysX 裡兩者仍互相忽略，但阻擋與推動完全由上面的接觸解決定（`PropLimit` 找接觸點，保留）。這一點列在回報。
+- [ ] 失敗測試：`TheFirstTouchMatchesTheInelasticSolution`（玩家跑 4.6 m/s 推門撞上門後的單支鋼瓶：鋼瓶得到的衝量與上面公式 ±15%）、`OnePlayerCannotShoveTheArray`（420 N × 力臂比 < 883 N 靜摩擦時，氣瓶組位移 < 0.01 m、門卡住；用實際的力臂比算出這個不等式成立才斷言）、`TheBreakerShovesTheArrayAndTheDoor`（重甲魔王衝撞：衝量足以克服摩擦 → 物件位移 > 0，門開過接觸角度）、`ALightPropIsPushedAlong`（小木箱：門持續推動它，門角度與木箱接觸點一致 ± 2°）。
+- [ ] 實作、通過；`DoorPropPlayTests` 舊斷言（25°、41°、2.5 m/s 等）改成由公式推出的值並列在回報。
 
 ### Task 5: 魔王繞路成本由推動時間算
 
