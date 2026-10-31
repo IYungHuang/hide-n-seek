@@ -532,12 +532,14 @@ namespace HideNSeek.Tests
             input.Current.Sprint = true;
             yield return Until(() => !a.Grab.IsBusy, 3f);
             Assert.IsFalse(a.Grab.IsBusy);
-            // A is out of the way; B stays within the oni's reach (it may chase on) until it is taken.
+            // A is out of the way; B stays where this oni's hands close (it may chase on) until it is taken. Farther than
+            // the hold distance is only a graze.
             Teleport(a.Controller, a.transform.position + new Vector3(0f, 0f, 14f));
+            float hold = GrabGeometry.HoldDistance(oni.Body, b.Controller.Body);
             float until = Time.time + 6f;
             while (Time.time < until && !b.Grab.IsHolding)
             {
-                Stand(b, 1f, 90f);
+                Stand(b, hold, 90f);
                 yield return null;
             }
 
