@@ -1,4 +1,6 @@
+using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using NUnit.Framework;
 using UnityEditor;
 using UnityEditor.Animations;
@@ -101,16 +103,33 @@ namespace HideNSeek.Tests
         {
             foreach (string name in LoopClips)
             {
-                AssertBaked(name);
+                AssertBaked(name, false);
             }
 
             foreach (string name in OneShotClips)
             {
-                AssertBaked(name);
+                AssertBaked(name, true);
             }
         }
 
-        private static void AssertBaked(string name)
+        [Test]
+        public void ClipsRetargetAgainstTheModelsRestPose()
+        {
+            // A skin-less clip file's own pose made a bad avatar rest (the sprint's left foot came out twisted 60 and rolled 90 degrees).
+            Avatar model = AssetDatabase.LoadAllAssetsAtPath(ModelPath).OfType<Avatar>().First();
+            Dictionary<string, Quaternion> rest = model.humanDescription.skeleton.ToDictionary(b => b.name, b => b.rotation);
+            foreach (string name in LoopClips.Concat(OneShotClips))
+            {
+                ModelImporter importer = AssetImporter.GetAtPath(ClipPath(name)) as ModelImporter;
+                foreach (string bone in new[] { "mixamorig:LeftFoot", "mixamorig:RightFoot", "mixamorig:LeftLeg", "mixamorig:RightLeg" })
+                {
+                    SkeletonBone clipBone = importer.humanDescription.skeleton.First(b => b.name == bone);
+                    Assert.Less(Quaternion.Angle(clipBone.rotation, rest[bone]), 0.1f, name + " " + bone + " rests as the model does");
+                }
+            }
+        }
+
+        private static void AssertBaked(string name, bool travel)
         {
             ModelImporter importer = AssetImporter.GetAtPath(ClipPath(name)) as ModelImporter;
             Assert.NotNull(importer, name);
@@ -118,7 +137,8 @@ namespace HideNSeek.Tests
             Assert.IsNotEmpty(clips, name + " has an explicit clip setting");
             foreach (ModelImporterClipAnimation clip in clips)
             {
-                Assert.IsTrue(clip.lockRootPositionXZ, name + " XZ baked into the pose");
+                // Loops keep their travel out of the pose (baked, the sprint's body swung sideways and the feet skated).
+                Assert.AreEqual(travel, clip.lockRootPositionXZ, name + " XZ baked into the pose: " + travel);
                 Assert.IsTrue(clip.lockRootHeightY, name + " Y baked into the pose");
                 Assert.IsTrue(clip.lockRootRotation, name + " rotation baked into the pose");
             }

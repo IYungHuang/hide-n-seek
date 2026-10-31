@@ -544,7 +544,10 @@ namespace HideNSeek
             {
                 // Sideways and forward sway is averaged over a few strides; the height follows a posture change quickly.
                 // The slide clip carries the head over a metre ahead of its root: follow it at once so the legs trail behind the lens.
-                float sway = controller != null && controller.IsSliding ? SlideSwayRate : Mathf.Lerp(HeadSwayRate, PoseSwayRate, PoseWeight);
+                // The sprint is not pinned to the view: like any run it keeps the clip's sway (pinning the head sideways swings the
+                // hips instead, and the feet then land crossed).
+                float sway = controller != null && controller.IsSliding ? SlideSwayRate
+                    : Pose == ArmPose.Sprint ? HeadSwayRate : Mathf.Lerp(HeadSwayRate, PoseSwayRate, PoseWeight);
                 headFromRoot.x = Mathf.Lerp(headFromRoot.x, headLocal.x, 1f - Mathf.Exp(-sway * dt));
                 headFromRoot.z = Mathf.Lerp(headFromRoot.z, headLocal.z, 1f - Mathf.Exp(-sway * dt));
                 headFromRoot.y = Mathf.Lerp(headFromRoot.y, headLocal.y, 1f - Mathf.Exp(-Mathf.Lerp(HeadFollowRate, PoseSwayRate, PoseWeight) * dt));
@@ -575,11 +578,19 @@ namespace HideNSeek
                     // The sprint's deep lean tips the head well ahead of the lens, which would leave the eyes behind the head and
                     // the arms swinging past in front of them: slide the body back so the head stays where pass one had it (level
                     // only; the eyes come down to the head through FollowSprintHead).
+                    // Averaged over a few strides like the head's place above: only the constant lean is taken out, the stride's sway stays.
                     Vector3 drift = headAtLens - head.position;
-                    transform.position += new Vector3(drift.x, 0f, drift.z);
+                    sprintDrift = sprintDriftSet ? Vector3.Lerp(sprintDrift, drift, 1f - Mathf.Exp(-HeadSwayRate * dt)) : drift;
+                    sprintDriftSet = true;
+                    transform.position += new Vector3(sprintDrift.x, 0f, sprintDrift.z);
                 }
 
                 SolveHands();
+            }
+
+            if (Pose != ArmPose.Sprint)
+            {
+                sprintDriftSet = false;
             }
 
             FollowSprintHead(cam, dt);
@@ -604,38 +615,8 @@ namespace HideNSeek
                 armsRenderer.SetPropertyBlock(clipBlock);
             }
 
-            UndoFootRetargetPitch();
             UpdateHeld();
         }
-
-        /// <summary>
-        /// Humanoid retargeting from the Mixamo clip skeletons onto this model tips both ankles toes-down by a fixed angle
-        /// (measured 2026-10-31, standing idle with the states' foot IK on: source 57.8/73.0 degrees shin-to-foot, in game
-        /// 44.5/61.3 left/right). Put it back
-        /// about each ankle, so every clip's feet show at the angle the clip has. Look only.
-        /// </summary>
-        private void UndoFootRetargetPitch()
-        {
-            for (int side = 0; side < 2; side++)
-            {
-                Transform shin = animator.GetBoneTransform(side == 0 ? HumanBodyBones.LeftLowerLeg : HumanBodyBones.RightLowerLeg);
-                Transform foot = animator.GetBoneTransform(side == 0 ? HumanBodyBones.LeftFoot : HumanBodyBones.RightFoot);
-                Transform toes = animator.GetBoneTransform(side == 0 ? HumanBodyBones.LeftToes : HumanBodyBones.RightToes);
-                if (shin == null || foot == null || toes == null)
-                {
-                    continue;
-                }
-
-                Vector3 axis = Vector3.Cross(foot.position - shin.position, toes.position - foot.position);
-                if (axis.sqrMagnitude > 1e-8f)
-                {
-                    foot.rotation = Quaternion.AngleAxis(FootRetargetPitch, axis.normalized) * foot.rotation;
-                }
-            }
-        }
-
-        /// <summary>How far retargeting tips the ankles toes-down (degrees), undone in <see cref="UndoFootRetargetPitch"/>.</summary>
-        public const float FootRetargetPitch = 12.5f;
 
         // ---- arm poses ----
 
@@ -1099,6 +1080,8 @@ namespace HideNSeek
         }
 
         private float eyeDrop;
+        private Vector3 sprintDrift;
+        private bool sprintDriftSet;
         private PlayerCameraBob bob;
         private ViewmodelCamera viewmodel;
 

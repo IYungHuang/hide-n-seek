@@ -492,15 +492,9 @@ namespace HideNSeek.Tests
                 }
             }
 
+            // No hand is required: retargeted against the model's own rest, the idle arms hang at the sides, beside and behind
+            // the eye (they only reached forward into this view while the clips' avatars had a bad rest pose).
             Assert.GreaterOrEqual(seen, 2, "both feet are in the lower view when looking down");
-            bool handInView = false;
-            foreach (HumanBodyBones bone in new[] { HumanBodyBones.LeftHand, HumanBodyBones.RightHand })
-            {
-                Vector3 view = rig.Camera.WorldToViewportPoint(rig.BodyView.Bone(bone).position);
-                handInView |= view.z > 0.1f && view.x > 0f && view.x < 1f && view.y > 0f && view.y < 1f;
-            }
-
-            Assert.IsTrue(handInView, "and a hand hanging at the side");
         }
 
         // ---- Task 5: hand IK ----

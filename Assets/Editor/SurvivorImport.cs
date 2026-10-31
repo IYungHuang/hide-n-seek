@@ -118,6 +118,12 @@ namespace HideNSeek.EditorTools
                 importer = AssetImporter.GetAtPath(path) as ModelImporter;
             }
 
+            if (UseModelRestPose(importer))
+            {
+                importer.SaveAndReimport();
+                importer = AssetImporter.GetAtPath(path) as ModelImporter;
+            }
+
             ModelImporterClipAnimation[] clips = importer.defaultClipAnimations;
             if (clips == null || clips.Length == 0)
             {
@@ -130,15 +136,72 @@ namespace HideNSeek.EditorTools
             clip.name = name;
             clip.loopTime = loop;
             clip.loopPose = loop;
-            // Bake the travel into the pose: the clip plays in place and the physics decides where the body really goes.
+            // The clip plays in place (the Animator applies no root motion) and the physics decides where the body really goes.
+            // A loop's travel is not baked into the pose: baked, the body swings sideways against its root by the clip's
+            // forward travel times the stride's hip yaw (about 0.8 m a stride in the sprint), and the planted feet skate.
+            // The one-shot clips (slide, stumble) keep it baked: the slide carries the head over a metre ahead of its root.
             clip.lockRootRotation = true;
             clip.lockRootHeightY = true;
-            clip.lockRootPositionXZ = true;
+            clip.lockRootPositionXZ = !loop;
             clip.keepOriginalOrientation = true;
             clip.keepOriginalPositionY = true;
             clip.keepOriginalPositionXZ = false;
             importer.clipAnimations = new[] { clip };
             importer.SaveAndReimport();
+        }
+
+        /// <summary>
+        /// A skin-less clip file has no bind pose, so Unity builds the clip's avatar from whatever pose the file shows, and
+        /// retargeting reads every joint against that. The sprint and run files show the left foot over 100 degrees off the
+        /// model's own rest (the in-game left foot came out twisted about 60 and rolled about 90 degrees). Give each clip's
+        /// avatar the model's rest rotations for every bone below the hips, so all clips retarget against the same body.
+        /// Returns whether anything changed.
+        /// </summary>
+        private static bool UseModelRestPose(ModelImporter importer)
+        {
+            Avatar model = null;
+            foreach (Object asset in AssetDatabase.LoadAllAssetsAtPath(ModelPath))
+            {
+                model ??= asset as Avatar;
+            }
+
+            if (model == null)
+            {
+                Debug.LogError("[SurvivorImport] The model has no avatar to take the rest pose from.");
+                return false;
+            }
+
+            var rest = new System.Collections.Generic.Dictionary<string, Quaternion>();
+            foreach (SkeletonBone bone in model.humanDescription.skeleton)
+            {
+                rest[bone.name] = bone.rotation;
+            }
+
+            HumanDescription description = importer.humanDescription;
+            SkeletonBone[] skeleton = description.skeleton;
+            bool changed = false;
+            for (int i = 0; i < skeleton.Length; i++)
+            {
+                // The hips keep the clip's own: their rest is taken against each file's root node, which differs from the model's.
+                if (skeleton[i].name == "mixamorig:Hips" || !rest.TryGetValue(skeleton[i].name, out Quaternion rotation))
+                {
+                    continue;
+                }
+
+                if (Quaternion.Angle(skeleton[i].rotation, rotation) > 0.01f)
+                {
+                    skeleton[i].rotation = rotation;
+                    changed = true;
+                }
+            }
+
+            if (changed)
+            {
+                description.skeleton = skeleton;
+                importer.humanDescription = description;
+            }
+
+            return changed;
         }
 
         /// <summary>
@@ -352,13 +415,6 @@ namespace HideNSeek.EditorTools
             AnimatorState stumble = machine.AddState("Stumble");
             stumble.motion = LoadClip("StumbleBackwards");
             machine.defaultState = locomotion;
-            // Without foot IK the retargeted left leg of the sprint clip lands its foot far off (ankle bent past 140 degrees);
-            // foot IK keeps each foot where the clip put it. The fixed pitch left over is undone in PlayerBodyView.
-            foreach (AnimatorState state in new[] { locomotion, crouch, slide, stumble })
-            {
-                state.iKOnFeet = true;
-            }
-
             AnimatorStateTransition toCrouch = locomotion.AddTransition(crouch);
             toCrouch.hasExitTime = false;
             toCrouch.duration = 0.15f;
