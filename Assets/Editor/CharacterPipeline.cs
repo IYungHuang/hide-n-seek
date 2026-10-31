@@ -178,6 +178,9 @@ namespace HideNSeek.EditorTools
             if (emission != null)
             {
                 mat.EnableKeyword("_EMISSION");
+                // Without this the material keeps "emissive is black" and Unity strips _EMISSION whenever it re-saves the
+                // material in batch mode, so the glow silently goes off.
+                mat.globalIlluminationFlags = MaterialGlobalIlluminationFlags.RealtimeEmissive;
                 mat.SetTexture("_EmissionMap", emission);
                 mat.SetColor("_EmissionColor", Color.white * 1.8f);
             }
@@ -454,6 +457,9 @@ namespace HideNSeek.EditorTools
             if (emission != null)
             {
                 mat.EnableKeyword("_EMISSION");
+                // Without this the material keeps "emissive is black" and Unity strips _EMISSION whenever it re-saves the
+                // material in batch mode, so the glow silently goes off.
+                mat.globalIlluminationFlags = MaterialGlobalIlluminationFlags.RealtimeEmissive;
                 mat.SetTexture("_EmissionMap", emission);
                 mat.SetColor("_EmissionColor", new Color(0.2f, 1.4f, 0.9f) * 1.5f);
             }
