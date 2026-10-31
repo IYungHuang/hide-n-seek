@@ -33,6 +33,31 @@ namespace HideNSeek.Tests.EditMode
             }
         }
 
+        private static void MatchesParts(string name, PartRadii table, string path)
+        {
+            var model = AssetDatabase.LoadAssetAtPath<GameObject>(path);
+            Assert.IsNotNull(model, name + " model");
+            PartRadii measured = BodyMeasure.MeasureParts(model);
+            const float tolerance = 0.01f;
+            Assert.AreEqual(measured.Head, table.Head, tolerance, name + " Head");
+            Assert.AreEqual(measured.HeadLength, table.HeadLength, tolerance, name + " HeadLength");
+            Assert.AreEqual(measured.Torso, table.Torso, tolerance, name + " Torso");
+            Assert.AreEqual(measured.UpperArm, table.UpperArm, tolerance, name + " UpperArm");
+            Assert.AreEqual(measured.LowerArm, table.LowerArm, tolerance, name + " LowerArm");
+            Assert.AreEqual(measured.Hand, table.Hand, tolerance, name + " Hand");
+            Assert.AreEqual(measured.UpperLeg, table.UpperLeg, tolerance, name + " UpperLeg");
+            Assert.AreEqual(measured.LowerLeg, table.LowerLeg, tolerance, name + " LowerLeg");
+            Assert.AreEqual(measured.Foot, table.Foot, tolerance, name + " Foot");
+        }
+
+        [Test]
+        public void PartRadiiMatchTheirModels()
+        {
+            MatchesParts("Survivor", PartRadii.Survivor, BodyMeasure.SurvivorPath);
+            MatchesParts("HeavyOni", PartRadii.HeavyOni, BodyMeasure.HeavyOniPath);
+            MatchesParts("StalkerOni", PartRadii.StalkerOni, BodyMeasure.StalkerOniPath);
+        }
+
         [Test]
         public void MeasuringIsRepeatable()
         {

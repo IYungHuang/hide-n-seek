@@ -1532,6 +1532,7 @@ namespace HideNSeek
                         visual.transform.localRotation = Quaternion.identity;
                         visual.transform.localScale = Vector3.one * look.Scale;
                         visual.AddComponent<StalkerOniCharacterView>().Setup(controller);
+                        BodyParts.Attach(visual, BodyParts.RadiiFor(look.Prefab));
                     }
                     else
                     {
@@ -1540,6 +1541,7 @@ namespace HideNSeek
                         visual.transform.localPosition = new Vector3(0f, -controller.Body.Height * 0.5f, 0f);
                         visual.transform.localRotation = Quaternion.identity;
                         visual.AddComponent<HeavyOniCharacterView>().Setup(controller);
+                        BodyParts.Attach(visual, BodyParts.RadiiFor(look.Prefab));
                     }
                     controller.RefreshViews();
                 }

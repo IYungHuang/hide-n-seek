@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Text;
 using HideNSeek.Core;
 using UnityEditor;
@@ -41,7 +42,17 @@ namespace HideNSeek.EditorTools
                 Append(text, definition.Id.ToString(), Measure(AssetDatabase.LoadAssetAtPath<GameObject>(PathFor(look.Prefab)), look.Scale));
             }
 
+            text.AppendLine("Part radii (copy into PartRadii):");
+            AppendRadii(text, "Survivor", MeasureParts(AssetDatabase.LoadAssetAtPath<GameObject>(SurvivorPath)));
+            AppendRadii(text, "HeavyOni", MeasureParts(AssetDatabase.LoadAssetAtPath<GameObject>(HeavyOniPath)));
+            AppendRadii(text, "StalkerOni", MeasureParts(AssetDatabase.LoadAssetAtPath<GameObject>(StalkerOniPath)));
             Debug.Log(text.ToString());
+        }
+
+        private static void AppendRadii(StringBuilder text, string name, PartRadii r)
+        {
+            text.AppendFormat("{0}: new PartRadii({1:F3}f, {2:F3}f, {3:F3}f, {4:F3}f, {5:F3}f, {6:F3}f, {7:F3}f, {8:F3}f, {9:F3}f)\n",
+                name, r.Head, r.HeadLength, r.Torso, r.UpperArm, r.LowerArm, r.Hand, r.UpperLeg, r.LowerLeg, r.Foot);
         }
 
         private static void Append(StringBuilder text, string name, BodyMeasurement m)
@@ -138,6 +149,157 @@ namespace HideNSeek.EditorTools
             }
 
             return length;
+        }
+
+        private const float Percentile = 0.8f;
+
+        /// <summary>
+        /// Measures how thick each body part of a humanoid model is, at the model's authored size. Every skinned vertex belongs to the
+        /// part of the bone that weighs most on it (a bone with no part of its own, such as a finger, belongs to its nearest parent that
+        /// has one); a part's radius is the 80th percentile of how far its vertices lie from the part's segment. The head's length is how
+        /// far its vertices reach up from the head bone.
+        /// </summary>
+        public static PartRadii MeasureParts(GameObject modelPrefab)
+        {
+            if (modelPrefab == null)
+            {
+                return default;
+            }
+
+            GameObject instance = Object.Instantiate(modelPrefab);
+            try
+            {
+                instance.transform.position = Vector3.zero;
+                instance.transform.rotation = Quaternion.identity;
+                instance.transform.localScale = Vector3.one;
+                Animator animator = instance.GetComponentInChildren<Animator>();
+                if (animator == null || animator.avatar == null || !animator.avatar.isHuman)
+                {
+                    return default;
+                }
+
+                var parts = new List<BodyPartShape>();
+                BodyParts.Build(animator, default, 1f, parts);
+                var owner = new Dictionary<Transform, BodyPartShape>();
+                foreach (BodyPartShape part in parts)
+                {
+                    owner[part.StartBone] = part;
+                }
+
+                BodyPartShape torso = parts.Find(p => p.Kind == BodyPartKind.Torso);
+                BodyPartShape headPart = parts.Find(p => p.Kind == BodyPartKind.Head);
+                foreach (HumanBodyBones id in new[] { HumanBodyBones.Spine, HumanBodyBones.Chest, HumanBodyBones.UpperChest, HumanBodyBones.LeftShoulder, HumanBodyBones.RightShoulder })
+                {
+                    Transform bone = animator.GetBoneTransform(id);
+                    if (bone != null && torso != null)
+                    {
+                        owner[bone] = torso;
+                    }
+                }
+
+                Transform neckBone = animator.GetBoneTransform(HumanBodyBones.Neck);
+                if (neckBone != null && headPart != null && neckBone != headPart.StartBone)
+                {
+                    owner[neckBone] = headPart;
+                }
+
+                var samples = new Dictionary<BodyPartShape, List<Vector3>>();
+                foreach (BodyPartShape part in parts)
+                {
+                    samples[part] = new List<Vector3>();
+                }
+
+                var baked = new Mesh();
+                foreach (SkinnedMeshRenderer skin in instance.GetComponentsInChildren<SkinnedMeshRenderer>())
+                {
+                    BoneWeight[] weights = skin.sharedMesh.boneWeights;
+                    Transform[] bones = skin.bones;
+                    if (weights.Length == 0)
+                    {
+                        continue;
+                    }
+
+                    skin.BakeMesh(baked, true);
+                    Vector3[] vertices = baked.vertices;
+                    Matrix4x4 toWorld = skin.transform.localToWorldMatrix;
+                    for (int i = 0; i < vertices.Length && i < weights.Length; i++)
+                    {
+                        BoneWeight w = weights[i];
+                        int best = w.boneIndex0;
+                        float weight = w.weight0;
+                        if (w.weight1 > weight) { best = w.boneIndex1; weight = w.weight1; }
+                        if (w.weight2 > weight) { best = w.boneIndex2; weight = w.weight2; }
+                        if (w.weight3 > weight) { best = w.boneIndex3; }
+                        BodyPartShape part = null;
+                        for (Transform bone = best >= 0 && best < bones.Length ? bones[best] : null; bone != null && part == null; bone = bone.parent)
+                        {
+                            owner.TryGetValue(bone, out part);
+                        }
+
+                        if (part != null)
+                        {
+                            samples[part].Add(toWorld.MultiplyPoint3x4(vertices[i]));
+                        }
+                    }
+                }
+
+                Object.DestroyImmediate(baked);
+
+                float headLength = 0.05f;
+                if (headPart != null)
+                {
+                    Vector3 up = neckBone != null && neckBone != headPart.StartBone ? (headPart.Start - neckBone.position).normalized : Vector3.up;
+                    foreach (Vector3 v in samples[headPart])
+                    {
+                        headLength = Mathf.Max(headLength, Vector3.Dot(v - headPart.Start, up));
+                    }
+
+                    headPart.TipLocal = headPart.StartBone.InverseTransformVector(up * headLength);
+                }
+
+                var radius = new Dictionary<BodyPartKind, List<float>>();
+                foreach (BodyPartShape part in parts)
+                {
+                    Vector3 a = part.Start;
+                    Vector3 b = part.End;
+                    if (!radius.TryGetValue(part.Kind, out List<float> list))
+                    {
+                        list = new List<float>();
+                        radius[part.Kind] = list;
+                    }
+
+                    foreach (Vector3 v in samples[part])
+                    {
+                        list.Add(DistanceToSegment(v, a, b));
+                    }
+                }
+
+                float Of(BodyPartKind kind)
+                {
+                    if (!radius.TryGetValue(kind, out List<float> list) || list.Count == 0)
+                    {
+                        return 0f;
+                    }
+
+                    list.Sort();
+                    return list[Mathf.Min(list.Count - 1, Mathf.FloorToInt(list.Count * Percentile))];
+                }
+
+                return new PartRadii(Of(BodyPartKind.Head), headLength, Of(BodyPartKind.Torso), Of(BodyPartKind.UpperArm), Of(BodyPartKind.LowerArm),
+                    Of(BodyPartKind.Hand), Of(BodyPartKind.UpperLeg), Of(BodyPartKind.LowerLeg), Of(BodyPartKind.Foot));
+            }
+            finally
+            {
+                Object.DestroyImmediate(instance);
+            }
+        }
+
+        private static float DistanceToSegment(Vector3 p, Vector3 a, Vector3 b)
+        {
+            Vector3 ab = b - a;
+            float len2 = ab.sqrMagnitude;
+            float t = len2 < 1e-10f ? 0f : Mathf.Clamp01(Vector3.Dot(p - a, ab) / len2);
+            return Vector3.Distance(p, a + ab * t);
         }
     }
 }

@@ -344,7 +344,16 @@ namespace HideNSeek
 
             SetLayers(GrayboxLayers.SelfBody + owner.Id, GrayboxLayers.FirstBody + owner.Id);
             BuildItems();
+            // Limbs are pushed out of bodies and walls after this LateUpdate (BodyPartSolver); the held item then follows the hand.
+            Parts = BodyParts.Attach(gameObject, PartRadii.Survivor);
+            if (Parts != null)
+            {
+                Parts.AfterSolve = UpdateHeld;
+            }
         }
+
+        /// <summary>The capsules of this body (D-060); null when the model has no humanoid rig.</summary>
+        public BodyParts Parts { get; private set; }
 
         /// <summary>The owner's headless torso goes on <paramref name="selfLayer"/>; head, hair and the whole-body copy on <paramref name="othersLayer"/>.</summary>
         public void SetLayers(int selfLayer, int othersLayer)
@@ -586,6 +595,14 @@ namespace HideNSeek
                 }
 
                 SolveHands();
+                long pullStart = System.Diagnostics.Stopwatch.GetTimestamp();
+                PullHandsBack(dt);
+                BodyPartSolver.PullBackTotalMilliseconds += (System.Diagnostics.Stopwatch.GetTimestamp() - pullStart) * 1000.0 / System.Diagnostics.Stopwatch.Frequency;
+            }
+            else
+            {
+                handRetraction[0] = Mathf.MoveTowards(handRetraction[0], 0f, HandReturnSpeed * dt);
+                handRetraction[1] = Mathf.MoveTowards(handRetraction[1], 0f, HandReturnSpeed * dt);
             }
 
             if (Pose != ArmPose.Sprint)
@@ -1135,7 +1152,261 @@ namespace HideNSeek
             }
         }
 
-        private static void SolveTwoBone(Transform upper, Transform lower, Transform hand, Vector3 target)
+        // ---- hands that stop at things (D-060, spec 5.5) ----
+
+        /// <summary>Tests switch this off to see where the authored pose puts the hands on its own.</summary>
+        public static bool PullBackEnabled = true;
+
+        /// <summary>How fast a pulled-back hand returns once nothing is in the way, metres per second; it goes back at once the moment something is.</summary>
+        public const float HandReturnSpeed = 3f;
+
+        private const int SweepSamples = 8;
+        private const int SweepRefinements = 5;
+        private readonly float[] handRetraction = new float[2];
+        private static readonly RaycastHit[] sweepHits = new RaycastHit[16];
+
+        /// <summary>How far arm 0 (right) or 1 (left) is held back from where the pose would put it, metres along the arm.</summary>
+        public float HandRetraction(int arm) => handRetraction[arm];
+
+        /// <summary>
+        /// The pose pins each hand (and what it holds) out in front of the view, where a wall, a prop or another body may stand. From
+        /// the shoulder to the farthest point of the hand and its item a sphere is swept as wide as the hand; if it touches something
+        /// the hand's target is drawn back along the arm until the tip is <see cref="BodyPartSolver.ContactGap"/> clear and the two
+        /// bones are solved again. It is recomputed from the pose every frame, so the hand cannot jitter between two targets; it
+        /// goes back out smoothly. Runs after <see cref="SolveHands"/> and moves nothing but the arm; the held item follows the fingers.
+        /// </summary>
+        private void PullHandsBack(float dt)
+        {
+            for (int arm = 0; arm < 2; arm++)
+            {
+                float fade = arm == 0 ? Mathf.Clamp01(rightWeight + bothWeight) : bothWeight;
+                Transform upper = pinBones[arm * 3];
+                Transform lower = pinBones[arm * 3 + 1];
+                Transform hand = pinBones[arm * 3 + 2];
+                BodyPartShape handPart = Parts != null ? Parts.Find(BodyPartKind.Hand, 1 - arm) : null;
+                bool ready = upper != null && lower != null && hand != null && handPart != null;
+                // Each pass sweeps from the shoulder to where the hand and its item are now and draws the hand back what is in the way;
+                // a contact that is not square to the arm needs a second or third pass to settle.
+                float needed = 0f;
+                if (ready && PullBackEnabled && fade > 0f && Pose != ArmPose.Sprint)
+                {
+                    for (int pass = 0; pass < PullBackPasses; pass++)
+                    {
+                        float back = ArmReachBlocked(arm, upper.position, hand.position, handPart);
+                        if (back <= 1e-3f)
+                        {
+                            break;
+                        }
+
+                        DrawHandBack(upper, lower, hand, back);
+                        needed += back;
+                    }
+                }
+
+                // It comes back at once but goes out smoothly: a hand held further back than needed is only ever safer.
+                float held = handRetraction[arm];
+                held = needed > held ? needed : Mathf.MoveTowards(held, needed, HandReturnSpeed * dt);
+                if (ready && held > needed)
+                {
+                    DrawHandBack(upper, lower, hand, held - needed);
+                }
+
+                handRetraction[arm] = held;
+            }
+        }
+
+        private const int PullBackPasses = 3;
+
+        /// <summary>Solves the arm again with the hand <paramref name="distance"/> nearer the shoulder along the arm; the hand keeps its turn.</summary>
+        private static void DrawHandBack(Transform upper, Transform lower, Transform hand, float distance)
+        {
+            Vector3 along = (hand.position - upper.position).normalized;
+            Quaternion keep = hand.rotation;
+            SolveTwoBone(upper, lower, hand, hand.position - along * distance);
+            hand.rotation = keep;
+        }
+
+        /// <summary>How far, along the arm, the hand must come back so that it and its item stop short of everything (0 when clear).</summary>
+        private float ArmReachBlocked(int arm, Vector3 shoulder, Vector3 hand, BodyPartShape handPart)
+        {
+            Vector3 along = hand - shoulder;
+            float armLength = along.magnitude;
+            if (armLength < 1e-3f)
+            {
+                return 0f;
+            }
+
+            along /= armLength;
+            // Two sweeps from the shoulder: the hand to its fingers, as wide as the hand, and in the right hand what it holds, as wide as the item.
+            float blocked = SweepBlocked(shoulder, handPart.End, handPart.Radius, along);
+            if (arm == 0 && ItemSegment(out Vector3 a, out Vector3 b, out float itemRadius))
+            {
+                Vector3 far = (a - shoulder).sqrMagnitude > (b - shoulder).sqrMagnitude ? a : b;
+                blocked = Mathf.Max(blocked, SweepBlocked(shoulder, far, itemRadius, along));
+            }
+
+            return Mathf.Min(blocked, Mathf.Max(0f, armLength - MinHandReach));
+        }
+
+        /// <summary>How far short of <paramref name="tip"/> (swept from <paramref name="shoulder"/> by a sphere of <paramref name="radius"/>) the way is blocked, converted to a pull back along the arm.</summary>
+        private float SweepBlocked(Vector3 shoulder, Vector3 tip, float radius, Vector3 along)
+        {
+            Vector3 path = tip - shoulder;
+            float reach = path.magnitude;
+            if (reach < 1e-3f)
+            {
+                return 0f;
+            }
+
+            Vector3 direction = path / reach;
+            float free = reach;
+            int count = Physics.SphereCastNonAlloc(shoulder, radius, direction, sweepHits, reach, ~0, QueryTriggerInteraction.Ignore);
+            BodyParts self = Parts;
+            for (int i = 0; i < count; i++)
+            {
+                RaycastHit hit = sweepHits[i];
+                if (hit.distance > 1e-4f && hit.distance < free && BodyPartSolver.IsObstacle(self, hit.collider))
+                {
+                    free = hit.distance;
+                }
+            }
+
+            free = Mathf.Min(free, FreeAmongBodies(self, shoulder, direction, free, radius));
+            if (free >= reach)
+            {
+                return 0f;
+            }
+
+            float blocked = reach - Mathf.Max(0f, free - BodyPartSolver.ContactGap);
+            // The tip is drawn back along the arm, which is not quite along the sweep.
+            return blocked / Mathf.Max(0.3f, Vector3.Dot(along, direction));
+        }
+
+        /// <summary>The hand cannot come closer to the shoulder than this, metres.</summary>
+        private const float MinHandReach = 0.1f;
+
+        /// <summary>How far a sphere moving from <paramref name="from"/> along <paramref name="direction"/> gets before it touches another character's part, up to <paramref name="limit"/>.</summary>
+        private static float FreeAmongBodies(BodyParts self, Vector3 from, Vector3 direction, float limit, float radius)
+        {
+            float free = limit;
+            for (int c = 0; c < BodyParts.All.Count; c++)
+            {
+                BodyParts other = BodyParts.All[c];
+                if (other == self || other == null || !other.isActiveAndEnabled || (other.Hips.position - from).sqrMagnitude > BodyPartSolver.Range * BodyPartSolver.Range)
+                {
+                    continue;
+                }
+
+                for (int p = 0; p < other.Parts.Count; p++)
+                {
+                    BodyPartShape theirs = other.Parts[p];
+                    Vector3 s = theirs.Start;
+                    Vector3 e = theirs.End;
+                    float touching = radius + theirs.Radius;
+                    float previous = 0f;
+                    for (int k = 1; k <= SweepSamples; k++)
+                    {
+                        float at = limit * k / SweepSamples;
+                        if (at >= free)
+                        {
+                            break;
+                        }
+
+                        if (DistanceToSegment(from + direction * at, s, e) < touching)
+                        {
+                            float low = previous;
+                            float high = at;
+                            for (int r = 0; r < SweepRefinements; r++)
+                            {
+                                float mid = (low + high) * 0.5f;
+                                if (DistanceToSegment(from + direction * mid, s, e) < touching)
+                                {
+                                    high = mid;
+                                }
+                                else
+                                {
+                                    low = mid;
+                                }
+                            }
+
+                            free = Mathf.Min(free, low);
+                            break;
+                        }
+
+                        previous = at;
+                    }
+                }
+            }
+
+            return free;
+        }
+
+        private static float DistanceToSegment(Vector3 p, Vector3 a, Vector3 b)
+        {
+            Vector3 ab = b - a;
+            float len2 = ab.sqrMagnitude;
+            float t = len2 < 1e-10f ? 0f : Mathf.Clamp01(Vector3.Dot(p - a, ab) / len2);
+            return Vector3.Distance(p, a + ab * t);
+        }
+
+        /// <summary>The held item's axis (the torch, a cylinder item, a card, the penknife's reach) and radius, worked out like <see cref="UpdateHeld"/> places it; false when nothing is held.</summary>
+        private bool ItemSegment(out Vector3 a, out Vector3 b, out float radius)
+        {
+            a = b = Vector3.zero;
+            radius = 0f;
+            if (rightHandBone == null)
+            {
+                return false;
+            }
+
+            HandMode mode = Mode;
+            PickupType slot = rig.Inventory != null ? rig.Inventory.Slot : PickupType.None;
+            ItemLook look = ItemGrips.For(slot);
+            bool torchOn = mode == HandMode.Flashlight;
+            bool holding = (mode == HandMode.Hold || (mode == HandMode.Aim && rig.ThrowAim.IsAiming)) && look.Grip != GripKind.None;
+            if (!torchOn && !holding)
+            {
+                return false;
+            }
+
+            Quaternion frame = PoseFrame();
+            Vector3 fist = FistCenter();
+            GripKind grip = torchOn ? GripKind.Reverse : look.Grip;
+            Vector3 centre;
+            Vector3 axis;
+            float length;
+            switch (grip)
+            {
+                case GripKind.Reverse:
+                case GripKind.Syringe:
+                case GripKind.Canister:
+                case GripKind.Bar:
+                    CylinderPlacement(grip, fist, frame, out centre, out axis);
+                    length = look.Size.y;
+                    radius = look.Size.x * 0.5f;
+                    break;
+                case GripKind.Tool:
+                    // A blade along the finger: a little behind the fist to a little past it.
+                    centre = fist + frame * Vector3.forward * 0.05f;
+                    axis = frame * Vector3.forward;
+                    length = look.Size.y;
+                    radius = look.Size.x * 0.5f;
+                    break;
+                default:
+                    // A card: 0.085 deep, held a little ahead of the fist.
+                    centre = fist + frame * Vector3.forward * 0.035f;
+                    axis = frame * Vector3.forward;
+                    length = look.Size.z;
+                    radius = look.Size.y * 0.5f;
+                    break;
+            }
+
+            a = centre - axis * (length * 0.5f);
+            b = centre + axis * (length * 0.5f);
+            return true;
+        }
+
+        internal static void SolveTwoBone(Transform upper, Transform lower, Transform hand, Vector3 target)
         {
             Vector3 a = upper.position;
             Vector3 b = lower.position;
@@ -1348,25 +1619,18 @@ namespace HideNSeek
             }
 
             Quaternion frame = PoseFrame();
-            Vector3 up = frame * Vector3.up;
             Vector3 forward = frame * Vector3.forward;
-            Vector3 right = frame * Vector3.right;
             Vector3 fist = FistCenter();
             Vector3 size = shownLook.Size;
             GripKind grip = torchOn ? GripKind.Reverse : shownLook.Grip;
             switch (grip)
             {
                 case GripKind.Reverse:
-                    PlaceCylinder(torch.transform, fist + forward * 0.04f, forward, size.x, size.y);
-                    break;
                 case GripKind.Syringe:
-                    PlaceCylinder(itemCylinder.transform, fist - up * 0.02f, up, size.x, size.y);
-                    break;
                 case GripKind.Canister:
-                    PlaceCylinder(itemCylinder.transform, fist, up, size.x, size.y);
-                    break;
                 case GripKind.Bar:
-                    PlaceCylinder(itemCylinder.transform, fist, Quaternion.AngleAxis(-10f, up) * right, size.x, size.y);
+                    CylinderPlacement(grip, fist, frame, out Vector3 center, out Vector3 axis);
+                    PlaceCylinder(torchOn ? torch.transform : itemCylinder.transform, center, axis, size.x, size.y);
                     break;
                 case GripKind.Tool:
                     PlacePenknife(fist, size.x);
@@ -1378,6 +1642,33 @@ namespace HideNSeek
                     Vector3 at = (intermediate != null ? intermediate.position : fist) + toThumb * 0.012f + forward * 0.035f;
                     itemBox.transform.SetPositionAndRotation(at, frame);
                     SetWorldScale(itemBox.transform, size);
+                    break;
+            }
+        }
+
+        /// <summary>Where the placeholder of a cylinder grip sits against the fist and which way it points (the one table for drawing it and for keeping it out of walls).</summary>
+        private static void CylinderPlacement(GripKind grip, Vector3 fist, Quaternion frame, out Vector3 center, out Vector3 axis)
+        {
+            Vector3 up = frame * Vector3.up;
+            Vector3 forward = frame * Vector3.forward;
+            Vector3 right = frame * Vector3.right;
+            switch (grip)
+            {
+                case GripKind.Reverse:
+                    center = fist + forward * 0.04f;
+                    axis = forward;
+                    break;
+                case GripKind.Syringe:
+                    center = fist - up * 0.02f;
+                    axis = up;
+                    break;
+                case GripKind.Bar:
+                    center = fist;
+                    axis = Quaternion.AngleAxis(-10f, up) * right;
+                    break;
+                default:
+                    center = fist;
+                    axis = up;
                     break;
             }
         }
