@@ -78,6 +78,10 @@ namespace HideNSeek
                     {
                         ToggleDifficulty();
                     }
+                    else
+                    {
+                        HandleMenuKeys();
+                    }
                     break;
 
                 case MatchPhase.MapPreview:
@@ -330,75 +334,90 @@ namespace HideNSeek
 
         private GUIStyle chromeLabelStyle;
 
+        internal static readonly string[] MenuLabels =
+        {
+            "HIDE - N - SEEK", "// 終端待機 · 等待操作員 //", "單人潛入", "雙人協力", "難度", "切換", "離開",
+            "單人：鍵盤與滑鼠獨自脫逃", "雙人：分割畫面（P1 鍵鼠，P2 遊戲手把）"
+        };
+
+        private int menuIndex;
+        private const int MenuItemCount = 4;
+
+        /// <summary>Activates a home-page entry: 0 one player, 1 two players, 2 difficulty, 3 quit.</summary>
+        internal void ActivateMenu(int index)
+        {
+            switch (index)
+            {
+                case 0: Game.SelectPlayers(1); break;
+                case 1: Game.SelectPlayers(2); break;
+                case 2: ToggleDifficulty(); break;
+                default: Game.QuitGame(); break;
+            }
+        }
+
+        private void HandleMenuKeys()
+        {
+            if (Input.GetKeyDown(KeyCode.UpArrow)) menuIndex = (menuIndex + MenuItemCount - 1) % MenuItemCount;
+            else if (Input.GetKeyDown(KeyCode.DownArrow)) menuIndex = (menuIndex + 1) % MenuItemCount;
+            else if (Input.GetKeyDown(KeyCode.Return) || Input.GetKeyDown(KeyCode.KeypadEnter)) ActivateMenu(menuIndex);
+        }
+
         private void DrawModeSelect(float cx)
         {
             DrawMenuChrome();
 
-            // Title Header Banner
-            float topY = 28f;
-            GUI.Label(new Rect(cx - 400f, topY, 800f, 52f), "HIDE - N - SEEK", titleStyle);
-            GUI.Label(new Rect(cx - 400f, topY + 52f, 800f, 28f), "// 蜂巢維生迷宮 · 生存撤離戰 // HONEYCOMB PROTOCOL", subTitleStyle);
-            GUI.Label(new Rect(cx - 400f, topY + 78f, 800f, 24f), "// 終端待機 · 等待操作員 //", textStyle);
+            int s = TacticalUI.Scale;
+            Color old = GUI.color;
+            GUIStyle title = TacticalUI.MakeStyle(4, TacticalUI.Phosphor, TextAnchor.MiddleCenter);
+            GUIStyle sub = TacticalUI.MakeStyle(2, TacticalUI.TextMuted, TextAnchor.MiddleCenter);
+            GUIStyle tip = TacticalUI.MakeStyle(1, TacticalUI.TextMuted, TextAnchor.MiddleCenter);
 
-            // Bottom Mode Select Deck
-            float deckWidth = Mathf.Min(820f, Screen.width - 40f);
-            float deckHeight = 265f;
-            float deckX = cx - deckWidth * 0.5f;
-            float deckY = Screen.height - deckHeight - 20f;
+            float topY = Screen.height * 0.14f;
+            GUI.Label(new Rect(0f, topY, Screen.width, 50f * s), "HIDE - N - SEEK", title);
+            GUI.Label(new Rect(0f, topY + 52f * s, Screen.width, 28f * s), "// 終端待機 · 等待操作員 //", sub);
 
-            TacticalUI.DrawGlassPanel(new Rect(deckX, deckY, deckWidth, deckHeight), TacticalUI.BgDark, TacticalUI.BorderSubtle, 1.5f);
-
-            float btnWidth = (deckWidth - 60f) * 0.5f;
-            float btnHeight = 70f;
-            float btnY = deckY + 18f;
-
-            // 1 Player Button
-            Rect p1Rect = new Rect(deckX + 20f, btnY, btnWidth, btnHeight);
-            if (GUI.Button(p1Rect, "【 1 】 單人潛入行動 (1)", buttonStyle))
-            {
-                Game.SelectPlayers(1);
-            }
-
-            // 2 Players Button
-            Rect p2Rect = new Rect(deckX + 40f + btnWidth, btnY, btnWidth, btnHeight);
-            if (GUI.Button(p2Rect, "【 2 】 雙人協力作戰 (2)", buttonStyle))
-            {
-                Game.SelectPlayers(2);
-            }
-
-            // Explanatory Tips
-            float tipY = btnY + btnHeight + 10f;
-            GUI.Label(
-                new Rect(deckX, tipY, deckWidth, 24f),
-                "單人模式: 鍵盤 + 滑鼠 獨自脫逃  |  雙人模式: 分割畫面 (P1 鍵鼠 + P2 遊戲手把)",
-                textStyle
-            );
-
-            // Difficulty for the whole run (DifficultyCatalog); locked once play begins.
-            float diffY = tipY + 30f;
+            string diffLabel = "";
             if (Game.Run != null)
             {
-                DifficultyDefinition difficulty = Game.Run.Difficulty;
-                Rect diffRect = new Rect(cx - 300f, diffY, 600f, 44f);
-                string diffLabel = "難度：" + difficulty.Name + "（" + difficulty.Summary + "）· 切換 [D]";
-                if (GUI.Button(diffRect, diffLabel, buttonStyle))
+                DifficultyDefinition d = Game.Run.Difficulty;
+                diffLabel = "難度：" + d.Name + "（" + d.Summary + "）切換 [D]";
+            }
+            string[] items = { "1 單人潛入", "2 雙人協力", diffLabel, "離開 [Esc / Q]" };
+
+            float rowH = 38f * s;
+            float w = Mathf.Min(620f * s, Screen.width - 60f);
+            float x = cx - w * 0.5f;
+            float y = topY + 120f * s;
+            Event e = Event.current;
+            int shown = menuIndex;
+            for (int i = 0; i < items.Length; i++)
+            {
+                if (items[i].Length == 0) continue;
+                Rect row = new Rect(x, y + i * rowH * 1.2f, w, rowH);
+                if (e != null && e.type == EventType.MouseMove && row.Contains(e.mousePosition)) menuIndex = i;
+                bool selected = menuIndex == i || (e != null && row.Contains(e.mousePosition));
+                if (selected)
                 {
-                    ToggleDifficulty();
+                    shown = i;
+                    old = GUI.color;
+                    GUI.color = new Color(TacticalUI.Phosphor.r, TacticalUI.Phosphor.g, TacticalUI.Phosphor.b, 0.88f);
+                    GUI.DrawTexture(row, TacticalUI.WhiteTexture);
+                    GUI.color = old;
+                }
+                GUIStyle st = TacticalUI.MakeStyle(2, selected ? new Color(0.01f, 0.06f, 0.045f, 1f) : TacticalUI.Phosphor, TextAnchor.MiddleLeft);
+                GUI.Label(new Rect(row.x + 10f * s, row.y, row.width - 20f * s, row.height), (selected ? "> " : "  ") + items[i], st);
+                if (e != null && e.type == EventType.MouseDown && row.Contains(e.mousePosition))
+                {
+                    e.Use();
+                    menuIndex = i;
+                    ActivateMenu(i);
+                    return;
                 }
             }
 
-            // Quit Button at bottom
-            float quitW = 280f;
-            float quitH = 40f;
-            Rect quitRect = new Rect(cx - quitW * 0.5f, diffY + 56f, quitW, quitH);
-            Event currentEvent = Event.current;
-            bool quitClicked = GUI.Button(quitRect, "退出遊戲 QUIT (Esc / Q)", buttonStyle) ||
-                (currentEvent != null && currentEvent.type == EventType.MouseDown && quitRect.Contains(currentEvent.mousePosition));
-
-            if (quitClicked)
-            {
-                Game.QuitGame();
-            }
+            float tipY = y + items.Length * rowH * 1.2f + 12f * s;
+            GUI.Label(new Rect(0f, tipY, Screen.width, 22f * s), "單人：鍵盤與滑鼠獨自脫逃", tip);
+            GUI.Label(new Rect(0f, tipY + 22f * s, Screen.width, 22f * s), "雙人：分割畫面（P1 鍵鼠，P2 遊戲手把）", tip);
         }
 
         private void DrawPreview(float cx)
