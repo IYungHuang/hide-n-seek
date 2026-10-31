@@ -45,56 +45,49 @@ namespace HideNSeek
 
             headerStyle = new GUIStyle(GUI.skin.label)
             {
-                fontSize = 26,
-                fontStyle = FontStyle.Bold,
+                font = TacticalUI.Font, fontSize = TacticalUI.LegacyFontSize(26),
                 clipping = TextClipping.Overflow,
                 normal = { textColor = TacticalUI.CyanAccent }
             };
 
             labelStyle = new GUIStyle(GUI.skin.label)
             {
-                fontSize = 24,
-                fontStyle = FontStyle.Bold,
+                font = TacticalUI.Font, fontSize = TacticalUI.LegacyFontSize(24),
                 clipping = TextClipping.Overflow,
                 normal = { textColor = TacticalUI.TextWhite }
             };
 
             itemTitleStyle = new GUIStyle(GUI.skin.label)
             {
-                fontSize = 26,
-                fontStyle = FontStyle.Bold,
+                font = TacticalUI.Font, fontSize = TacticalUI.LegacyFontSize(26),
                 clipping = TextClipping.Overflow,
                 normal = { textColor = TacticalUI.GoldAccent }
             };
 
             itemSubStyle = new GUIStyle(GUI.skin.label)
             {
-                fontSize = 20,
-                fontStyle = FontStyle.Bold,
+                font = TacticalUI.Font, fontSize = TacticalUI.LegacyFontSize(20),
                 clipping = TextClipping.Overflow,
                 normal = { textColor = TacticalUI.TextWhite }
             };
 
             perkBadgeStyle = new GUIStyle(GUI.skin.label)
             {
-                fontSize = 22,
-                fontStyle = FontStyle.Bold,
+                font = TacticalUI.Font, fontSize = TacticalUI.LegacyFontSize(22),
                 clipping = TextClipping.Overflow,
                 normal = { textColor = TacticalUI.CyanAccent }
             };
 
             emptySlotStyle = new GUIStyle(GUI.skin.label)
             {
-                fontSize = 22,
-                fontStyle = FontStyle.Bold,
+                font = TacticalUI.Font, fontSize = TacticalUI.LegacyFontSize(22),
                 clipping = TextClipping.Overflow,
                 normal = { textColor = TacticalUI.TextMuted }
             };
 
             toastTitleStyle = new GUIStyle(GUI.skin.label)
             {
-                fontSize = 30,
-                fontStyle = FontStyle.Bold,
+                font = TacticalUI.Font, fontSize = TacticalUI.LegacyFontSize(30),
                 alignment = TextAnchor.MiddleCenter,
                 clipping = TextClipping.Overflow,
                 normal = { textColor = TacticalUI.GoldAccent }
@@ -102,8 +95,7 @@ namespace HideNSeek
 
             toastDescStyle = new GUIStyle(GUI.skin.label)
             {
-                fontSize = 22,
-                fontStyle = FontStyle.Bold,
+                font = TacticalUI.Font, fontSize = TacticalUI.LegacyFontSize(22),
                 alignment = TextAnchor.MiddleCenter,
                 clipping = TextClipping.Overflow,
                 normal = { textColor = TacticalUI.TextWhite }
@@ -111,8 +103,7 @@ namespace HideNSeek
 
             warningStyle = new GUIStyle(GUI.skin.label)
             {
-                fontSize = 32,
-                fontStyle = FontStyle.Bold,
+                font = TacticalUI.Font, fontSize = TacticalUI.LegacyFontSize(32),
                 alignment = TextAnchor.MiddleCenter,
                 clipping = TextClipping.Overflow,
                 normal = { textColor = TacticalUI.RedAccent }
@@ -120,8 +111,7 @@ namespace HideNSeek
 
             messageStyle = new GUIStyle(GUI.skin.label)
             {
-                fontSize = 24,
-                fontStyle = FontStyle.Bold,
+                font = TacticalUI.Font, fontSize = TacticalUI.LegacyFontSize(24),
                 alignment = TextAnchor.MiddleCenter,
                 clipping = TextClipping.Overflow,
                 normal = { textColor = TacticalUI.TextWhite }
@@ -129,8 +119,7 @@ namespace HideNSeek
 
             pauseTitleStyle = new GUIStyle(GUI.skin.label)
             {
-                fontSize = 42,
-                fontStyle = FontStyle.Bold,
+                font = TacticalUI.Font, fontSize = TacticalUI.LegacyFontSize(42),
                 alignment = TextAnchor.MiddleCenter,
                 clipping = TextClipping.Overflow,
                 normal = { textColor = TacticalUI.TextWhite }
@@ -138,7 +127,7 @@ namespace HideNSeek
 
             pauseTextStyle = new GUIStyle(GUI.skin.label)
             {
-                fontSize = 20,
+                font = TacticalUI.Font, fontSize = TacticalUI.LegacyFontSize(20),
                 alignment = TextAnchor.MiddleCenter,
                 clipping = TextClipping.Overflow,
                 normal = { textColor = TacticalUI.TextMuted }
@@ -146,24 +135,21 @@ namespace HideNSeek
 
             pauseHeaderStyle = new GUIStyle(GUI.skin.label)
             {
-                fontSize = 24,
-                fontStyle = FontStyle.Bold,
+                font = TacticalUI.Font, fontSize = TacticalUI.LegacyFontSize(24),
                 clipping = TextClipping.Overflow,
                 normal = { textColor = TacticalUI.CyanAccent }
             };
 
             pauseItemStyle = new GUIStyle(GUI.skin.label)
             {
-                fontSize = 20,
-                fontStyle = FontStyle.Bold,
+                font = TacticalUI.Font, fontSize = TacticalUI.LegacyFontSize(20),
                 clipping = TextClipping.Overflow,
                 normal = { textColor = TacticalUI.TextWhite }
             };
 
             cardTitleStyle = new GUIStyle(GUI.skin.label)
             {
-                fontSize = 26,
-                fontStyle = FontStyle.Bold,
+                font = TacticalUI.Font, fontSize = TacticalUI.LegacyFontSize(26),
                 alignment = TextAnchor.MiddleCenter,
                 clipping = TextClipping.Overflow,
                 normal = { textColor = TacticalUI.GoldAccent }
@@ -171,7 +157,7 @@ namespace HideNSeek
 
             cardDescStyle = new GUIStyle(GUI.skin.label)
             {
-                fontSize = 20,
+                font = TacticalUI.Font, fontSize = TacticalUI.LegacyFontSize(20),
                 wordWrap = true,
                 alignment = TextAnchor.UpperCenter,
                 normal = { textColor = TacticalUI.TextWhite }
@@ -179,8 +165,7 @@ namespace HideNSeek
 
             cardButtonStyle = new GUIStyle(GUI.skin.button)
             {
-                fontSize = 22,
-                fontStyle = FontStyle.Bold,
+                font = TacticalUI.Font, fontSize = TacticalUI.LegacyFontSize(22),
                 alignment = TextAnchor.MiddleCenter,
                 normal = { textColor = TacticalUI.TextWhite, background = TacticalUI.ButtonNormalTex },
                 hover = { textColor = TacticalUI.GoldAccent, background = TacticalUI.ButtonHoverTex },
@@ -189,8 +174,7 @@ namespace HideNSeek
 
             pauseButtonStyle = new GUIStyle(GUI.skin.button)
             {
-                fontSize = 22,
-                fontStyle = FontStyle.Bold,
+                font = TacticalUI.Font, fontSize = TacticalUI.LegacyFontSize(22),
                 alignment = TextAnchor.MiddleCenter,
                 normal = { textColor = TacticalUI.TextWhite, background = TacticalUI.ButtonNormalTex },
                 hover = { textColor = TacticalUI.CyanAccent, background = TacticalUI.ButtonHoverTex },
@@ -199,8 +183,7 @@ namespace HideNSeek
 
             slotTabStyle = new GUIStyle(GUI.skin.label)
             {
-                fontSize = 19,
-                fontStyle = FontStyle.Bold,
+                font = TacticalUI.Font, fontSize = TacticalUI.LegacyFontSize(19),
                 alignment = TextAnchor.MiddleCenter,
                 clipping = TextClipping.Overflow,
                 normal = { textColor = TacticalUI.TextMuted }
@@ -208,8 +191,7 @@ namespace HideNSeek
 
             slotTabSelectedStyle = new GUIStyle(GUI.skin.label)
             {
-                fontSize = 20,
-                fontStyle = FontStyle.Bold,
+                font = TacticalUI.Font, fontSize = TacticalUI.LegacyFontSize(20),
                 alignment = TextAnchor.MiddleCenter,
                 clipping = TextClipping.Overflow,
                 normal = { textColor = TacticalUI.CyanAccent }
@@ -217,8 +199,7 @@ namespace HideNSeek
 
             chromeStyle = new GUIStyle(GUI.skin.label)
             {
-                fontSize = 13,
-                fontStyle = FontStyle.Bold,
+                font = TacticalUI.Font, fontSize = TacticalUI.LegacyFontSize(13),
                 alignment = TextAnchor.MiddleLeft,
                 clipping = TextClipping.Overflow,
                 normal = { textColor = TacticalUI.ChromeText }
@@ -226,7 +207,7 @@ namespace HideNSeek
 
             chromeCenterStyle = new GUIStyle(chromeStyle)
             {
-                fontSize = 18,
+                font = TacticalUI.Font, fontSize = TacticalUI.LegacyFontSize(18),
                 alignment = TextAnchor.MiddleCenter
             };
         }
@@ -297,38 +278,38 @@ namespace HideNSeek
             }
         }
 
-        private static string GetItemIcon(Core.PickupType type)
+        internal static string GetItemIcon(Core.PickupType type)
         {
             switch (type)
             {
                 case Core.PickupType.MedicalInjector:
-                    return "💉";
+                    return "MED";
                 case Core.PickupType.AdrenalineShot:
-                    return "⚡";
+                    return "ADR";
                 case Core.PickupType.DecoyBeacon:
-                    return "📡";
+                    return "BCN";
                 case Core.PickupType.LockpickKit:
-                    return "🧰";
+                    return "PIK";
                 case Core.PickupType.DoorJammer:
-                    return "🚪";
+                    return "JAM";
                 case Core.PickupType.SmokeGrenade:
-                    return "💨";
+                    return "SMK";
                 case Core.PickupType.TacticalFlashlight:
-                    return "🔦";
+                    return "LGT";
                 case Core.PickupType.BlueKeycard:
-                    return "💳";
+                    return "KEY";
                 case Core.PickupType.RedKeycard:
-                    return "🪪";
+                    return "KEY";
                 case Core.PickupType.ManualCrank:
-                    return "⚙️";
+                    return "CRK";
                 case Core.PickupType.FuseCell:
-                    return "🔋";
+                    return "FSE";
                 default:
-                    return "📦";
+                    return "BOX";
             }
         }
 
-        private static string GetShortItemSummary(Core.PickupType type)
+        internal static string GetShortItemSummary(Core.PickupType type)
         {
             switch (type)
             {
@@ -359,7 +340,7 @@ namespace HideNSeek
             }
         }
 
-        private static string GetShortPerkSummary(Core.CardDefinition card)
+        internal static string GetShortPerkSummary(Core.CardDefinition card)
         {
             if (card == null) return "";
             switch (card.Id)
@@ -504,7 +485,7 @@ namespace HideNSeek
             float remainingSafe = Mathf.Max(0f, pressure.SafeSeconds - pressure.CurrentRoomTime);
             if (remainingSafe < 25f)
             {
-                string safeStr = "⏱ " + remainingSafe.ToString("0.0") + "s";
+                string safeStr = "" + remainingSafe.ToString("0.0") + "s";
                 Color safeColor = remainingSafe < 6f ? TacticalUI.RedAccent : TacticalUI.AmberAccent;
                 GUIStyle timerStyle = new GUIStyle(labelStyle) { normal = { textColor = safeColor }, alignment = TextAnchor.MiddleRight };
                 GUI.Label(new Rect(panel.xMax - 16f - 120f, y, 120f, 30f), safeStr, timerStyle);
@@ -558,21 +539,21 @@ namespace HideNSeek
                 }
             }
 
-            GUIStyle staPctStyle = new GUIStyle(labelStyle) { fontSize = 19 };
+            GUIStyle staPctStyle = new GUIStyle(labelStyle) { font = TacticalUI.Font, fontSize = TacticalUI.LegacyFontSize(19) };
             GUI.Label(new Rect(x + 62f + barWidth, y, 46f, 26f), staPct + "%", staPctStyle);
 
-            GUIStyle gaitStyle = new GUIStyle(labelStyle) { normal = { textColor = gaitColor }, fontSize = 17, alignment = TextAnchor.MiddleRight };
+            GUIStyle gaitStyle = new GUIStyle(labelStyle) { normal = { textColor = gaitColor }, font = TacticalUI.Font, fontSize = TacticalUI.LegacyFontSize(17), alignment = TextAnchor.MiddleRight };
             GUI.Label(new Rect(x + 110f + barWidth, y, 65f, 26f), gaitStr, gaitStyle);
 
             if (injuries > 0)
             {
-                GUIStyle injStyle = new GUIStyle(labelStyle) { normal = { textColor = TacticalUI.AmberAccent }, fontSize = 19, alignment = TextAnchor.MiddleRight };
-                GUI.Label(new Rect(panel.xMax - 16f - 100f, y - 28f, 100f, 24f), "⚠ 負傷 x" + injuries, injStyle);
+                GUIStyle injStyle = new GUIStyle(labelStyle) { normal = { textColor = TacticalUI.AmberAccent }, font = TacticalUI.Font, fontSize = TacticalUI.LegacyFontSize(19), alignment = TextAnchor.MiddleRight };
+                GUI.Label(new Rect(panel.xMax - 16f - 100f, y - 28f, 100f, 24f), "負傷 x" + injuries, injStyle);
             }
 
             // Row 3: Mission Key Pouch & Lockpicking Equipment
             y += 34f;
-            string keyPouchStr = "🔑 鑰匙包：";
+            string keyPouchStr = "鑰匙包：";
             bool hasAnyKey = false;
             if (rig.HairpinCount > 0)
             {
@@ -581,29 +562,29 @@ namespace HideNSeek
             }
             if (rig.HasLockpickKit)
             {
-                keyPouchStr += "🧰開鎖組  ";
+                keyPouchStr += "開鎖組  ";
                 hasAnyKey = true;
             }
             if (rig.Inventory != null)
             {
                 if (rig.Inventory.HasKeyItem(Core.PickupType.BlueKeycard))
                 {
-                    keyPouchStr += "💳藍卡  ";
+                    keyPouchStr += "藍卡  ";
                     hasAnyKey = true;
                 }
                 if (rig.Inventory.HasKeyItem(Core.PickupType.RedKeycard))
                 {
-                    keyPouchStr += "🪪紅卡  ";
+                    keyPouchStr += "紅卡  ";
                     hasAnyKey = true;
                 }
                 if (rig.Inventory.HasKeyItem(Core.PickupType.ManualCrank))
                 {
-                    keyPouchStr += "⚙️曲柄  ";
+                    keyPouchStr += "曲柄  ";
                     hasAnyKey = true;
                 }
                 if (rig.Inventory.HasKeyItem(Core.PickupType.FuseCell))
                 {
-                    keyPouchStr += "🔋保險絲  ";
+                    keyPouchStr += "保險絲  ";
                     hasAnyKey = true;
                 }
             }
@@ -612,7 +593,7 @@ namespace HideNSeek
                 keyPouchStr += "(空)";
             }
             Color pinColor = hasAnyKey ? TacticalUI.GoldAccent : TacticalUI.TextMuted;
-            GUIStyle pinStyle = new GUIStyle(labelStyle) { normal = { textColor = pinColor }, fontSize = 19 };
+            GUIStyle pinStyle = new GUIStyle(labelStyle) { normal = { textColor = pinColor }, font = TacticalUI.Font, fontSize = TacticalUI.LegacyFontSize(19) };
             GUI.Label(new Rect(x, y, inner, 24f), keyPouchStr, pinStyle);
 
             // Row 4: Tactical Equipment Backpack Slots ([1] [2] [3] [4])
@@ -631,7 +612,7 @@ namespace HideNSeek
                 if (!isUnlocked)
                 {
                     TacticalUI.DrawGlassPanel(tabRect, new Color(0.04f, 0.06f, 0.08f, 0.65f), new Color(0.14f, 0.17f, 0.20f, 0.40f), 1.0f);
-                    string tabText = "[" + (s + 1) + "] 🔒";
+                    string tabText = "[" + (s + 1) + "] LCK";
                     GUI.Label(tabRect, tabText, slotTabStyle);
                 }
                 else
@@ -658,7 +639,7 @@ namespace HideNSeek
                 string itemName = Core.TacticalItemInfo.GetName(rig.Inventory.Slot);
                 if (rig.Inventory.Slot == Core.PickupType.TacticalFlashlight && rig.Flashlight != null)
                 {
-                    itemName += " (⚡ 電量: " + rig.Flashlight.BatteryCharges + "/3)";
+                    itemName += " (電量: " + rig.Flashlight.BatteryCharges + "/3)";
                 }
                 string shortDesc = GetShortItemSummary(rig.Inventory.Slot);
                 string headerTag = hasBackpack ? "[F] 裝備中" : "[F] 手持道具";
@@ -689,7 +670,7 @@ namespace HideNSeek
                 float py = perkRect.y + 30f;
                 if (adrenalineActive)
                 {
-                    GUI.Label(new Rect(perkRect.x + 12f, py, perkRect.width - 24f, 24f), "⚡ 腎上腺素爆發 (+25% 移速 · 快速回體)", itemTitleStyle);
+                    GUI.Label(new Rect(perkRect.x + 12f, py, perkRect.width - 24f, 24f), "腎上腺素爆發 (+25% 移速 · 快速回體)", itemTitleStyle);
                     py += 28f;
                 }
                 if (Game.Run != null && Game.Run.ActiveCards != null)
@@ -698,7 +679,7 @@ namespace HideNSeek
                     {
                         var card = Game.Run.ActiveCards[c];
                         string summary = GetShortPerkSummary(card);
-                        GUI.Label(new Rect(perkRect.x + 12f, py, perkRect.width - 24f, 24f), "◈ " + card.Name + " (" + summary + ")", labelStyle);
+                        GUI.Label(new Rect(perkRect.x + 12f, py, perkRect.width - 24f, 24f), "◆ " + card.Name + " (" + summary + ")", labelStyle);
                         py += 28f;
                     }
                 }
@@ -736,7 +717,7 @@ namespace HideNSeek
                 Rect toastRect = new Rect(half.center.x - toastW * 0.5f, half.yMax - 130f, toastW, 68f);
                 TacticalUI.DrawGlassPanel(toastRect, new Color(0.05f, 0.12f, 0.08f, 0.96f), TacticalUI.GoldAccent, 2.0f);
 
-                GUI.Label(new Rect(toastRect.x + 8f, toastRect.y + 6f, toastRect.width - 16f, 32f), "【 拾獲開鎖物資 】🔑 開鎖髮夾 +1", toastTitleStyle);
+                GUI.Label(new Rect(toastRect.x + 8f, toastRect.y + 6f, toastRect.width - 16f, 32f), "【 拾獲開鎖物資 】開鎖髮夾 +1", toastTitleStyle);
                 GUI.Label(new Rect(toastRect.x + 8f, toastRect.y + 38f, toastRect.width - 16f, 24f), "可用於解鎖逃生防爆大門 (目前持有: x" + rig.HairpinCount + ")", toastDescStyle);
 
                 GUI.color = oldGuiColor;
@@ -755,7 +736,7 @@ namespace HideNSeek
                     Rect bannerRect = new Rect(half.center.x - bannerW * 0.5f, half.y + 18f, bannerW, 68f);
                     TacticalUI.DrawGlassPanel(bannerRect, new Color(0.24f, 0.04f, 0.04f, 0.96f), TacticalUI.RedAccent, 2.5f);
                     string secStr = state.RemainingGateSeconds.ToString("0.0") + "s";
-                    GUI.Label(new Rect(bannerRect.x, bannerRect.y + 6f, bannerRect.width, 28f), "🚨 逃生警報已觸發！魔王正在逼近！", toastTitleStyle);
+                    GUI.Label(new Rect(bannerRect.x, bannerRect.y + 6f, bannerRect.width, 28f), "逃生警報已觸發！魔王正在逼近！", toastTitleStyle);
                     GUI.Label(new Rect(bannerRect.x, bannerRect.y + 34f, bannerRect.width, 24f), "防爆閘門液壓開啟中：" + secStr + "  [就地掩護！]", toastDescStyle);
                 }
                 else if (state.Stage == Core.ExtractionStage.Escaping)
@@ -763,7 +744,7 @@ namespace HideNSeek
                     float bannerW = Mathf.Min(520f, half.width - 40f);
                     Rect bannerRect = new Rect(half.center.x - bannerW * 0.5f, half.y + 18f, bannerW, 56f);
                     TacticalUI.DrawGlassPanel(bannerRect, new Color(0.04f, 0.20f, 0.08f, 0.96f), TacticalUI.GreenAccent, 2.0f);
-                    GUI.Label(new Rect(bannerRect.x, bannerRect.y + 6f, bannerRect.width, 26f), "🚪 閘門已開啟 — 立即撤離！", toastTitleStyle);
+                    GUI.Label(new Rect(bannerRect.x, bannerRect.y + 6f, bannerRect.width, 26f), "閘門已開啟 — 立即撤離！", toastTitleStyle);
                     GUI.Label(new Rect(bannerRect.x, bannerRect.y + 30f, bannerRect.width, 20f), "穿過閘門進入撤離光圈", toastDescStyle);
                 }
 
@@ -776,7 +757,7 @@ namespace HideNSeek
                         Rect pickRect = new Rect(half.center.x - pickW * 0.5f, half.center.y + 45f, pickW, 68f);
                         TacticalUI.DrawGlassPanel(pickRect, new Color(0.06f, 0.12f, 0.18f, 0.96f), TacticalUI.AmberAccent, 2.0f);
                         int pct = Mathf.RoundToInt(state.PickProgress * 100f);
-                        string pickTitle = rig.HasLockpickKit ? ("🧰 專業工具包開鎖中... " + pct + "%") : ("🔑 撥動鎖芯開鎖中... " + pct + "%");
+                        string pickTitle = rig.HasLockpickKit ? ("專業工具包開鎖中... " + pct + "%") : ("撥動鎖芯開鎖中... " + pct + "%");
                         GUI.Label(new Rect(pickRect.x, pickRect.y + 8f, pickRect.width, 24f), pickTitle, itemTitleStyle);
                         TacticalUI.DrawProgressBar(new Rect(pickRect.x + 24f, pickRect.y + 38f, pickRect.width - 48f, 16f), state.PickProgress, TacticalUI.AmberAccent);
                     }
@@ -790,13 +771,13 @@ namespace HideNSeek
                             string toolText = rig.HasLockpickKit
                                 ? "【長按 E】使用專業工具包開鎖 (極速 1.5s)"
                                 : ("【長按 E】使用開鎖髮夾開鎖 (持有髮夾: x" + rig.HairpinCount + ")");
-                            GUI.Label(new Rect(promptRect.x, promptRect.y + 6f, promptRect.width, 24f), "🔒 逃生閘門已加鎖鎖死", toastTitleStyle);
+                            GUI.Label(new Rect(promptRect.x, promptRect.y + 6f, promptRect.width, 24f), "逃生閘門已加鎖鎖死", toastTitleStyle);
                             GUI.Label(new Rect(promptRect.x, promptRect.y + 32f, promptRect.width, 22f), toolText, toastDescStyle);
                         }
                         else
                         {
                             TacticalUI.DrawGlassPanel(promptRect, new Color(0.18f, 0.04f, 0.04f, 0.96f), TacticalUI.RedAccent, 2.0f);
-                            GUI.Label(new Rect(promptRect.x, promptRect.y + 6f, promptRect.width, 24f), "❌ 逃生閘門已鎖死！", toastTitleStyle);
+                            GUI.Label(new Rect(promptRect.x, promptRect.y + 6f, promptRect.width, 24f), "逃生閘門已鎖死！", toastTitleStyle);
                             GUI.Label(new Rect(promptRect.x, promptRect.y + 32f, promptRect.width, 22f), "需要在迷宮房間中搜尋【開鎖髮夾】或【開鎖工具包】！", toastDescStyle);
                         }
                     }
@@ -896,7 +877,7 @@ namespace HideNSeek
                 else // Room B (exit/locked side)
                 {
                     TacticalUI.DrawGlassPanel(turnstilePromptRect, new Color(0.20f, 0.05f, 0.05f, 0.95f), TacticalUI.RedAccent, 2.0f);
-                    GUI.Label(turnstilePromptRect, "⛔【安全閥門反向鎖死】棘輪機構單向咬死 · 無法逆向返回！", toastDescStyle);
+                    GUI.Label(turnstilePromptRect, "【安全閥門反向鎖死】棘輪機構單向咬死 · 無法逆向返回！", toastDescStyle);
                 }
             }
 
@@ -932,7 +913,7 @@ namespace HideNSeek
                     {
                         TacticalUI.DrawGlassPanel(gratePromptRect, new Color(0.16f, 0.12f, 0.04f, 0.95f), TacticalUI.AmberAccent, 2.0f);
                         int pct = Mathf.RoundToInt(nearGrate.GrateLiftProgress * 100f);
-                        GUI.Label(new Rect(gratePromptRect.x, gratePromptRect.y + 4f, gratePromptRect.width, 22f), "⚙️ 齒輪曲柄轉動升起中... " + pct + "%", toastDescStyle);
+                        GUI.Label(new Rect(gratePromptRect.x, gratePromptRect.y + 4f, gratePromptRect.width, 22f), "齒輪曲柄轉動升起中... " + pct + "%", toastDescStyle);
                         TacticalUI.DrawProgressBar(new Rect(gratePromptRect.x + 20f, gratePromptRect.y + 28f, gratePromptRect.width - 40f, 14f), nearGrate.GrateLiftProgress, TacticalUI.GoldAccent);
                     }
                     else
@@ -945,7 +926,7 @@ namespace HideNSeek
                 else
                 {
                     TacticalUI.DrawGlassPanel(gratePromptRect, new Color(0.18f, 0.08f, 0.02f, 0.95f), TacticalUI.AmberAccent, 2.0f);
-                    GUI.Label(new Rect(gratePromptRect.x, gratePromptRect.y + 4f, gratePromptRect.width, 22f), "【重型格柵捲門】需搜尋【⚙️ 手動曲柄】升起", toastTitleStyle);
+                    GUI.Label(new Rect(gratePromptRect.x, gratePromptRect.y + 4f, gratePromptRect.width, 22f), "【重型格柵捲門】需搜尋【手動曲柄】升起", toastTitleStyle);
                     GUI.Label(new Rect(gratePromptRect.x, gratePromptRect.y + 26f, gratePromptRect.width, 22f), "或【蹲下 C】/ 衝刺按跳【滑行鑽過門底 1.2m 縫隙】脫逃！", toastDescStyle);
                 }
             }
@@ -981,14 +962,14 @@ namespace HideNSeek
                     if (hasFuse)
                     {
                         TacticalUI.DrawGlassPanel(bhPromptRect, new Color(0.18f, 0.12f, 0.04f, 0.95f), TacticalUI.AmberAccent, 2.0f);
-                        GUI.Label(new Rect(bhPromptRect.x, bhPromptRect.y + 4f, bhPromptRect.width, 22f), "【⚡ 配電箱保險絲燒毀】按 [E] 裝填【高壓保險絲】", toastTitleStyle);
+                        GUI.Label(new Rect(bhPromptRect.x, bhPromptRect.y + 4f, bhPromptRect.width, 22f), "【配電箱保險絲燒毀】按 [E] 裝填【高壓保險絲】", toastTitleStyle);
                         GUI.Label(new Rect(bhPromptRect.x, bhPromptRect.y + 26f, bhPromptRect.width, 22f), "修復電路以啟動雙開氣動防爆門系統", toastDescStyle);
                     }
                     else
                     {
                         TacticalUI.DrawGlassPanel(bhPromptRect, new Color(0.20f, 0.06f, 0.06f, 0.95f), TacticalUI.RedAccent, 2.0f);
-                        GUI.Label(new Rect(bhPromptRect.x, bhPromptRect.y + 4f, bhPromptRect.width, 22f), "⛔【防爆門斷電鎖死】配電箱保險絲燒斷", toastTitleStyle);
-                        GUI.Label(new Rect(bhPromptRect.x, bhPromptRect.y + 26f, bhPromptRect.width, 22f), "請搜尋迷宮房間尋找【⚡ 高壓保險絲】更換供電", toastDescStyle);
+                        GUI.Label(new Rect(bhPromptRect.x, bhPromptRect.y + 4f, bhPromptRect.width, 22f), "【防爆門斷電鎖死】配電箱保險絲燒斷", toastTitleStyle);
+                        GUI.Label(new Rect(bhPromptRect.x, bhPromptRect.y + 26f, bhPromptRect.width, 22f), "請搜尋迷宮房間尋找【高壓保險絲】更換供電", toastDescStyle);
                     }
                 }
                 else
@@ -1004,13 +985,13 @@ namespace HideNSeek
                     else if (hasCard)
                     {
                         TacticalUI.DrawGlassPanel(bhPromptRect, new Color(0.04f, 0.14f, 0.18f, 0.95f), TacticalUI.CyanAccent, 2.0f);
-                        GUI.Label(new Rect(bhPromptRect.x, bhPromptRect.y + 4f, bhPromptRect.width, 22f), "【氣壓防爆門】按 [E] 感應【💳 " + cardName + "】開啟", toastTitleStyle);
+                        GUI.Label(new Rect(bhPromptRect.x, bhPromptRect.y + 4f, bhPromptRect.width, 22f), "【氣壓防爆門】按 [E] 感應【" + cardName + "】開啟", toastTitleStyle);
                         GUI.Label(new Rect(bhPromptRect.x, bhPromptRect.y + 26f, bhPromptRect.width, 22f), "RFID 授權通過 · 氣動活塞雙向卸壓滑動", toastDescStyle);
                     }
                     else
                     {
                         TacticalUI.DrawGlassPanel(bhPromptRect, new Color(0.20f, 0.06f, 0.06f, 0.95f), TacticalUI.RedAccent, 2.0f);
-                        GUI.Label(new Rect(bhPromptRect.x, bhPromptRect.y + 4f, bhPromptRect.width, 22f), "⛔【需要 💳 " + cardName + "】安全許可不足", toastTitleStyle);
+                        GUI.Label(new Rect(bhPromptRect.x, bhPromptRect.y + 4f, bhPromptRect.width, 22f), "【需要 " + cardName + "】安全許可不足", toastTitleStyle);
                         GUI.Label(new Rect(bhPromptRect.x, bhPromptRect.y + 26f, bhPromptRect.width, 22f), "RFID 終端拒絕通行 · 請在迷宮搜尋門禁卡", toastDescStyle);
                     }
                 }
@@ -1031,7 +1012,7 @@ namespace HideNSeek
                 {
                     GUI.Label(
                         new Rect(half.center.x - 280f, half.yMax - 140f, 560f, 50f),
-                        "⚠ 停留過久 · 地刺啟動 ⚠",
+                        "停留過久 · 地刺啟動 ",
                         warningStyle
                     );
                 }
@@ -1040,7 +1021,7 @@ namespace HideNSeek
                     GUIStyle safeStyle = new GUIStyle(warningStyle) { normal = { textColor = TacticalUI.CyanAccent } };
                     GUI.Label(
                         new Rect(half.center.x - 280f, half.yMax - 140f, 560f, 50f),
-                        "🛡 避難於高處 · 地刺傷害無效 🛡",
+                        "避難於高處 · 地刺傷害無效 ",
                         safeStyle
                     );
                 }
@@ -1109,7 +1090,7 @@ namespace HideNSeek
             // Column 1: Controls Manual
             Rect col1 = new Rect(startX, cardY, colWidth, colHeight);
             TacticalUI.DrawGlassPanel(col1, TacticalUI.BgCard, TacticalUI.CyanAccent, 1.5f);
-            GUI.Label(new Rect(col1.x + 16f, col1.y + 14f, col1.width - 32f, 28f), "🎮 操作控制指南 CONTROLS", pauseHeaderStyle);
+            GUI.Label(new Rect(col1.x + 16f, col1.y + 14f, col1.width - 32f, 28f), "操作控制指南 CONTROLS", pauseHeaderStyle);
 
             string[] controls = new[]
             {
@@ -1131,18 +1112,18 @@ namespace HideNSeek
             // Column 2: Tactical Status & Active Perks
             Rect col2 = new Rect(startX + colWidth + gap, cardY, colWidth, colHeight);
             TacticalUI.DrawGlassPanel(col2, TacticalUI.BgCard, TacticalUI.GoldAccent, 1.5f);
-            GUI.Label(new Rect(col2.x + 16f, col2.y + 14f, col2.width - 32f, 28f), "📦 當前裝備與戰術能力 STATUS", pauseHeaderStyle);
+            GUI.Label(new Rect(col2.x + 16f, col2.y + 14f, col2.width - 32f, 28f), "當前裝備與戰術能力 STATUS", pauseHeaderStyle);
 
             // Backpack 4 slots summary
             PlayerRig p1 = Game.Players != null && Game.Players.Count > 0 ? Game.Players[0] : null;
-            string backpackInfo = "🎒 背包欄位：";
+            string backpackInfo = "背包欄位：";
             if (p1 != null && p1.Inventory != null)
             {
                 for (int s = 0; s < Core.PlayerInventory.SlotCount; s++)
                 {
                     Core.PickupType it = p1.Inventory.Slots[s];
-                    string prefix = (s == p1.Inventory.SelectedIndex) ? "▶" : "";
-                    string itemLabel = it != Core.PickupType.None ? (GetItemIcon(it) + Core.TacticalItemInfo.GetName(it)) : "—";
+                    string prefix = (s == p1.Inventory.SelectedIndex) ? ">" : "";
+                    string itemLabel = it != Core.PickupType.None ? (GetItemIcon(it) + " " + Core.TacticalItemInfo.GetName(it)) : "—";
                     backpackInfo += prefix + "[" + (s + 1) + ":" + itemLabel + "] ";
                 }
             }
@@ -1153,16 +1134,16 @@ namespace HideNSeek
             GUI.Label(new Rect(col2.x + 18f, col2.y + 48f, col2.width - 36f, 28f), backpackInfo, pauseItemStyle);
 
             // Mission Key Pouch
-            string keyInfo = "🔑 鑰匙包：";
+            string keyInfo = "鑰匙包：";
             if (p1 != null && p1.Inventory != null)
             {
                 bool hasK = false;
                 if (p1.HairpinCount > 0) { keyInfo += "髮夾x" + p1.HairpinCount + " "; hasK = true; }
-                if (p1.HasLockpickKit) { keyInfo += "🧰開鎖組 "; hasK = true; }
-                if (p1.Inventory.HasKeyItem(Core.PickupType.BlueKeycard)) { keyInfo += "💳藍卡 "; hasK = true; }
-                if (p1.Inventory.HasKeyItem(Core.PickupType.RedKeycard)) { keyInfo += "🪪紅卡 "; hasK = true; }
-                if (p1.Inventory.HasKeyItem(Core.PickupType.ManualCrank)) { keyInfo += "⚙️曲柄 "; hasK = true; }
-                if (p1.Inventory.HasKeyItem(Core.PickupType.FuseCell)) { keyInfo += "🔋保險絲 "; hasK = true; }
+                if (p1.HasLockpickKit) { keyInfo += "開鎖組 "; hasK = true; }
+                if (p1.Inventory.HasKeyItem(Core.PickupType.BlueKeycard)) { keyInfo += "藍卡 "; hasK = true; }
+                if (p1.Inventory.HasKeyItem(Core.PickupType.RedKeycard)) { keyInfo += "紅卡 "; hasK = true; }
+                if (p1.Inventory.HasKeyItem(Core.PickupType.ManualCrank)) { keyInfo += "曲柄 "; hasK = true; }
+                if (p1.Inventory.HasKeyItem(Core.PickupType.FuseCell)) { keyInfo += "保險絲 "; hasK = true; }
                 if (!hasK) keyInfo += "(空)";
             }
             GUI.Label(new Rect(col2.x + 18f, col2.y + 78f, col2.width - 36f, 28f), keyInfo, pauseItemStyle);
@@ -1174,7 +1155,7 @@ namespace HideNSeek
 
             if (activeCards == null || activeCards.Count == 0)
             {
-                GUI.Label(new Rect(col2.x + 18f, col2.y + 150f, col2.width - 36f, 28f), "◈ 尚未解鎖被動能力 (突破第 1 層後可 3 選 1)", pauseItemStyle);
+                GUI.Label(new Rect(col2.x + 18f, col2.y + 150f, col2.width - 36f, 28f), "◆ 尚未解鎖被動能力 (突破第 1 層後可 3 選 1)", pauseItemStyle);
             }
             else
             {
@@ -1182,7 +1163,7 @@ namespace HideNSeek
                 for (int c = 0; c < activeCards.Count && c < 5; c++)
                 {
                     var card = activeCards[c];
-                    GUI.Label(new Rect(col2.x + 18f, aY, col2.width - 36f, 32f), "◈ " + card.Name + "：" + card.Description, pauseItemStyle);
+                    GUI.Label(new Rect(col2.x + 18f, aY, col2.width - 36f, 32f), "◆ " + card.Name + "：" + card.Description, pauseItemStyle);
                     aY += 34f;
                 }
             }
@@ -1275,7 +1256,7 @@ namespace HideNSeek
             Color oldTitle = cardTitleStyle.normal.textColor;
             int oldSize = cardTitleStyle.fontSize;
             cardTitleStyle.normal.textColor = gradeColor;
-            cardTitleStyle.fontSize = 64;
+            cardTitleStyle.fontSize = TacticalUI.LegacyFontSize(64);
             GUI.Label(new Rect(rect.xMax - 110f, rect.y + 36f, 96f, 80f), grade.ToString(), cardTitleStyle);
             cardTitleStyle.fontSize = oldSize;
             cardTitleStyle.normal.textColor = oldTitle;
@@ -1325,7 +1306,7 @@ namespace HideNSeek
                 if (hasInjector && y + 40f <= rect.yMax)
                 {
                     string key = i == 0 ? " [H]" : "";
-                    if (GUI.Button(new Rect(rect.x + 18f, y, rect.width - 36f, 36f), "💉 使用急救針劑包紮" + key, pauseButtonStyle))
+                    if (GUI.Button(new Rect(rect.x + 18f, y, rect.width - 36f, 36f), "使用急救針劑包紮" + key, pauseButtonStyle))
                     {
                         Game.TreatInjuries(rig);
                     }
@@ -1384,7 +1365,7 @@ namespace HideNSeek
                     TacticalUI.DrawGlassPanel(slot, unlocked ? TacticalUI.BgDark : new Color(0.03f, 0.03f, 0.04f, 0.9f), border, picked || inHands ? 2f : 1f);
 
                     Core.PickupType item = inv.Slots[s];
-                    string label = !unlocked ? "🔒" : item == Core.PickupType.None ? "空" : GetItemIcon(item) + "\n" + Core.TacticalItemInfo.GetName(item);
+                    string label = !unlocked ? "LCK" : item == Core.PickupType.None ? "空" : GetItemIcon(item) + "\n" + Core.TacticalItemInfo.GetName(item);
                     GUI.Label(new Rect(slot.x, slot.y + 4f, slot.width, slot.height - 24f), label, inHands ? slotTabSelectedStyle : slotTabStyle);
                     GUI.Label(new Rect(slot.x, slot.yMax - 24f, slot.width, 22f), "[" + (s + 1) + "]", slotTabStyle);
 
@@ -1399,14 +1380,14 @@ namespace HideNSeek
                 GUI.Label(new Rect(rect.x + 14f, keyY, rect.width - 28f, 26f), "任務鑰匙袋 KEY POUCH", pauseItemStyle);
                 string keys = KeyLine(inv, Core.PickupType.BlueKeycard) + "　" + KeyLine(inv, Core.PickupType.RedKeycard) + "\n" +
                               KeyLine(inv, Core.PickupType.ManualCrank) + "　" + KeyLine(inv, Core.PickupType.FuseCell) + "\n" +
-                              "📎 髮夾 ×" + rig.HairpinCount;
+                              "髮夾 ×" + rig.HairpinCount;
                 GUI.Label(new Rect(rect.x + 18f, keyY + 28f, rect.width - 36f, 80f), keys, cardDescStyle);
             }
         }
 
         private static string KeyLine(Core.PlayerInventory inv, Core.PickupType type)
         {
-            return GetItemIcon(type) + Core.TacticalItemInfo.GetName(type) + (inv.HasKeyItem(type) ? " ✔" : " —");
+            return GetItemIcon(type) + " " + Core.TacticalItemInfo.GetName(type) + (inv.HasKeyItem(type) ? " OK" : " —");
         }
 
         private void ClickSlot(PlayerRig rig, int player, int slot)
@@ -1452,8 +1433,8 @@ namespace HideNSeek
                 Color oldTitle = cardTitleStyle.normal.textColor;
                 int oldSize = cardTitleStyle.fontSize;
                 cardTitleStyle.normal.textColor = picked ? TacticalUI.GoldAccent : TacticalUI.TextWhite;
-                cardTitleStyle.fontSize = 22;
-                GUI.Label(new Rect(cardRect.x + 10f, cardRect.y + 6f, cardRect.width - 20f, 30f), "[" + (i + 1) + "] " + card.Name + (picked ? "　✔" : ""), cardTitleStyle);
+                cardTitleStyle.fontSize = TacticalUI.LegacyFontSize(22);
+                GUI.Label(new Rect(cardRect.x + 10f, cardRect.y + 6f, cardRect.width - 20f, 30f), "[" + (i + 1) + "] " + card.Name + (picked ? "　OK" : ""), cardTitleStyle);
                 cardTitleStyle.fontSize = oldSize;
                 cardTitleStyle.normal.textColor = oldTitle;
                 GUI.Label(new Rect(cardRect.x + 12f, cardRect.y + 38f, cardRect.width - 24f, cardRect.height - 42f), card.Description, slotTabStyle);

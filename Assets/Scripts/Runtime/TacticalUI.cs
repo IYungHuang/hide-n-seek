@@ -40,6 +40,13 @@ namespace HideNSeek
         public const string FilledCell = "■";
         public const string EmptyCell = "□";
 
+        /// <summary>Maps a pre-terminal pixel size to a whole number of font units, then to the screen-scaled bitmap size.</summary>
+        public static int LegacyFontSize(int legacyPixels)
+        {
+            int units = legacyPixels <= 14 ? 1 : legacyPixels <= 26 ? 2 : legacyPixels <= 40 ? 3 : 4;
+            return UnitSize(units) * Scale;
+        }
+
         public static int UnitSize(int units)
         {
             return BaseFontSize * Mathf.Max(1, units);
@@ -66,20 +73,25 @@ namespace HideNSeek
             return result;
         }
 
-        // Tactical Sci-Fi Color Palette
-        public static readonly Color BgDark = new Color(0.04f, 0.06f, 0.09f, 0.94f);
-        public static readonly Color BgCard = new Color(0.08f, 0.11f, 0.16f, 0.95f);
-        public static readonly Color BgCardHover = new Color(0.13f, 0.18f, 0.26f, 0.98f);
-        public static readonly Color BorderSubtle = new Color(0.24f, 0.34f, 0.46f, 0.75f);
-        public static readonly Color BorderActive = new Color(0.0f, 0.88f, 1.0f, 0.95f);
+        // 1965 surveillance terminal: one phosphor colour; red only for danger, amber only for notices and items.
+        public static readonly Color Phosphor = new Color(0.42f, 1.0f, 0.74f, 1.0f);
+        public static readonly Color PhosphorDim = new Color(0.17f, 0.42f, 0.33f, 1.0f);
+        public static readonly Color Danger = new Color(1.0f, 0.28f, 0.24f, 1.0f);
+        public static readonly Color Notice = new Color(1.0f, 0.78f, 0.18f, 1.0f);
 
-        public static readonly Color CyanAccent = new Color(0.0f, 0.92f, 1.0f, 1.0f);
-        public static readonly Color GreenAccent = new Color(0.2f, 0.96f, 0.48f, 1.0f);
-        public static readonly Color AmberAccent = new Color(1.0f, 0.78f, 0.18f, 1.0f);
-        public static readonly Color RedAccent = new Color(1.0f, 0.28f, 0.24f, 1.0f);
-        public static readonly Color GoldAccent = new Color(1.0f, 0.88f, 0.38f, 1.0f);
-        public static readonly Color TextWhite = new Color(0.96f, 0.98f, 1.0f, 1.0f);
-        public static readonly Color TextMuted = new Color(0.72f, 0.78f, 0.86f, 1.0f);
+        public static readonly Color BgDark = new Color(0.01f, 0.05f, 0.04f, 0.82f);
+        public static readonly Color BgCard = new Color(0.02f, 0.08f, 0.06f, 0.86f);
+        public static readonly Color BgCardHover = new Color(0.05f, 0.16f, 0.12f, 0.92f);
+        public static readonly Color BorderSubtle = PhosphorDim;
+        public static readonly Color BorderActive = Phosphor;
+
+        public static readonly Color CyanAccent = Phosphor;
+        public static readonly Color GreenAccent = Phosphor;
+        public static readonly Color AmberAccent = Notice;
+        public static readonly Color RedAccent = Danger;
+        public static readonly Color GoldAccent = Phosphor;
+        public static readonly Color TextWhite = new Color(0.80f, 1.0f, 0.92f, 1.0f);
+        public static readonly Color TextMuted = new Color(0.40f, 0.66f, 0.57f, 1.0f);
 
         private static Texture2D whiteTexture;
         private static Texture2D buttonNormalTex;
@@ -209,7 +221,7 @@ namespace HideNSeek
             {
                 if (buttonNormalTex == null)
                 {
-                    buttonNormalTex = MakeButtonTexture(new Color(0.10f, 0.14f, 0.20f, 0.94f), BorderSubtle);
+                    buttonNormalTex = MakeButtonTexture(new Color(0.02f, 0.09f, 0.07f, 0.94f), BorderSubtle);
                 }
                 return buttonNormalTex;
             }
@@ -221,7 +233,7 @@ namespace HideNSeek
             {
                 if (buttonHoverTex == null)
                 {
-                    buttonHoverTex = MakeButtonTexture(new Color(0.15f, 0.24f, 0.35f, 0.98f), CyanAccent);
+                    buttonHoverTex = MakeButtonTexture(new Color(0.05f, 0.18f, 0.14f, 0.98f), Phosphor);
                 }
                 return buttonHoverTex;
             }
@@ -233,7 +245,7 @@ namespace HideNSeek
             {
                 if (buttonActiveTex == null)
                 {
-                    buttonActiveTex = MakeButtonTexture(new Color(0.04f, 0.35f, 0.45f, 0.98f), GreenAccent);
+                    buttonActiveTex = MakeButtonTexture(new Color(0.10f, 0.32f, 0.24f, 0.98f), Phosphor);
                 }
                 return buttonActiveTex;
             }
@@ -256,30 +268,20 @@ namespace HideNSeek
         }
 
         /// <summary>
-        /// Draws a styled high-tech semi-transparent glass panel with border.
+        /// A flat translucent panel with a one-pixel single-colour frame. <paramref name="borderWidth"/> is kept for
+        /// existing callers and ignored: the terminal has one line weight.
         /// </summary>
-        public static void DrawGlassPanel(Rect rect, Color bg, Color border, float borderWidth = 1.5f)
+        public static void DrawGlassPanel(Rect rect, Color bg, Color border, float borderWidth = 1f)
         {
             Color old = GUI.color;
-
-            // Background Fill
             GUI.color = bg;
             GUI.DrawTexture(rect, WhiteTexture);
 
-            // Border Lines (Top, Bottom, Left, Right)
             GUI.color = border;
-            GUI.DrawTexture(new Rect(rect.x, rect.y, rect.width, borderWidth), WhiteTexture);
-            GUI.DrawTexture(new Rect(rect.x, rect.yMax - borderWidth, rect.width, borderWidth), WhiteTexture);
-            GUI.DrawTexture(new Rect(rect.x, rect.y, borderWidth, rect.height), WhiteTexture);
-            GUI.DrawTexture(new Rect(rect.xMax - borderWidth, rect.y, borderWidth, rect.height), WhiteTexture);
-
-            // Corner Accents
-            float cornerLen = Mathf.Min(12f, rect.height * 0.25f);
-            GUI.DrawTexture(new Rect(rect.x, rect.y, cornerLen, borderWidth * 2.5f), WhiteTexture);
-            GUI.DrawTexture(new Rect(rect.xMax - cornerLen, rect.y, cornerLen, borderWidth * 2.5f), WhiteTexture);
-            GUI.DrawTexture(new Rect(rect.x, rect.yMax - borderWidth * 2.5f, cornerLen, borderWidth * 2.5f), WhiteTexture);
-            GUI.DrawTexture(new Rect(rect.xMax - cornerLen, rect.yMax - borderWidth * 2.5f, cornerLen, borderWidth * 2.5f), WhiteTexture);
-
+            GUI.DrawTexture(new Rect(rect.x, rect.y, rect.width, 1f), WhiteTexture);
+            GUI.DrawTexture(new Rect(rect.x, rect.yMax - 1f, rect.width, 1f), WhiteTexture);
+            GUI.DrawTexture(new Rect(rect.x, rect.y, 1f, rect.height), WhiteTexture);
+            GUI.DrawTexture(new Rect(rect.xMax - 1f, rect.y, 1f, rect.height), WhiteTexture);
             GUI.color = old;
         }
 
@@ -295,68 +297,57 @@ namespace HideNSeek
             style.normal.textColor = old;
         }
 
-        /// <summary>
-        /// Draws a high-contrast segmented health display.
-        /// </summary>
+        private static GUIStyle barStyle;
+
+        /// <summary>A bar of cells drawn with the bitmap font: filled cells in <paramref name="color"/>, empty ones dim.</summary>
+        public static void DrawBar(Rect rect, float ratio, Color color, int cells = 10)
+        {
+            if (cells <= 0) return;
+            if (barStyle == null)
+            {
+                barStyle = new GUIStyle { richText = true, alignment = TextAnchor.MiddleLeft, clipping = TextClipping.Overflow, wordWrap = false };
+            }
+            barStyle.font = Font;
+            int units = Mathf.Max(1, Mathf.FloorToInt(rect.height / (BaseFontSize * Scale)));
+            barStyle.fontSize = UnitSize(units) * Scale;
+
+            int filledCount = float.IsNaN(ratio) ? 0 : Mathf.RoundToInt(Mathf.Clamp01(ratio) * cells);
+            var sb = new System.Text.StringBuilder();
+            sb.Append("<color=#").Append(ColorUtility.ToHtmlStringRGB(color)).Append('>');
+            for (int i = 0; i < filledCount; i++) sb.Append(FilledCell);
+            sb.Append("</color><color=#").Append(ColorUtility.ToHtmlStringRGB(PhosphorDim)).Append('>');
+            for (int i = filledCount; i < cells; i++) sb.Append(EmptyCell);
+            sb.Append("</color>");
+            GUI.Label(rect, sb.ToString(), barStyle);
+        }
+
+        /// <summary>One cell per hit point.</summary>
         public static void DrawHealthPips(Rect rect, int currentHp, int maxHp, Color? filledColor = null, Color? filledBorder = null)
         {
             if (maxHp <= 0) return;
-
-            float spacing = 6f;
-            float totalSpacing = spacing * (maxHp - 1);
-            float pipWidth = (rect.width - totalSpacing) / maxHp;
-
-            Color activeFill = filledColor ?? GreenAccent;
-            Color activeBorder = filledBorder ?? new Color(0.4f, 1f, 0.6f, 0.95f);
-
-            for (int i = 0; i < maxHp; i++)
-            {
-                Rect pipRect = new Rect(rect.x + i * (pipWidth + spacing), rect.y, pipWidth, rect.height);
-                bool filled = i < currentHp;
-
-                Color fill = filled ? activeFill : new Color(0.10f, 0.12f, 0.16f, 0.85f);
-                Color border = filled ? activeBorder : new Color(0.24f, 0.28f, 0.36f, 0.65f);
-
-                DrawGlassPanel(pipRect, fill, border, 1.5f);
-            }
+            DrawBar(rect, (float)currentHp / maxHp, filledColor ?? Phosphor, maxHp);
         }
 
-        /// <summary>
-        /// Continuous health bar: green, amber at half or below, pulsing red in the critical zone.
-        /// </summary>
+        /// <summary>Phosphor normally, amber at half or below, a pulsing red in the critical zone.</summary>
         public static void DrawHealthBar(Rect rect, float ratio, bool critical)
         {
-            Color fill = GreenAccent;
+            Color fill = Phosphor;
             if (critical)
             {
                 float pulse = Mathf.Sin(Time.unscaledTime * 8f) * 0.5f + 0.5f;
-                fill = Color.Lerp(new Color(RedAccent.r * 0.6f, RedAccent.g * 0.6f, RedAccent.b * 0.6f, 1f), RedAccent, pulse);
+                fill = Color.Lerp(new Color(Danger.r * 0.6f, Danger.g * 0.6f, Danger.b * 0.6f, 1f), Danger, pulse);
             }
             else if (ratio <= 0.5f)
             {
-                fill = AmberAccent;
+                fill = Notice;
             }
 
-            DrawProgressBar(rect, ratio, fill);
+            DrawBar(rect, ratio, fill);
         }
 
-        /// <summary>
-        /// Draws a smooth horizontal progress bar with subtle background and glow fill.
-        /// </summary>
         public static void DrawProgressBar(Rect rect, float ratio, Color fillColor, Color? bgColor = null)
         {
-            ratio = Mathf.Clamp01(ratio);
-            Color bg = bgColor ?? new Color(0.08f, 0.10f, 0.14f, 0.88f);
-            DrawGlassPanel(rect, bg, BorderSubtle, 1.2f);
-
-            if (ratio > 0.001f)
-            {
-                Rect fillRect = new Rect(rect.x + 2f, rect.y + 2f, (rect.width - 4f) * ratio, rect.height - 4f);
-                Color old = GUI.color;
-                GUI.color = fillColor;
-                GUI.DrawTexture(fillRect, WhiteTexture);
-                GUI.color = old;
-            }
+            DrawBar(rect, ratio, fillColor);
         }
     }
 }

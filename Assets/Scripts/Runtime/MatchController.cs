@@ -194,8 +194,7 @@ namespace HideNSeek
 
             titleStyle = new GUIStyle(GUI.skin.label)
             {
-                fontSize = 42,
-                fontStyle = FontStyle.Bold,
+                font = TacticalUI.Font, fontSize = TacticalUI.LegacyFontSize(42),
                 alignment = TextAnchor.MiddleCenter,
                 wordWrap = false,
                 clipping = TextClipping.Overflow,
@@ -204,23 +203,21 @@ namespace HideNSeek
 
             subTitleStyle = new GUIStyle(GUI.skin.label)
             {
-                fontSize = 18,
-                fontStyle = FontStyle.Bold,
+                font = TacticalUI.Font, fontSize = TacticalUI.LegacyFontSize(18),
                 alignment = TextAnchor.MiddleCenter,
                 normal = { textColor = TacticalUI.CyanAccent }
             };
 
             textStyle = new GUIStyle(GUI.skin.label)
             {
-                fontSize = 16,
+                font = TacticalUI.Font, fontSize = TacticalUI.LegacyFontSize(16),
                 alignment = TextAnchor.MiddleCenter,
                 normal = { textColor = TacticalUI.TextMuted }
             };
 
             buttonStyle = new GUIStyle(GUI.skin.button)
             {
-                fontSize = 20,
-                fontStyle = FontStyle.Bold,
+                font = TacticalUI.Font, fontSize = TacticalUI.LegacyFontSize(20),
                 alignment = TextAnchor.MiddleCenter,
                 normal = { textColor = TacticalUI.TextWhite, background = TacticalUI.ButtonNormalTex },
                 hover = { textColor = TacticalUI.CyanAccent, background = TacticalUI.ButtonHoverTex },
@@ -229,8 +226,7 @@ namespace HideNSeek
 
             readyButtonStyle = new GUIStyle(GUI.skin.button)
             {
-                fontSize = 24,
-                fontStyle = FontStyle.Bold,
+                font = TacticalUI.Font, fontSize = TacticalUI.LegacyFontSize(24),
                 alignment = TextAnchor.MiddleCenter,
                 normal = { textColor = TacticalUI.TextWhite, background = TacticalUI.ButtonNormalTex },
                 hover = { textColor = TacticalUI.GreenAccent, background = TacticalUI.ButtonHoverTex },
@@ -239,16 +235,14 @@ namespace HideNSeek
 
             badgeStyle = new GUIStyle(GUI.skin.label)
             {
-                fontSize = 17,
-                fontStyle = FontStyle.Bold,
+                font = TacticalUI.Font, fontSize = TacticalUI.LegacyFontSize(17),
                 alignment = TextAnchor.MiddleCenter,
                 normal = { textColor = TacticalUI.TextWhite }
             };
 
             intelStyle = new GUIStyle(GUI.skin.label)
             {
-                fontSize = 16,
-                fontStyle = FontStyle.Bold,
+                font = TacticalUI.Font, fontSize = TacticalUI.LegacyFontSize(16),
                 alignment = TextAnchor.MiddleCenter,
                 normal = { textColor = TacticalUI.CyanAccent },
                 richText = true
@@ -310,8 +304,7 @@ namespace HideNSeek
             {
                 chromeLabelStyle = new GUIStyle(GUI.skin.label)
                 {
-                    fontSize = 13,
-                    fontStyle = FontStyle.Bold,
+                    font = TacticalUI.Font, fontSize = TacticalUI.LegacyFontSize(13),
                     alignment = TextAnchor.MiddleLeft,
                     clipping = TextClipping.Overflow,
                     normal = { textColor = TacticalUI.ChromeText }
@@ -435,7 +428,7 @@ namespace HideNSeek
             Rect pickupRect = new Rect(badgeStartX + badgeWidth + badgeGap, badgeY, badgeWidth, badgeHeight);
             TacticalUI.DrawBadge(
                 pickupRect,
-                pickupUnlocked ? "◈ 補給品: 標記完畢" : "◈ 補給品: 盲區",
+                pickupUnlocked ? "◆ 補給品: 標記完畢" : "◆ 補給品: 盲區",
                 pickupUnlocked ? TacticalUI.GoldAccent : TacticalUI.TextMuted,
                 pickupUnlocked ? new Color(0.22f, 0.18f, 0.05f, 0.9f) : TacticalUI.BgCard,
                 pickupUnlocked ? TacticalUI.GoldAccent : TacticalUI.BorderSubtle,
@@ -447,7 +440,7 @@ namespace HideNSeek
             Rect oniRect = new Rect(badgeStartX + 2 * (badgeWidth + badgeGap), badgeY, badgeWidth, badgeHeight);
             TacticalUI.DrawBadge(
                 oniRect,
-                oniUnlocked ? "☣ 鬼怪熱源: 追蹤中" : "☣ 鬼怪熱源: 未掌握",
+                oniUnlocked ? "鬼怪熱源: 追蹤中" : "鬼怪熱源: 未掌握",
                 oniUnlocked ? TacticalUI.RedAccent : TacticalUI.TextMuted,
                 oniUnlocked ? new Color(0.24f, 0.06f, 0.06f, 0.9f) : TacticalUI.BgCard,
                 oniUnlocked ? TacticalUI.RedAccent : TacticalUI.BorderSubtle,
@@ -459,7 +452,7 @@ namespace HideNSeek
             Rect hazardRect = new Rect(badgeStartX + 3 * (badgeWidth + badgeGap), badgeY, badgeWidth, badgeHeight);
             TacticalUI.DrawBadge(
                 hazardRect,
-                hazardUnlocked ? "⚠ 尖刺陷阱: 測繪完成" : "⚠ 尖刺區域: 未知",
+                hazardUnlocked ? "尖刺陷阱: 測繪完成" : "尖刺區域: 未知",
                 hazardUnlocked ? TacticalUI.AmberAccent : TacticalUI.TextMuted,
                 hazardUnlocked ? new Color(0.22f, 0.14f, 0.04f, 0.9f) : TacticalUI.BgCard,
                 hazardUnlocked ? TacticalUI.AmberAccent : TacticalUI.BorderSubtle,
@@ -481,7 +474,7 @@ namespace HideNSeek
             {
                 bool isReady = Game.Flow.ReadyOf(i);
                 string pTag = i == 0 ? "P1 COMMANDER (鍵鼠 [Enter])" : "P2 OPERATIVE (手把 [X])";
-                string statusText = pTag + " : " + (isReady ? "【 ✔ 已就緒 READY 】" : "【 等待準備 NOT READY 】");
+                string statusText = pTag + " : " + (isReady ? "【 OK 已就緒 READY 】" : "【 等待準備 NOT READY 】");
                 Color statusColor = isReady ? TacticalUI.GreenAccent : new Color(0.9f, 0.75f, 0.3f);
 
                 Color old = textStyle.normal.textColor;
@@ -494,13 +487,13 @@ namespace HideNSeek
             {
                 Color old = textStyle.normal.textColor;
                 textStyle.normal.textColor = TacticalUI.AmberAccent;
-                GUI.Label(new Rect(bottomDeckX, statusY + 58f, bottomDeckWidth, 26f), "⚠ " + Hint, textStyle);
+                GUI.Label(new Rect(bottomDeckX, statusY + 58f, bottomDeckWidth, 26f), "" + Hint, textStyle);
                 textStyle.normal.textColor = old;
             }
 
             // Big Prominent Ready / Deploy Action Button
             bool p1Ready = Game.Flow.ReadyOf(0);
-            string btnText = p1Ready ? "✔ 已就緒 (點選取消準備)" : "⚡ 出發準備 (Space / Enter)";
+            string btnText = p1Ready ? "OK 已就緒 (點選取消準備)" : "出發準備 (Space / Enter)";
             Rect readyBtnRect = new Rect(cx - 190f, bottomDeckY + 84f, 380f, 66f);
 
             if (GUI.Button(readyBtnRect, btnText, readyButtonStyle))
@@ -534,7 +527,7 @@ namespace HideNSeek
 
             // Big Restart Action Button
             Rect restartBtnRect = new Rect(cx - 170f, cy + 20f, 340f, 62f);
-            if (GUI.Button(restartBtnRect, "⚡ 再次出發 (Enter / Space)", readyButtonStyle))
+            if (GUI.Button(restartBtnRect, "再次出發 (Enter / Space)", readyButtonStyle))
             {
                 Game.ResetRound();
             }
