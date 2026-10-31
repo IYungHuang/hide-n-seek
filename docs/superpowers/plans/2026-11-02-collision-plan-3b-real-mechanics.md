@@ -4,7 +4,7 @@
 
 **Goal:** 把計畫 3（`22f964e`）裡為了湊結果而做的近似拿掉，推、拖、搬、門推物件、魔王繞路成本全部改由真實力學決定：力作用在真正的接觸點，大小受真實的人體力量與鞋底摩擦限制，運動交給 PhysX 或 F = m·a。
 
-**Architecture:** 力量上限是資料（Core `StrengthSpec`，掛在 `BodySpec`），由人體力學資料推出；接觸與握持是「有上限的力」，作用力與反作用力同時加在物件與角色身上（物件用 `AddForceAtPosition`，角色用 `TakeImpulse`）。門扇改成掛在鉸鏈上的 PhysX 剛體，並且當作一種 `IPhysicalProp`，於是「人推門」「門推物件」「物件擋門」都走同一條接觸路徑，不再有門專用的槓桿公式。角色本身仍是 `CharacterController`（見「取捨 2」）。
+**Architecture:** 力量上限是資料（Core `StrengthSpec`，掛在 `BodySpec`），由人體力學資料推出；接觸與握持是「有上限的力」，作用力與反作用力同時加在物件與角色身上（物件用 `AddForceAtPosition`，角色用 `TakeImpulse`）。現有雙開扇門不推物件，只被物件擋住（Task 4，待確認）；真正照力學傳力的鉸鏈門是另一種門（附錄，backlog B-020）。角色本身仍是 `CharacterController`（見「取捨 2」）。
 
 **Tech Stack:** Unity 6000.3.10f1, C#, PhysX（Improved Patch Friction 已開）, NUnit EditMode/PlayMode。
 
@@ -12,22 +12,17 @@
 
 ---
 
-## 先請使用者取捨（開工前要答）
+## 取捨（使用者 2026-11-02 的回答）
 
-> 使用者 2026-11-02：「如果實在太難以達成，就讓我去判斷取捨。」以下是我判斷困難或會明顯改變玩法的地方，每項附建議。
+> 使用者 2026-11-02：「如果實在太難以達成，就讓我去判斷取捨。」
 
-1. **門扇改成鉸鏈剛體（Task 4）——最大的工程。** `Door.cs` 1640 行，現在的門是 Core `SwingDoor` 用角度與固定速度（開 240°/s、關 120°/s）推進的；改成 PhysX 剛體後，偷看（`PlayerPeek`）、卡住、門噪音、魔王視線被門擋、路障都要改成讀剛體的狀態，`DoorTests` 大部分斷言（固定角速度）要改成由力學推出的值。旋轉柵門不動。
-   - **A（建議）**：做。門的開法完全由推門的力、門扇 50 kg 的轉動慣量、門弓器力矩與擋在後面的物件決定。
-   - **B**：門維持計畫 2 的做法（推門那一下已照非彈性碰撞），門推物件的部分整段拿掉：門扇碰到物件就只是被擋住（不推它）。物理上不完整，但不會有「假槓桿」。
-   - **C**：本計畫先不碰門，Task 4 移到之後。
-2. **角色不是剛體。** 玩家與魔王是 `CharacterController` 加我們自己的 F = m·a（`BodyMotion`），不是 PhysX 剛體或布娃娃。本計畫做到「力在真實接觸點、大小有真實上限、作用力反作用力兩邊都算」；角色身體本身被物件壓、被門夾、腳滑倒仍是規則近似。改成全剛體角色是好幾週的事、會動到所有移動與抓人規則。**建議：接受。**
-3. **門弓器讓門關得很慢。** 真實的門弓器（EN 1154 第 3 級，門寬 ≤ 950 mm、≤ 60 kg 用）關門力矩至少 18 N·m，液壓阻尼讓門從 90° 關回來約 3–7 秒；現在的門每秒關 120°（不到 1 秒）。照實做，門被推開後會開著好幾秒，躲在門後、聽門聲判斷位置的玩法都會變。
-   - **A（建議）**：照實（關門 5 秒，阻尼由此推出）。
-   - **B**：門弓器力矩照實，阻尼取小一點讓門約 1 秒關回（仍是真實的阻尼器，只是調得很鬆）。
-4. **魔王的手臂力量。** 魔王是虛構的，沒有資料。建議與牠們已經訂好的腿力同比例：手臂上限 = 人的數值 × (魔王 `DriveForce` ÷ 420 N)。標準 1.25 倍（舉 31 kg）、破壞者 1.57 倍（39 kg）、潛行 1.08 倍（27 kg）。另一個做法是依體重的 2/3 次方放大（肌肉截面積），破壞者會到 2.4 倍（59 kg）。**建議：同腿力比例**，因為腿力是你已經同意的數字。
-5. **魔王會不會拖、搬。** 物理上本計畫之後魔王「能」拖、搬（力量夠就行），但「什麼時候想去搬一個箱子」是 AI 的設計，不是物理。**建議：本計畫只讓魔王照真實接觸推過去，尋路成本由推動所需時間算；拖搬的 AI 行為另議。**
-6. **推立著的單支鋼瓶會把它推倒**（不是選擇，是物理的結果，先告訴你）：雙手伸直推時手在肩高（量出 1.41 m）；鋼瓶半徑 0.115 m，倒的條件 b/h = 0.08 遠小於摩擦係數 0.45，所以一推就倒；蹲下推（接觸點變低）也只到約 1 m，仍會倒，要等它倒地再滾著拖。小木箱比肩低，推在箱頂 0.4 m：沿推的方向半寬 0.2–0.25 m，b/h = 0.5–0.63，摩擦 0.5，會滑或剛好在邊上。
-7. **施力高度與 spec 的差別**：spec §5.7 寫「作用在胸口高度」、例子用 1.2 m；`BodySpec.ChestHeight` 是 1.0 m（那是抓人用的規則帶），而雙手伸直推的接觸其實在肩高（量出 1.41 m）。**建議：用量出的肩高**（計畫 3 實際也用肩高）：氣瓶組推倒門檻約 765 N，兩人合推 840 N 推得倒、一人 420 N 推不倒，和 spec 的結論一致；若照 1.0 m 胸口，門檻會超過 840 N，兩人也推不倒。
+1. **門扇改成鉸鏈剛體、門弓器讓門關得慢（原 1、3）**：使用者定為**另一種門**（門弓器鉸鏈門），記在 backlog B-020 第 4 種，不取代現有的雙開扇門；原 Task 4 移出本計畫。現有雙開扇門碰到物件怎麼處理：**待使用者回答**（見 Task 4）。
+2. **角色不是剛體**：待使用者回答（我補充說明後）。
+3. （併入 1）
+4. **魔王的手臂力量依體重放大**（使用者選）：肌肉力量與肌肉截面積成正比，截面積隨體重的 2/3 次方增加，所以手臂上限 = 人的數值 × (魔王體重 ÷ 70 kg)^(2/3)。標準（150 kg）1.66 倍，舉 41 kg；破壞者（220 kg）2.14 倍，舉 54 kg；潛行（65 kg）0.95 倍，舉 24 kg。（之前寫的破壞者 2.4 倍、59 kg 算錯了。）
+5. **魔王只推不拖不搬**（照建議）；拖搬的行為記在 backlog B-025。
+6. **推立著的單支鋼瓶會倒**（物理結果）：雙手伸直推時手在肩高（量出 1.41 m）；鋼瓶半徑 0.115 m，倒的條件 b/h = 0.08 遠小於摩擦係數 0.45，所以一推就倒；蹲下推也只到約 1 m，仍會倒，要等它倒地再滾著拖。小木箱推在箱頂 0.4 m：b/h = 0.5–0.63，摩擦 0.5，會滑或剛好在邊上。
+7. **施力高度用量出的肩高**（照建議）：spec §5.7 寫胸口（例子 1.2 m），`BodySpec.ChestHeight` 1.0 m 是抓人用的規則帶；雙手伸直推的接觸在肩高。氣瓶組推倒門檻約 765 N，兩人合推 840 N 推得倒、一人 420 N 推不倒，和 spec 的結論一致。
 
 ---
 
@@ -56,8 +51,8 @@
 ## Review Focus
 
 1. 握著物件時角色被反作用力拉走：搬著 15 kg 箱子轉身、拖著 70 kg 鋼瓶衝刺，角色不能被拉得飛起或抖動（力有上限、加在角色的水平速度上）。測試在 Task 3。
-2. 門扇剛體被角色以外的東西卡住：門扇夾在倒下的氣瓶組與門框之間時，PhysX 不能讓門扇穿過門框或彈飛（鉸鏈角度限制 ±MaxAngle、門扇與牆碰撞）。測試在 Task 4。
-3. 偷看門縫（E）要照力學：手扶住門扇的力不超過手臂上限，門弓器的 18 N·m 不能把手推開（18 N·m ÷ 0.8 m 臂長 ≈ 23 N，遠小於上限）。測試在 Task 4。
+2. （附錄的鉸鏈門才適用）門扇剛體被角色以外的東西卡住：門扇夾在倒下的氣瓶組與門框之間時，PhysX 不能讓門扇穿過門框或彈飛（鉸鏈角度限制 ±MaxAngle、門扇與牆碰撞）。測試在 Task 4。
+3. （附錄的鉸鏈門才適用）偷看門縫（E）要照力學：手扶住門扇的力不超過手臂上限，門弓器的 18 N·m 不能把手推開（18 N·m ÷ 0.8 m 臂長 ≈ 23 N，遠小於上限）。測試在 Task 4。
 4. 魔王推不動物件時不能原地卡住（§5.8）：成本由推動時間算出，推不動是牆。測試在 Task 5。
 5. 雙人分割畫面兩人同時推同一個物件：兩份力相加（840 N > 765 N 推倒氣瓶組）。既有測試在計畫 3，Task 2 要保留並改成由 `TipRules` 推出預期。
 
@@ -67,12 +62,12 @@
 
 **Files:**
 - Create: `Assets/Scripts/Core/Character/StrengthSpec.cs`
-- Modify: `Assets/Scripts/Core/Character/BodySpec.cs`（拿掉 `LiftLimit`，加 `Strength`）、`Assets/Scripts/Core/Physics/PushRules.cs`（`CanLift` 改由力量推）、`Assets/Scripts/Core/Ai/OniArchetypeCatalog.cs`（若魔王的 `BodySpec` 在那裡組）
+- Modify: `Assets/Scripts/Core/Character/BodySpec.cs`（拿掉 `LiftLimit`，加 `Strength`）、`Assets/Scripts/Core/Physics/PushRules.cs`（`CanLift` 改由力量推）、`Assets/Scripts/Core/Ai/OniArchetypeDefinition.cs`（魔王的 `BodySpec` 在那裡組）
 - Test: `Assets/Tests/EditMode/StrengthSpecTests.cs`、`Assets/Tests/EditMode/PushRulesTests.cs`
 
 **Interfaces:**
-- Produces: `StrengthSpec`（Core，不可變）：`HoldForce`（N，雙手在胸前撐住的力）、`PullForce`（N，雙手往回拉）、`GripForce`（N，握力）、`HandFriction`（手對物件 μ）、`SoleFriction`（鞋底 μ）；`StrengthSpec.Human` = 245 / 400 / 1000 / 0.5 / 0.8；`StrengthSpec.ScaledBy(float ratio)`（手臂三項乘 ratio，摩擦不變）。`BodySpec.Strength`：玩家 `Human`，魔王 `Human.ScaledBy(DriveForce / 420f)`（取捨 4 的 A）。`PushRules.CanLift(BodySpec body, PhysicalPropSpec prop)` = `prop.Mass * g <= body.Strength.HoldForce`；`PushRules.TractionLimit(BodySpec body)` = `SoleFriction * Mass * g`；`PushRules.GripLimit(StrengthSpec s)` = `min(PullForce, GripForce * HandFriction)`。
-- [ ] 失敗測試：`AHumanHoldsTwentyFiveKilos`（`CanLift` 對 24.9 kg 真、25.1 kg 假）、`OniArmsFollowTheirLegs`（破壞者 `HoldForce` = 245 × 660 / 420）、`TractionOfAPlayerIsAboveItsDrive`（549 N > 420 N）、`DragIsLimitedByTheArmsNotTheGrip`（`GripLimit(Human)` = 400）。
+- Produces: `StrengthSpec`（Core，不可變）：`HoldForce`（N，雙手在胸前撐住的力）、`PullForce`（N，雙手往回拉）、`GripForce`（N，握力）、`HandFriction`（手對物件 μ）、`SoleFriction`（鞋底 μ）；`StrengthSpec.Human` = 245 / 400 / 1000 / 0.5 / 0.8；`StrengthSpec.ScaledBy(float ratio)`（手臂三項乘 ratio，摩擦不變）；`StrengthSpec.ForMass(float mass)` = `Human.ScaledBy(Mathf.Pow(mass / 70f, 2f / 3f))`（Core 用 `System.Math.Pow`）。`BodySpec.Strength`：玩家 `Human`，魔王 `ForMass(Mass)`（取捨 4）。`PushRules.CanLift(BodySpec body, PhysicalPropSpec prop)` = `prop.Mass * g <= body.Strength.HoldForce`；`PushRules.TractionLimit(BodySpec body)` = `SoleFriction * Mass * g`；`PushRules.GripLimit(StrengthSpec s)` = `min(PullForce, GripForce * HandFriction)`。
+- [ ] 失敗測試：`AHumanHoldsTwentyFiveKilos`（`CanLift` 對 24.9 kg 真、25.1 kg 假）、`OniArmsGrowWithBodyMass`（破壞者 `HoldForce` = 245 × (220/70)^(2/3) ≈ 525 N，±1 N）、`TractionOfAPlayerIsAboveItsDrive`（549 N > 420 N）、`DragIsLimitedByTheArmsNotTheGrip`（`GripLimit(Human)` = 400）。
 - [ ] 實作、通過；拿掉 `LiftLimit` 的所有引用。
 
 ### Task 2: 推在真正的接觸點、拿掉推的近似
@@ -101,20 +96,15 @@
 - [ ] 失敗測試：`ACarriedCrateHangsUnderGravity`（搬著 15 kg 箱子不動時，箱子在手的目標下方的下垂量 = 由彈簧推出的 m·g ÷ k，誤差 < 0.01 m）、`ACarriedCrateSlowsTheTurn`（同一個轉身，搬箱子比空手的角速度小，因為反作用力）、`TooHeavyToHoldIsDropped`（25.5 kg 測試物件在 0.3 s 後鬆手）、`DraggingTheCylinderPullsAtMostFourHundredNewtons`（記錄每個 FixedUpdate 的拉力 ≤ 400 N + 1）、`DraggingSlowsThePlayer`（拖著 70 kg 鋼瓶的穩定速度 < 空手走路，數值由 400 N 減滾動阻力推出 ±15%）。
 - [ ] 實作、通過；拿掉 `CarriedMass`、`LimitRope`、`RopeSlack`。
 
-### Task 4: 門扇是掛在鉸鏈上的剛體（取捨 1 選 A 才做）
+### Task 4: 現有雙開扇門碰到物件（待使用者回答）
 
-**Files:**
-- Create: `Assets/Scripts/Runtime/Physics/HingedLeaf.cs`（`IPhysicalProp`）
-- Modify: `Assets/Scripts/Runtime/Door.cs`、`Assets/Scripts/Core/Doors/SwingDoor.cs`（只保留門的「規則面」：噪音、偷看的意圖、路障、`IsClosed`/`IsJammed` 改由角度與角速度推出）、`Assets/Scripts/Runtime/PlayerPeek.cs`
-- Test: `Assets/Tests/PlayMode/DoorTests.cs`、`Assets/Tests/PlayMode/DoorPropPlayTests.cs`、新 `Assets/Tests/PlayMode/HingedLeafPlayTests.cs`
+計畫 3 的門推物件（力 × 槓桿上限 3 倍、0.175 s 的第一下、物件速度上限 2.5 m/s、門開著時門扇與物件互不碰撞）全部拿掉。現有雙開扇門不是剛體（角度由 Core `SwingDoor` 推進），所以兩個做法：
+- **A（建議）**：門扇碰到物件就停在那個角度（被擋住，算卡住），不推它；物件要推開得由人直接去推。物理上不完整（真實的門會把力傳過去），但沒有任何假公式。真正會把力傳給物件的門是 B-020 的門弓器鉸鏈門。
+- **B**：照計畫 2 推門那一下的做法（非彈性碰撞、門扇在推點的等效質量 I/r²），把門扇與物件也當成一次非彈性碰撞，之後靠推門者持續的力 × 真實力臂比（不設上限、不設時間窗）推物件。比 A 完整，但現有門不是剛體，持續推的部分仍是我們自己解的接觸，不是 PhysX。
 
-**Interfaces:**
-- Produces: `HingedLeaf : MonoBehaviour, IPhysicalProp`：`Rigidbody`（50 kg，慣量由門扇尺寸算，`PhysicalPropSpec` 由 `DoorDefinition.Leaf` 組）、`HingeJoint`（limits ±`MaxAngle`）、`Angle`（度）、`AngularSpeed`（度/秒）；註冊到 `PhysicalProps`，所以 `CharacterContacts.ResolveProps`／`PushProps`／`LimitIntoProps` 直接處理「人推門」與「門擋人」。門弓器：每個 `FixedUpdate` 加關門力矩 18 N·m（朝 0°）與只在關門方向的阻尼 c（取捨 3 選 A 時 57 N·m·s/rad）。
-- 拿掉：`Door.PropLimit`、`PushBlockingProp`、`SyncPropCollisions`、`BlowSeconds`、`MaxPropSpeed`、`MaxLever`、`DoorGeometry.MaxClearAngle` 對物件的使用；門扇與可動物件在 PhysX 裡正常碰撞。門扇與 `CharacterController` 之間的碰撞照現在讓門扇不擋移動（`Door.LeafLayer` 忽略 layer 0），由 `CharacterContacts` 處理兩邊的力。
-- 偷看：手扶門扇的力 = 把門扇維持在偷看角度所需的力，上限 `HoldForce`；路障：鉸鏈 limits 鎖在 0°，被撞的次數規則不變。
-- [ ] 失敗測試：`AClosedLeafComesBackInAboutFiveSeconds`（推開到 90° 放手，回到 < 2° 的時間 5 ± 1 s；取捨 3 選 B 時改成 B 的值）、`ARunningPlayerOpensTheDoor`（角速度峰值與 `DoorLeaf.Kick` 的非彈性解一致 ±15%）、`TheArrayBehindTheDoorHoldsItForOnePlayer`（玩家持續推：門扇對氣瓶組的力 = 推力 × 鉸鏈槓桿，由 PhysX 自然得出；斷言門角度 < 由「420 N 推不動 883 N 靜摩擦」推出的接觸角度 + 2°）、`TheBreakerShovesTheArrayAndTheDoor`（重甲魔王衝撞：門開 > 接觸角度，物件位移 > 0）、`TheLeafNeverPassesTheFrame`（門扇夾在倒下的氣瓶組與門框之間 2 s，角度不超出 ±MaxAngle、門扇速度 < 10 rad/s）、`PeekHoldsAgainstTheCloser`（偷看 3 s 角度維持 20° ± 2°）。
-- [ ] `DoorTests` 既有斷言中寫死角速度（240°/s、120°/s）的改成由力學推出的值，逐一列在回報裡。
-- [ ] 實作、通過。
+拿掉：`Door.PushBlockingProp`、`SyncPropCollisions`、`BlowSeconds`、`MaxPropSpeed`、`MaxLever`。保留 `Door.PropLimit`（門扇在物件前停下）。
+- [ ] 測試（A）：`ADoorStopsAtAPropBehindIt`（門角度停在物件允許的角度 ± 2°，物件位移 < 0.01 m）、`ADoorStoppedByAPropIsJammed`。
+- [ ] 實作、通過；`DoorPropPlayTests` 裡依賴推物件的斷言改掉並列在回報。
 
 ### Task 5: 魔王繞路成本由推動時間算
 
@@ -131,3 +121,20 @@
 
 - [ ] `docs/design/decisions.md` 的 D-059 改寫成本計畫的內容（參考資料表、取捨的選擇、拿掉的近似），狀態「實作中，待使用者確認」；`CLAUDE.md` 的 Push, drag and carry 一條同步（拿掉 `CarriedMass`、`LiftLimit`、`PushFollowReach`、門槓桿等字樣）；`.opencode/skills/unity-graybox/SKILL.md` 同步。
 - [ ] 完整 EditMode 與 PlayMode 通過；回報總數、每一條改過的既有斷言（舊值 → 新值 → 推導）、所有 BLOCKED 與取捨。
+
+---
+
+## 附錄：門弓器鉸鏈門草案（backlog B-020 第 4 種門，不在本計畫實作）
+
+**Files:**
+- Create: `Assets/Scripts/Runtime/Physics/HingedLeaf.cs`（`IPhysicalProp`）
+- Modify: `Assets/Scripts/Runtime/Door.cs`、`Assets/Scripts/Core/Doors/SwingDoor.cs`（只保留門的「規則面」：噪音、偷看的意圖、路障、`IsClosed`/`IsJammed` 改由角度與角速度推出）、`Assets/Scripts/Runtime/PlayerPeek.cs`
+- Test: `Assets/Tests/PlayMode/DoorTests.cs`、`Assets/Tests/PlayMode/DoorPropPlayTests.cs`、新 `Assets/Tests/PlayMode/HingedLeafPlayTests.cs`
+
+**Interfaces:**
+- Produces: `HingedLeaf : MonoBehaviour, IPhysicalProp`：`Rigidbody`（50 kg，慣量由門扇尺寸算，`PhysicalPropSpec` 由 `DoorDefinition.Leaf` 組）、`HingeJoint`（limits ±`MaxAngle`）、`Angle`（度）、`AngularSpeed`（度/秒）；註冊到 `PhysicalProps`，所以 `CharacterContacts.ResolveProps`／`PushProps`／`LimitIntoProps` 直接處理「人推門」與「門擋人」。門弓器：每個 `FixedUpdate` 加關門力矩 18 N·m（朝 0°）與只在關門方向的阻尼 c（57 N·m·s/rad，由 5 秒關門推出）。
+- 拿掉：`Door.PropLimit`、`PushBlockingProp`、`SyncPropCollisions`、`BlowSeconds`、`MaxPropSpeed`、`MaxLever`、`DoorGeometry.MaxClearAngle` 對物件的使用；門扇與可動物件在 PhysX 裡正常碰撞。門扇與 `CharacterController` 之間的碰撞照現在讓門扇不擋移動（`Door.LeafLayer` 忽略 layer 0），由 `CharacterContacts` 處理兩邊的力。
+- 偷看：手扶門扇的力 = 把門扇維持在偷看角度所需的力，上限 `HoldForce`；路障：鉸鏈 limits 鎖在 0°，被撞的次數規則不變。
+- [ ] 失敗測試：`AClosedLeafComesBackInAboutFiveSeconds`（推開到 90° 放手，回到 < 2° 的時間 5 ± 1 s）、`ARunningPlayerOpensTheDoor`（角速度峰值與 `DoorLeaf.Kick` 的非彈性解一致 ±15%）、`TheArrayBehindTheDoorHoldsItForOnePlayer`（玩家持續推：門扇對氣瓶組的力 = 推力 × 鉸鏈槓桿，由 PhysX 自然得出；斷言門角度 < 由「420 N 推不動 883 N 靜摩擦」推出的接觸角度 + 2°）、`TheBreakerShovesTheArrayAndTheDoor`（重甲魔王衝撞：門開 > 接觸角度，物件位移 > 0）、`TheLeafNeverPassesTheFrame`（門扇夾在倒下的氣瓶組與門框之間 2 s，角度不超出 ±MaxAngle、門扇速度 < 10 rad/s）、`PeekHoldsAgainstTheCloser`（偷看 3 s 角度維持 20° ± 2°）。
+- [ ] `DoorTests` 既有斷言中寫死角速度（240°/s、120°/s）的改成由力學推出的值，逐一列在回報裡。
+- [ ] 實作、通過。
