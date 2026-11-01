@@ -73,6 +73,8 @@ namespace HideNSeek.Tests
                 bool inside = false;
                 for (int h = 0; h < n; h++)
                 {
+                    // Only the physical body counts: a door opens by contact now, so the eyes bar of the graybox look (0.15 m past
+                    // the capsule, no collider) meets a leaf before the body does.
                     if (hits[h].name.StartsWith("Leaf") &&
                         Physics.ComputePenetration(shape, now, oni.transform.rotation, hits[h], hits[h].transform.position, hits[h].transform.rotation, out Vector3 dir, out float depth))
                     {
@@ -84,18 +86,6 @@ namespace HideNSeek.Tests
                         }
                     }
 
-                    if (hits[h].name.StartsWith("Leaf"))
-                    {
-                        // Eyes bar sticks out the front: probe the point 0.6 m ahead of the body centre at eye height.
-                        Vector3 eyes = now + oni.transform.forward * 0.6f;
-                        Vector3 closest = hits[h].ClosestPoint(new Vector3(eyes.x, now.y + 0.3f, eyes.z));
-                        float gap = Vector2.Distance(new Vector2(closest.x, closest.z), new Vector2(eyes.x, eyes.z));
-                        if (gap < 0.01f)
-                        {
-                            inside = true;
-                            worst = Mathf.Max(worst, 1f);
-                        }
-                    }
                 }
 
                 if (inside)
