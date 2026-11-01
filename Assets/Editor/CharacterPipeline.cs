@@ -15,6 +15,14 @@ namespace HideNSeek.EditorTools
         public const string PrefabPath = "Assets/Art/Characters/HeavyOni.prefab";
         public const string StalkerPrefabPath = "Assets/Art/Characters/StalkerOni.prefab";
 
+        /// <summary>Rebuilds only the heavy oni's animator controller (locomotion, attack, the whole-body and the upper-body roar).</summary>
+        [MenuItem("Hide-N-Seek/Rebuild Heavy Oni Animator")]
+        public static void RebuildHeavyAnimator()
+        {
+            BuildAnimatorController();
+            AssetDatabase.SaveAssets();
+        }
+
         [MenuItem("Hide-N-Seek/Configure Heavy Oni Assets")]
         public static void ConfigureAll()
         {
@@ -243,6 +251,8 @@ namespace HideNSeek.EditorTools
             EnsureParameter(controller, "Attack", AnimatorControllerParameterType.Trigger);
             EnsureParameter(controller, "Alert", AnimatorControllerParameterType.Trigger);
             EnsureParameter(controller, "Roar", AnimatorControllerParameterType.Trigger);
+            EnsureParameter(controller, "RoarUpper", AnimatorControllerParameterType.Trigger);
+            EnsureFloatParameter(controller, "LocoRate", 1f);
 
             string idleFbxPath = $"{AnimDir}/HeavyOni_Idle.fbx";
             string walkFbxPath = $"{AnimDir}/HeavyOni_Walk.fbx";
@@ -282,6 +292,10 @@ namespace HideNSeek.EditorTools
                 }
 
                 rootStateMachine.defaultState = locomotionState;
+                // The stride cadence follows the body's speed through this multiplier, on the locomotion state only, so a
+                // roar or an attack keeps its own tempo (a whole-animator speed sped the roar up at a run).
+                locomotionState.speedParameterActive = true;
+                locomotionState.speedParameter = "LocoRate";
 
                 if (attackClip != null)
                 {
@@ -313,9 +327,82 @@ namespace HideNSeek.EditorTools
                     exitTrans.duration = 0.20f;
                 }
 
+                BuildUpperBodyRoar(controller, roarClip);
                 EditorUtility.SetDirty(controller);
                 Debug.Log("[CharacterPipeline] Configured 3-clip Locomotion BlendTree, Attack, and Roar states.");
             }
+        }
+
+        /// <summary>
+        /// The roar is authored standing with planted feet; played whole on a moving body the feet slide. A second layer
+        /// (weight set by <c>HeavyOniCharacterView</c>) plays it on the spine, chest, head and arms only (mask without root,
+        /// legs and foot IK), so a walking or running oni roars while its legs keep the stride.
+        /// </summary>
+        private static void BuildUpperBodyRoar(AnimatorController controller, AnimationClip roarClip)
+        {
+            AnimatorControllerLayer[] layers = controller.layers;
+            for (int i = layers.Length - 1; i >= 1; i--)
+            {
+                controller.RemoveLayer(i);
+            }
+
+            if (roarClip == null)
+            {
+                return;
+            }
+
+            string maskPath = $"{AnimDir}/HeavyOni_UpperBody.mask";
+            AvatarMask mask = AssetDatabase.LoadAssetAtPath<AvatarMask>(maskPath);
+            if (mask == null)
+            {
+                mask = new AvatarMask();
+                AssetDatabase.CreateAsset(mask, maskPath);
+            }
+
+            for (AvatarMaskBodyPart part = 0; part < AvatarMaskBodyPart.LastBodyPart; part++)
+            {
+                bool upper = part == AvatarMaskBodyPart.Body || part == AvatarMaskBodyPart.Head
+                             || part == AvatarMaskBodyPart.LeftArm || part == AvatarMaskBodyPart.RightArm
+                             || part == AvatarMaskBodyPart.LeftFingers || part == AvatarMaskBodyPart.RightFingers;
+                mask.SetHumanoidBodyPartActive(part, upper);
+            }
+
+            EditorUtility.SetDirty(mask);
+
+            controller.AddLayer(UpperBodyLayer);
+            layers = controller.layers;
+            AnimatorControllerLayer layer = layers[1];
+            layer.avatarMask = mask;
+            layer.blendingMode = AnimatorLayerBlendingMode.Override;
+            layer.defaultWeight = 0f;
+            AnimatorStateMachine machine = layer.stateMachine;
+            AnimatorState empty = machine.AddState("Empty");
+            empty.writeDefaultValues = false;
+            machine.defaultState = empty;
+            AnimatorState roar = machine.AddState("Roar");
+            roar.motion = roarClip;
+            roar.writeDefaultValues = false;
+            AnimatorStateTransition into = machine.AddAnyStateTransition(roar);
+            into.AddCondition(AnimatorConditionMode.If, 0, "RoarUpper");
+            into.duration = 0.15f;
+            AnimatorStateTransition back = roar.AddTransition(empty);
+            back.hasExitTime = true;
+            back.exitTime = 0.85f;
+            back.duration = 0.20f;
+            controller.layers = layers;
+        }
+
+        /// <summary>Name of the heavy oni's upper-body layer (index 1).</summary>
+        public const string UpperBodyLayer = "UpperBody";
+
+        private static void EnsureFloatParameter(AnimatorController controller, string paramName, float value)
+        {
+            foreach (var p in controller.parameters)
+            {
+                if (p.name == paramName) return;
+            }
+
+            controller.AddParameter(new AnimatorControllerParameter { name = paramName, type = AnimatorControllerParameterType.Float, defaultFloat = value });
         }
 
         private static void EnsureParameter(AnimatorController controller, string paramName, AnimatorControllerParameterType type)

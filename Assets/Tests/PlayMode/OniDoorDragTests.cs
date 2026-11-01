@@ -31,7 +31,7 @@ namespace HideNSeek.Tests
             OniController oni = onis[0];
             for (int i = 1; i < onis.Length; i++)
             {
-                onis[i].enabled = false;
+                onis[i].gameObject.SetActive(false);
             }
 
             GrayboxGame game = GrayboxGame.Instance;

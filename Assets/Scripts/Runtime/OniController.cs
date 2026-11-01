@@ -1852,8 +1852,9 @@ namespace HideNSeek
             }
 
             Planar force = BodyMotion.LegForce(planar, legWanted, Body, CurrentEffort, Time.fixedDeltaTime);
-            Rigid.AddForce(new Vector3(force.X, 0f, force.Z), ForceMode.Force);
-            RigidCharacter.StepUp(Rigid, Capsule, transform, legWanted, Time.fixedDeltaTime, Armour);
+            Vector3 push = new Vector3(force.X, 0f, force.Z);
+            Rigid.AddForce(push, ForceMode.Force);
+            RigidCharacter.StepUp(Rigid, Capsule, transform, legWanted, push, Time.fixedDeltaTime, Armour);
         }
 
         /// <summary>A prop bolted down has no body of its own to report a hit; the character that ran into it does.</summary>

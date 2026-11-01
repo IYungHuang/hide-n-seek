@@ -42,6 +42,48 @@ namespace HideNSeek.Tests
 
         protected static Vector3 Flat(Vector3 v) => new Vector3(v.x, 0f, v.z);
 
+        /// <summary>
+        /// Walking or sprinting onto a 0.33 m kerb (the fallen door frame's bars) lifts the body onto it and no higher: the
+        /// legs give at most sqrt(2 g h), whose coast tops out on the edge (RigidCharacter.StepUp). It used to leave at
+        /// rise * speed / radius, 3.3 m/s at a walk, and sail half a metre over the kerb.
+        /// </summary>
+        [UnityTest]
+        public IEnumerator SteppingOntoAKerbLiftsTheBodyOnlyOntoIt([Values(false, true)] bool sprint)
+        {
+            yield return OpenArena();
+            PlayerController player = rig.Controller;
+            const float kerb = 0.33f;
+            Vector3 spawn = game.SpawnPosition;
+            GameObject block = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            block.transform.position = new Vector3(spawn.x, kerb * 0.5f, spawn.z + 1.5f);
+            block.transform.localScale = new Vector3(2f, kerb, 1.5f);
+            player.MoveTo(new Vector3(spawn.x, 0.02f, spawn.z - 2f));
+            player.transform.rotation = Quaternion.identity;
+            yield return Fixed(10);
+            Assert.Less(player.Rigid.position.y, 0.05f, "setup: on the floor");
+
+            input.Current.MoveY = 1f;
+            input.Current.Sprint = sprint;
+            float highest = 0f;
+            bool on = false;
+            for (int i = 0; i < 100; i++)
+            {
+                yield return new WaitForFixedUpdate();
+                float feet = RigidCharacter.Feet(player.Rigid, player.Capsule).y;
+                highest = Mathf.Max(highest, feet);
+                on |= feet > kerb - 0.03f && player.Rigid.position.z > block.transform.position.z - 0.75f;
+                if (player.Rigid.position.z > block.transform.position.z)
+                {
+                    break;
+                }
+            }
+
+            Object.Destroy(block);
+            Debug.Log($"KERB sprint={sprint} highest={highest}");
+            Assert.IsTrue(on, "the body steps up onto the kerb");
+            Assert.LessOrEqual(highest, kerb + 0.03f, "and rises no higher than the kerb");
+        }
+
         [UnityTest]
         public IEnumerator APlayerReachesRunSpeedLikeBodyMotionSays()
         {

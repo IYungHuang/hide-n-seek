@@ -431,7 +431,7 @@ namespace HideNSeek
 
             if (legMode == LegMode.Free)
             {
-                RigidCharacter.StepUp(Rigid, Capsule, transform, legWanted, dt);
+                RigidCharacter.StepUp(Rigid, Capsule, transform, legWanted, push, dt);
             }
 
             Rigid.AddForce(push, ForceMode.Force);

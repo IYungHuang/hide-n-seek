@@ -26,7 +26,7 @@ namespace HideNSeek.Tests
             oni.TurnSharpness = 0f; // a stopped oni still turns toward its goal; the fan checks need a fixed facing
             for (int i = 1; i < onis.Length; i++)
             {
-                onis[i].enabled = false;
+                onis[i].gameObject.SetActive(false);
             }
 
             map = Object.FindObjectOfType<GrayboxGame>().Map;

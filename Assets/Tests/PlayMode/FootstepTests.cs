@@ -33,7 +33,7 @@ namespace HideNSeek.Tests
             OniController[] onis = Object.FindObjectsOfType<OniController>();
             for (int i = 1; i < onis.Length; i++)
             {
-                onis[i].enabled = false;
+                onis[i].gameObject.SetActive(false);
             }
 
             oni = onis[0];

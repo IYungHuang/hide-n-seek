@@ -16,22 +16,30 @@ namespace HideNSeek.Tests
             Vector3 middle = InSpawnRoom(0f, 0f);
             Vector3 start = InSpawnRoom(-4f, 0f);
             Vector3 goal = InSpawnRoom(4f, 0f);
-            oni.transform.position = new Vector3(start.x, oni.transform.position.y, start.z);
-            oni.transform.rotation = Quaternion.LookRotation(Vector3.right);
+            // The prop falls first, with the oni switched off and out of its way: an oni already walking round it could stand
+            // where it falls (the run seed decides which side it goes round), and a standing array between the two blocks the
+            // oni's sight. This test is about the route round the fallen prop.
+            oni.enabled = false;
+            oni.MoveTo(new Vector3(start.x, oni.transform.position.y, start.z));
             Teleport(rig.Controller, new Vector3(goal.x, 0.05f, goal.z));
-            rig.transform.rotation = Quaternion.LookRotation(Vector3.left);
             Physics.SyncTransforms();
-            oni.ChaseSpeed = 1.8f; // slow enough that the prop has settled before the oni reaches the middle
-
-            yield return Until(() => oni.IsChasing, 3f);
-            Assert.IsTrue(oni.IsChasing, "the oni sees the player down the open room");
-
             PhysicalProp prop = SpawnProp(PropKind.GasCylinder, new Vector3(middle.x, 0f, middle.z));
             yield return Seconds(0.8f);
             int version = map.PropVersion;
             prop.TakeImpulseAt(new Vector3(0f, 0f, 600f), prop.transform.position + Vector3.up * 1.5f, null);
             yield return Seconds(0.3f);
             Assert.AreEqual(version, map.PropVersion, "the grid is not touched while the prop is still falling");
+            yield return Settled(prop, 3f);
+            Assert.IsTrue(prop.IsToppled);
+            Assert.Greater(map.PropVersion, version, "the settled prop was registered");
+
+            oni.transform.rotation = Quaternion.LookRotation(Vector3.right);
+            rig.transform.rotation = Quaternion.LookRotation(Vector3.left);
+            Physics.SyncTransforms();
+            oni.ChaseSpeed = 1.8f;
+            oni.enabled = true;
+            yield return Until(() => oni.IsChasing, 3f);
+            Assert.IsTrue(oni.IsChasing, "the oni sees the player over the fallen prop");
 
             float closest = float.MaxValue;
             float flat = float.MaxValue;
@@ -45,9 +53,6 @@ namespace HideNSeek.Tests
                 flat = Vector2.Distance(new Vector2(centre.x, centre.z), new Vector2(goal.x, goal.z));
             }
 
-            Assert.IsTrue(prop.IsToppled);
-            yield return Settled(prop, 3f);
-            Assert.Greater(map.PropVersion, version, "the settled prop was registered");
             Assert.LessOrEqual(flat, 1.6f, "the oni got round it to the player");
             Assert.Greater(closest, 0.3f, "and never stood inside it");
         }

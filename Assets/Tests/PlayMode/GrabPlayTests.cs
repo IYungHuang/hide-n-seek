@@ -145,7 +145,7 @@ namespace HideNSeek.Tests
         private ScriptedPlayerInput input;
 
         /// <summary>One player, one oni (the others off), the first-grab tutorial already spent, the player 1 m in front of the oni.</summary>
-        private IEnumerator Arena(bool spendTutorial = true)
+        private IEnumerator Arena(bool spendTutorial = true, bool keepOtherOnis = false)
         {
             yield return Load(1);
             game = GrayboxGame.Instance;
@@ -154,7 +154,14 @@ namespace HideNSeek.Tests
             oni = onis[0];
             for (int i = 1; i < onis.Length; i++)
             {
-                onis[i].enabled = false;
+                if (keepOtherOnis)
+                {
+                    onis[i].enabled = false;
+                }
+                else
+                {
+                    onis[i].gameObject.SetActive(false);
+                }
             }
 
             input = new ScriptedPlayerInput();
@@ -520,7 +527,7 @@ namespace HideNSeek.Tests
             oni = onis[0];
             for (int i = 1; i < onis.Length; i++)
             {
-                onis[i].enabled = false;
+                onis[i].gameObject.SetActive(false);
             }
 
             game.Run.MarkGrabbed();
@@ -559,7 +566,7 @@ namespace HideNSeek.Tests
         [UnityTest]
         public IEnumerator ASecondOniCannotGrabABusyPlayer()
         {
-            yield return Arena();
+            yield return Arena(true, true);
             OniController[] onis = Object.FindObjectsOfType<OniController>();
             Assert.GreaterOrEqual(onis.Length, 2, "the maze spawns two onis");
             OniController other = onis[0] == oni ? onis[1] : onis[0];

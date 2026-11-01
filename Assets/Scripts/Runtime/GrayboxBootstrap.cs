@@ -198,6 +198,9 @@ namespace HideNSeek
         private Material oniEyeMaterial;
         private Material visionFanMaterial;
 
+        /// <summary>Test hook: build the maze from this seed instead of the clock (reproduces a run from its logged seed).</summary>
+        public static ulong? SeedOverride;
+
         private void Start()
         {
             Build();
@@ -206,7 +209,7 @@ namespace HideNSeek
         private void Build()
         {
             Application.targetFrameRate = 60;
-            runSeed = (ulong)System.DateTime.UtcNow.Ticks;
+            runSeed = SeedOverride ?? (ulong)System.DateTime.UtcNow.Ticks;
             Debug.Log("Run seed: " + runSeed);
             RenderSettings.ambientLight = new Color(0.22f, 0.24f, 0.3f);
             RenderSettings.fog = true;

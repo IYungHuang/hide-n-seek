@@ -20,9 +20,15 @@ namespace HideNSeek.Tests
             map = game.Map;
             OniController[] onis = Object.FindObjectsOfType<OniController>();
             oni = onis[0];
+            // The test's oni stays (switched off unless kept); the others leave the maze, since a switched-off oni still has
+            // a body (capsule and, for a heavy one, chest armour) that can stand in the way the test measures.
             foreach (OniController each in onis)
             {
-                if (!(keepOni && each == oni))
+                if (each != oni)
+                {
+                    each.gameObject.SetActive(false);
+                }
+                else if (!keepOni)
                 {
                     each.enabled = false;
                 }

@@ -12,6 +12,18 @@ namespace HideNSeek
         private static readonly int SpeedParamId = Animator.StringToHash("Speed");
         private static readonly int AttackTriggerId = Animator.StringToHash("Attack");
         private static readonly int RoarTriggerId = Animator.StringToHash("Roar");
+        private static readonly int RoarUpperTriggerId = Animator.StringToHash("RoarUpper");
+        private static readonly int LocoRateId = Animator.StringToHash("LocoRate");
+        private static readonly int RoarStateId = Animator.StringToHash("Roar");
+
+        /// <summary>Planar speed (m/s) below which the oni counts as standing: the locomotion's idle cut and the line between the whole-body and the upper-body roar.</summary>
+        public const float StandingSpeed = 0.08f;
+
+        /// <summary>Seconds to fade the upper-body layer in or out.</summary>
+        private const float UpperFadeSeconds = 0.15f;
+
+        /// <summary>Index of the upper-body layer (<c>CharacterPipeline.BuildUpperBodyRoar</c>); absent on an older controller.</summary>
+        private const int UpperLayer = 1;
 
         [SerializeField] private Animator animator;
         private OniController oni;
@@ -65,12 +77,53 @@ namespace HideNSeek
             }
         }
 
+        /// <summary>
+        /// The roar is authored standing on planted feet: a standing oni plays it whole, a moving one only on its upper body
+        /// (spine, head, arms) while the legs keep walking, so the feet never slide under a roaring stance.
+        /// </summary>
         public void TriggerRoar()
         {
-            if (animator != null)
+            if (animator == null)
+            {
+                return;
+            }
+
+            if (HasUpperLayer && Speed > StandingSpeed)
+            {
+                animator.SetTrigger(RoarUpperTriggerId);
+            }
+            else
             {
                 animator.SetTrigger(RoarTriggerId);
             }
+        }
+
+        private bool HasUpperLayer => animator.layerCount > UpperLayer;
+
+        private float Speed => oni != null ? oni.PlanarVelocity.magnitude : 0f;
+
+        /// <summary>
+        /// A whole-body roar that is still playing when the oni starts to move (its stun ends) hands over to the upper body
+        /// at the same moment of the clip, and the legs go back to the stride. The upper layer is only weighted while it roars.
+        /// </summary>
+        private void KeepRoarOffMovingFeet(float speed, float deltaTime)
+        {
+            if (!HasUpperLayer)
+            {
+                return;
+            }
+
+            AnimatorStateInfo whole = animator.GetCurrentAnimatorStateInfo(0);
+            if (whole.shortNameHash == RoarStateId && speed > StandingSpeed && !animator.IsInTransition(0))
+            {
+                animator.Play(RoarStateId, UpperLayer, whole.normalizedTime);
+                animator.CrossFadeInFixedTime("Locomotion", 0.2f, 0);
+            }
+
+            AnimatorStateInfo upper = animator.GetCurrentAnimatorStateInfo(UpperLayer);
+            bool roaring = upper.shortNameHash == RoarStateId || animator.GetNextAnimatorStateInfo(UpperLayer).shortNameHash == RoarStateId;
+            float weight = Mathf.MoveTowards(animator.GetLayerWeight(UpperLayer), roaring ? 1f : 0f, deltaTime / UpperFadeSeconds);
+            animator.SetLayerWeight(UpperLayer, weight);
         }
 
         public void Apply(in CharacterPose pose, float deltaTime)
@@ -89,7 +142,7 @@ namespace HideNSeek
             // ~2.0 m/s = 0.45 (Mutant Walk)
             // >= 4.0 m/s = 1.0 (Mutant Sprint)
             float speedParam;
-            if (currentSpeed < 0.08f)
+            if (currentSpeed < StandingSpeed)
             {
                 speedParam = 0.0f;
             }
@@ -100,17 +153,18 @@ namespace HideNSeek
             }
             animator.SetFloat(SpeedParamId, speedParam);
 
-            if (currentSpeed > 0.08f)
+            // Stride cadence follows the body's speed (feet stay anchored) through the locomotion state's own multiplier, so the
+            // roar and the attack keep their tempo; standing, the breathing idle plays at 1x.
+            float rate = 1f;
+            if (currentSpeed > StandingSpeed)
             {
-                // Synchronize animation cadence directly to physical velocity so feet stay anchored
                 float targetRate = Mathf.Lerp(currentSpeed / 1.8f, currentSpeed / 3.6f, (speedParam - 0.4f) / 0.6f);
-                animator.speed = Mathf.Clamp(targetRate, 0.7f, 2.0f);
+                rate = Mathf.Clamp(targetRate, 0.7f, 2.0f);
             }
-            else
-            {
-                // Stationary: play heavy breathing idle at natural 1.0x tempo
-                animator.speed = 1.0f;
-            }
+
+            animator.speed = 1f;
+            animator.SetFloat(LocoRateId, rate);
+            KeepRoarOffMovingFeet(currentSpeed, deltaTime);
         }
     }
 }

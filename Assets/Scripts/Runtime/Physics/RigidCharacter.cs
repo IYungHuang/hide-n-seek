@@ -149,13 +149,19 @@ namespace HideNSeek
 
         /// <summary>
         /// A stride onto an edge no higher than <see cref="MaxStep"/> ahead of the feet, along <paramref name="wanted"/>
-        /// (what the legs are walking toward, so a body pressed still against the edge steps too). The body rises the edge's
-        /// height while it walks one radius on, the distance from the edge to standing over it: vertical speed = height *
-        /// speed / radius, never less than the body already rises. Only edges of things that do not move (no rigidbody, or a
-        /// kinematic one) are stepped on; a crate or another character is pushed, not climbed. Needs room for the whole
-        /// body over the edge. Returns the rise it asked for (0 when no step).
+        /// (what the legs are walking toward, so a body pressed still against the edge steps too). The legs push the body up
+        /// once, at the speed whose coast tops out level with the edge (sqrt(2 g height), plus what the engine's discrete
+        /// step loses), never higher. They push when the body, at the
+        /// speed it really carries toward the edge, will be over the edge as it tops out: the edge is as far ahead as it travels in sqrt(2 height / g)
+        /// (its speed now, gaining with <paramref name="legForce"/> toward the wanted speed) (at a walk about 1.2 m: the rise takes a stride). Risen on that arc the rounded bottom of the
+        /// capsule clears the corner at any speed above sqrt(g radius), 1.9 m/s; slower or pressed still, it pushes at once and
+        /// the corner may graze it. (It used to push rise * speed / radius from one radius out and kept pushing, so a
+        /// walking body sailed 0.2 m and a sprinting one 0.5 m over a 0.33 m kerb, and the capsule's round bottom struck
+        /// the corner and was thrown up.) Only edges of things that do not move (no rigidbody, or a kinematic one) are
+        /// stepped on; a crate or another character is pushed, not climbed. Needs room for the whole body over the edge.
+        /// Returns the rise it asked for (0 when no step).
         /// </summary>
-        public static float StepUp(Rigidbody rigid, CapsuleCollider capsule, Transform owner, Planar wanted, float dt, BoxCollider armour = null)
+        public static float StepUp(Rigidbody rigid, CapsuleCollider capsule, Transform owner, Planar wanted, Vector3 legForce, float dt, BoxCollider armour = null)
         {
             float speed = (float)System.Math.Sqrt(wanted.X * wanted.X + wanted.Z * wanted.Z);
             if (rigid == null || rigid.isKinematic || speed < 0.05f)
@@ -171,7 +177,11 @@ namespace HideNSeek
 
             Vector3 dir = new Vector3(wanted.X / speed, 0f, wanted.Z / speed);
             float radius = capsule.radius;
-            float reach = radius + speed * dt + 0.05f;
+            float g = -Physics.gravity.y;
+            float closing = Mathf.Max(0f, Vector3.Dot(rigid.linearVelocity, dir));
+            // The legs keep driving through the rise (toward the wanted speed), so the body covers more than its speed now times the rise.
+            float accel = Mathf.Max(0f, Vector3.Dot(legForce, dir)) / rigid.mass;
+            float reach = Mathf.Max(radius, Travel(closing, speed, accel, Mathf.Sqrt(2f * MaxStep / g) + dt)) + closing * dt + 0.05f;
             Vector3 origin = feet + Vector3.up * (MinStep + 0.01f);
             int count = Physics.RaycastNonAlloc(origin, dir, stepHits, reach, ~0, QueryTriggerInteraction.Ignore);
             float best = float.MaxValue;
@@ -240,7 +250,18 @@ namespace HideNSeek
                 }
             }
 
-            float lift = rise * speed / radius;
+            // The take-off speed whose coast tops out at the edge under the engine's step (velocity takes gravity, then moves
+            // the body: the climb is dt * sum(v0 - k g dt), about v0^2 / 2g - v0 dt / 2), and the time it takes to top out.
+            float gdt = g * dt;
+            float lift = 0.5f * (gdt + Mathf.Sqrt(gdt * gdt + 8f * g * rise));
+            float rising = lift / g;
+
+            // Not yet: the body would top out short of the edge. Pressed still or slow (under sqrt(g r)), it steps at once.
+            if (closing > Mathf.Sqrt(g * radius) && best > Travel(closing, speed, accel, rising) + closing * dt)
+            {
+                return 0f;
+            }
+
             float vy = rigid.linearVelocity.y;
             if (lift > vy)
             {
@@ -248,6 +269,18 @@ namespace HideNSeek
             }
 
             return rise;
+        }
+
+        /// <summary>How far a body at <paramref name="speed"/> goes in <paramref name="seconds"/> while it gains <paramref name="accel"/> up to <paramref name="top"/>.</summary>
+        private static float Travel(float speed, float top, float accel, float seconds)
+        {
+            if (accel <= 0f || speed >= top)
+            {
+                return speed * seconds;
+            }
+
+            float gaining = Mathf.Min(seconds, (top - speed) / accel);
+            return speed * gaining + 0.5f * accel * gaining * gaining + top * (seconds - gaining);
         }
 
         private static readonly Collider[] overlaps = new Collider[8];

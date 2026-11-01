@@ -28,7 +28,7 @@ namespace HideNSeek.Tests
             OniController oni = onis[0];
             for (int i = 1; i < onis.Length; i++)
             {
-                onis[i].enabled = false;
+                onis[i].gameObject.SetActive(false);
             }
 
             Door door = GrayboxGame.Instance.Map.Doors[0];
