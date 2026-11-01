@@ -25,7 +25,7 @@
 3. **現有雙開扇門仍由規則決定想轉多快。** 物理決定的是「推得動多少」：可用扭力 = 推門者的出力 × 力臂；關門用的扭力見取捨 A。真正被人用身體撞開、門弓器拉回的門是另一種門（附錄）。
 4. **魔王沒有推的動畫（B-025），所以用胸口碰物件。** 本計畫不改這點；破門者撞倒氣瓶組那條測試仍然略過，頂門推氣瓶組那條在 Task 3 重新算預期。
 
-## 取捨（要使用者決定，實作前回答）
+## 取捨（使用者 2026-11-01 回答：A、B、C 都照建議）
 
 - **A. 門自己關回去的力從哪來。** 現在的門照規則以 120°/s 關回去，沒有力的來源。門扇變成動態剛體之後，關門要有扭力。
   - **建議：** 用 EN 1154 第 3 級門弓器的最小關門力矩 18 N·m（參考資料表），規則的 120°/s 當成這個扭力下的最高速度。代價：50 kg、0.93 m 的門扇轉動慣量約 14.4 kg·m²，18 N·m 從靜止加速到 120°/s 要約 1.7 s，所以門關得比現在慢（現在一放手就是 120°/s）；擋在門後的東西會被 18 N·m 推，推不動就停住。
@@ -105,12 +105,12 @@
 **Interfaces:**
 - 每片門扇：動態 `Rigidbody`（50 kg，慣量由門扇尺寸算）＋ `HingeJoint`（軸在鉸鏈、limits = 規則的開門範圍），`useMotor`：`targetVelocity` = 規則這一步想要的角速度（`SwingDoor` 照舊算），`force` = 可用扭力：
   - 開門：推門者的出力（`IPushSource.PushForce`）× 推門者到鉸鏈的力臂（水平距離，真實力臂，不設上限）。
-  - 關門：取捨 A（建議 18 N·m）。
+  - 關門：18 N·m（取捨 A），規則的關門速度 120°/s 是馬達的目標速度。
   - 偷看：維持偷看角度所需的扭力，上限 = `HoldForce` × 手到鉸鏈的力臂。
 - 規則的角度改讀真實的鉸鏈角度（`SwingDoor` 的 `Angle` 由門扇剛體同步，`IsJammed` = 想轉但轉不動）；噪音、偷看、路障、`IsClosed` 照舊由規則判斷。
 - 拿掉：`PushBlockingProp`、`MaxLever`、`BlowSeconds`、`MaxPropSpeed`、`SyncPropCollisions`（門扇與物件在 PhysX 裡正常碰撞）、`PropLimit` 對開門角度的限制（物件擋住就是 PhysX 擋住）。`DoorLeaf.Kick`（計畫 2 推門那一下）改由 PhysX 的碰撞取代時，列在回報。
 - 保留：身體明顯在門扇線上時那片門扇對那個人暫時不擋（`UpdateLeafContacts`），門扇在 `FixedUpdate` 裡跑。
-- [ ] 失敗測試：`OnePlayerCannotShoveTheArray`（推門者 420 N × 力臂比，接觸點的力低於氣瓶組 883 N 靜摩擦時：氣瓶組位移 < 0.01 m、門卡住；用實際力臂比先算出這個不等式成立才斷言）、`ALightCrateIsPushedAlong`（小木箱：門持續推動它，門角度與木箱接觸點一致 ± 2°）、`TheLeafNeverPassesTheFrame`（門扇夾在倒下的氣瓶組與門框之間 2 s，角度不超出 limits、角速度 < 規則最高速度 + 10%）、`PeekHoldsTheLeaf`（偷看 3 s 角度維持 ± 2°）、`TheDoorClosesUnderItsOwnTorque`（取捨 A 定了之後：推開到 90° 放手，回到 < 2° 的時間由扭力與慣量推出 ± 15%）。
+- [ ] 失敗測試：`OnePlayerCannotShoveTheArray`（推門者 420 N × 力臂比，接觸點的力低於氣瓶組 883 N 靜摩擦時：氣瓶組位移 < 0.01 m、門卡住；用實際力臂比先算出這個不等式成立才斷言）、`ALightCrateIsPushedAlong`（小木箱：門持續推動它，門角度與木箱接觸點一致 ± 2°）、`TheLeafNeverPassesTheFrame`（門扇夾在倒下的氣瓶組與門框之間 2 s，角度不超出 limits、角速度 < 規則最高速度 + 10%）、`PeekHoldsTheLeaf`（偷看 3 s 角度維持 ± 2°）、`TheDoorClosesUnderItsOwnTorque`（18 N·m：推開到 90° 放手，回到 < 2° 的時間由扭力與慣量推出 ± 15%）。
 - [ ] 取消略過 `DoorPropPlayTests.TheBreakerOpensTheDoorAgainstTheArray`，預期改成由「破壞者出力 × 力臂比對 883 N 靜摩擦」推出（推得動就斷言門開過接觸角度，推不動就斷言卡住）。
 - [ ] `DoorTests` 中寫死角速度、開門時間的斷言，未受阻擋時應照舊通過（馬達目標速度就是規則的速度）；受影響的逐一列出舊值 → 新值 → 推導。
 
