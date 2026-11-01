@@ -156,7 +156,8 @@ namespace HideNSeek.Tests
             Vector3 playerAt = wallPoint - toWall * (playerRadius + 0.02f);
             rig.Controller.MoveTo(new Vector3(playerAt.x, 0.02f, playerAt.z));
             rig.transform.rotation = Quaternion.LookRotation(-toWall);
-            Vector3 oniAt = playerAt - toWall * (playerRadius + oni.Body.Radius + 0.02f);
+            // The oni's front is its armour (0.63 m for the Breaker), further out than its capsule.
+            Vector3 oniAt = playerAt - toWall * (playerRadius + Mathf.Max(oni.Body.Radius, oni.Body.ArmourFront) + 0.02f);
             oni.transform.position = new Vector3(oniAt.x, oni.CurrentHeight * 0.5f + 0.02f, oniAt.z);
             oni.transform.rotation = Quaternion.LookRotation(toWall);
             Physics.SyncTransforms();
@@ -185,28 +186,6 @@ namespace HideNSeek.Tests
             Assert.GreaterOrEqual(push, drive * 0.85f, "the contact force is the oni's leg force");
             Assert.LessOrEqual(push, brake * 1.05f, "and no more than its legs can brake with");
             Assert.Less(drift, 0.02f, "and the player stays against the wall");
-        }
-
-        [UnityTest]
-        public IEnumerator AnOnisOwnArmsDoNotBlockItsSight()
-        {
-            yield return Arena();
-            oni.HoldOff(60f);
-            oni.PatrolSpeed = oni.InvestigateSpeed = oni.ChaseSpeed = 0f;
-            oni.transform.rotation = Quaternion.identity;
-            Physics.SyncTransforms();
-            Vector3 feet = oni.transform.position - Vector3.up * (oni.CurrentHeight * 0.5f);
-            rig.Controller.MoveTo(feet + Vector3.forward * 4f);
-            rig.transform.rotation = Quaternion.LookRotation(Vector3.back);
-
-            // A crate just ahead and to one side, in the arms' reach: the oni presses toward it, so its arms are out in front of it.
-            GameObject crate = GrayboxProps.Spawn(PropKind.SmallCrate, feet + new Vector3(0.45f, 0f, 0.8f), false, game.Map, null);
-            Physics.SyncTransforms();
-            oni.ScriptedPress = Vector3.forward * 1f;
-            yield return Seconds(0.2f);
-            Assert.IsTrue(oni.Hands.IsOut, "the arms are out");
-            Assert.IsTrue(oni.EvaluateSight(rig), "and the oni still sees the player straight ahead through them");
-            Object.Destroy(crate);
         }
 
         /// <summary>

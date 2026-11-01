@@ -19,6 +19,20 @@ namespace HideNSeek.Tests.EditMode
             Assert.AreEqual(measured.TorsoHalfDepth, spec.TorsoHalfDepth, Tolerance, name + " TorsoHalfDepth");
             Assert.AreEqual(measured.ArmReach, spec.ArmReach, Tolerance, name + " ArmReach");
             Assert.AreEqual(measured.ShoulderHeight, spec.ShoulderHeight, Tolerance, name + " ShoulderHeight");
+            Assert.AreEqual(measured.ArmourHalfWidth, spec.ArmourHalfWidth, Tolerance, name + " ArmourHalfWidth");
+            Assert.AreEqual(measured.ArmourFront, spec.ArmourFront, Tolerance, name + " ArmourFront");
+            Assert.AreEqual(measured.ArmourBack, spec.ArmourBack, Tolerance, name + " ArmourBack");
+            Assert.AreEqual(measured.ArmourBottom, spec.ArmourBottom, Tolerance, name + " ArmourBottom");
+            Assert.AreEqual(measured.ArmourTop, spec.ArmourTop, Tolerance, name + " ArmourTop");
+        }
+
+        [Test]
+        public void OnlyTheHeavyOnisArmourLeavesTheirCapsule()
+        {
+            Assert.IsFalse(BodySpec.Player().HasArmour, "the survivor's chest is inside its capsule");
+            Assert.IsTrue(BodySpec.Oni().HasArmour);
+            Assert.IsTrue(BodySpec.Breaker().HasArmour);
+            Assert.IsFalse(BodySpec.Stalker().HasArmour, "the Stalker's torso (front 0.24, back 0.19, half width 0.15) is inside its 0.32 capsule");
         }
 
         [Test]
@@ -67,6 +81,9 @@ namespace HideNSeek.Tests.EditMode
             Assert.AreEqual(a.TorsoHalfDepth, b.TorsoHalfDepth, 1e-5f);
             Assert.AreEqual(a.ArmReach, b.ArmReach, 1e-5f);
             Assert.AreEqual(a.ShoulderHeight, b.ShoulderHeight, 1e-5f);
+            Assert.AreEqual(a.ArmourFront, b.ArmourFront, 1e-5f);
+            Assert.AreEqual(a.ArmourBack, b.ArmourBack, 1e-5f);
+            Assert.AreEqual(a.ArmourHalfWidth, b.ArmourHalfWidth, 1e-5f);
         }
     }
 }

@@ -780,6 +780,7 @@ namespace HideNSeek
         }
 
         private readonly Dictionary<IDoorBody, Collider[]> bodyColliders = new Dictionary<IDoorBody, Collider[]>();
+        private readonly Dictionary<IDoorBody, int> bodyVersions = new Dictionary<IDoorBody, int>();
         private readonly Dictionary<(IDoorBody, Collider), bool> leafIgnored = new Dictionary<(IDoorBody, Collider), bool>();
 
         /// <summary>A body clearly inside a leaf's line passes through that leaf until it is out; every other body collides with it.</summary>
@@ -792,10 +793,29 @@ namespace HideNSeek
                     continue;
                 }
 
-                if (!bodyColliders.TryGetValue(who, out Collider[] colliders))
+                // An oni's colliders change with its archetype (chest armour, arms): the list is read again when they do.
+                int version = who is OniController oniBody ? oniBody.ColliderVersion : 0;
+                if (!bodyColliders.TryGetValue(who, out Collider[] colliders) || bodyVersions.TryGetValue(who, out int known) && known != version)
                 {
                     colliders = component.GetComponentsInChildren<Collider>(true);
                     bodyColliders[who] = colliders;
+                    bodyVersions[who] = version;
+                    foreach (Leaf each in leaves)
+                    {
+                        // Start over with the new list: nothing ignored, so the usual rule below ignores what it should.
+                        if (leafIgnored.TryGetValue((who, each.Collider), out bool wasIgnored) && wasIgnored)
+                        {
+                            foreach (Collider other in colliders)
+                            {
+                                if (other != null && !other.isTrigger)
+                                {
+                                    Physics.IgnoreCollision(other, each.Collider, false);
+                                }
+                            }
+                        }
+
+                        leafIgnored.Remove((who, each.Collider));
+                    }
                 }
 
                 foreach (Leaf leaf in leaves)

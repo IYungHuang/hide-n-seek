@@ -1152,7 +1152,7 @@ namespace HideNSeek
                 return;
             }
 
-            string key = rig.Controller.InputSource is KeyboardMouseInput ? "[右鍵]" : "[LT]";
+            string key = rig.Controller.InputSource is KeyboardMouseInput ? "[右鍵/G]" : "[LT]";
             switch (rig.Grip.Mode)
             {
                 case Core.GripMode.Carry:

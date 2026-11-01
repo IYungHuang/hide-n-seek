@@ -7,7 +7,7 @@ namespace HideNSeek.Core
     /// Where one body can go inside one room, around its props. Each cell knows the clearance overhead: a solid block
     /// leaves none, a roof leaves the gap under it. A cell is blocked when the body cannot fit even crouched, and needs
     /// a crouch when it cannot stand. Blocks are inflated by the body's radius, so a body that is too wide for a gap
-    /// finds it closed. Points outside the grid count as free (walls and doors are handled elsewhere). A movable prop the
+    /// finds it closed (a body with chest armour is as wide as the armour across its travel against blocks at the armour's height, <see cref="BodySpec.ClearanceRadius"/>). Points outside the grid count as free (walls and doors are handled elsewhere). A movable prop the
     /// body is strong enough to shift (<see cref="PushRules.ShoveSeconds"/> finite) is not a wall but a costly cell: shoving
     /// it along its own width takes that many seconds, which the route pays at the body's walking speed, so it goes round
     /// when the detour costs less time and through when it does not. A prop it cannot shift is a wall.
@@ -77,18 +77,20 @@ namespace HideNSeek.Core
                 float overhead = box.Bottom <= SolidBelow ? 0f : box.Bottom;
                 bool pushable = overhead <= 0f && body != null && walkSpeed > 0f && box.Mass > 0f
                                 && !float.IsInfinity(PushRules.ShoveSeconds(body, box.Mass, box.Friction, 1f));
-                int minX = Math.Max(0, (int)Math.Floor((box.CenterX - box.HalfX - bodyRadius - originX) / cell));
-                int maxX = Math.Min(size - 1, (int)Math.Floor((box.CenterX + box.HalfX + bodyRadius - originX) / cell));
-                int minZ = Math.Max(0, (int)Math.Floor((box.CenterZ - box.HalfZ - bodyRadius - originZ) / cell));
-                int maxZ = Math.Min(size - 1, (int)Math.Floor((box.CenterZ + box.HalfZ + bodyRadius - originZ) / cell));
+                // A body whose armour sticks out of its capsule keeps that much further from a block that meets the armour's height.
+                float inflate = body != null ? Math.Max(bodyRadius, body.ClearanceRadius(box.Bottom, box.Top)) : bodyRadius;
+                int minX = Math.Max(0, (int)Math.Floor((box.CenterX - box.HalfX - inflate - originX) / cell));
+                int maxX = Math.Min(size - 1, (int)Math.Floor((box.CenterX + box.HalfX + inflate - originX) / cell));
+                int minZ = Math.Max(0, (int)Math.Floor((box.CenterZ - box.HalfZ - inflate - originZ) / cell));
+                int maxZ = Math.Min(size - 1, (int)Math.Floor((box.CenterZ + box.HalfZ + inflate - originZ) / cell));
                 for (int z = minZ; z <= maxZ; z++)
                 {
                     for (int x = minX; x <= maxX; x++)
                     {
                         float cx = CenterX(x);
                         float cz = CenterZ(z);
-                        if (Math.Abs(cx - box.CenterX) <= box.HalfX + bodyRadius &&
-                            Math.Abs(cz - box.CenterZ) <= box.HalfZ + bodyRadius)
+                        if (Math.Abs(cx - box.CenterX) <= box.HalfX + inflate &&
+                            Math.Abs(cz - box.CenterZ) <= box.HalfZ + inflate)
                         {
                             int index = z * size + x;
                             if (pushable)

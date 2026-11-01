@@ -150,7 +150,7 @@ namespace HideNSeek
                 Vector3 toOni = transform.position - rig.transform.position;
                 toOni.y = 0f;
                 float distance = toOni.magnitude;
-                if (distance < 1e-4f || distance > Body.Radius + rig.Controller.Body.Radius + ShoveSlack)
+                if (distance < 1e-4f || distance > Mathf.Max(Body.Radius, Body.ArmourReach) + rig.Controller.Body.Radius + ShoveSlack)
                 {
                     continue;
                 }
@@ -274,8 +274,38 @@ namespace HideNSeek
         /// <summary>The solid capsule: its centre is the pivot, its height the current posture's.</summary>
         public CapsuleCollider Capsule { get; private set; }
 
-        /// <summary>The arms: out in front at shoulder height while the oni pushes toward a prop.</summary>
+        /// <summary>
+        /// The arms: out in front at shoulder height while the oni pushes toward a prop. Null for an oni with chest armour
+        /// (<see cref="Armour"/>): the armour is already the chest at the shoulders and meets the prop itself.
+        /// </summary>
         public PushHands Hands { get; private set; }
+
+        /// <summary>
+        /// The chest armour box (a child of this body, same rigid body, measured from the model): present only when the
+        /// model's chest block leaves the capsule (<see cref="BodySpec.HasArmour"/>).
+        /// </summary>
+        public BoxCollider Armour { get; private set; }
+
+        /// <summary>Changes whenever the set of this body's colliders does (armour or arms added or removed), so cached lists can be refreshed.</summary>
+        public int ColliderVersion { get; private set; }
+
+        /// <summary>Every collider that is this body: the capsule, the armour and the arms.</summary>
+        public System.Collections.Generic.IEnumerable<Collider> BodyColliders
+        {
+            get
+            {
+                yield return Capsule;
+                if (Armour != null)
+                {
+                    yield return Armour;
+                }
+
+                if (Hands != null)
+                {
+                    yield return Hands.Collider;
+                }
+            }
+        }
 
         /// <summary>The horizontal velocity, read from and written to the rigidbody (a direct write is a rule asking for it: a door, a crouch).</summary>
         private Planar planar
@@ -438,11 +468,7 @@ namespace HideNSeek
             Rigid = RigidCharacter.AddBody(gameObject, Body);
             Capsule = RigidCharacter.AddCapsule(gameObject, Body);
             RigidCharacter.SizeCapsule(Capsule, Body.Height, -Body.Height * 0.5f);
-            Hands = PushHands.Attach(gameObject, Body, () => pressing);
-            // No oni has a push animation yet (B-025): arms out while the model's hang at its sides would move a prop half a
-            // metre ahead of an oni that never touches it. Until the pose exists the oni barges with its chest and shoulders:
-            // the same box at shoulder height, at the measured torso front (the heavy oni's armour juts past its capsule).
-            Hands.UsesArms = false;
+            FitColliders(Body.Height);
             ResetOni();
         }
 
@@ -458,6 +484,54 @@ namespace HideNSeek
             Capsule.radius = Body.Radius;
             Capsule.sharedMaterial = RigidCharacter.MaterialFor(Body);
             RigidCharacter.SizeCapsule(Capsule, CurrentHeight, -CurrentHeight * 0.5f);
+            FitColliders(CurrentHeight);
+        }
+
+        /// <summary>
+        /// Puts the colliders besides the capsule where this body's measurements say, for a body of <paramref name="height"/>.
+        /// A body whose chest armour leaves the capsule gets the armour box (the same rigid body, the capsule's physics material)
+        /// and keeps the capsule's centre of mass and inertia; it has no arms box then. Any other body has no armour, and its
+        /// chest and shoulders meet a prop at the measured torso front, as no oni has a push animation yet (B-025): an arms box
+        /// that is out only while a movable prop is within reach ahead and the legs push toward it.
+        /// </summary>
+        private void FitColliders(float height)
+        {
+            bool armoured = Body.HasArmour;
+            if (armoured && Armour == null)
+            {
+                Armour = RigidCharacter.AddArmour(gameObject, Body, Capsule);
+                ColliderVersion++;
+            }
+            else if (!armoured && Armour != null)
+            {
+                Armour.enabled = false;
+                Destroy(Armour.gameObject);
+                Armour = null;
+                Rigid.ResetCenterOfMass();
+                Rigid.ResetInertiaTensor();
+                ColliderVersion++;
+            }
+
+            if (armoured && Hands != null)
+            {
+                Hands.Collider.enabled = false;
+                Destroy(Hands.gameObject);
+                Hands = null;
+                ColliderVersion++;
+            }
+            else if (!armoured && Hands == null)
+            {
+                Hands = PushHands.Attach(gameObject, Body, () => pressing);
+                Hands.UsesArms = false;
+                ColliderVersion++;
+            }
+
+            if (Armour != null)
+            {
+                Armour.sharedMaterial = Capsule.sharedMaterial;
+                RigidCharacter.SizeArmour(Armour, Body, height, -height * 0.5f);
+                RigidCharacter.KeepCapsuleMassProperties(Rigid, Capsule);
+            }
         }
 
         public void ApplyArchetype(OniArchetype archetype)
@@ -476,6 +550,7 @@ namespace HideNSeek
                 Capsule.radius = Body.Radius;
                 Capsule.sharedMaterial = RigidCharacter.MaterialFor(Body);
                 RigidCharacter.SizeCapsule(Capsule, Body.Height, -Body.Height * 0.5f);
+                FitColliders(Body.Height);
             }
             PatrolSpeed = definition.PatrolSpeed;
             InvestigateSpeed = definition.InvestigateSpeed;
@@ -1055,7 +1130,8 @@ namespace HideNSeek
             if (door != null && door.LeafLength > 0f)
             {
                 // Clear of the leaf on this side: hinge half an opening to the side of the middle, leaf tip a leaf length out.
-                float hingeToSpot = door.LeafLength + Body.Radius + 0.05f;
+                // The leaf swings through the height of the chest armour, so the armour's widest reach counts, not just the capsule.
+                float hingeToSpot = door.LeafLength + Mathf.Max(Body.Radius, Body.ArmourReach) + 0.05f;
                 float sideways = 1.0f - door.Definition.OpeningWidth * 0.5f;
                 inside = Mathf.Max(inside, Mathf.Sqrt(Mathf.Max(0f, hingeToSpot * hingeToSpot - sideways * sideways)));
             }
@@ -1725,6 +1801,7 @@ namespace HideNSeek
                 Rigid.position = lifted;
                 transform.position = lifted;
                 RigidCharacter.SizeCapsule(Capsule, height, -height * 0.5f);
+                FitColliders(height);
                 appliedHeight = height;
             }
         }
@@ -1776,7 +1853,7 @@ namespace HideNSeek
 
             Planar force = BodyMotion.LegForce(planar, legWanted, Body, CurrentEffort, Time.fixedDeltaTime);
             Rigid.AddForce(new Vector3(force.X, 0f, force.Z), ForceMode.Force);
-            RigidCharacter.StepUp(Rigid, Capsule, transform, legWanted, Time.fixedDeltaTime);
+            RigidCharacter.StepUp(Rigid, Capsule, transform, legWanted, Time.fixedDeltaTime, Armour);
         }
 
         /// <summary>A prop bolted down has no body of its own to report a hit; the character that ran into it does.</summary>

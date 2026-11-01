@@ -29,9 +29,11 @@ namespace HideNSeek.Tests
 
             OniController[] onis = Object.FindObjectsOfType<OniController>();
             oni = onis[0];
+            // The other onis leave the maze: a body standing in room (1, 1) blocks the sight line the test measures along
+            // (the heavy oni's chest armour reaches 0.54 m ahead of its axis, past its 0.45 m capsule).
             for (int i = 1; i < onis.Length; i++)
             {
-                onis[i].enabled = false;
+                onis[i].gameObject.SetActive(false);
             }
 
             player = Object.FindObjectOfType<PlayerController>();

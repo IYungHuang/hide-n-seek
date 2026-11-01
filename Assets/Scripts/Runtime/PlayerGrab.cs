@@ -161,7 +161,7 @@ namespace HideNSeek
             PullDirection = FlatToward(oni);
             // Where the oni's hand holds the player: HoldDistance away from the oni, the way the player stands now. The hand
             // keeps that place whichever way the oni turns.
-            holdOffset = -PullDirection * HoldDistanceTo(oni);
+            holdOffset = -PullDirection * HoldDistanceTo(oni, -PullDirection);
             oniLast = oni.transform.position;
             playerLast = transform.position;
             oni.BeginHolding(player);
@@ -692,7 +692,12 @@ namespace HideNSeek
             LastGripForce = force.magnitude;
         }
 
-        private float HoldDistanceTo(OniController oni) => GrabGeometry.HoldDistance(oni.Body, Rig.Controller.Body);
+        private float HoldDistanceTo(OniController oni, Vector3 awayFromOni)
+        {
+            // The way the player stands from the oni, in the oni's own frame: the armour box reaches further at its corners.
+            Vector3 local = oni.transform.InverseTransformDirection(awayFromOni);
+            return GrabGeometry.HoldDistance(oni.Body, Rig.Controller.Body, local.x, local.z);
+        }
 
         private const float LetGoDistance = 3.0f;
 

@@ -55,6 +55,69 @@ namespace HideNSeek
             return capsule;
         }
 
+        /// <summary>Name of the child object that carries the armour box.</summary>
+        public const string ArmourName = "Armour";
+
+        /// <summary>
+        /// The chest armour (D-061, the user's pick of 2026-11-01): a box child of <paramref name="owner"/>, so part of the same
+        /// compound rigid body, for a body whose measured armour leaves its capsule (<see cref="BodySpec.HasArmour"/>). It is a
+        /// box because the measured block is a front, a back and two sides (plates and back tanks, flat faced, each measured as an
+        /// extent): a box is that block and a capsule would round off the corners that meet door posts and walls. It uses the
+        /// capsule's physics material (friction 0, restitution of the body). Returns null for a body without armour.
+        /// </summary>
+        public static BoxCollider AddArmour(GameObject owner, BodySpec body, CapsuleCollider capsule)
+        {
+            if (!body.HasArmour)
+            {
+                return null;
+            }
+
+            GameObject armour = new GameObject(ArmourName);
+            armour.transform.SetParent(owner.transform, false);
+            armour.layer = owner.layer;
+            BoxCollider box = armour.AddComponent<BoxCollider>();
+            box.sharedMaterial = capsule.sharedMaterial;
+            return box;
+        }
+
+        /// <summary>
+        /// Sizes the armour for a body of <paramref name="height"/> whose feet are <paramref name="bottomOffset"/> from the
+        /// pivot (the oni's pivot is its centre: -height / 2). The measured extents (standing heights above the feet) scale with
+        /// the posture like the capsule (<see cref="BodySpec.Scale"/>); front and back give the box's depth and the offset of its
+        /// centre along the facing.
+        /// </summary>
+        public static void SizeArmour(BoxCollider box, BodySpec body, float height, float bottomOffset)
+        {
+            float scale = body.Scale(height);
+            float low = body.ArmourBottom * scale;
+            float high = body.ArmourTop * scale;
+            box.size = new Vector3(2f * body.ArmourHalfWidth, high - low, body.ArmourFront + body.ArmourBack);
+            box.center = new Vector3(0f, bottomOffset + 0.5f * (low + high), 0.5f * (body.ArmourFront - body.ArmourBack));
+        }
+
+        /// <summary>
+        /// Keeps the rigidbody's centre of mass and inertia those of the capsule alone, whatever colliders are added to it
+        /// (the armour is plates on a body of <see cref="BodySpec.Mass"/>, not extra mass): the centre of mass is the capsule's
+        /// centre and the inertia tensor that of a solid capsule of the body's mass (cylinder plus two hemispheres, uniform density).
+        /// The rotation is frozen anyway, this keeps the numbers honest.
+        /// </summary>
+        public static void KeepCapsuleMassProperties(Rigidbody rigid, CapsuleCollider capsule)
+        {
+            float r = capsule.radius;
+            float h = Mathf.Max(0f, Mathf.Max(capsule.height, 2f * r) - 2f * r);
+            float cylinder = Mathf.PI * r * r * h;
+            float sphere = 4f / 3f * Mathf.PI * r * r * r;
+            float mass = rigid.mass;
+            float mc = mass * cylinder / (cylinder + sphere);
+            float ms = mass - mc;
+            float along = mc * r * r * 0.5f + ms * 0.4f * r * r;
+            float d = h * 0.5f + 3f * r / 8f;
+            float across = mc * (3f * r * r + h * h) / 12f + ms * (83f / 320f * r * r + d * d);
+            rigid.centerOfMass = capsule.center;
+            rigid.inertiaTensorRotation = Quaternion.identity;
+            rigid.inertiaTensor = new Vector3(across, along, across);
+        }
+
         /// <summary>A capsule of <paramref name="height"/> (at least its diameter) whose bottom sits <paramref name="bottomOffset"/> above the pivot (0 for a pivot at the feet).</summary>
         public static void SizeCapsule(CapsuleCollider capsule, float height, float bottomOffset)
         {
@@ -92,7 +155,7 @@ namespace HideNSeek
         /// kinematic one) are stepped on; a crate or another character is pushed, not climbed. Needs room for the whole
         /// body over the edge. Returns the rise it asked for (0 when no step).
         /// </summary>
-        public static float StepUp(Rigidbody rigid, CapsuleCollider capsule, Transform owner, Planar wanted, float dt)
+        public static float StepUp(Rigidbody rigid, CapsuleCollider capsule, Transform owner, Planar wanted, float dt, BoxCollider armour = null)
         {
             float speed = (float)System.Math.Sqrt(wanted.X * wanted.X + wanted.Z * wanted.Z);
             if (rigid == null || rigid.isKinematic || speed < 0.05f)
@@ -162,6 +225,21 @@ namespace HideNSeek
                 }
             }
 
+            // The armour box rides on the body too: it needs room over the edge as well, rising with the feet.
+            if (armour != null)
+            {
+                Vector3 offset = rigid.rotation * armour.center + rigid.position - feet;
+                Vector3 half = Vector3.Scale(armour.size, armour.transform.lossyScale) * 0.5f;
+                int armoured = Physics.OverlapBoxNonAlloc(standAt + offset, half, overlapsArmour, rigid.rotation, ~0, QueryTriggerInteraction.Ignore);
+                for (int i = 0; i < armoured; i++)
+                {
+                    if (!overlapsArmour[i].transform.IsChildOf(owner))
+                    {
+                        return 0f;
+                    }
+                }
+            }
+
             float lift = rise * speed / radius;
             float vy = rigid.linearVelocity.y;
             if (lift > vy)
@@ -173,6 +251,7 @@ namespace HideNSeek
         }
 
         private static readonly Collider[] overlaps = new Collider[8];
+        private static readonly Collider[] overlapsArmour = new Collider[8];
 
         /// <summary>The lowest point of the capsule in the world (the body is upright).</summary>
         public static Vector3 Feet(Rigidbody rigid, CapsuleCollider capsule)

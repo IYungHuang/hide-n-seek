@@ -35,5 +35,26 @@ namespace HideNSeek.Tests.EditMode
             Assert.AreEqual(1.15f * 0.85f + 0.16f, breaker, 1e-4f);
             Assert.AreEqual(0.32f + 0.35f, stalker, 1e-4f, "the Stalker's reach is shorter than its capsules, so the capsules decide");
         }
+
+        [Test]
+        public void TheArmourBoxSetsAHoldFloorAheadAndAtItsCorner()
+        {
+            BodySpec player = BodySpec.Player();
+            BodySpec oni = BodySpec.Oni();
+            // Straight ahead the plate (front 0.54) + the player's radius 0.35 is under the reach term, which decides.
+            Assert.AreEqual(0.97f * 0.85f + 0.16f, GrabGeometry.HoldDistance(oni, player), 1e-4f);
+            Assert.AreEqual(oni.ArmourFront + player.Radius, GrabGeometry.ArmourClearance(oni, player.Radius, 0f, 1f), 1e-4f);
+            // To the side: half width + radius.
+            Assert.AreEqual(oni.ArmourHalfWidth + player.Radius, GrabGeometry.ArmourClearance(oni, player.Radius, 1f, 0f), 1e-4f);
+            // Behind: back + radius.
+            Assert.AreEqual(oni.ArmourBack + player.Radius, GrabGeometry.ArmourClearance(oni, player.Radius, 0f, -1f), 1e-4f);
+            // Through the front corner a circle clears the box when it is a radius past the corner.
+            float corner = (float)System.Math.Sqrt(oni.ArmourHalfWidth * oni.ArmourHalfWidth + oni.ArmourFront * oni.ArmourFront);
+            Assert.AreEqual(corner + player.Radius, GrabGeometry.ArmourClearance(oni, player.Radius, oni.ArmourHalfWidth, oni.ArmourFront), 1e-4f);
+            Assert.Greater(GrabGeometry.HoldDistance(oni, player, oni.ArmourHalfWidth, oni.ArmourFront), GrabGeometry.HoldDistance(oni, player), "held at the corner is further out than held ahead");
+            // A body without armour is not changed by any direction.
+            BodySpec stalker = BodySpec.Stalker();
+            Assert.AreEqual(GrabGeometry.HoldDistance(stalker, player), GrabGeometry.HoldDistance(stalker, player, 1f, 1f), 1e-6f);
+        }
     }
 }

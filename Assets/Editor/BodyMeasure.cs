@@ -6,12 +6,17 @@ using UnityEngine;
 
 namespace HideNSeek.EditorTools
 {
-    /// <summary>What a model measures: how thick its torso is and how far its arm reaches.</summary>
+    /// <summary>What a model measures: how thick its torso is, how far its arm reaches and how far its armour spreads.</summary>
     public struct BodyMeasurement
     {
         public float TorsoHalfDepth;
         public float ArmReach;
         public float ShoulderHeight;
+        public float ArmourHalfWidth;
+        public float ArmourFront;
+        public float ArmourBack;
+        public float ArmourBottom;
+        public float ArmourTop;
     }
 
     /// <summary>
@@ -57,7 +62,8 @@ namespace HideNSeek.EditorTools
 
         private static void Append(StringBuilder text, string name, BodyMeasurement m)
         {
-            text.AppendFormat("{0}: TorsoHalfDepth = {1:F2}f, ArmReach = {2:F2}f, ShoulderHeight = {3:F2}f\n", name, m.TorsoHalfDepth, m.ArmReach, m.ShoulderHeight);
+            text.AppendFormat("{0}: TorsoHalfDepth = {1:F2}f, ArmReach = {2:F2}f, ShoulderHeight = {3:F2}f, ArmourHalfWidth = {4:F2}f, ArmourFront = {5:F2}f, ArmourBack = {6:F2}f, ArmourBottom = {7:F2}f, ArmourTop = {8:F2}f\n",
+                name, m.TorsoHalfDepth, m.ArmReach, m.ShoulderHeight, m.ArmourHalfWidth, m.ArmourFront, m.ArmourBack, m.ArmourBottom, m.ArmourTop);
         }
 
         /// <summary>
@@ -67,6 +73,8 @@ namespace HideNSeek.EditorTools
         /// <b>ArmReach</b>: the bone chain from the shoulder joint (upper arm) through the elbow and wrist to the middle
         /// finger's first knuckle (the wrist itself for a model without fingers), averaged over both arms.
         /// <b>ShoulderHeight</b>: the upper-arm (shoulder joint) height above the feet, averaged over both arms.
+        /// <b>Armour*</b>: the chest block's extent in the body's frame (model root on the vertical axis, facing +Z), see
+        /// <see cref="MeasureArmour"/>.
         /// </summary>
         public static BodyMeasurement Measure(GameObject modelPrefab, float scale)
         {
@@ -122,6 +130,7 @@ namespace HideNSeek.EditorTools
 
                 Object.DestroyImmediate(baked);
                 result.TorsoHalfDepth = maxZ > minZ ? 0.5f * (maxZ - minZ) : 0f;
+                MeasureArmour(instance, animator, ref result);
             }
             finally
             {
@@ -129,6 +138,142 @@ namespace HideNSeek.EditorTools
             }
 
             return result;
+        }
+
+        /// <summary>Rays per axis of the armour grid (16 x 16 = 256 per face).</summary>
+        public const int ArmourGrid = 16;
+
+        /// <summary>
+        /// The chest block: the torso skin between the hip joint (<b>ArmourBottom</b>) and the shoulder joints
+        /// (<b>ArmourTop</b>), heights above the feet. Triangles skinned mostly to an arm or a leg (the bones below an upper arm
+        /// or an upper leg) are left out, so a hanging arm, a raised arm or a leg does not count as chest; armour weighted half
+        /// to the shoulder (pauldrons) and the plates and back tanks on the spine do. <b>ArmourFront</b> and <b>ArmourBack</b>:
+        /// how far the surface lies in front of / behind the model root's vertical axis (negative when the whole torso is on
+        /// the other side), found by rays cast square onto the block from far in front and behind over a
+        /// <see cref="ArmourGrid"/> x <see cref="ArmourGrid"/> grid across the shoulder width and the block's height, each ray
+        /// keeping its first hit. <b>ArmourHalfWidth</b>: the same from both sides over the block's depth, the farther of the
+        /// two sides' 80th percentile. All use the 80th percentile (<see cref="Percentile"/>) of the rays that hit, so a
+        /// strap or a spike sticking out of a small part of the block does not push the box out.
+        /// </summary>
+        private static void MeasureArmour(GameObject instance, Animator animator, ref BodyMeasurement result)
+        {
+            Transform hips = animator.GetBoneTransform(HumanBodyBones.Hips);
+            Transform leftArm = animator.GetBoneTransform(HumanBodyBones.LeftUpperArm);
+            Transform rightArm = animator.GetBoneTransform(HumanBodyBones.RightUpperArm);
+            var limbs = new List<Transform>
+            {
+                leftArm, rightArm,
+                animator.GetBoneTransform(HumanBodyBones.LeftUpperLeg), animator.GetBoneTransform(HumanBodyBones.RightUpperLeg)
+            };
+            float low = hips.position.y;
+            float high = 0.5f * (leftArm.position.y + rightArm.position.y);
+            float shoulderHalf = 0.5f * Mathf.Abs(leftArm.position.x - rightArm.position.x);
+            if (high <= low || shoulderHalf <= 0f)
+            {
+                return;
+            }
+
+            var triangles = new List<Vector3>();
+            var baked = new Mesh();
+            foreach (SkinnedMeshRenderer skin in instance.GetComponentsInChildren<SkinnedMeshRenderer>())
+            {
+                skin.BakeMesh(baked, true);
+                Vector3[] vertices = baked.vertices;
+                int[] indices = baked.triangles;
+                BoneWeight[] weights = skin.sharedMesh.boneWeights;
+                Transform[] bones = skin.bones;
+                Matrix4x4 toWorld = skin.transform.localToWorldMatrix;
+                var limb = new bool[vertices.Length];
+                for (int i = 0; i < vertices.Length; i++)
+                {
+                    BoneWeight w = weights[i];
+                    float best = w.weight0;
+                    int boneIndex = w.boneIndex0;
+                    if (w.weight1 > best) { best = w.weight1; boneIndex = w.boneIndex1; }
+                    if (w.weight2 > best) { best = w.weight2; boneIndex = w.boneIndex2; }
+                    if (w.weight3 > best) { best = w.weight3; boneIndex = w.boneIndex3; }
+                    Transform bone = bones[boneIndex];
+                    foreach (Transform each in limbs)
+                    {
+                        limb[i] |= bone == each || bone.IsChildOf(each);
+                    }
+                }
+
+                for (int i = 0; i + 2 < indices.Length; i += 3)
+                {
+                    if (limb[indices[i]] && limb[indices[i + 1]] && limb[indices[i + 2]])
+                    {
+                        continue;
+                    }
+
+                    Vector3 a = toWorld.MultiplyPoint3x4(vertices[indices[i]]);
+                    Vector3 b = toWorld.MultiplyPoint3x4(vertices[indices[i + 1]]);
+                    Vector3 c = toWorld.MultiplyPoint3x4(vertices[indices[i + 2]]);
+                    if (Mathf.Max(a.y, b.y, c.y) < low || Mathf.Min(a.y, b.y, c.y) > high)
+                    {
+                        continue;
+                    }
+
+                    triangles.Add(a);
+                    triangles.Add(b);
+                    triangles.Add(c);
+                }
+            }
+
+            Object.DestroyImmediate(baked);
+            float front = BlockDepth(triangles, low, high, -shoulderHalf, shoulderHalf, 2, +1f);
+            float back = BlockDepth(triangles, low, high, -shoulderHalf, shoulderHalf, 2, -1f);
+            float zLow = -back;
+            float zHigh = front;
+            float widthRight = BlockDepth(triangles, low, high, zLow, zHigh, 0, +1f);
+            float widthLeft = BlockDepth(triangles, low, high, zLow, zHigh, 0, -1f);
+            result.ArmourFront = front;
+            result.ArmourBack = back;
+            result.ArmourHalfWidth = Mathf.Max(widthRight, widthLeft);
+            result.ArmourBottom = low;
+            result.ArmourTop = high;
+        }
+
+        /// <summary>
+        /// The 80th percentile of the signed distance, along <paramref name="axis"/> (0 = x, 2 = z) in direction
+        /// <paramref name="sign"/>, from the model root's axis to the first surface of <paramref name="triangles"/> met by
+        /// rays cast from 5 m out toward it, square onto the block, over a grid across [<paramref name="lateralLow"/>,
+        /// <paramref name="lateralHigh"/>] (the other horizontal axis) and [<paramref name="low"/>, <paramref name="high"/>].
+        /// </summary>
+        private static float BlockDepth(List<Vector3> triangles, float low, float high, float lateralLow, float lateralHigh, int axis, float sign)
+        {
+            var depths = new List<float>();
+            Vector3 direction = axis == 2 ? new Vector3(0f, 0f, -sign) : new Vector3(-sign, 0f, 0f);
+            for (int i = 0; i < ArmourGrid; i++)
+            {
+                for (int j = 0; j < ArmourGrid; j++)
+                {
+                    float lateral = Mathf.Lerp(lateralLow, lateralHigh, (i + 0.5f) / ArmourGrid);
+                    float y = Mathf.Lerp(low, high, (j + 0.5f) / ArmourGrid);
+                    Vector3 origin = axis == 2 ? new Vector3(lateral, y, sign * 5f) : new Vector3(sign * 5f, y, lateral);
+                    float nearest = float.MaxValue;
+                    for (int t = 0; t + 2 < triangles.Count; t += 3)
+                    {
+                        if (RayTriangle(origin, direction, triangles[t], triangles[t + 1], triangles[t + 2], out float distance) && distance < nearest)
+                        {
+                            nearest = distance;
+                        }
+                    }
+
+                    if (nearest < float.MaxValue)
+                    {
+                        depths.Add(sign * (axis == 2 ? origin.z + direction.z * nearest : origin.x + direction.x * nearest));
+                    }
+                }
+            }
+
+            if (depths.Count == 0)
+            {
+                return 0f;
+            }
+
+            depths.Sort();
+            return depths[Mathf.Min(depths.Count - 1, Mathf.FloorToInt(depths.Count * Percentile))];
         }
 
         private static float ArmChain(Animator animator, bool left)

@@ -73,6 +73,51 @@ namespace HideNSeek.Core
         /// <summary>Shoulder joint to the first knuckle of the middle finger along the arm bones, measured by <c>BodyMeasure</c>.</summary>
         public float ArmReach = 0.65f;
 
+        /// <summary>
+        /// The chest block of the model (hip joint to shoulder joints) as a box in the body's frame, measured by
+        /// <c>BodyMeasure</c>: half its side-to-side width...
+        /// </summary>
+        public float ArmourHalfWidth;
+
+        /// <summary>...how far its front lies ahead of the body's vertical axis...</summary>
+        public float ArmourFront;
+
+        /// <summary>...how far its back lies behind the axis (the back tanks of the heavy oni)...</summary>
+        public float ArmourBack;
+
+        /// <summary>...and the heights of its underside and top above the feet while standing (scaled with posture, <see cref="Scale"/>).</summary>
+        public float ArmourBottom;
+
+        public float ArmourTop;
+
+        /// <summary>
+        /// The measured chest block leaves the capsule: it reaches past <see cref="Radius"/> to a side, to the front or to
+        /// the back. Only such a body gets a collider for it (a torso inside the capsule is already the capsule).
+        /// </summary>
+        public bool HasArmour => ArmourTop > ArmourBottom && (ArmourHalfWidth > Radius || ArmourFront > Radius || ArmourBack > Radius);
+
+        /// <summary>The furthest the armour reaches from the body's axis in a straight line to a side, to the front or to the back; 0 without armour.</summary>
+        public float ArmourReach => HasArmour ? Math.Max(ArmourHalfWidth, Math.Max(ArmourFront, ArmourBack)) : 0f;
+
+        /// <summary>
+        /// The half width this body needs to pass something spanning <paramref name="bottom"/> to <paramref name="top"/> above
+        /// the floor: the armour's half width when that span meets the height the armour occupies (standing, or crouched: the
+        /// chest block's underside scales with the crouch), otherwise the capsule's radius, and never less than the radius. A
+        /// body walks facing the way it goes, so the width across its travel is what a gap must fit; the armour's front and
+        /// back extents lie along the travel (measured: using the widest reach in every direction, 0.58 m for the standard
+        /// oni, leaves 0.04 m of the 1.2 m low passage, which the 0.25 m grid cannot walk, and the oni stops crouching into it).
+        /// </summary>
+        public float ClearanceRadius(float bottom, float top)
+        {
+            if (!HasArmour)
+            {
+                return Radius;
+            }
+
+            float lowest = ArmourBottom * Math.Min(1f, Scale(CrouchHeight));
+            return top > lowest && bottom < ArmourTop ? Math.Max(Radius, ArmourHalfWidth) : Radius;
+        }
+
         /// <summary>Seconds for a full change between standing and crouching.</summary>
         public float PostureSeconds = 0.25f;
 
@@ -113,6 +158,11 @@ namespace HideNSeek.Core
             TorsoHalfDepth = 0.16f,
             ArmReach = 0.65f,
             ShoulderHeight = 1.41f,
+            ArmourHalfWidth = 0.18f,
+            ArmourFront = 0.12f,
+            ArmourBack = 0.17f,
+            ArmourBottom = 0.96f,
+            ArmourTop = 1.41f,
             Radius = 0.35f,
             Height = 1.8f,
             EyeHeight = 1.65f,
@@ -133,6 +183,11 @@ namespace HideNSeek.Core
             TorsoHalfDepth = 0.67f,
             ArmReach = 0.97f,
             ShoulderHeight = 1.66f,
+            ArmourHalfWidth = 0.40f,
+            ArmourFront = 0.54f,
+            ArmourBack = 0.58f,
+            ArmourBottom = 1.10f,
+            ArmourTop = 1.66f,
             Radius = 0.45f,
             Height = 2.2f,
             EyeHeight = 0.8f,
@@ -159,6 +214,11 @@ namespace HideNSeek.Core
             TorsoHalfDepth = 0.79f,
             ArmReach = 1.15f,
             ShoulderHeight = 1.96f,
+            ArmourHalfWidth = 0.47f,
+            ArmourFront = 0.63f,
+            ArmourBack = 0.68f,
+            ArmourBottom = 1.30f,
+            ArmourTop = 1.96f,
             Radius = 0.48f,
             Height = 2.3f,
             EyeHeight = 0.85f,
@@ -188,6 +248,11 @@ namespace HideNSeek.Core
             TorsoHalfDepth = 0.24f,
             ArmReach = 0.57f,
             ShoulderHeight = 1.36f,
+            ArmourHalfWidth = 0.15f,
+            ArmourFront = 0.24f,
+            ArmourBack = 0.19f,
+            ArmourBottom = 1.02f,
+            ArmourTop = 1.36f,
             Radius = 0.32f,
             Height = 1.75f,
             EyeHeight = 0.75f,
