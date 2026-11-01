@@ -83,7 +83,7 @@ namespace HideNSeek
         /// The grip is a spring and damper between the two bodies (critically damped, this many seconds to settle), its force
         /// limited by the oni's hand strength (<see cref="PushRules.GripLimit"/>). The time constant is the plan's, not the oni's.
         /// </summary>
-        public const float GripSeconds = 0.1f;
+        public const float GripSeconds = GripSpring.Seconds;
 
         /// <summary>The horizontal force (N) the grip put on the player in the last physics step; tests read it.</summary>
         public float LastGripForce { get; private set; }
@@ -685,10 +685,8 @@ namespace HideNSeek
             error.y = 0f;
             Vector3 relative = playerBody.linearVelocity - oniBody.linearVelocity;
             relative.y = 0f;
-            float mass = oniBody.mass * playerBody.mass / (oniBody.mass + playerBody.mass);
-            float omega = 1f / GripSeconds;
-            Vector3 force = mass * omega * omega * error - 2f * mass * omega * relative;
-            force = Vector3.ClampMagnitude(force, PushRules.GripLimit(oni.Body.Strength));
+            Vector3 force = GripSpring.Force(error, relative, GripSpring.ReducedMass(oniBody.mass, playerBody.mass), GripSpring.Seconds,
+                PushRules.GripLimit(oni.Body.Strength));
             playerBody.AddForce(force, ForceMode.Force);
             oniBody.AddForce(-force, ForceMode.Force);
             LastGripForce = force.magnitude;

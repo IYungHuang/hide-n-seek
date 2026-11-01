@@ -435,24 +435,14 @@ namespace HideNSeek
             }
 
             Rigid.AddForce(push, ForceMode.Force);
-
-            // The rope of a drag takes away the speed past its length, from the speed this step's push gives.
-            PropGrip grip = Grip;
-            if (grip != null && grip.Mode == GripMode.Drag)
-            {
-                Vector3 predicted = PlanarVelocity + push * (dt / Body.Mass);
-                Vector3 change = grip.LimitRope(predicted) - predicted;
-                if (change.sqrMagnitude > 0f)
-                {
-                    Rigid.AddForce(change, ForceMode.VelocityChange);
-                }
-            }
         }
 
         private float pushForce;
 
         /// <summary>Newtons the legs are pushing with this frame (the drive at the body's effort).</summary>
         float IPushSource.PushForce => pushForce;
+
+        float IPushSource.HoldForce => Body.Strength.HoldForce;
 
         private PropGrip grip;
 
@@ -664,13 +654,6 @@ namespace HideNSeek
             legMode = LegMode.Free;
             legWanted = new Planar(wanted.x, wanted.z);
             legEffort = effort;
-
-            // A dragged prop takes the share of the drive the player puts into walking away from it.
-            PropGrip grip = Grip;
-            if (grip != null && grip.Mode == GripMode.Drag)
-            {
-                grip.Drag(wanted, pushForce, Time.deltaTime);
-            }
 
             if (!grounded)
             {

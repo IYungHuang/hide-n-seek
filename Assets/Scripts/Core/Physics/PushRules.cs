@@ -25,10 +25,13 @@ namespace HideNSeek.Core
             return friction + prop.Mass * (drive - friction) / (bodyMass + prop.Mass);
         }
 
-        /// <summary>True when the body can pick the prop up: it moves and weighs no more than the body's lift limit.</summary>
+        /// <summary>
+        /// True when the body can pick the prop up: it moves and its weight is no more than the force the arms hold with
+        /// (<see cref="StrengthSpec.HoldForce"/>, 245 N for a human = 25 kg).
+        /// </summary>
         public static bool CanLift(BodySpec body, PhysicalPropSpec prop)
         {
-            return body != null && prop != null && prop.Movable && prop.Mass <= body.LiftLimit;
+            return body != null && prop != null && prop.Movable && prop.Mass * TipRules.Gravity <= body.Strength.HoldForce;
         }
 
         /// <summary>
@@ -40,21 +43,35 @@ namespace HideNSeek.Core
             return System.Math.Min(strength.PullForce, strength.GripForce * strength.HandFriction);
         }
 
+        /// <summary>
+        /// Seconds a body takes to shove a prop <paramref name="distance"/> metres along the floor from rest: its push (the drive,
+        /// but never more than its soles grip) less the prop's sliding friction accelerates the two together,
+        /// a = (F - mu m_p g) / (m_body + m_p), t = sqrt(2 d / a). A push that cannot beat static friction never gets there:
+        /// positive infinity (the prop is a wall to it).
+        /// </summary>
+        public static float ShoveSeconds(BodySpec body, PhysicalPropSpec prop, float distance)
+        {
+            return prop == null || !prop.Movable ? float.PositiveInfinity : ShoveSeconds(body, prop.Mass, prop.Friction, distance);
+        }
+
+        /// <summary>The same for a prop known by its mass (kg) and friction coefficient only.</summary>
+        public static float ShoveSeconds(BodySpec body, float propMass, float propFriction, float distance)
+        {
+            float push = System.Math.Min(body.DriveForce, BodyMotion.TractionLimit(body));
+            float friction = propFriction * propMass * TipRules.Gravity;
+            if (!(propMass > 0f) || !(push > friction))
+            {
+                return float.PositiveInfinity;
+            }
+
+            float acceleration = (push - friction) / (body.Mass + propMass);
+            return (float)System.Math.Sqrt(2f * System.Math.Max(0f, distance) / acceleration);
+        }
+
         /// <summary>True when the drive beats the prop's static friction.</summary>
         public static bool CanShift(float drive, PhysicalPropSpec prop)
         {
             return prop != null && prop.Movable && TipRules.SteadyPushSlides(prop, drive);
-        }
-
-        /// <summary>Mass the body drives while it grips: its own plus the prop's once they move together.</summary>
-        public static float CarriedMass(BodySpec body, PhysicalPropSpec prop, GripMode mode)
-        {
-            if (prop == null || mode == GripMode.None)
-            {
-                return body.Mass;
-            }
-
-            return body.Mass + prop.Mass;
         }
     }
 }

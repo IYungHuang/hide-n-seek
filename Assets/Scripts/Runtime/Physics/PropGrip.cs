@@ -7,9 +7,12 @@ namespace HideNSeek
     /// <summary>
     /// A player holding on to a movable prop (spec 5.7). Holding the grip button takes the nearest movable prop in front
     /// (within <see cref="Reach"/>); letting go drops it. A prop light enough (<see cref="PushRules.CanLift"/>) is carried
-    /// before the chest; a heavier one is pushed when the player walks into it and dragged, on a rope, when the player
-    /// walks away from it. The force a push or a drag hands the prop is <see cref="PushRules.ContactForce"/>; PhysX
-    /// decides whether it moves. Anything that takes the player out of play lets go.
+    /// before the chest; a heavier one is pushed when the player walks into it (the arm collider, <see cref="PushHands"/>)
+    /// and dragged when the player walks away from it. Carrying and dragging are a <see cref="GripSpring"/> between the
+    /// hand and the held point, its force limited by what the arms can give (<see cref="StrengthSpec.HoldForce"/> to hold
+    /// up, <see cref="PushRules.GripLimit"/> to pull), equal and opposite on the prop and the player; PhysX decides how
+    /// either moves. The hand lets go when the held point is further from it than an arm reaches
+    /// (<see cref="BodySpec.ArmReach"/>). Anything that takes the player out of play lets go.
     /// </summary>
     [DisallowMultipleComponent]
     public sealed class PropGrip : MonoBehaviour
@@ -25,31 +28,28 @@ namespace HideNSeek
 
         public const float CarryHeight = 1.0f;
 
-        /// <summary>The carried prop is pulled to its place in this many seconds.</summary>
-        public const float CarrySeconds = 0.1f;
-
-        public const float CarryMaxSpeed = 6f;
-
-        /// <summary>A carried prop this far (m) from its place for <see cref="LostSeconds"/> is stuck or knocked away: let go.</summary>
-        public const float LostDistance = 0.6f;
-
-        public const float LostSeconds = 0.3f;
-
-        /// <summary>A dragged prop may be this much (m) further than when it was grabbed before the rope holds the player.</summary>
-        public const float RopeSlack = 0.1f;
+        /// <summary>
+        /// The carried prop is turned to face the way the player looks at this rate (degrees per second): the hands twist it,
+        /// no torque limit is modelled.
+        /// </summary>
+        public const float TwistDegreesPerSecond = 360f;
 
         private PlayerRig rig;
         private PlayerController controller;
         private bool wasHeld;
         private Vector3 gripLocal;
-        private float ropeLength;
-        private float lostFor;
-        private bool hadGravity;
+        private bool seated;
         private readonly List<Collider> ignored = new List<Collider>();
 
         public GripMode Mode { get; private set; }
 
         public PhysicalProp Held { get; private set; }
+
+        /// <summary>The force (N) the hands put on the prop in the last physics step; tests read it.</summary>
+        public float LastForce { get; private set; }
+
+        /// <summary>How far (m) the held point is from the hand in the last physics step.</summary>
+        public float LastHandDistance { get; private set; }
 
         private void Awake()
         {
@@ -107,13 +107,6 @@ namespace HideNSeek
         private bool CanHold =>
             rig != null && rig.IsActive && controller != null && !controller.Frozen && (rig.Grab == null || !rig.Grab.IsBusy)
             && (GrayboxGame.Instance == null || GrayboxGame.Instance.IsSimulationRunning);
-
-        private float HorizontalDistance(Vector3 point)
-        {
-            Vector3 flat = point - transform.position;
-            flat.y = 0f;
-            return flat.magnitude;
-        }
 
         /// <summary>The movable prop a press of the grip button would take now (nearest, in reach, in view); null if none.</summary>
         public PhysicalProp Candidate(out Vector3 point)
@@ -173,17 +166,13 @@ namespace HideNSeek
                 return;
             }
 
-            float bestDistance = HorizontalDistance(bestPoint);
             Held = best;
             gripLocal = best.transform.InverseTransformPoint(bestPoint);
-            ropeLength = bestDistance + RopeSlack;
-            lostFor = 0f;
+            seated = false;
+            LastForce = 0f;
             if (PushRules.CanLift(controller.Body, best.Spec))
             {
                 Mode = GripMode.Carry;
-                hadGravity = best.Body.useGravity;
-                best.Body.useGravity = false;
-                best.Body.collisionDetectionMode = CollisionDetectionMode.Continuous;
                 ignored.Clear();
                 foreach (Collider each in best.GetComponentsInChildren<Collider>())
                 {
@@ -222,8 +211,6 @@ namespace HideNSeek
                         }
                     }
 
-                    Held.Body.useGravity = hadGravity;
-                    Held.Body.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
                     Held.Body.WakeUp();
                 }
             }
@@ -231,6 +218,8 @@ namespace HideNSeek
             ignored.Clear();
             Held = null;
             Mode = GripMode.None;
+            seated = false;
+            LastForce = 0f;
         }
 
         private void Update()
@@ -247,89 +236,129 @@ namespace HideNSeek
             }
         }
 
+        private Vector3 GripWorld(Rigidbody body) => body.position + body.rotation * gripLocal;
+
         private void FixedUpdate()
         {
-            if (Mode != GripMode.Carry || Held == null)
+            LastForce = 0f;
+            if (Mode == GripMode.None || Held == null || controller == null || controller.Rigid == null || controller.Rigid.isKinematic)
             {
                 return;
             }
 
+            if (Mode == GripMode.Carry)
+            {
+                CarryStep();
+            }
+            else if (Mode == GripMode.Drag)
+            {
+                DragStep();
+            }
+        }
+
+        /// <summary>
+        /// Carrying: the hands hold the grip point at a place before the chest (0.55 m ahead, 1.0 m up) with a spring and
+        /// damper. Gravity stays on, so the force that holds the prop up is in the spring; it can give at most
+        /// <see cref="StrengthSpec.HoldForce"/>, and a heavier prop sinks out of the hands. Up and down the player's feet carry
+        /// the reaction; along the floor it pushes back on the player. The prop is turned to face the way the player looks.
+        /// </summary>
+        private void CarryStep()
+        {
             Rigidbody body = Held.Body;
+            Rigidbody me = controller.Rigid;
             Vector3 forward = transform.forward;
             forward.y = 0f;
             forward.Normalize();
-            Vector3 target = transform.position + forward * CarryAhead;
-            target.y = transform.position.y + CarryHeight;
-            Vector3 delta = target - body.position;
-            body.linearVelocity = Vector3.ClampMagnitude(delta / CarrySeconds, CarryMaxSpeed);
-            body.WakeUp();
-
-            // Upright, facing the way the player looks.
             Quaternion upright = Quaternion.LookRotation(forward, Vector3.up);
-            body.angularVelocity = Vector3.zero;
-            body.MoveRotation(Quaternion.RotateTowards(body.rotation, upright, 360f * Time.fixedDeltaTime));
+            Vector3 handPivot = me.position + forward * CarryAhead;
+            handPivot.y = me.position.y + CarryHeight;
+            Vector3 hand = handPivot + upright * gripLocal;
+            Vector3 grip = GripWorld(body);
+            Vector3 error = hand - grip;
+            Vector3 relative = body.GetPointVelocity(grip) - me.linearVelocity;
+            float limit = controller.Body.Strength.HoldForce;
 
-            lostFor = delta.magnitude > LostDistance ? lostFor + Time.fixedDeltaTime : 0f;
-            if (lostFor > LostSeconds)
+            // Across the floor both bodies move (reduced mass); up and down the player stands on the floor (the prop's mass).
+            Vector3 across = GripSpring.Force(new Vector3(error.x, 0f, error.z), new Vector3(relative.x, 0f, relative.z),
+                GripSpring.ReducedMass(body.mass, me.mass), GripSpring.Seconds, float.PositiveInfinity);
+            Vector3 vertical = GripSpring.Force(new Vector3(0f, error.y, 0f), new Vector3(0f, relative.y, 0f),
+                body.mass, GripSpring.Seconds, float.PositiveInfinity);
+            Vector3 force = Vector3.ClampMagnitude(across + vertical, limit);
+            LastForce = force.magnitude;
+            LastHandDistance = error.magnitude;
+
+            // Grabbed from the floor the grip point starts about 1 m from the hand (a hand 1.0 m up, the crate on the floor): the
+            // hands first bring the prop up to arm's length (the player bends to it); only after that is further than an arm reaches let go.
+            if (!seated)
+            {
+                seated = error.magnitude <= controller.Body.ArmReach;
+            }
+            else if (error.magnitude > controller.Body.ArmReach)
             {
                 Release();
+                return;
             }
+
+            // The force acts at the centre of mass: the hands set the prop's turn directly (below), so a force at the grip point
+            // would only make a torque that the reset throws away by turning the body about its pivot, which moves the centre
+            // of mass (measured: the crate then sagged 0.194 m instead of g / w^2 = 0.098 m).
+            Held.TakeImpulseAt(force * Time.fixedDeltaTime, body.worldCenterOfMass, controller);
+            me.AddForce(new Vector3(-force.x, 0f, -force.z), ForceMode.Force);
+            body.WakeUp();
+
+            body.angularVelocity = Vector3.zero;
+            body.MoveRotation(Quaternion.RotateTowards(body.rotation, upright, TwistDegreesPerSecond * Time.fixedDeltaTime));
         }
 
         /// <summary>
-        /// While dragging, pulls the prop toward the player with the share of <paramref name="drive"/> the player puts
-        /// into walking away from it. Returns the prop, or null when not dragging.
+        /// Dragging: the hands hold the grip point, which is as high as it is (the floor carries the prop's weight), and pull
+        /// it toward the place an arm's length before the chest (<see cref="BodySpec.TorsoHalfDepth"/> + <see cref="BodySpec.ArmReach"/>
+        /// bent by <see cref="GrabGeometry.ReachBend"/>) along the line to the player, with the same spring. The arms only pull,
+        /// at most <see cref="PushRules.GripLimit"/>; pushing is the arm collider's. The reaction is on the player. Further
+        /// from the hand than an arm reaches, the hand lets go.
         /// </summary>
-        public IPhysicalProp Drag(Vector3 wantedPlanar, float drive, float dt)
+        private void DragStep()
         {
-            if (Mode != GripMode.Drag || Held == null || !(drive > 0f) || !(dt > 0f))
-            {
-                return null;
-            }
-
-            Vector3 point = GripPoint;
-            Vector3 toPlayer = transform.position - point;
+            Rigidbody body = Held.Body;
+            Rigidbody me = controller.Rigid;
+            Vector3 grip = GripWorld(body);
+            Vector3 toPlayer = me.position - grip;
             toPlayer.y = 0f;
             float distance = toPlayer.magnitude;
-            wantedPlanar.y = 0f;
-            if (distance < 1e-3f || wantedPlanar.sqrMagnitude < 1e-4f)
+            if (distance < 1e-3f)
             {
-                return Held;
+                return;
             }
 
             Vector3 direction = toPlayer / distance;
-            float away = Mathf.Max(0f, Vector3.Dot(wantedPlanar.normalized, direction));
-            float pressing = drive * away;
-            float force = PushRules.ContactForce(pressing, controller.Body.Mass, Held.Spec);
-            point.y = Mathf.Min(point.y, Held.Spec.CenterOfMassHeight * 0.5f);
-            Held.TakeImpulseAt(direction * (force * dt), point, controller);
-            return Held;
-        }
-
-        /// <summary>
-        /// The rope: a dragging player cannot get further from the grip point than when it grabbed (plus a little slack)
-        /// unless the prop comes along; the outward speed beyond the prop's own is removed.
-        /// </summary>
-        public Vector3 LimitRope(Vector3 planarVelocity)
-        {
-            if (Mode != GripMode.Drag || Held == null)
+            BodySpec spec = controller.Body;
+            float handDistance = spec.TorsoHalfDepth + spec.ArmReach * GrabGeometry.ReachBend;
+            float stretch = distance - handDistance;
+            LastHandDistance = Mathf.Abs(stretch);
+            if (stretch > spec.ArmReach)
             {
-                return planarVelocity;
+                Release();
+                return;
             }
 
-            Vector3 point = GripPoint;
-            Vector3 outward = transform.position - point;
-            outward.y = 0f;
-            float distance = outward.magnitude;
-            if (distance < 1e-3f || distance < ropeLength)
+            if (stretch <= 0f)
             {
-                return planarVelocity;
+                return;
             }
 
-            outward /= distance;
-            Vector3 pv = Held.PointVelocity(point);
-            float excess = Vector3.Dot(planarVelocity - new Vector3(pv.x, 0f, pv.z), outward);
-            return excess > 0f ? planarVelocity - outward * excess : planarVelocity;
+            Vector3 velocity = body.GetPointVelocity(grip) - me.linearVelocity;
+            velocity.y = 0f;
+            Vector3 force = GripSpring.Force(direction * stretch, velocity, GripSpring.ReducedMass(body.mass, me.mass),
+                GripSpring.Seconds, PushRules.GripLimit(spec.Strength));
+            if (Vector3.Dot(force, direction) <= 0f)
+            {
+                return;
+            }
+
+            LastForce = force.magnitude;
+            Held.TakeImpulseAt(force * Time.fixedDeltaTime, grip, controller);
+            me.AddForce(-force, ForceMode.Force);
+            body.WakeUp();
         }
     }
 }

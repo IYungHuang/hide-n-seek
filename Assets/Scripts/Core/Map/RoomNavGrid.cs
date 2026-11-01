@@ -8,8 +8,9 @@ namespace HideNSeek.Core
     /// leaves none, a roof leaves the gap under it. A cell is blocked when the body cannot fit even crouched, and needs
     /// a crouch when it cannot stand. Blocks are inflated by the body's radius, so a body that is too wide for a gap
     /// finds it closed. Points outside the grid count as free (walls and doors are handled elsewhere). A movable prop the
-    /// body is strong enough to shift (its drive beats the prop's static friction) is not a wall but a costly cell: the
-    /// route avoids it when there is another way and goes through it when there is not.
+    /// body is strong enough to shift (<see cref="PushRules.ShoveSeconds"/> finite) is not a wall but a costly cell: shoving
+    /// it along its own width takes that many seconds, which the route pays at the body's walking speed, so it goes round
+    /// when the detour costs less time and through when it does not. A prop it cannot shift is a wall.
     /// </summary>
     public sealed class RoomNavGrid
     {
@@ -18,9 +19,6 @@ namespace HideNSeek.Core
 
         private const float Diagonal = 1.41421356f;
         private const float CrouchCost = 2f;
-
-        /// <summary>Walking through a cell a prop stands in costs this many times a free cell (the prop has to be shoved along).</summary>
-        public const float PushableCost = 6f;
 
         private readonly float originX;
         private readonly float originZ;
@@ -31,6 +29,14 @@ namespace HideNSeek.Core
         private readonly float[] clearance;
         private readonly bool[] costly;
 
+        // The prop standing in a costly cell: what shoving it takes.
+        private readonly float[] propMass;
+        private readonly float[] propFriction;
+        private readonly float[] propHalfX;
+        private readonly float[] propHalfZ;
+        private readonly BodySpec body;
+        private readonly float walkSpeed;
+
         // A* scratch, reused between searches.
         private readonly float[] cost;
         private readonly int[] parent;
@@ -40,8 +46,10 @@ namespace HideNSeek.Core
 
         public RoomNavGrid(
             float centerX, float centerZ, float halfExtent, IReadOnlyList<PropBox> props,
-            float bodyRadius, float standHeight, float crouchHeight, float cellSize = 0.25f, float driveForce = 0f)
+            float bodyRadius, float standHeight, float crouchHeight, float cellSize = 0.25f, BodySpec body = null, float walkSpeed = 0f)
         {
+            this.body = body;
+            this.walkSpeed = walkSpeed;
             cell = cellSize;
             size = Math.Max(1, (int)Math.Ceiling(halfExtent * 2f / cellSize));
             originX = centerX - size * cellSize * 0.5f;
@@ -52,6 +60,10 @@ namespace HideNSeek.Core
             int count = size * size;
             clearance = new float[count];
             costly = new bool[count];
+            propMass = new float[count];
+            propFriction = new float[count];
+            propHalfX = new float[count];
+            propHalfZ = new float[count];
             cost = new float[count];
             parent = new int[count];
             closed = new bool[count];
@@ -63,7 +75,8 @@ namespace HideNSeek.Core
             foreach (PropBox box in props)
             {
                 float overhead = box.Bottom <= SolidBelow ? 0f : box.Bottom;
-                bool pushable = overhead <= 0f && box.Mass > 0f && driveForce > box.Friction * box.Mass * TipRules.Gravity;
+                bool pushable = overhead <= 0f && body != null && walkSpeed > 0f && box.Mass > 0f
+                                && !float.IsInfinity(PushRules.ShoveSeconds(body, box.Mass, box.Friction, 1f));
                 int minX = Math.Max(0, (int)Math.Floor((box.CenterX - box.HalfX - bodyRadius - originX) / cell));
                 int maxX = Math.Min(size - 1, (int)Math.Floor((box.CenterX + box.HalfX + bodyRadius - originX) / cell));
                 int minZ = Math.Max(0, (int)Math.Floor((box.CenterZ - box.HalfZ - bodyRadius - originZ) / cell));
@@ -81,6 +94,10 @@ namespace HideNSeek.Core
                             if (pushable)
                             {
                                 costly[index] = true;
+                                propMass[index] = box.Mass;
+                                propFriction[index] = box.Friction;
+                                propHalfX[index] = box.HalfX;
+                                propHalfZ[index] = box.HalfZ;
                                 continue;
                             }
 
@@ -89,6 +106,22 @@ namespace HideNSeek.Core
                     }
                 }
             }
+        }
+
+        /// <summary>
+        /// What one step through a costly cell adds, in cell lengths of walking: the seconds to shove the prop along its width
+        /// in the direction of the step (<see cref="PushRules.ShoveSeconds"/>), shared out over the cells of that width, at
+        /// the body's walking speed.
+        /// </summary>
+        private float ShoveCost(int index, int dx, int dz, float stepCells)
+        {
+            float length = (float)Math.Sqrt(dx * dx + dz * dz);
+            float ux = Math.Abs(dx) / length;
+            float uz = Math.Abs(dz) / length;
+            float width = 2f * (ux * propHalfX[index] + uz * propHalfZ[index]);
+            float seconds = PushRules.ShoveSeconds(body, propMass[index], propFriction[index], width);
+            float share = Math.Min(1f, stepCells * cell / width);
+            return seconds * share * walkSpeed / cell;
         }
 
         /// <summary>A prop this body can shove stands here: walkable, but dear.</summary>
@@ -401,7 +434,7 @@ namespace HideNSeek.Core
 
                         if (costly[next])
                         {
-                            step *= PushableCost;
+                            step += ShoveCost(next, dx, dz, step);
                         }
 
                         if (hasAvoid)

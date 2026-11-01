@@ -365,6 +365,8 @@ namespace HideNSeek
 
         float IPushSource.PushForce => pushForce;
 
+        float IPushSource.HoldForce => Body.Strength.HoldForce;
+
         /// <summary>For tests: when set, the oni presses this velocity every frame instead of what its brain wants (it still drives, pushes and catches).</summary>
         public Vector3? ScriptedPress;
         private PostureState posture;
@@ -375,6 +377,7 @@ namespace HideNSeek
         private float gridStand;
         private float gridCrouch;
         private float gridDrive;
+        private float gridSpeed;
         private Vector3 waypoint;
         private Vector3 waypointFor;
         private Room waypointRoom;
@@ -1734,7 +1737,7 @@ namespace HideNSeek
                 return null;
             }
 
-            if (gridVersion != map.PropVersion || gridRadius != Body.Radius || gridStand != Body.Height || gridCrouch != Body.CrouchHeight || gridDrive != Body.DriveForce)
+            if (gridVersion != map.PropVersion || gridRadius != Body.Radius || gridStand != Body.Height || gridCrouch != Body.CrouchHeight || gridDrive != Body.DriveForce || gridSpeed != PatrolSpeed)
             {
                 grids.Clear();
                 gridVersion = map.PropVersion;
@@ -1742,6 +1745,7 @@ namespace HideNSeek
                 gridStand = Body.Height;
                 gridCrouch = Body.CrouchHeight;
                 gridDrive = Body.DriveForce;
+                gridSpeed = PatrolSpeed;
                 waypointRoom = null;
             }
 
@@ -1753,7 +1757,7 @@ namespace HideNSeek
             IReadOnlyList<PropBox> props = map.PropsIn(RoomMap.ToId(room));
             grid = props.Count == 0
                 ? null
-                : new RoomNavGrid(room.Center.x, room.Center.z, room.Size + 1f, props, Body.Radius, Body.Height, Body.CrouchHeight, 0.25f, Body.DriveForce);
+                : new RoomNavGrid(room.Center.x, room.Center.z, room.Size + 1f, props, Body.Radius, Body.Height, Body.CrouchHeight, 0.25f, Body, PatrolSpeed);
             grids[room] = grid;
             return grid;
         }

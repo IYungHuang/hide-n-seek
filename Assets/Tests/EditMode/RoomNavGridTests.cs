@@ -194,8 +194,56 @@ namespace HideNSeek.Tests
         private static PropBox Crate(float x, float z, float halfX, float halfZ) =>
             new PropBox(x, z, halfX, halfZ, 0f, 0.4f) { Mass = 15f, Friction = 0.5f };
 
+        /// <summary>The oni's patrol speed (m/s): how the grid turns seconds of shoving into metres of walking.</summary>
+        private const float OniWalk = 2.52f;
+
+        private static BodySpec OniDriving(float drive)
+        {
+            BodySpec body = BodySpec.Oni();
+            body.DriveForce = drive;
+            return body;
+        }
+
         private static RoomNavGrid GridDriving(IReadOnlyList<PropBox> props, float drive) =>
-            new RoomNavGrid(0f, 0f, 4f, props, OniRadius, OniStand, OniCrouch, 0.25f, drive);
+            new RoomNavGrid(0f, 0f, 4f, props, OniRadius, OniStand, OniCrouch, 0.25f, OniDriving(drive), OniWalk);
+
+        [Test]
+        public void ShoveTimeOfTheCrateForTheStandardOni()
+        {
+            BodySpec oni = OniDriving(525f);
+            PhysicalPropSpec crate = PropCatalog.For(PropKind.SmallCrate);
+            // The soles grip 0.8 * m * g, more than the 525 N drive, so the drive is the push.
+            float push = Math.Min(525f, 0.8f * oni.Mass * TipRules.Gravity);
+            float friction = crate.Friction * crate.Mass * TipRules.Gravity;
+            float acceleration = (push - friction) / (oni.Mass + crate.Mass);
+            float expected = (float)Math.Sqrt(2f * 0.6f / acceleration);
+            Assert.AreEqual(expected, PushRules.ShoveSeconds(oni, crate, 0.6f), 1e-4f);
+            Assert.Less(PushRules.ShoveSeconds(oni, crate, 0.6f), 1f, "a crate goes quickly");
+        }
+
+        [Test]
+        public void AnUnshiftablePropIsAWall()
+        {
+            // The array's static friction is 883 N: more than the oni's 525 N push.
+            Assert.IsTrue(float.IsPositiveInfinity(PushRules.ShoveSeconds(OniDriving(525f), PropCatalog.For(PropKind.GasCylinder), 1f)));
+            Assert.IsTrue(float.IsPositiveInfinity(PushRules.ShoveSeconds(OniDriving(525f), PropCatalog.For(PropKind.Crate), 1f)), "bolted down");
+            PropBox array = new PropBox(0f, 0f, 0.5f, 0.5f, 0f, 1.9f) { Mass = 200f, Friction = 0.45f };
+            RoomNavGrid grid = GridDriving(new List<PropBox> { array }, 525f);
+            Assert.IsFalse(grid.IsCostly(0f, 0f));
+            Assert.Less(grid.ClearanceAt(0f, 0f), 0.01f, "a wall");
+        }
+
+        [Test]
+        public void ACheapDetourBeatsShovingTheCylinder()
+        {
+            PropBox cylinder = new PropBox(0f, 0f, 0.115f, 0.115f, 0f, 1.45f) { Mass = 70f, Friction = 0.45f };
+            RoomNavGrid grid = GridDriving(new List<PropBox> { cylinder }, 525f);
+            Assert.IsTrue(grid.IsCostly(0f, 0f));
+            // Straight across costs the shove (0.23 m of width, a = (525 - 309) / 200 m/s2: 0.65 s, 1.6 m of walking at 2.52 m/s);
+            // round it adds about half a metre.
+            Assert.IsTrue(grid.NextWaypoint(-2f, 0f, 2f, 0f, true, out _, out float wz));
+            Assert.Greater(Math.Abs(wz), 0.1f, "the way round is used");
+        }
 
         /// <summary>Walks waypoint to waypoint toward the goal; the furthest z it gets to.</summary>
         private static float WalkNorth(RoomNavGrid grid, float fromZ, float toZ)

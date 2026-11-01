@@ -9,8 +9,13 @@ namespace HideNSeek.Tests
 {
     public class PeekTests
     {
-        private sealed class StubPusher : IDoorBody
+        private sealed class StubPusher : IDoorBody, IPushSource
         {
+            /// <summary>A stub leans on a door with what a person's legs give and holds with the Human hold force (it has no body of its own).</summary>
+            public float PushForce => BodySpec.Player().DriveForce;
+
+            public float HoldForce => BodySpec.Player().Strength.HoldForce;
+
             public Vector3 Position { get; set; }
             public Vector3 Velocity { get; set; }
             public Vector3 Pressing => Velocity;

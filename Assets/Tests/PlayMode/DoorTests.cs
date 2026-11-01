@@ -10,7 +10,7 @@ namespace HideNSeek.Tests
 {
     public class DoorTests
     {
-        private sealed class StubBody : IDoorBody
+        private sealed class StubBody : IDoorBody, IPushSource
         {
             public Vector3 Position { get; set; }
             public Vector3 Velocity { get; set; }
@@ -18,7 +18,24 @@ namespace HideNSeek.Tests
             public float PushLoudness { get; set; }
             public float Radius => 0.3f;
             public int Kicks;
+
+            /// <summary>A stub leans on a door with what a person's legs give (the Human drive) and holds with the Human hold force.</summary>
+            public float PushForce => BodySpec.Player().DriveForce;
+
+            public float HoldForce => BodySpec.Player().Strength.HoldForce;
             public void TakeDoorImpulse(float newtonSeconds) { Kicks++; }
+        }
+
+        /// <summary>A body the leaf can meet where the stub stands: a person-sized capsule, fixed.</summary>
+        private static GameObject Standing(StubBody who)
+        {
+            GameObject standing = new GameObject("Standing " + who.GetHashCode());
+            standing.transform.position = who.Position + Vector3.up * 0.9f;
+            CapsuleCollider capsule = standing.AddComponent<CapsuleCollider>();
+            capsule.radius = who.Radius;
+            capsule.height = 1.8f;
+            Physics.SyncTransforms();
+            return standing;
         }
 
         private PlayerController player;
@@ -196,7 +213,8 @@ namespace HideNSeek.Tests
             {
                 yield return null;
                 float speed = player.PlanarVelocity.magnitude;
-                if (map.NoiseLog.TotalAdded == 0 && impactFrame < 0 && door.Model.IsClosed)
+                // The door starts shouldering in the physics step that first asks for an opening (the leaf itself is a step behind).
+                if (map.NoiseLog.TotalAdded == 0 && impactFrame < 0 && door.Model.TargetAngle == 0f)
                 {
                     beforeImpact = speed;
                 }
@@ -275,6 +293,8 @@ namespace HideNSeek.Tests
             yield return Setup();
             StubBody blocker = new StubBody { Position = door.Midpoint + door.Normal * 0.5f };
             door.Bodies.Add(blocker);
+            // A blocker is somebody standing there: it has a body the leaf meets, not only a place the rules know about.
+            GameObject standing = Standing(blocker);
 
             StartFacingDoor();
             input.Current = new PlayerInputFrame { MoveY = 1f };
@@ -286,6 +306,7 @@ namespace HideNSeek.Tests
             Assert.Less(across, 0.9f, "the jammed door stops the pusher");
 
             door.Bodies.Remove(blocker);
+            Object.Destroy(standing);
             yield return Frames(150);
             Assert.IsFalse(door.IsJammed);
             Assert.Greater(Vector3.Dot(player.transform.position - door.Midpoint, door.Normal), 1f, "free once the obstacle is gone");
@@ -369,21 +390,29 @@ namespace HideNSeek.Tests
             yield return Setup();
             StubBody first = new StubBody { Position = door.Midpoint + door.Normal * 0.6f, Velocity = -door.Normal * 3f, PushLoudness = 0.35f };
             door.Bodies.Add(first);
-            // The door swings in the physics step (D-061): two steps of the first push, not a count of frames.
-            yield return new WaitForFixedUpdate();
-            yield return new WaitForFixedUpdate();
+            // The leaves are 50 kg bodies the first pusher has to get moving: wait, in physics steps, until the door stands open past
+            // the 5 degrees at which the rules call it held (SwingDoor.ResolvePushSide), but not yet to the 25 of its noise.
+            for (int step = 0; step < 100 && Mathf.Abs(door.Angle) < 6f; step++)
+            {
+                yield return new WaitForFixedUpdate();
+            }
 
+            Assert.Greater(Mathf.Abs(door.Angle), 5f, "the first push has the door held");
             Assert.Less(Mathf.Abs(door.Angle), 24f, "still opening when the second body arrives");
 
             // Louder, on the far side, right where the door is swinging to: it fights the first pusher and is not the pusher itself.
             StubBody second = new StubBody { Position = door.Midpoint - door.Normal * 0.95f, Velocity = door.Normal * 3f, PushLoudness = 1f };
             door.Bodies.Add(second);
-            yield return Frames(40);
+            GameObject standing = Standing(second);
+            // 80 frames, not 40: the leaves were swinging open at the first pusher's speed and, as 50 kg bodies, take a few tenths
+            // of a second to stop and come back (the second pusher drives them with its own force times its arm).
+            yield return Frames(80);
 
             Assert.GreaterOrEqual(map.NoiseLog.Entries.Count, 1);
             Assert.AreSame(first, map.NoiseLog.Entries[0].Source, "the noise belongs to whoever actually opened the door");
             Assert.IsTrue(door.IsJammed, "the leaf stops against the second body instead of swinging through it");
             Assert.Less(Mathf.Abs(door.Angle), 70f);
+            Object.Destroy(standing);
         }
 
         [UnityTest]

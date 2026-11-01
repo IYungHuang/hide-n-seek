@@ -4,5 +4,8 @@ namespace HideNSeek
     public interface IPushSource
     {
         float PushForce { get; }
+
+        /// <summary>Newtons the arms hold with (what a hand can keep up against a load): <see cref="HideNSeek.Core.StrengthSpec.HoldForce"/>.</summary>
+        float HoldForce { get; }
     }
 }

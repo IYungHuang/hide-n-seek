@@ -42,16 +42,42 @@ namespace HideNSeek
         {
             public Transform Pivot;
 
-            /// <summary>Kinematic body of the leaf: turned with MoveRotation in the physics step, so the engine sweeps it and pushes what it meets instead of finding it already inside.</summary>
+            /// <summary>The leaf is a real body (D-059, plan 3b): 50 kg on a hinge, turned by a motor whose torque is what the pusher or the closer can give.</summary>
             public Rigidbody Body;
 
-            /// <summary>The turn the rules want the leaf at; the next physics step takes it there.</summary>
-            public Quaternion Target = Quaternion.identity;
+            public HingeJoint Joint;
+            public LeafContacts Contacts;
             public Collider Collider;
             public Vector3 Hinge;
             public Vector3 ClosedDir;
             public float RotateSign;
             public int TowardPositiveSwing;
+
+            /// <summary>Moment of inertia about the hinge axis (kg m2): the engine's tensor about the centre of mass plus m d^2 to the hinge.</summary>
+            public float Inertia;
+
+            /// <summary>Where the leaf is, in the door model's sign (degrees), read in the last physics step.</summary>
+            public float Angle;
+        }
+
+        /// <summary>What a leaf is pressed against this step: contacts that push the leaf back against the way it is driven.</summary>
+        private sealed class LeafContacts : MonoBehaviour
+        {
+            /// <summary>Contact points (world) with something other than the floor and frame that the leaf met in the last physics step, with the other body.</summary>
+            public readonly List<(Vector3 Point, Vector3 Normal)> Points = new List<(Vector3, Vector3)>();
+
+            private void OnCollisionEnter(Collision collision) => Collect(collision);
+
+            private void OnCollisionStay(Collision collision) => Collect(collision);
+
+            private void Collect(Collision collision)
+            {
+                for (int i = 0; i < collision.contactCount; i++)
+                {
+                    ContactPoint contact = collision.GetContact(i);
+                    Points.Add((contact.point, contact.normal));
+                }
+            }
         }
 
         private readonly List<Leaf> leaves = new List<Leaf>();
@@ -62,14 +88,13 @@ namespace HideNSeek
         private bool solid;
         private float leafLength;
         private DoorPush heldPush;
-        private float kickSpeed;
-        private float kickTime;
         private IDoorBody heldPusher;
         private float heldUntil;
         private readonly IDoorBody[] kicked = new IDoorBody[4];
         private int kickedCount;
+        private float kickSpeed;
+        private float kickTime;
         private float impactLoudness;
-        private float appliedAngle;
 
         // Turnstile Gate fields
         private Transform turnstileRotor;
@@ -122,6 +147,9 @@ namespace HideNSeek
         public IList<IDoorBody> Bodies => bodies;
         public Vector3 HingeA => (leaves != null && leaves.Count > 0) ? leaves[0].Hinge : Midpoint - Direction * (Definition != null ? Definition.OpeningWidth * 0.5f : 0.9f);
         public Vector3 HingeB => (leaves != null && leaves.Count > 1) ? leaves[1].Hinge : Midpoint + Direction * (Definition != null ? Definition.OpeningWidth * 0.5f : 0.9f);
+        /// <summary>Moment of inertia (kg m2) of a leaf about its hinge, from the engine's tensor of the slab.</summary>
+        public float LeafInertia(int index) => (leaves != null && index >= 0 && index < leaves.Count) ? leaves[index].Inertia : 0f;
+
         public Collider LeafCollider(int index) => (leaves != null && index >= 0 && index < leaves.Count) ? leaves[index].Collider : null;
         public bool IsClosed => Kind == DoorKind.TurnstileGate ? (turnstileAngle % 90f < 5f) : (Kind == DoorKind.RollupGrate ? (grateLiftProgress < 1f) : (Kind == DoorKind.BulkheadDoor ? (bulkheadSlideProgress < 0.95f) : (Model != null && Model.IsClosed)));
         public bool IsBarricaded => Model != null && Model.IsBarricaded;
@@ -153,7 +181,19 @@ namespace HideNSeek
             if (Model != null)
             {
                 Model.Barricade(hits);
-                ApplyPose();
+                foreach (Leaf leaf in leaves)
+                {
+                    if (!leaf.Body.isKinematic)
+                    {
+                        leaf.Body.linearVelocity = Vector3.zero;
+                        leaf.Body.angularVelocity = Vector3.zero;
+                    }
+
+                    leaf.Pivot.rotation = Quaternion.identity;
+                    leaf.Body.rotation = Quaternion.identity;
+                    leaf.Angle = 0f;
+                }
+
                 SetSolid(true);
                 Physics.SyncTransforms();
                 UpdateBarricadeVisual();
@@ -227,6 +267,10 @@ namespace HideNSeek
 
             leaves.Add(BuildLeaf("LeafA", midpoint - Direction * half, Direction, height, material));
             leaves.Add(BuildLeaf("LeafB", midpoint + Direction * half, -Direction, height, material));
+            foreach (Leaf leaf in leaves)
+            {
+                leaf.Inertia = HingeInertia(leaf);
+            }
 
             // Leaves are solid for every body (D-061): a pusher leans on the leaf while it swings away, an opened leaf is in
             // the way like a wall. Only a body caught inside a leaf's line passes it (UpdateLeafContacts), or a leaf
@@ -253,15 +297,45 @@ namespace HideNSeek
             Vector2 n2 = new Vector2(Normal.x, Normal.z);
             Vector2 perpendicular = new Vector2(-d2.y, d2.x);
 
+            // A real leaf (plan 3b): the rigidbody's mass is the leaf's, its inertia the engine's from the slab (about the hinge it comes
+            // to m w^2 / 3 = DoorLeaf.Inertia). Gravity is off and the hinge holds it upright; no damping of its own (the closer is the motor).
             Rigidbody body = pivotObject.AddComponent<Rigidbody>();
-            body.isKinematic = true;
+            body.mass = Definition.Leaf.Mass;
             body.useGravity = false;
+            body.linearDamping = 0f;
+            body.angularDamping = 0f;
             body.interpolation = RigidbodyInterpolation.None;
+            body.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
+
+            // Perfectly inelastic against a shoulder (D-058) and no friction of its own: a leaf pushes along its normal.
+            PhysicsMaterial leafMaterial = new PhysicsMaterial("DoorLeaf")
+            {
+                staticFriction = 0f,
+                dynamicFriction = 0f,
+                bounciness = 0f,
+                frictionCombine = PhysicsMaterialCombine.Minimum,
+                bounceCombine = PhysicsMaterialCombine.Minimum
+            };
+            cube.GetComponent<Collider>().sharedMaterial = leafMaterial;
+
+            HingeJoint joint = pivotObject.AddComponent<HingeJoint>();
+            joint.autoConfigureConnectedAnchor = false;
+            joint.connectedBody = null;
+            joint.anchor = Vector3.zero;
+            joint.connectedAnchor = hinge;
+            joint.axis = Vector3.up;
+            joint.useLimits = true;
+            joint.limits = new JointLimits { min = -Definition.MaxAngle, max = Definition.MaxAngle, bounciness = 0f };
+            joint.useMotor = true;
+            joint.motor = new JointMotor { targetVelocity = 0f, force = Definition.CloserTorque, freeSpin = false };
+            LeafContacts contacts = pivotObject.AddComponent<LeafContacts>();
 
             return new Leaf
             {
                 Pivot = pivotObject.transform,
                 Body = body,
+                Joint = joint,
+                Contacts = contacts,
                 Collider = cube.GetComponent<Collider>(),
                 Hinge = hinge,
                 ClosedDir = closedDir,
@@ -389,13 +463,22 @@ namespace HideNSeek
             heldPusher = null;
             peeker = null;
             peekSide = 0;
-            ApplyPose();
+            foreach (Leaf leaf in leaves)
+            {
+                leaf.Body.angularVelocity = Vector3.zero;
+                leaf.Body.linearVelocity = Vector3.zero;
+                leaf.Pivot.rotation = Quaternion.identity;
+                leaf.Body.rotation = Quaternion.identity;
+                leaf.Angle = 0f;
+                leaf.Contacts.Points.Clear();
+            }
+
             SetSolid(false);
             UpdateBarricadeVisual();
             Physics.SyncTransforms();
         }
 
-        /// <summary>The leaves turn in the physics step (D-061): a kinematic body moved there is swept, so a body in its way is pushed, not overlapped.</summary>
+        /// <summary>The door runs in the physics step: the rules read where the leaves are, the hinge motors say where they should go.</summary>
         private void FixedUpdate()
         {
             if (GrayboxGame.Instance != null && GrayboxGame.Instance.IsPaused)
@@ -404,13 +487,6 @@ namespace HideNSeek
             }
 
             UpdateSwing();
-            foreach (Leaf leaf in leaves)
-            {
-                if (leaf.Body != null && Quaternion.Angle(leaf.Body.rotation, leaf.Target) > 0.001f)
-                {
-                    leaf.Body.MoveRotation(leaf.Target);
-                }
-            }
         }
 
         private void Update()
@@ -450,6 +526,8 @@ namespace HideNSeek
                 return;
             }
 
+            LinkFrame();
+
             PruneDeadBodies();
 
             DoorPush push = FindPush(out IDoorBody pusher);
@@ -485,9 +563,8 @@ namespace HideNSeek
 
             int swingToward = push.Side != 0 ? -push.Side : (peekSide != 0 ? -peekSide : System.Math.Sign(Model.Angle));
             float maxOpen = MaxOpenAngle(swingToward, pusher);
-            SyncPropCollisions();
 
-            // Shouldering the door open costs a fixed kick, once per body, and bangs as loud as the bodies were moving.
+            // Every body that starts shouldering the door has it bang as loud as the bodies were moving.
             KickNewPushers();
             if (pusher != null && System.Array.IndexOf(kicked, pusher, 0, kickedCount) >= 0)
             {
@@ -495,10 +572,19 @@ namespace HideNSeek
             }
 
             push.OpenSpeed = OpenSpeedFor(pusher);
-            Model.Tick(Time.deltaTime, push, peekSide, maxOpen, AnyBodyInDoorway());
+            MeasureLeaves();
+            float measured = 0f;
+            foreach (Leaf leaf in leaves)
+            {
+                if (Mathf.Abs(leaf.Angle) > Mathf.Abs(measured))
+                {
+                    measured = leaf.Angle;
+                }
+            }
+
+            Model.Tick(Time.fixedDeltaTime, push, peekSide, maxOpen, AnyBodyInDoorway(), measured);
             if (Model.IsClosed && push.Side == 0)
             {
-                impactSpent = false;
                 ForgetKicks();
             }
 
@@ -508,14 +594,12 @@ namespace HideNSeek
                 noiseLog?.Add(RoomA, RoomB, loudness, Midpoint, source);
             }
 
-            PushBlockingProp(pusher, push.Side != 0);
-
-            bool posed = ApplyPose();
+            DriveLeaves(pusher, push);
             bool solidChanged = SetSolid(Model.IsJammed && !AnyBodyInsideLeaves());
             UpdateLeafContacts();
 
             // Auto-sync of transforms is off in this project, so tell physics now or rays and movement see an old pose.
-            if (posed || solidChanged)
+            if (solidChanged)
             {
                 Physics.SyncTransforms();
             }
@@ -676,7 +760,6 @@ namespace HideNSeek
         /// <summary>Smallest opening any body on the swing side leaves; <see cref="DoorDefinition.MaxAngle"/> when clear.</summary>
         private float MaxOpenAngle(int swingToward, IDoorBody pusher)
         {
-            blockingProp = null;
             float limit = Definition.MaxAngle;
             if (swingToward == 0)
             {
@@ -705,209 +788,7 @@ namespace HideNSeek
                 }
             }
 
-            return PropLimit(swingToward, limit);
-        }
-
-        // ---- props in the swing (spec 5.7, force passed on through the leaf) ----
-
-        /// <summary>The prop that last held the door back, and where the leaf meets it.</summary>
-        private IPhysicalProp blockingProp;
-        private float blockAngle;
-        private float blockArm;
-        private Vector3 blockPoint;
-        private Vector3 blockTangent;
-        private bool ignoringProps;
-        private int knownProps;
-
-        /// <summary>Probe heights (m) along the leaf: low props block it too.</summary>
-        private static readonly float[] ProbeHeights = { 0.15f, 0.9f, 1.7f };
-
-        private static readonly float[] ProbeAlong = { 0.15f, 0.35f, 0.55f, 0.75f, 0.95f };
-
-        private const float ProbeReach = LeafThickness * 0.5f + 0.02f;
-
-        /// <summary>
-        /// The widest the leaves can open before one meets a prop (fixed or movable) in its swing, never more than
-        /// <paramref name="limit"/>. Remembers which prop it is and where the leaf touches it, so the door can push it.
-        /// </summary>
-        private float PropLimit(int swingToward, float limit)
-        {
-            blockingProp = null;
-            if (swingToward == 0)
-            {
-                return limit;
-            }
-
-            var props = PhysicalProps.All;
-            int steps = Mathf.CeilToInt(limit);
-            foreach (Leaf leaf in leaves)
-            {
-                Vector3 near = leaf.Hinge + leaf.ClosedDir * (leafLength * 0.5f);
-                int sign = leaf.TowardPositiveSwing * swingToward;
-                for (int i = 0; i < props.Count; i++)
-                {
-                    IPhysicalProp prop = props[i];
-                    if (prop == null)
-                    {
-                        continue;
-                    }
-
-                    Vector3 probe = new Vector3(near.x, 0.9f, near.z);
-                    Vector3 closest = prop.ClosestPoint(probe);
-                    closest.y = probe.y;
-                    if ((closest - probe).magnitude > leafLength + 0.4f)
-                    {
-                        continue;
-                    }
-
-                    for (int degrees = 0; degrees <= steps; degrees++)
-                    {
-                        // The same turn as DoorGeometry.MaxClearAngle: (x, z) by sign * degrees.
-                        float radians = sign * degrees * Mathf.Deg2Rad;
-                        float cos = Mathf.Cos(radians);
-                        float sin = Mathf.Sin(radians);
-                        Vector3 along = new Vector3(
-                            leaf.ClosedDir.x * cos - leaf.ClosedDir.z * sin, 0f, leaf.ClosedDir.x * sin + leaf.ClosedDir.z * cos);
-                        if (!LeafTouches(prop, leaf.Hinge, along, out Vector3 touch))
-                        {
-                            continue;
-                        }
-
-                        float angle = Mathf.Max(0f, degrees - 1);
-                        if (angle < limit)
-                        {
-                            limit = angle;
-                            blockingProp = prop;
-                            blockAngle = angle;
-                            blockPoint = prop.ClosestPoint(touch);
-                            Vector3 reach = touch - leaf.Hinge;
-                            reach.y = 0f;
-                            blockArm = Mathf.Max(0.3f, reach.magnitude);
-                            blockTangent = sign * new Vector3(-along.z, 0f, along.x);
-                        }
-
-                        break;
-                    }
-                }
-            }
-
             return limit;
-        }
-
-        private bool LeafTouches(IPhysicalProp prop, Vector3 hinge, Vector3 along, out Vector3 touch)
-        {
-            foreach (float t in ProbeAlong)
-            {
-                foreach (float y in ProbeHeights)
-                {
-                    Vector3 p = hinge + along * (leafLength * t);
-                    p.y = y;
-                    if ((prop.ClosestPoint(p) - p).sqrMagnitude < ProbeReach * ProbeReach)
-                    {
-                        touch = p;
-                        return true;
-                    }
-                }
-            }
-
-            touch = Vector3.zero;
-            return false;
-        }
-
-        /// <summary>
-        /// Opening is limited by a movable prop and somebody is pushing: the leaf hands the prop the pusher's force, scaled
-        /// by the lever (the pusher's distance from the hinge over the contact's). The prop moves where PhysX says; once it
-        /// has, the limit above is larger.
-        /// </summary>
-        private void PushBlockingProp(IDoorBody pusher, bool pushing)
-        {
-            if (!pushing || blockingProp == null || !blockingProp.Spec.Movable || !(pusher is IPushSource source) ||
-                Model.Angle < blockAngle - 1.5f)
-            {
-                return;
-            }
-
-            float armOfPusher = 0f;
-            if (LeafReach(pusher, out float r1, out float r2, out bool touches1, out bool touches2))
-            {
-                armOfPusher = (touches1 && touches2) ? 0.5f * (r1 + r2) : (touches1 ? r1 : r2);
-            }
-
-            float lever = Mathf.Clamp(Mathf.Max(0.2f, armOfPusher) / blockArm, 0.25f, MaxLever);
-            IPhysicalBody body = pusher as IPhysicalBody;
-            float approach = ApproachSpeed(pusher);
-
-            // The first touch carries the pusher's momentum: the contact point moves at approach / lever and the pusher
-            // weighs lever^2 times its mass there; the shoulder stays on the leaf, so the exchange is inelastic.
-            if (!impactSpent && body != null && approach > 0.3f)
-            {
-                impactSpent = true;
-                float mass = body.Physical.Mass * lever * lever;
-                float contactSpeed = approach / lever;
-                float impulse = contactSpeed / (1f / mass + 1f / blockingProp.Spec.Mass);
-                // The blow lasts a moment, and the prop's friction holds against it all that time.
-                float friction = blockingProp.Spec.Friction * blockingProp.Spec.Mass * TipRules.Gravity;
-                impulse = Mathf.Max(0f, impulse - friction * BlowSeconds);
-                blockingProp.TakeImpulseAt(blockTangent * impulse, blockPoint, body);
-            }
-
-            // A door never throws a prop faster than its own leaf moves there, and never faster than MaxPropSpeed.
-            Vector3 vp = blockingProp.PointVelocity(blockPoint);
-            float along = Vector3.Dot(vp, blockTangent);
-            float tipSpeed = Mathf.Min(MaxPropSpeed, Mathf.Max(0.5f, approach / lever));
-            if (along >= tipSpeed)
-            {
-                return;
-            }
-
-            float force = source.PushForce * lever;
-            blockingProp.TakeImpulseAt(blockTangent * (force * Time.deltaTime), blockPoint, body);
-        }
-
-        private bool impactSpent;
-
-        /// <summary>How long (s) the first blow of a body on a leaf lasts; the prop's friction works against it that long.</summary>
-        public const float BlowSeconds = 0.175f;
-
-        /// <summary>A leaf hands a prop at most this speed (m/s).</summary>
-        public const float MaxPropSpeed = 2.5f;
-
-        /// <summary>No leaf pushes harder than this many times the pusher's own force.</summary>
-        private const float MaxLever = 3f;
-
-        /// <summary>
-        /// A swinging leaf is a teleported collider; handed to the physics engine it would throw a prop about. While the
-        /// door is not closed, movable props and the leaves ignore each other, and the push above does the work instead.
-        /// </summary>
-        private void SyncPropCollisions()
-        {
-            bool swinging = Mathf.Abs(Model.Angle) > 0.5f || Model.IsJammed;
-            var props = PhysicalProps.All;
-            if (swinging == ignoringProps && props.Count == knownProps)
-            {
-                return;
-            }
-
-            ignoringProps = swinging;
-            knownProps = props.Count;
-            for (int i = 0; i < props.Count; i++)
-            {
-                if (!(props[i] is PhysicalProp prop) || prop == null)
-                {
-                    continue;
-                }
-
-                foreach (Collider each in prop.GetComponentsInChildren<Collider>())
-                {
-                    foreach (Leaf leaf in leaves)
-                    {
-                        if (each != null && leaf.Collider != null)
-                        {
-                            Physics.IgnoreCollision(leaf.Collider, each, swinging);
-                        }
-                    }
-                }
-            }
         }
 
         /// <summary>Someone's body is in the opening itself (within its radius of the door plane), so the leaves must not swing back onto them.</summary>
@@ -1016,20 +897,201 @@ namespace HideNSeek
             return false;
         }
 
-        private bool ApplyPose()
+        /// <summary>Puts both leaves at this angle (the door model's sign) at rest, e.g. to start a test or a scene with the door open.</summary>
+        public void PlaceLeaves(float modelAngle)
         {
-            bool changed = !Mathf.Approximately(appliedAngle, Model.Angle);
-            appliedAngle = Model.Angle;
             foreach (Leaf leaf in leaves)
             {
-                leaf.Target = Quaternion.AngleAxis(Model.Angle * leaf.RotateSign, Vector3.up);
-                if (leaf.Body == null)
+                leaf.Body.linearVelocity = Vector3.zero;
+                leaf.Body.angularVelocity = Vector3.zero;
+                Quaternion turn = Quaternion.AngleAxis(modelAngle * leaf.RotateSign, Vector3.up);
+                leaf.Pivot.rotation = turn;
+                leaf.Body.rotation = turn;
+                leaf.Angle = modelAngle;
+            }
+
+            Physics.SyncTransforms();
+        }
+
+        private static float HingeInertia(Leaf leaf)
+        {
+            Rigidbody body = leaf.Body;
+            Quaternion principal = body.transform.rotation * body.inertiaTensorRotation;
+            Vector3 tensor = body.inertiaTensor;
+            Vector3 up = Vector3.up;
+            float about = tensor.x * Mathf.Pow(Vector3.Dot(up, principal * Vector3.right), 2f)
+                          + tensor.y * Mathf.Pow(Vector3.Dot(up, principal * Vector3.up), 2f)
+                          + tensor.z * Mathf.Pow(Vector3.Dot(up, principal * Vector3.forward), 2f);
+            Vector3 offset = body.worldCenterOfMass - leaf.Hinge;
+            offset.y = 0f;
+            return about + body.mass * offset.sqrMagnitude;
+        }
+
+        private bool frameLinked;
+
+        /// <summary>
+        /// The leaves hang on the frame: the hinge sits inside the post and the two leaves overlap at the middle (the astragal),
+        /// so every fixed collider the closed leaf overlaps (post, beam) and the other leaf do not collide with it. Everything
+        /// else, the bodies and the props, does. Done once, on the first step, when the frame exists.
+        /// </summary>
+        private void LinkFrame()
+        {
+            if (frameLinked)
+            {
+                return;
+            }
+
+            frameLinked = true;
+            Physics.SyncTransforms();
+            for (int i = 0; i < leaves.Count; i++)
+            {
+                for (int j = i + 1; j < leaves.Count; j++)
                 {
-                    leaf.Pivot.rotation = leaf.Target;
+                    Physics.IgnoreCollision(leaves[i].Collider, leaves[j].Collider, true);
                 }
             }
 
-            return changed;
+            foreach (Leaf leaf in leaves)
+            {
+                BoxCollider box = (BoxCollider)leaf.Collider;
+                Vector3 half = Vector3.Scale(box.size, box.transform.lossyScale) * 0.5f;
+                Collider[] hits = Physics.OverlapBox(box.transform.TransformPoint(box.center), half, box.transform.rotation, ~0, QueryTriggerInteraction.Ignore);
+                foreach (Collider hit in hits)
+                {
+                    bool fixedFrame = hit.attachedRigidbody == null || hit.attachedRigidbody.isKinematic;
+                    bool otherLeaf = false;
+                    foreach (Leaf each in leaves)
+                    {
+                        otherLeaf |= each != leaf && each.Collider == hit;
+                    }
+
+                    if (hit != leaf.Collider && (fixedFrame || otherLeaf))
+                    {
+                        Physics.IgnoreCollision(leaf.Collider, hit, true);
+                    }
+                }
+            }
+        }
+
+        /// <summary>Reads where each leaf is, in the door model's sign.</summary>
+        private void MeasureLeaves()
+        {
+            foreach (Leaf leaf in leaves)
+            {
+                float yaw = Mathf.DeltaAngle(0f, leaf.Body.rotation.eulerAngles.y);
+                leaf.Angle = yaw / leaf.RotateSign;
+            }
+        }
+
+        /// <summary>
+        /// The hinge motors. Each leaf is driven toward where the rules want the door, one step at a time at most (the same
+        /// one-step cap the legs use), with the torque its driver can give: the pusher's force on the leaf times the arm from the
+        /// hinge (shared between the leaves it touches), the peeker's hold force times its arm, and otherwise the door closer's.
+        /// </summary>
+        private void DriveLeaves(IDoorBody pusher, DoorPush push)
+        {
+            bool barricaded = Model.IsBarricaded;
+            float dt = Time.fixedDeltaTime;
+            IDoorBody driver = push.Side != 0 ? pusher : (peekSide != 0 ? peeker : null);
+            IPushSource source = driver as IPushSource;
+            float r1 = 0f, r2 = 0f;
+            bool touches1 = false, touches2 = false;
+            if (driver != null)
+            {
+                if (push.Side != 0)
+                {
+                    LeafReach(driver, out r1, out r2, out touches1, out touches2);
+                }
+                else
+                {
+                    LeafReach(driver, out r1, out r2, out _, out _);
+                    touches1 = touches2 = true;
+                }
+            }
+
+            int touched = (touches1 ? 1 : 0) + (touches2 ? 1 : 0);
+            bool anyJam = false;
+            for (int i = 0; i < leaves.Count; i++)
+            {
+                Leaf leaf = leaves[i];
+                if (barricaded)
+                {
+                    if (!leaf.Body.isKinematic)
+                    {
+                        leaf.Body.isKinematic = true;
+                    }
+
+                    leaf.Body.rotation = Quaternion.identity;
+                    continue;
+                }
+
+                if (leaf.Body.isKinematic)
+                {
+                    leaf.Body.isKinematic = false;
+                }
+
+                bool driven = driver != null && source != null && (i == 0 ? touches1 : touches2);
+                float torque = Definition.CloserTorque;
+                float target = 0f;
+                float speed = Definition.CloseSpeed;
+                if (driven)
+                {
+                    float force = push.Side != 0 ? source.PushForce : source.HoldForce;
+                    float arm = i == 0 ? r1 : r2;
+                    torque = force / touched * arm;
+                    target = Model.TargetAngle;
+                    speed = Model.DriveSpeed;
+                }
+
+                float velocity = MotorVelocity(target - leaf.Angle, speed, torque, leaf.Inertia, dt);
+                leaf.Joint.motor = new JointMotor { targetVelocity = velocity * leaf.RotateSign * HingeSign, force = torque, freeSpin = false };
+                anyJam |= LeafIsBlocked(leaf, Mathf.Sign(velocity) * (Mathf.Abs(velocity) > 0f ? 1f : 0f));
+                leaf.Contacts.Points.Clear();
+            }
+
+            Model.SetPhysicalJam(anyJam);
+        }
+
+        /// <summary>
+        /// The speed (degrees per second, signed) a leaf is asked to turn at to cover <paramref name="error"/> degrees: the rules'
+        /// speed, no more than reaches the target in one step, and no more than it can still stop from with the torque it has
+        /// (v = sqrt(2 a d), a = torque / inertia about the hinge). Without the last, a motor of 18 N*m asked for 120 deg/s
+        /// would carry a closing leaf past shut and across to the other side.
+        /// </summary>
+        public static float MotorVelocity(float error, float ruleSpeed, float torque, float inertia, float dt)
+        {
+            float distance = Mathf.Abs(error);
+            float stopping = Mathf.Sqrt(2f * (torque / inertia) * Mathf.Rad2Deg * distance);
+            return Mathf.Sign(error) * Mathf.Min(ruleSpeed, stopping, distance / dt);
+        }
+
+        /// <summary>Hinge motor sign: a positive motor velocity turns the leaf by a positive yaw (measured: +30 deg/s for half a second gave +9 deg).</summary>
+        private const float HingeSign = 1f;
+
+        /// <summary>
+        /// True when the leaf is driven one way and something it touched in the last step pushes back: a contact whose normal
+        /// points against the way the leaf moves at that point.
+        /// </summary>
+        private bool LeafIsBlocked(Leaf leaf, float direction)
+        {
+            if (direction == 0f)
+            {
+                return false;
+            }
+
+            foreach ((Vector3 point, Vector3 normal) in leaf.Contacts.Points)
+            {
+                Vector3 arm = point - leaf.Hinge;
+                arm.y = 0f;
+                // The point moves along up x arm times the yaw rate (model sign * rotate sign).
+                Vector3 tangent = Vector3.Cross(Vector3.up, arm).normalized * (direction * leaf.RotateSign);
+                if (Vector3.Dot(normal, tangent) > 0.5f)
+                {
+                    return true;
+                }
+            }
+
+            return false;
         }
 
         private bool SetSolid(bool value)

@@ -36,7 +36,6 @@ namespace HideNSeek.Tests.EditMode
         {
             PhysicalPropSpec crate = PropCatalog.For(PropKind.SmallCrate);
             Assert.IsTrue(PushRules.CanLift(BodySpec.Player(), crate));
-            Assert.IsFalse(PushRules.CanLift(BodySpec.Oni(), crate));
         }
 
         [Test]
@@ -57,16 +56,22 @@ namespace HideNSeek.Tests.EditMode
             Assert.AreEqual(420f, PushRules.ContactForce(420f, 70f, PropCatalog.For(PropKind.GasCylinder)), 1e-3f);
         }
 
+        private static PhysicalPropSpec LooseProp(float kilos) =>
+            new PhysicalPropSpec { Kind = PropKind.SmallCrate, HalfX = 0.25f, HalfZ = 0.2f, Height = 0.4f, Mass = kilos, Friction = 0.5f };
+
         [Test]
-        public void CarriedMassAddsThePropOnlyWhileGripping()
+        public void AHumanHoldsTwentyFiveKilos()
         {
-            BodySpec player = BodySpec.Player();
-            PhysicalPropSpec crate = PropCatalog.For(PropKind.SmallCrate);
-            Assert.AreEqual(70f, PushRules.CarriedMass(player, crate, GripMode.None), 1e-3f);
-            Assert.AreEqual(85f, PushRules.CarriedMass(player, crate, GripMode.Carry), 1e-3f);
-            Assert.AreEqual(85f, PushRules.CarriedMass(player, crate, GripMode.Drag), 1e-3f);
-            Assert.AreEqual(85f, PushRules.CarriedMass(player, crate, GripMode.Push), 1e-3f);
-            Assert.AreEqual(70f, PushRules.CarriedMass(player, null, GripMode.Push), 1e-3f);
+            // HoldForce 245 N = 24.98 kg of weight at g 9.81: 24.9 kg is held, 25.1 kg is not.
+            Assert.IsTrue(PushRules.CanLift(BodySpec.Player(), LooseProp(24.9f)));
+            Assert.IsFalse(PushRules.CanLift(BodySpec.Player(), LooseProp(25.1f)));
+        }
+
+        [Test]
+        public void TheCrateIsLiftedTheCylinderIsNot()
+        {
+            Assert.IsTrue(PushRules.CanLift(BodySpec.Player(), PropCatalog.For(PropKind.SmallCrate)));
+            Assert.IsFalse(PushRules.CanLift(BodySpec.Player(), PropCatalog.For(PropKind.SingleCylinder)));
         }
     }
 }

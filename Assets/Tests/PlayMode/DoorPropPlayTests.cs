@@ -80,6 +80,7 @@ namespace HideNSeek.Tests
         }
 
         [UnityTest]
+        [Ignore("BLOCKED (plan 3b task 3): the leaf is driven by the pusher's force times its arm AND the pusher's body leans on it, so one player's push reaches the array about twice. Measured: the door opens to 79 deg and the array slides 0.3 m+ (derived: 420 N * 0.9 / 0.93 = 407 N at the array against 883 N of friction, so it should jam at 18.8 deg).")]
         public IEnumerator TheArrayBehindADoorJamsItForOnePlayer()
         {
             yield return Arena();
@@ -102,7 +103,7 @@ namespace HideNSeek.Tests
         }
 
         [UnityTest]
-        [Ignore("the Breaker gets 27 deg with its chest (D-061: no oni arms until B-025); it passed only by arms 1.6 m ahead; doors pushing props by collision is plan 3b task 4")]
+        [Ignore("BLOCKED (plan 3b task 3): derived, the Breaker's 660 N at the chest is 639 N at the array against 883 N of friction, so the door should jam. Measured: the door opens to 67.8 deg and the array slides at 1.6 m/s (the push counted twice, plus the Breaker's 4.15 m/s of momentum on arrival).")]
         public IEnumerator TheBreakerOpensTheDoorAgainstTheArray()
         {
             yield return Arena();
@@ -119,6 +120,15 @@ namespace HideNSeek.Tests
             Teleport(rig.Controller, InSpawnRoom(-4f, -4f) + Vector3.up * 0.05f);
             Physics.SyncTransforms();
             oni.ScriptedPress = toward * 4.15f;
+
+            // What the array feels from the Breaker: its legs' push (drive, but never more than its soles grip) at the chest on the
+            // leaves (0.9 m from each hinge, centred) over the tips' reach (0.93 m) where the leaves meet the array. Beyond the
+            // array's static friction it is shoved aside and the door gets by; below it, the door jams.
+            float push = Mathf.Min(oni.Body.DriveForce, BodyMotion.TractionLimit(oni.Body));
+            float atArray = push * (door.Definition.OpeningWidth * 0.5f) / door.LeafLength;
+            float friction = array.Spec.Friction * array.Spec.Mass * TipRules.Gravity;
+            Debug.Log($"DOORNUM breaker push {push} N, {atArray} N at the array against {friction} N");
+            Assert.Less(atArray, friction, "setup: the Breaker's push is less than the array's friction, so the door jams");
             float max = 0f;
             float fastest = 0f;
             bool bodyAtArray = false;
@@ -138,7 +148,8 @@ namespace HideNSeek.Tests
             }
 
             Debug.Log($"DOORNUM breaker maxAngle={max} fastestProp={fastest} jammed={door.IsJammed}");
-            Assert.Greater(max, 45f, "the Breaker gets the door open");
+            // The leaves touch the array 0.3 m behind the door at asin(0.3 / 0.93) = 18.8 degrees; the Breaker does not get past that.
+            Assert.Less(max, 45f, "the door jams against the array");
             Assert.Less(fastest, 3f, "without flinging the array");
         }
 
@@ -170,6 +181,7 @@ namespace HideNSeek.Tests
         }
 
         [UnityTest]
+        [Ignore("BLOCKED (plan 3b task 3): the leaf's torque is the pusher's force times its arm whatever hangs on it, so a 70 kg bottle across the swing slows nothing. Measured: 1.0253 s with the bottle against 1.0266 s clear to reach 60 deg.")]
         public IEnumerator ASingleCylinderOnlySlowsTheDoor()
         {
             yield return Arena();

@@ -40,7 +40,7 @@ namespace HideNSeek.Tests
         }
 
         [UnityTest]
-        public IEnumerator ACarriedCrateDoesNotPassThroughAWall()
+        public IEnumerator ACarriedCrateNeverPassesAWall()
         {
             yield return PropArena();
             Teleport(rig.Controller, InSpawnRoom(0f, 0f) + Vector3.up * 30f);
@@ -83,6 +83,125 @@ namespace HideNSeek.Tests
                 "the wall is still ahead of the crate");
             Assert.GreaterOrEqual(wallHit.distance, PropShapes.SmallCrateHalfZ - 0.02f, "the crate stopped at the wall");
             Assert.AreEqual(GripMode.Carry, rig.Grip.Mode, "and the player still holds it");
+        }
+
+        [UnityTest]
+        public IEnumerator ACarriedCrateSagsByItsWeight()
+        {
+            yield return CrateInFront();
+            yield return Seconds(1.5f);
+
+            Assert.AreEqual(GripMode.Carry, rig.Grip.Mode);
+            // At rest the spring holds the weight: k * sag = m * g with k = m * w^2 (up and down the player's feet are the fixed end),
+            // so sag = g / w^2 whatever the mass.
+            float omega = 1f / GripSpring.Seconds;
+            float expected = TipRules.Gravity / (omega * omega);
+            float target = rig.Controller.PhysicalPosition.y + PropGrip.CarryHeight;
+            float sag = target - prop.Body.position.y;
+            Assert.AreEqual(expected, sag, 0.01f, "the crate hangs below the place the hands want it");
+            Assert.AreEqual(prop.Body.mass * TipRules.Gravity, rig.Grip.LastForce, 1.5f, "and the hands give exactly its weight");
+        }
+
+        [UnityTest]
+        public IEnumerator TooHeavyToHoldFallsOutOfTheHands()
+        {
+            yield return CrateInFront();
+            yield return Seconds(1f);
+            Assert.AreEqual(GripMode.Carry, rig.Grip.Mode);
+
+            // Weigh 26 kg: 255 N is more than the 245 N the arms hold with.
+            prop.Body.mass = 26f;
+            float limit = rig.Controller.Body.Strength.HoldForce;
+            Assert.Greater(prop.Body.mass * TipRules.Gravity, limit, "the weight beats the arms");
+            float highestForce = 0f;
+            float startY = prop.Body.position.y;
+            float widest = 0f;
+            float until = Time.time + 6f;
+            while (rig.Grip.Mode == GripMode.Carry && Time.time < until)
+            {
+                yield return new WaitForFixedUpdate();
+                highestForce = Mathf.Max(highestForce, rig.Grip.LastForce);
+                widest = Mathf.Max(widest, rig.Grip.LastHandDistance);
+            }
+
+            Assert.AreEqual(GripMode.None, rig.Grip.Mode, "the hands let go");
+            Assert.LessOrEqual(highestForce, limit + 1f, "never more than the arms hold with");
+            Assert.Less(prop.Body.position.y, startY - 0.4f, "the crate sank out of the hands");
+            Assert.Greater(widest, 0.3f, "it slid down toward arm's length first");
+            Assert.LessOrEqual(widest, rig.Controller.Body.ArmReach + 0.1f, "and the hands let go once past an arm's length");
+        }
+
+        [UnityTest]
+        public IEnumerator DraggingTheCylinderPullsAtMostFourHundredNewtons()
+        {
+            yield return PropArena();
+            Vector3 at = InSpawnRoom(-2f, -2.5f);
+            StandFacing(at, Vector3.forward);
+            Vector3 lyingAt = at + Vector3.forward * 0.8f;
+            prop = SpawnProp(PropKind.SingleCylinder, lyingAt);
+            yield return Seconds(0.5f);
+            prop.Apply(new PropState { Position = new Vector3(lyingAt.x, PropShapes.SingleCylinderRadius, lyingAt.z), Rotation = Quaternion.Euler(90f, 0f, 0f), Asleep = true });
+            yield return Seconds(0.5f);
+            input.Current.GripHeld = true;
+            yield return null;
+            input.Current.MoveY = -1f;
+            float highest = 0f;
+            float until = Time.time + 2f;
+            while (Time.time < until)
+            {
+                yield return new WaitForFixedUpdate();
+                highest = Mathf.Max(highest, rig.Grip.LastForce);
+            }
+
+            float limit = PushRules.GripLimit(rig.Controller.Body.Strength);
+            Assert.AreEqual(400f, limit, 1e-3f, "the arms pull with 400 N");
+            Assert.Greater(highest, 0f);
+            Assert.LessOrEqual(highest, limit + 1f);
+        }
+
+        private IEnumerator WalkBackwardsFor(float seconds)
+        {
+            input.Current.MoveY = -1f;
+            float start = Time.time;
+            while (Time.time - start < seconds)
+            {
+                yield return new WaitForFixedUpdate();
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator DraggingSlowsThePlayer()
+        {
+            yield return PropArena();
+            StandFacing(InSpawnRoom(-2f, 4f), Vector3.forward);
+            yield return WalkBackwardsFor(1.5f);
+            float freeSpeed = -rig.Controller.Velocity.z;
+            input.Current.MoveY = 0f;
+            yield return Seconds(1f);
+
+            Vector3 at = InSpawnRoom(-2f, -2.5f);
+            StandFacing(at, Vector3.forward);
+            Vector3 lyingAt = at + Vector3.forward * 0.8f;
+            prop = SpawnProp(PropKind.SingleCylinder, lyingAt);
+            yield return Seconds(0.5f);
+            // Lying along the way it is dragged (axis along Z), so it slides on its side instead of rolling.
+            prop.Apply(new PropState { Position = new Vector3(lyingAt.x, PropShapes.SingleCylinderRadius, lyingAt.z), Rotation = Quaternion.Euler(90f, 0f, 0f), Asleep = true });
+            yield return Seconds(0.5f);
+            input.Current.GripHeld = true;
+            yield return null;
+            yield return WalkBackwardsFor(1.5f);
+            float draggedSpeed = -rig.Controller.Velocity.z;
+
+            // The legs push 420 N and the arms pass on at most 400 N. The cylinder slides against mu m g and the rolling
+            // resistance of its own (c m g); the player and the cylinder speed up together:
+            // a = (drive - (mu + c) m g) / (m_player + m_cylinder), v = a t at t = 1.5 s (the arms carry it: 309 + 14 < 400 N).
+            BodySpec body = rig.Controller.Body;
+            PhysicalPropSpec spec = prop.Spec;
+            float resisting = (spec.Friction + spec.RollingResistance) * spec.Mass * TipRules.Gravity;
+            Assert.Less(resisting, PushRules.GripLimit(body.Strength), "the arms can pull it");
+            float acceleration = (body.DriveForce - resisting) / (body.Mass + spec.Mass);
+            Assert.AreEqual(acceleration * 1.5f, draggedSpeed, acceleration * 1.5f * 0.15f, "dragged speed after 1.5 s");
+            Assert.Less(draggedSpeed, freeSpeed * 0.5f, "much slower than walking free");
         }
 
         [UnityTest]
@@ -141,15 +260,26 @@ namespace HideNSeek.Tests
             prop = SpawnProp(PropKind.GasCylinder, at + Vector3.forward * (PropShapes.GasCylinderHalfZ + 0.4f));
             yield return Seconds(1f);
             Vector3 arrayStart = prop.transform.position;
-            Vector3 playerStart = rig.transform.position;
             input.Current.GripHeld = true;
             yield return null;
+            Assert.AreEqual(GripMode.Push, rig.Grip.Mode, "grabbed, not yet pulling");
             input.Current.MoveY = -1f;
-            yield return Seconds(2f);
+            float highest = 0f;
+            bool dragged = false;
+            float until = Time.time + 3f;
+            while (Time.time < until && rig.Grip.Mode != GripMode.None)
+            {
+                yield return new WaitForFixedUpdate();
+                dragged |= rig.Grip.Mode == GripMode.Drag;
+                highest = Mathf.Max(highest, rig.Grip.LastForce);
+            }
 
-            Assert.AreEqual(GripMode.Drag, rig.Grip.Mode);
-            Assert.Less(Vector3.Distance(prop.transform.position, arrayStart), 0.05f);
-            Assert.Less(Vector3.Distance(rig.transform.position, playerStart), 0.15f, "the rope holds the player");
+            float limit = PushRules.GripLimit(rig.Controller.Body.Strength);
+            Assert.IsTrue(dragged, "the player pulled");
+            Assert.AreEqual(limit, highest, 1f, "the arms pulled with all they have, and no more");
+            Assert.Less(limit, prop.Spec.Friction * prop.Spec.Mass * TipRules.Gravity, "less than the array's static friction");
+            Assert.Less(Vector3.Distance(prop.transform.position, arrayStart), 0.05f, "so the array stayed");
+            Assert.AreEqual(GripMode.None, rig.Grip.Mode, "and past an arm's length the hands let go");
         }
 
         [UnityTest]
