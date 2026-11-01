@@ -28,6 +28,12 @@ namespace HideNSeek
             {
                 animator = GetComponentInChildren<Animator>();
             }
+
+            if (animator != null)
+            {
+                // The clips play in place; where the body goes is the physics' (the loops carry no baked travel, CharacterPipeline).
+                animator.applyRootMotion = false;
+            }
         }
 
         public void TriggerAttack()

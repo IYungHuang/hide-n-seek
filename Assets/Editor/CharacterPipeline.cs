@@ -15,6 +15,14 @@ namespace HideNSeek.EditorTools
         public const string PrefabPath = "Assets/Art/Characters/HeavyOni.prefab";
         public const string StalkerPrefabPath = "Assets/Art/Characters/StalkerOni.prefab";
 
+        /// <summary>Re-applies the import settings of every oni clip (humanoid, loops, root locks).</summary>
+        [MenuItem("Hide-N-Seek/Reimport Oni Clips")]
+        public static void ReimportOniClips()
+        {
+            ConfigureAnimations();
+            AssetDatabase.SaveAssets();
+        }
+
         /// <summary>Rebuilds only the heavy oni's animator controller (locomotion, attack, the whole-body and the upper-body roar).</summary>
         [MenuItem("Hide-N-Seek/Rebuild Heavy Oni Animator")]
         public static void RebuildHeavyAnimator()
@@ -222,9 +230,14 @@ namespace HideNSeek.EditorTools
                         clip.name = Path.GetFileNameWithoutExtension(assetPath);
                         clip.loopTime = isLooping;
                         clip.loopPose = isLooping;
+                        // The clips play in place (the views apply no root motion; the physics moves the body). A loop's
+                        // travel is not baked into the pose: baked, the walk swung the hips 0.33 m and a foot 0.86 m to the
+                        // side of the body's axis (travel times the stride's hip yaw), out of the capsule and into walls.
+                        // One-shot clips keep it baked, as for the survivor (SurvivorImport).
                         clip.lockRootRotation = true;
                         clip.lockRootHeightY = true;
-                        clip.lockRootPositionXZ = true;
+                        clip.lockRootPositionXZ = !isLooping;
+                        clip.keepOriginalPositionXZ = false;
                     }
                     importer.clipAnimations = clips;
                     dirty = true;
