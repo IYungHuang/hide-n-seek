@@ -369,7 +369,10 @@ namespace HideNSeek.Tests
             yield return Setup();
             StubBody first = new StubBody { Position = door.Midpoint + door.Normal * 0.6f, Velocity = -door.Normal * 3f, PushLoudness = 0.35f };
             door.Bodies.Add(first);
-            yield return Frames(2);
+            // The door swings in the physics step (D-061): two steps of the first push, not a count of frames.
+            yield return new WaitForFixedUpdate();
+            yield return new WaitForFixedUpdate();
+
             Assert.Less(Mathf.Abs(door.Angle), 24f, "still opening when the second body arrives");
 
             // Louder, on the far side, right where the door is swinging to: it fights the first pusher and is not the pusher itself.

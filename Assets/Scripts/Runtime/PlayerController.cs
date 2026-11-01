@@ -180,6 +180,12 @@ namespace HideNSeek
         /// <summary>The arms: out in front at shoulder height while the player pushes toward a prop.</summary>
         public PushHands Hands { get; private set; }
 
+        /// <summary>When a door last took this body's push (its rules' pusher); the body shows the push pose meanwhile. A look, no rule reads it.</summary>
+        public float LastDoorPushTime { get; set; } = -10f;
+
+        /// <summary>The hands are on something: the arms box is out against a prop, or a door is taking this body's push.</summary>
+        public bool IsPushingWithHands => (Hands != null && Hands.IsOut) || Time.time - LastDoorPushTime < 0.15f;
+
         /// <summary>Every collider that is this body: what a turnstile, a carried prop or a door frame lets pass together.</summary>
         public System.Collections.Generic.IEnumerable<Collider> BodyColliders
         {

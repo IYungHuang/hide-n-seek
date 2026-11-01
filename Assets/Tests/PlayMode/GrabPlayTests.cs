@@ -172,8 +172,10 @@ namespace HideNSeek.Tests
         private void Stand(PlayerRig who, float distance, float angle)
         {
             Vector3 dir = Quaternion.Euler(0f, angle, 0f) * oni.transform.forward;
-            Teleport(who.Controller, oni.transform.position + dir * distance + new Vector3(0f, -0.9f, 0f));
-            Vector3 toOni = oni.transform.position - who.transform.position;
+            // Measured from the physical bodies (the transforms are the interpolated look, up to a step behind, D-061).
+            Vector3 at = oni.PhysicalPosition + dir * distance + new Vector3(0f, -0.9f, 0f);
+            Teleport(who.Controller, at);
+            Vector3 toOni = oni.PhysicalPosition - at;
             toOni.y = 0f;
             who.transform.rotation = Quaternion.LookRotation(toOni.normalized);
             Physics.SyncTransforms();
@@ -541,7 +543,9 @@ namespace HideNSeek.Tests
             // A is out of the way; B stays where this oni's hands close (it may chase on) until it is taken. Farther than
             // the hold distance is only a graze.
             Teleport(a.Controller, a.transform.position + new Vector3(0f, 0f, 14f));
-            float hold = GrabGeometry.HoldDistance(oni.Body, b.Controller.Body);
+            // A few centimetres inside the hold distance: exactly on it, where the rigid oni has settled (D-061) decides
+            // between a grab and a graze.
+            float hold = GrabGeometry.HoldDistance(oni.Body, b.Controller.Body) - 0.05f;
             float until = Time.time + 6f;
             while (Time.time < until && !b.Grab.IsHolding)
             {

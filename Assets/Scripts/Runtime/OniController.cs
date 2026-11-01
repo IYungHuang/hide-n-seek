@@ -436,6 +436,10 @@ namespace HideNSeek
             Capsule = RigidCharacter.AddCapsule(gameObject, Body);
             RigidCharacter.SizeCapsule(Capsule, Body.Height, -Body.Height * 0.5f);
             Hands = PushHands.Attach(gameObject, Body, () => pressing);
+            // No oni has a push animation yet (B-025): arms out while the model's hang at its sides would move a prop half a
+            // metre ahead of an oni that never touches it. Until the pose exists the oni barges with its chest and shoulders:
+            // the same box at shoulder height, at the measured torso front (the heavy oni's armour juts past its capsule).
+            Hands.UsesArms = false;
             ResetOni();
         }
 

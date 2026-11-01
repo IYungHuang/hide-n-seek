@@ -1269,17 +1269,16 @@ namespace HideNSeek
                 }
             }
 
-            // The mesh is for the eye only (D-061); the one box below is what bodies stand and step on.
-            foreach (Collider c in fallen.GetComponentsInChildren<Collider>(true))
+            // The frame's own shape is what bodies stand and step on (D-061): a mesh collider (static, so it may be
+            // concave), so the hollow of the frame is floor and the bars are 0.33 m kerbs a stride steps onto. One box over
+            // the whole frame had people walk on air over the hollow.
+            foreach (Renderer r in fallen.GetComponentsInChildren<Renderer>(true))
             {
-                Destroy(c);
+                if (r.GetComponent<Collider>() == null)
+                {
+                    r.gameObject.AddComponent<MeshCollider>();
+                }
             }
-
-            // BoxCollider for player and oni: matches the scaled mesh thickness (0.336m)
-            // Top surface of collider and mesh is at Y ~ 0.33m (well above 0.25m floor spike threshold)
-            BoxCollider col = fallen.AddComponent<BoxCollider>();
-            col.center = new Vector3(0f, 2.0f, 0f);
-            col.size = new Vector3(3.6f, 4.0f, 0.8f);
         }
 
         private GrayboxGame CreateGame()

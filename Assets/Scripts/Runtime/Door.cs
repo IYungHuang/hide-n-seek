@@ -41,6 +41,12 @@ namespace HideNSeek
         private sealed class Leaf
         {
             public Transform Pivot;
+
+            /// <summary>Kinematic body of the leaf: turned with MoveRotation in the physics step, so the engine sweeps it and pushes what it meets instead of finding it already inside.</summary>
+            public Rigidbody Body;
+
+            /// <summary>The turn the rules want the leaf at; the next physics step takes it there.</summary>
+            public Quaternion Target = Quaternion.identity;
             public Collider Collider;
             public Vector3 Hinge;
             public Vector3 ClosedDir;
@@ -247,9 +253,15 @@ namespace HideNSeek
             Vector2 n2 = new Vector2(Normal.x, Normal.z);
             Vector2 perpendicular = new Vector2(-d2.y, d2.x);
 
+            Rigidbody body = pivotObject.AddComponent<Rigidbody>();
+            body.isKinematic = true;
+            body.useGravity = false;
+            body.interpolation = RigidbodyInterpolation.None;
+
             return new Leaf
             {
                 Pivot = pivotObject.transform,
+                Body = body,
                 Collider = cube.GetComponent<Collider>(),
                 Hinge = hinge,
                 ClosedDir = closedDir,
@@ -383,6 +395,24 @@ namespace HideNSeek
             Physics.SyncTransforms();
         }
 
+        /// <summary>The leaves turn in the physics step (D-061): a kinematic body moved there is swept, so a body in its way is pushed, not overlapped.</summary>
+        private void FixedUpdate()
+        {
+            if (GrayboxGame.Instance != null && GrayboxGame.Instance.IsPaused)
+            {
+                return;
+            }
+
+            UpdateSwing();
+            foreach (Leaf leaf in leaves)
+            {
+                if (leaf.Body != null && Quaternion.Angle(leaf.Body.rotation, leaf.Target) > 0.001f)
+                {
+                    leaf.Body.MoveRotation(leaf.Target);
+                }
+            }
+        }
+
         private void Update()
         {
             if (GrayboxGame.Instance != null && GrayboxGame.Instance.IsPaused)
@@ -407,7 +437,14 @@ namespace HideNSeek
                 UpdateBulkheadDoor();
                 return;
             }
+        }
 
+        /// <summary>
+        /// A swinging door runs in the physics step (D-061): the rules turn it and the kinematic leaves are moved there in
+        /// the same step, so what the rules say, what rays hit and what bodies meet are one pose at every frame.
+        /// </summary>
+        private void UpdateSwing()
+        {
             if (Model == null || leaves.Count == 0)
             {
                 return;
@@ -497,6 +534,10 @@ namespace HideNSeek
             heldPush = push;
             heldPusher = pusher;
             heldUntil = Time.time + PushHoldSeconds;
+            if (pusher is PlayerController player)
+            {
+                player.LastDoorPushTime = Time.time;
+            }
         }
 
         private DoorPush FindPush(out IDoorBody pusher)
@@ -981,7 +1022,11 @@ namespace HideNSeek
             appliedAngle = Model.Angle;
             foreach (Leaf leaf in leaves)
             {
-                leaf.Pivot.rotation = Quaternion.AngleAxis(Model.Angle * leaf.RotateSign, Vector3.up);
+                leaf.Target = Quaternion.AngleAxis(Model.Angle * leaf.RotateSign, Vector3.up);
+                if (leaf.Body == null)
+                {
+                    leaf.Pivot.rotation = leaf.Target;
+                }
             }
 
             return changed;

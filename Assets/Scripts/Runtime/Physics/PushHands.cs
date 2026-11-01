@@ -26,6 +26,13 @@ namespace HideNSeek
         /// <summary>The prop must be inside this half-angle (degrees) of the way the body faces.</summary>
         public const float ViewHalfAngle = PropGrip.ViewHalfAngle;
 
+        /// <summary>
+        /// True: the arms reach out (a bent arm and a half torso). False: no arms, the chest and shoulders meet the prop at the
+        /// measured torso front (<see cref="BodySpec.TorsoHalfDepth"/>); a torso inside the capsule leaves the capsule alone
+        /// to meet it (a body with no push pose to show, B-025).
+        /// </summary>
+        public bool UsesArms = true;
+
         private BoxCollider box;
         private BodySpec spec;
         private IPhysicalBody body;
@@ -85,9 +92,9 @@ namespace HideNSeek
             bool handsOut = false;
             if (going && NearestAhead(forward, out IPhysicalProp prop, out _))
             {
-                float front = spec.TorsoHalfDepth + spec.ArmReach * GrabGeometry.ReachBend;
+                float front = UsesArms ? spec.TorsoHalfDepth + spec.ArmReach * GrabGeometry.ReachBend : spec.TorsoHalfDepth;
                 // A door in the way is pushed by the door's own logic (the body leans on the leaf), not by the arms.
-                bool doorAhead = Physics.Raycast(body.ShoulderPoint, forward, front + Depth, 1 << Door.LeafLayer, QueryTriggerInteraction.Ignore);
+                bool doorAhead = LeafBetween(body.ShoulderPoint, body.ShoulderPoint + forward * (front + Depth));
                 if (front > spec.Radius && !doorAhead)
                 {
                     handsOut = true;
@@ -103,6 +110,30 @@ namespace HideNSeek
             {
                 box.enabled = handsOut;
             }
+        }
+
+        private static readonly RaycastHit[] leafHits = new RaycastHit[8];
+
+        /// <summary>A door leaf on the line, on whichever layer it is (a jammed leaf moves to layer 0).</summary>
+        private static bool LeafBetween(Vector3 from, Vector3 to)
+        {
+            Vector3 line = to - from;
+            float length = line.magnitude;
+            if (length <= 0f)
+            {
+                return false;
+            }
+
+            int count = Physics.RaycastNonAlloc(from, line / length, leafHits, length, ~0, QueryTriggerInteraction.Ignore);
+            for (int i = 0; i < count; i++)
+            {
+                if (leafHits[i].collider.name.StartsWith("Leaf") && leafHits[i].collider.GetComponentInParent<Door>() != null)
+                {
+                    return true;
+                }
+            }
+
+            return false;
         }
 
         /// <summary>The nearest prop in front within reach, and how far its near face is from the body's centre.</summary>
@@ -125,7 +156,7 @@ namespace HideNSeek
 
                 Vector3 reachPoint = prop.ClosestPoint(shoulder);
                 // Arms do not reach through a closed door: a leaf between the shoulder and the prop keeps the hands in.
-                if (Physics.Linecast(shoulder, reachPoint, 1 << Door.LeafLayer, QueryTriggerInteraction.Ignore))
+                if (LeafBetween(shoulder, reachPoint))
                 {
                     continue;
                 }

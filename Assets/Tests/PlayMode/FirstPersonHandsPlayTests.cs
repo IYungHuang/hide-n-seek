@@ -9,11 +9,23 @@ namespace HideNSeek.Tests
     /// <summary>The player's own hands and what they hold are held back by walls and bodies (D-060, spec 5.5); the pose is authored and untouched.</summary>
     public class FirstPersonHandsPlayTests : GrabArenaTests
     {
+        /// <summary>
+        /// The test slabs sit on the door-leaf layer and must be something the hands meet but the body walks through. Leaves
+        /// are solid to bodies in the game (D-061), so these tests switch the leaf layer against the body's layer off, the
+        /// way it was before; the hands do not read the layer matrix, only per-collider ignores.
+        /// </summary>
+        [SetUp]
+        public void HandsSetUp()
+        {
+            Physics.IgnoreLayerCollision(Door.LeafLayer, 0, true);
+        }
+
         [TearDown]
         public void HandsTearDown()
         {
             PlayerBodyView.PullBackEnabled = true;
             BodyPartSolver.Enabled = true;
+            Physics.IgnoreLayerCollision(Door.LeafLayer, 0, false);
         }
 
         /// <summary>A plain wall in the starting room, the way to it and how far it is from the room centre.</summary>

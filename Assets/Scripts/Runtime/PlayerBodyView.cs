@@ -656,6 +656,12 @@ namespace HideNSeek
                 return HandMode.Aim;
             }
 
+            // Leaning on a prop or a door: the push lands where the hands are (D-061), so the arms show it, item or not.
+            if (controller != null && controller.IsPushingWithHands)
+            {
+                return HandMode.Push;
+            }
+
             PickupType slot = rig.Inventory != null ? rig.Inventory.Slot : PickupType.None;
             if (slot == PickupType.TacticalFlashlight)
             {
