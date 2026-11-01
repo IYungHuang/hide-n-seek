@@ -1132,10 +1132,12 @@ namespace HideNSeek
                     {
                         r.sharedMaterial = BunkerDoorFrameMaterial;
                     }
-                    if (r.GetComponent<Collider>() == null)
-                    {
-                        r.gameObject.AddComponent<MeshCollider>();
-                    }
+                }
+
+                // The frame mesh is for the eye only (D-061): the posts and the beam below are what stop bodies and rays.
+                foreach (Collider c in visualFrame.GetComponentsInChildren<Collider>(true))
+                {
+                    Destroy(c);
                 }
             }
 
@@ -1265,10 +1267,12 @@ namespace HideNSeek
                 {
                     r.sharedMaterial = BunkerDoorFrameMaterial;
                 }
-                if (r.GetComponent<Collider>() == null)
-                {
-                    r.gameObject.AddComponent<MeshCollider>();
-                }
+            }
+
+            // The mesh is for the eye only (D-061); the one box below is what bodies stand and step on.
+            foreach (Collider c in fallen.GetComponentsInChildren<Collider>(true))
+            {
+                Destroy(c);
             }
 
             // BoxCollider for player and oni: matches the scaled mesh thickness (0.336m)
@@ -1347,8 +1351,6 @@ namespace HideNSeek
             GameObject player = new GameObject(index == 0 ? "Player" : "Player" + (index + 1));
             player.tag = "Player";
             player.transform.position = spawn;
-
-            player.AddComponent<CharacterController>();
 
             if (index == 0)
             {

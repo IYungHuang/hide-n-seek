@@ -240,6 +240,7 @@ namespace HideNSeek.Tests
             yield return Crouch();
             GrayboxProps.Spawn(PropKind.LowPassage, room.Center, false, map, null);
             oni.Body.Radius = 0.7f;
+            oni.ApplyBody();
             PlaceOni(new Vector3(0f, 0f, -6f));
             int before = health.CurrentHealth;
 

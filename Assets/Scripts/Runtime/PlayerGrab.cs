@@ -79,11 +79,26 @@ namespace HideNSeek
         /// <summary>This frame the oni's back is against a wall, door, prop or spike floor, so its grip is halved.</summary>
         public bool OniBraced { get; private set; }
 
+        /// <summary>
+        /// The grip is a spring and damper between the two bodies (critically damped, this many seconds to settle), its force
+        /// limited by the oni's hand strength (<see cref="PushRules.GripLimit"/>). The time constant is the plan's, not the oni's.
+        /// </summary>
+        public const float GripSeconds = 0.1f;
+
+        /// <summary>The horizontal force (N) the grip put on the player in the last physics step; tests read it.</summary>
+        public float LastGripForce { get; private set; }
+
         private PlayerRig rig;
         private float staminaAtGrab;
+        private Vector3 holdOffset;
+        private Vector3 oniLast;
+        private Vector3 playerLast;
 
         /// <summary>The body's effort when the hand landed: adrenaline, the push keeps it for the whole struggle.</summary>
         private float effortAtGrab;
+
+        /// <summary>The effort the body had when it was grabbed: the legs push with it for the whole struggle.</summary>
+        public float EffortAtGrab => effortAtGrab;
         private float grabMomentum;
         private float getUpAt;
         private bool tutorialGrab;
@@ -144,6 +159,11 @@ namespace HideNSeek
             dragRoom = null;
             IsKnockedDown = false;
             PullDirection = FlatToward(oni);
+            // Where the oni's hand holds the player: HoldDistance away from the oni, the way the player stands now. The hand
+            // keeps that place whichever way the oni turns.
+            holdOffset = -PullDirection * HoldDistanceTo(oni);
+            oniLast = oni.transform.position;
+            playerLast = transform.position;
             oni.BeginHolding(player);
             GrayboxGame.Instance?.Stats.AddGrab(Style);
             // The hand lands: the view is yanked and jarred.
@@ -180,8 +200,11 @@ namespace HideNSeek
             if (GrabbedBy != null)
             {
                 GrabbedBy.Hunched = false;
+                GrabbedBy.HoldWanted = Vector3.zero;
                 GrabbedBy.ReleaseHolding(Rig);
             }
+
+            LastGripForce = 0f;
 
             GrabbedBy = null;
             Struggle = null;
@@ -277,7 +300,8 @@ namespace HideNSeek
             }
             else
             {
-                Pull(GrabbedBy);
+                GrabbedBy.HoldWanted = Vector3.zero;
+                PullDirection = FlatToward(GrabbedBy);
             }
 
             // As the player wins the view swings from the oni's pull to a lean away from it (spec 5.1: direction on the camera).
@@ -354,40 +378,21 @@ namespace HideNSeek
             if (dragRoom == null || remaining < 0.3f)
             {
                 dragRoom = null;
-                Pull(oni);
+                oni.HoldWanted = Vector3.zero;
                 return;
             }
 
+            // The oni walks toward its next room; the grip drags the player along. What the pair really covers (the slower of
+            // the two, since walls and the player's own legs hold them back) is what the struggle counts.
             Vector3 direction = toTarget / remaining;
-            Vector3 step = direction * Mathf.Min(remaining, Tuning.DragSpeed * Time.deltaTime);
-            Vector3 toPlayer = transform.position - oni.transform.position;
-            toPlayer.y = 0f;
-            bool playerLeads = Vector3.Dot(toPlayer, direction) > 0f;
-            CharacterController character = GetComponent<CharacterController>();
-            Vector3 leaderMoved;
-            Vector3 followerMoved;
-            if (playerLeads && character != null && character.enabled)
-            {
-                Vector3 before = transform.position;
-                character.Move(step);
-                leaderMoved = transform.position - before;
-                leaderMoved.y = 0f;
-                followerMoved = oni.DragMove(leaderMoved);
-            }
-            else
-            {
-                leaderMoved = oni.DragMove(step);
-                Vector3 before = transform.position;
-                if (character != null && character.enabled)
-                {
-                    character.Move(leaderMoved);
-                }
-
-                followerMoved = transform.position - before;
-                followerMoved.y = 0f;
-            }
-
-            Struggle.Travelled(Mathf.Min(leaderMoved.magnitude, followerMoved.magnitude));
+            oni.HoldWanted = direction * Tuning.DragSpeed;
+            Vector3 oniMoved = oni.transform.position - oniLast;
+            Vector3 playerMoved = transform.position - playerLast;
+            oniMoved.y = 0f;
+            playerMoved.y = 0f;
+            oniLast = oni.transform.position;
+            playerLast = transform.position;
+            Struggle.Travelled(Mathf.Min(oniMoved.magnitude, playerMoved.magnitude));
         }
 
         /// <summary>The drag ends in a throw: a hit, a stagger, no knockdown, no dropped item, and the oni is not stunned.</summary>
@@ -656,26 +661,37 @@ namespace HideNSeek
         private const float DropDistance = 2.5f;
         private const float DropMinDistance = 2.0f;
 
-        private void Pull(OniController oni)
+        /// <summary>
+        /// The oni's hand on the player (D-061): a spring and damper between the two bodies that holds the player where the
+        /// hand grabbed, the force limited by the oni's grip strength. Equal and opposite on the oni. The player's legs (and
+        /// the oni's) push against it as they would against anything; when the legs win the player is pulled loose, which
+        /// the struggle rules (GrabStruggle) still judge separately.
+        /// </summary>
+        private void FixedUpdate()
         {
-            PullDirection = FlatToward(oni);
-            Vector3 toOni = oni.transform.position - transform.position;
-            toOni.y = 0f;
-            float gap = toOni.magnitude - HoldDistanceTo(oni);
-            if (Time.deltaTime <= 0f || Mathf.Abs(gap) < 1e-3f)
+            LastGripForce = 0f;
+            OniController oni = GrabbedBy;
+            PlayerController controller = Rig != null ? Rig.Controller : null;
+            if (!IsBusy || oni == null || !oni.isActiveAndEnabled || controller == null || oni.Rigid == null || controller.Rigid == null
+                || controller.Rigid.isKinematic || oni.Rigid.isKinematic)
             {
                 return;
             }
 
-            // Closer than the hold distance is pushed out the same way a far player is pulled in, so the oni's body is never in the view.
-            float step = gap > 0f
-                ? Mathf.Min(gap, PullSpeed * (1f - Struggle.Progress) * Time.deltaTime)
-                : -Mathf.Min(-gap, PullSpeed * Time.deltaTime);
-            CharacterController character = GetComponent<CharacterController>();
-            if (character != null && character.enabled)
-            {
-                character.Move(PullDirection * step);
-            }
+            Rigidbody playerBody = controller.Rigid;
+            Rigidbody oniBody = oni.Rigid;
+            Vector3 target = oniBody.position + holdOffset;
+            Vector3 error = target - playerBody.position;
+            error.y = 0f;
+            Vector3 relative = playerBody.linearVelocity - oniBody.linearVelocity;
+            relative.y = 0f;
+            float mass = oniBody.mass * playerBody.mass / (oniBody.mass + playerBody.mass);
+            float omega = 1f / GripSeconds;
+            Vector3 force = mass * omega * omega * error - 2f * mass * omega * relative;
+            force = Vector3.ClampMagnitude(force, PushRules.GripLimit(oni.Body.Strength));
+            playerBody.AddForce(force, ForceMode.Force);
+            oniBody.AddForce(-force, ForceMode.Force);
+            LastGripForce = force.magnitude;
         }
 
         private float HoldDistanceTo(OniController oni) => GrabGeometry.HoldDistance(oni.Body, Rig.Controller.Body);
@@ -688,7 +704,6 @@ namespace HideNSeek
             d.y = 0f;
             return d.magnitude;
         }
-        private const float PullSpeed = 0.6f;
 
         private Vector3 FlatToward(OniController oni)
         {

@@ -147,7 +147,9 @@ namespace HideNSeek.Tests
             input.Current.MoveY = 1f;
             Vector3 first = Vector3.zero;
             float travelled = 0f;
-            for (int i = 0; i < 40; i++)
+            // The legs push once per physics step (50 a second, D-061), so the walk is timed, not counted in frames.
+            float started = Time.time;
+            for (int i = 0; Time.time - started < 0.6f; i++)
             {
                 yield return null;
                 BodyPartShape forearm = parts.Find(BodyPartKind.LowerArm, 1);
@@ -275,7 +277,7 @@ namespace HideNSeek.Tests
             var inputB = new ScriptedPlayerInput();
             b.Controller.InputSource = inputB;
             Object.FindObjectOfType<CharacterContacts>().enabled = false;
-            Physics.IgnoreCollision(a.GetComponent<CharacterController>(), b.GetComponent<CharacterController>());
+            Physics.IgnoreCollision(a.Controller.Capsule, b.Controller.Capsule);
             Room room = game.Map.Nearest(a.transform.position);
             Vector3 across = Vector3.forward;
             Vector3 side = Vector3.right * 0.275f;

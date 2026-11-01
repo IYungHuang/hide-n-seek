@@ -26,7 +26,6 @@ namespace HideNSeek.Tests
                 PlayerHealth health = Object.FindObjectOfType<PlayerHealth>();
                 OniController[] onis = Object.FindObjectsOfType<OniController>();
                 Room[] rooms = Object.FindObjectsOfType<Room>();
-                CharacterController cc = player.GetComponent<CharacterController>();
                 System.Random rng = new System.Random(1234);
 
                 Vector3[] last = new Vector3[onis.Length];
@@ -47,9 +46,7 @@ namespace HideNSeek.Tests
                         Room room = rooms[rng.Next(rooms.Length)];
                         float angle = (float)(rng.NextDouble() * Mathf.PI * 2f);
                         float radius = (float)rng.NextDouble() * 5f;
-                        cc.enabled = false;
-                        player.transform.position = room.Center + new Vector3(Mathf.Cos(angle), 0.1f, Mathf.Sin(angle)) * radius;
-                        cc.enabled = true;
+                        player.Teleport(room.Center + new Vector3(Mathf.Cos(angle), 0.1f, Mathf.Sin(angle)) * radius);
                     }
 
                     yield return null;

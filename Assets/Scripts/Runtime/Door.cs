@@ -108,6 +108,9 @@ namespace HideNSeek
 
         public Vector3 Midpoint => transform.position;
         public bool IsJammed => Model != null && Model.IsJammed;
+
+        /// <summary>Hinge to tip of one swinging leaf (m): what an opened leaf sweeps on either side of the doorway.</summary>
+        public float LeafLength => leafLength;
         public float Angle => Kind == DoorKind.TurnstileGate ? turnstileAngle : (Model != null ? Model.Angle : 0f);
         public bool LeavesBlockMovement => solid;
         public IList<IDoorBody> Bodies => bodies;
@@ -219,7 +222,9 @@ namespace HideNSeek
             leaves.Add(BuildLeaf("LeafA", midpoint - Direction * half, Direction, height, material));
             leaves.Add(BuildLeaf("LeafB", midpoint + Direction * half, -Direction, height, material));
 
-            Physics.IgnoreLayerCollision(LeafLayer, 0, true);
+            // Leaves are solid for every body (D-061): a pusher leans on the leaf while it swings away, an opened leaf is in
+            // the way like a wall. Only a body caught inside a leaf's line passes it (UpdateLeafContacts), or a leaf
+            // swung onto it would shove it out sideways.
         }
 
         private Leaf BuildLeaf(string leafName, Vector3 hinge, Vector3 closedDir, float height, Material material)
@@ -296,10 +301,12 @@ namespace HideNSeek
             if (turnstileOniBlocker == null) return;
             if (b is PlayerController pc)
             {
-                Collider col = pc.GetComponent<Collider>();
-                if (col != null)
+                foreach (Collider col in pc.BodyColliders)
                 {
-                    Physics.IgnoreCollision(col, turnstileOniBlocker, true);
+                    if (col != null)
+                    {
+                        Physics.IgnoreCollision(col, turnstileOniBlocker, true);
+                    }
                 }
             }
         }
@@ -468,6 +475,7 @@ namespace HideNSeek
 
             bool posed = ApplyPose();
             bool solidChanged = SetSolid(Model.IsJammed && !AnyBodyInsideLeaves());
+            UpdateLeafContacts();
 
             // Auto-sync of transforms is off in this project, so tell physics now or rays and movement see an old pose.
             if (posed || solidChanged)
@@ -884,6 +892,59 @@ namespace HideNSeek
             return false;
         }
 
+        private readonly Dictionary<IDoorBody, Collider[]> bodyColliders = new Dictionary<IDoorBody, Collider[]>();
+        private readonly Dictionary<(IDoorBody, Collider), bool> leafIgnored = new Dictionary<(IDoorBody, Collider), bool>();
+
+        /// <summary>A body clearly inside a leaf's line passes through that leaf until it is out; every other body collides with it.</summary>
+        private void UpdateLeafContacts()
+        {
+            foreach (IDoorBody who in bodies)
+            {
+                if (!IsAlive(who) || !(who is Component component))
+                {
+                    continue;
+                }
+
+                if (!bodyColliders.TryGetValue(who, out Collider[] colliders))
+                {
+                    colliders = component.GetComponentsInChildren<Collider>(true);
+                    bodyColliders[who] = colliders;
+                }
+
+                foreach (Leaf leaf in leaves)
+                {
+                    bool inside = IsInsideLeaf(who, leaf);
+                    leafIgnored.TryGetValue((who, leaf.Collider), out bool was);
+                    if (inside == was)
+                    {
+                        continue;
+                    }
+
+                    leafIgnored[(who, leaf.Collider)] = inside;
+                    foreach (Collider each in colliders)
+                    {
+                        if (each != null && !each.isTrigger)
+                        {
+                            Physics.IgnoreCollision(each, leaf.Collider, inside);
+                        }
+                    }
+                }
+            }
+        }
+
+        private bool IsInsideLeaf(IDoorBody who, Leaf leaf)
+        {
+            Vector3 tip = leaf.Hinge + leaf.Pivot.rotation * leaf.ClosedDir * leafLength;
+            Vector3 segment = tip - leaf.Hinge;
+            Vector3 toBody = who.Position - leaf.Hinge;
+            segment.y = 0f;
+            toBody.y = 0f;
+            float t = Mathf.Clamp01(Vector3.Dot(toBody, segment) / Mathf.Max(0.0001f, segment.sqrMagnitude));
+
+            // Resting against a solid leaf sits at about one radius; only count someone clearly inside it.
+            return (toBody - segment * t).magnitude < who.Radius * 0.6f;
+        }
+
         /// <summary>True if any body is clearly inside a leaf's swept line; solid leaves there would shove or trap it.</summary>
         private bool AnyBodyInsideLeaves()
         {
@@ -1148,17 +1209,24 @@ namespace HideNSeek
 
         private void SetBarsIgnored(PlayerController pc, bool ignored)
         {
-            Collider body = pc != null ? pc.GetComponent<Collider>() : null;
-            if (body == null)
+            if (pc == null)
             {
                 return;
             }
 
-            foreach (Collider bar in turnstileBars)
+            foreach (Collider body in pc.BodyColliders)
             {
-                if (bar != null)
+                if (body == null)
                 {
-                    Physics.IgnoreCollision(body, bar, ignored);
+                    continue;
+                }
+
+                foreach (Collider bar in turnstileBars)
+                {
+                    if (bar != null)
+                    {
+                        Physics.IgnoreCollision(body, bar, ignored);
+                    }
                 }
             }
         }

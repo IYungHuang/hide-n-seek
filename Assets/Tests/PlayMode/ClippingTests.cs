@@ -76,7 +76,14 @@ namespace HideNSeek.Tests
                 Physics.SyncTransforms();
                 Assert.Greater(SceneryOverlaps(oni.transform.position, 0.44f), 0, "setup: the oni starts inside geometry at " + offset);
 
-                yield return Frames(3);
+                // The engine pushes a body out of a wall it overlaps at no more than its depenetration speed (10 m/s by default): a
+                // capsule at most one radius deep is out well inside 0.3 s of game time.
+                float until = Time.time + 0.3f;
+                while (Time.time < until)
+                {
+                    yield return null;
+                }
+
                 Assert.AreEqual(0, SceneryOverlaps(oni.transform.position, 0.42f), "the oni is out of the wall again at " + offset);
             }
         }

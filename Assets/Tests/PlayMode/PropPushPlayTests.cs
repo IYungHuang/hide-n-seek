@@ -93,21 +93,15 @@ namespace HideNSeek.Tests
             oni.InvestigateSpeed = 0f;
             oni.ChaseSpeed = 0f;
             Vector3 start = prop.transform.position;
-            Vector3 at = Behind(prop, PropShapes.GasCylinderHalfZ, oni.Body.Radius);
+            // Far enough back that the arms (out as the array comes within their reach) are not already inside it.
+            float runUp = oni.Body.TorsoHalfDepth + oni.Body.ArmReach * GrabGeometry.ReachBend + 0.4f - oni.Body.Radius;
+            Vector3 at = Behind(prop, PropShapes.GasCylinderHalfZ, oni.Body.Radius, 0f, runUp);
             oni.transform.position = new Vector3(at.x, oni.transform.position.y, at.z);
             oni.transform.rotation = Quaternion.identity;
             Teleport(rig.Controller, InSpawnRoom(-3f, -3f) + Vector3.up * 0.05f);
             Physics.SyncTransforms();
             oni.ScriptedPress = Vector3.forward * 3f;
-            // The oni's own sideways drift off the rocking array is not what is measured: keep it on the array's centre line.
-            float lineX = start.x;
-            float until = Time.time + 3f;
-            while (Time.time < until)
-            {
-                Vector3 p = oni.transform.position;
-                oni.transform.position = new Vector3(lineX, p.y, p.z);
-                yield return null;
-            }
+            yield return Seconds(4f);
 
             bool moved = Vector3.Distance(prop.transform.position, start) > 0.1f;
             Assert.IsTrue(moved || prop.IsToppled, "660 N at the Breaker's 1.9 m reach tips or moves the array");

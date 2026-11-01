@@ -22,15 +22,15 @@ namespace HideNSeek
 
         public bool IsTouchingFloorSpikes()
         {
-            CharacterController character = GetComponent<CharacterController>();
-            if (character != null && !character.isGrounded)
+            PlayerController controller = GetComponent<PlayerController>();
+            if (controller != null && controller.Rigid != null && !controller.Rigid.isKinematic && !controller.IsGrounded)
             {
                 // In air (jumped / airborne): feet left the ground, immune to floor spikes
                 return false;
             }
 
             float roomFloorY = CurrentRoom != null ? CurrentRoom.Center.y : 0f;
-            float feetY = character != null ? character.bounds.min.y : transform.position.y;
+            float feetY = controller != null && controller.Capsule != null ? controller.Capsule.bounds.min.y : transform.position.y;
 
             // If feet are elevated above floor level (standing on a prop / crate / obstacle)
             if (feetY > roomFloorY + 0.25f)

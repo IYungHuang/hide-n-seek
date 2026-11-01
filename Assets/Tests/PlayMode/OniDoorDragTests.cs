@@ -61,11 +61,12 @@ namespace HideNSeek.Tests
             Collider[] hits = new Collider[16];
             float free = 0f;
             float inDoor = float.MaxValue;
-            Vector3 last = oni.transform.position;
+            Vector3 last = oni.PhysicalPosition;
             for (int i = 0; i < 240; i++)
             {
                 yield return null;
-                Vector3 now = oni.transform.position;
+                // The physical body (the interpolated look trails it by up to a physics step, 9 cm at a chase).
+                Vector3 now = oni.PhysicalPosition;
                 float speed = Vector3.Distance(last, now) / Time.deltaTime;
                 Physics.SyncTransforms();
                 int n = Physics.OverlapCapsuleNonAlloc(now + Vector3.up * -0.65f, now + Vector3.up * 0.65f, 0.45f, hits, ~0, QueryTriggerInteraction.Ignore);

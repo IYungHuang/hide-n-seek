@@ -252,9 +252,21 @@ namespace HideNSeek.Tests
             }
 
             Vector3 before = player.transform.position;
+            Vector3 startVelocity = player.Rigid.linearVelocity;
             input.Current = new PlayerInputFrame { MoveY = 1f };
             yield return Frames(60);
-            Assert.Greater(Vector3.Distance(before, player.transform.position), 2f, "still free to walk away");
+            float walked = Vector3.Distance(before, player.transform.position);
+
+            // The same walk, from the same velocity, on open floor away from the door: free = it goes about as far. (The turn
+            // from backing up is braked by what the soles grip, D-061, so a fixed distance would test the brake, not the door.)
+            input.Current = default;
+            PlacePlayer(door.Midpoint + door.Normal * 3f + Vector3.up * 0.1f, door.Normal);
+            player.Rigid.linearVelocity = startVelocity;
+            Vector3 openStart = player.transform.position;
+            input.Current = new PlayerInputFrame { MoveY = 1f };
+            yield return Frames(60);
+            float open = Vector3.Distance(openStart, player.transform.position);
+            Assert.Greater(walked, open * 0.9f, "still free to walk away (open floor: " + open + " m)");
         }
 
         [UnityTest]
@@ -291,8 +303,15 @@ namespace HideNSeek.Tests
             yield return Frames(60);
             input.Current = default;
 
-            // Park the player on the leaf line, inside the swept area, and make sure the door lets go of them.
+            // Park the player on the leaf line, inside the swept area, and make sure the door lets go of them. The leaves are
+            // solid while the blocker jams the door, and a body teleported into a solid leaf is pushed out by the physics engine
+            // before the door looks again (D-061), so the blocker steps away first and comes back with the player already there.
+            door.Bodies.Remove(blocker);
+            yield return Frames(30);
+            Assert.IsFalse(door.LeavesBlockMovement, "setup: nothing jams the door");
             PlacePlayer(door.HingeA + (door.HingeB - door.HingeA).normalized * 0.4f - door.Normal * 0.05f + Vector3.up * 0.1f, door.Normal);
+            Physics.SyncTransforms();
+            door.Bodies.Add(blocker);
             yield return Frames(10);
             Assert.IsFalse(door.LeavesBlockMovement, "never turn solid on top of someone");
 

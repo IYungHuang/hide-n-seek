@@ -40,7 +40,6 @@ namespace HideNSeek
 
         private PlayerRig rig;
         private PlayerController controller;
-        private CharacterController character;
         private bool wasHeld;
         private Vector3 gripLocal;
         private float ropeLength;
@@ -56,7 +55,6 @@ namespace HideNSeek
         {
             rig = GetComponent<PlayerRig>();
             controller = GetComponent<PlayerController>();
-            character = GetComponent<CharacterController>();
         }
 
         private void OnDisable()
@@ -189,9 +187,13 @@ namespace HideNSeek
                 ignored.Clear();
                 foreach (Collider each in best.GetComponentsInChildren<Collider>())
                 {
-                    if (each != null && !each.isTrigger && character != null)
+                    if (each != null && !each.isTrigger && controller != null)
                     {
-                        Physics.IgnoreCollision(each, character, true);
+                        foreach (Collider mine in controller.BodyColliders)
+                        {
+                            Physics.IgnoreCollision(each, mine, true);
+                        }
+
                         ignored.Add(each);
                     }
                 }
@@ -211,14 +213,17 @@ namespace HideNSeek
                 {
                     foreach (Collider each in ignored)
                     {
-                        if (each != null && character != null)
+                        if (each != null && controller != null)
                         {
-                            Physics.IgnoreCollision(each, character, false);
+                            foreach (Collider mine in controller.BodyColliders)
+                            {
+                                Physics.IgnoreCollision(each, mine, false);
+                            }
                         }
                     }
 
                     Held.Body.useGravity = hadGravity;
-                    Held.Body.collisionDetectionMode = CollisionDetectionMode.Discrete;
+                    Held.Body.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
                     Held.Body.WakeUp();
                 }
             }

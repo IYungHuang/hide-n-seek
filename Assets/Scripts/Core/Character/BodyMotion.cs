@@ -49,6 +49,49 @@ namespace HideNSeek.Core
             return new Planar(velocity.X + dx * scale, velocity.Z + dz * scale);
         }
 
+        /// <summary>Gravitational acceleration (m/s2) the soles' grip is worked out with: the same g the props use.</summary>
+        public const float Gravity = 9.81f;
+
+        /// <summary>
+        /// The most horizontal force the soles can pass to the floor before they slip: sole friction * weight. The legs can
+        /// ask for more (a heavy brake); the floor does not give it.
+        /// </summary>
+        public static float TractionLimit(BodySpec body)
+        {
+            return body.Strength.SoleFriction * body.Mass * Gravity;
+        }
+
+        /// <summary>The hardest a body can slow down: its brake, unless the soles slip first (<see cref="TractionLimit"/>).</summary>
+        public static float BrakeAccel(BodySpec body)
+        {
+            return body.Mass > 0f ? Math.Min(body.BrakeForce, TractionLimit(body)) / body.Mass : 0f;
+        }
+
+        /// <summary>
+        /// The horizontal force (N) the legs put on the body over one step of <paramref name="dt"/> so the velocity goes from
+        /// <paramref name="current"/> toward <paramref name="wanted"/>. The split is <see cref="Step"/>'s: a change that works
+        /// against the motion is limited by the brake force, any other by the drive force (scaled by <see cref="Effort"/>);
+        /// the whole force is also limited by <see cref="TractionLimit"/>, and never exceeds what one step to
+        /// <paramref name="wanted"/> needs (no overshoot). Apply it as a force and let the engine integrate.
+        /// </summary>
+        public static Planar LegForce(Planar current, Planar wanted, BodySpec body, float effort, float dt)
+        {
+            float dx = wanted.X - current.X;
+            float dz = wanted.Z - current.Z;
+            float gap = (float)Math.Sqrt(dx * dx + dz * dz);
+            if (gap <= 0f || body.Mass <= 0f || dt <= 0f)
+            {
+                return default;
+            }
+
+            float limit = dx * current.X + dz * current.Z < 0f ? body.BrakeForce : Effort.DriveForce(body.DriveForce, effort);
+            limit = Math.Min(limit, TractionLimit(body));
+            float needed = gap * body.Mass / dt;
+            float magnitude = Math.Min(limit, needed);
+            float scale = magnitude / gap;
+            return new Planar(dx * scale, dz * scale);
+        }
+
         /// <summary>
         /// The fastest a body can arrive at a corner <paramref name="distance"/> away and still make a
         /// <paramref name="turnDegrees"/> turn there: a straight line keeps full speed, a U-turn needs a stop.

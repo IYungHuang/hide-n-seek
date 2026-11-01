@@ -55,7 +55,11 @@ namespace HideNSeek.Tests
                 foreach (Transform part in oni.GetComponentsInChildren<Transform>(true))
                 {
                     Assert.AreEqual(GrayboxLayers.Oni, part.gameObject.layer, part.name);
-                    Assert.IsNull(part.GetComponent<Rigidbody>(), part.name);
+                    // The root is the one rigid body (D-061); no look has a body of its own.
+                    if (part != oni.transform)
+                    {
+                        Assert.IsNull(part.GetComponent<Rigidbody>(), part.name);
+                    }
                 }
             }
         }
@@ -67,10 +71,10 @@ namespace HideNSeek.Tests
             OniController oni = Object.FindObjectOfType<OniController>();
             CapsuleCollider shape = oni.GetComponent<CapsuleCollider>();
             Assert.NotNull(shape);
-            Assert.IsTrue(shape.isTrigger);
+            Assert.IsFalse(shape.isTrigger, "the capsule is the oni's solid body (D-061)");
             Assert.AreEqual(0.45f, shape.radius * oni.transform.lossyScale.x, 0.001f);
             Assert.AreEqual(2.2f, shape.height * oni.transform.lossyScale.y, 0.001f);
-            Assert.AreEqual(1, oni.GetComponentsInChildren<Collider>(true).Length, "only the rules' own trigger");
+            Assert.AreEqual(2, oni.GetComponentsInChildren<Collider>(true).Length, "the capsule and the arms (off until it pushes a prop)");
         }
 
         [UnityTest]

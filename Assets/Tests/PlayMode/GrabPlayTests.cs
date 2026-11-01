@@ -30,10 +30,7 @@ namespace HideNSeek.Tests
 
         private static void Teleport(PlayerController player, Vector3 position)
         {
-            CharacterController cc = player.GetComponent<CharacterController>();
-            cc.enabled = false;
-            player.transform.position = position;
-            cc.enabled = true;
+            player.MoveTo(position);
         }
 
         private static IEnumerator Seconds(float seconds)
@@ -206,7 +203,16 @@ namespace HideNSeek.Tests
             input.Current.MoveY = 1f;
             yield return Seconds(0.5f);
             Assert.IsTrue(rig.Grab.IsHolding);
-            Assert.Less(Vector3.Distance(where, rig.transform.position), 0.15f, "held, not walking");
+            // The legs push toward the oni (D-061) and the grip is a spring: the player closes in only until the spring pushes
+            // back as hard as the legs, F / k with k = reduced mass / GripSeconds^2, so the gap stays within that of the hold distance.
+            PlayerController player = rig.Controller;
+            float reduced = oni.Body.Mass * player.Body.Mass / (oni.Body.Mass + player.Body.Mass);
+            float stretch = player.Body.DriveForce / (reduced / (PlayerGrab.GripSeconds * PlayerGrab.GripSeconds));
+            float hold = GrabGeometry.HoldDistance(oni.Body, player.Body);
+            Vector3 apart = oni.Rigid.position - player.Rigid.position;
+            apart.y = 0f;
+            Assert.GreaterOrEqual(apart.magnitude, hold - stretch * 1.15f, "held, not walking: the legs only stretch the spring");
+            Assert.LessOrEqual(apart.magnitude, hold + 0.02f);
         }
 
         [UnityTest]

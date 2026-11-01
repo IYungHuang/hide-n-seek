@@ -102,10 +102,7 @@ namespace HideNSeek
             }
         }
 
-        private CharacterController character;
         private PlayerRig spectating;
-
-        private CharacterController Character => character != null ? character : (character = GetComponent<CharacterController>());
 
         public void SetOut() => Retire(PlayerStatus.Out);
 
@@ -130,7 +127,7 @@ namespace HideNSeek
             Pressure.ResetAll();
             Pressure.enabled = false;
             Controller.Frozen = true;
-            Character.enabled = false;
+            Controller.SetBodyActive(false);
             if (Body != null)
             {
                 Body.SetActive(false);
@@ -284,7 +281,7 @@ namespace HideNSeek
             ThrowAim.Cancel();
             Grip.Release();
             Controller.Frozen = false;
-            Character.enabled = true;
+            Controller.SetBodyActive(true);
             Pressure.enabled = true;
             Pressure.ResetAll();
             Grab?.Clear();

@@ -126,6 +126,7 @@ namespace HideNSeek.Tests
             yield return Until(() => rig.Grab.IsKnockedDown, 3.5f);
             Assert.IsTrue(rig.Grab.IsKnockedDown);
             side = OpenSide(rig.transform.position);
+            int health = rig.Health.CurrentHealth;
             RunInto(other, side);
             Listen();
             float until = Time.time + 0.6f;
@@ -134,12 +135,11 @@ namespace HideNSeek.Tests
                 yield return null;
             }
 
+            // A lying player is still a body in the way (the capsule stays, D-061), so the engine may report the touch; what the
+            // rules take from a knocked-down player is that it is nobody's target: no graze, no second grab, no damage.
             Assert.IsFalse(rig.Controller.TakesContacts);
-            foreach (Hit hit in hits)
-            {
-                Assert.AreNotSame(rig.Controller, hit.A);
-                Assert.AreNotSame(rig.Controller, hit.B);
-            }
+            Assert.AreEqual(health, rig.Health.CurrentHealth, "the second oni does not hurt the player on the floor");
+            Assert.IsFalse(other.IsGrabbing, "and cannot take them from the first");
         }
 
         /// <summary>Puts <paramref name="runner"/> just outside the player's reach on the <paramref name="side"/> and sends it at them.</summary>

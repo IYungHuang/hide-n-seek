@@ -39,6 +39,9 @@ namespace HideNSeek.Core
         /// <summary>How bouncy a hit on this body is. People are soft.</summary>
         public float Restitution = 0.2f;
 
+        /// <summary>What the arms and soles can hold, pull, grip and grip the floor with. The player is an average adult; onis scale with mass.</summary>
+        public StrengthSpec Strength = StrengthSpec.Human;
+
         float IPhysicalProperties.Mass => Mass;
         float IPhysicalProperties.Restitution => Restitution;
         bool IPhysicalProperties.Anchored => false;
@@ -128,7 +131,7 @@ namespace HideNSeek.Core
             PostureSeconds = 0.25f
         };
 
-        public static BodySpec Oni() => new BodySpec
+        public static BodySpec Oni() => WithStrength(new BodySpec
         {
             // Measured from the model (Hide-N-Seek > Measure Bodies).
             TorsoHalfDepth = 0.67f,
@@ -152,9 +155,9 @@ namespace HideNSeek.Core
             GrabLow = 0.8f,
             GrabHigh = 2.0f,
             PostureSeconds = 0.5f
-        };
+        });
 
-        public static BodySpec Breaker() => new BodySpec
+        public static BodySpec Breaker() => WithStrength(new BodySpec
         {
             // Measured from the model (Hide-N-Seek > Measure Bodies).
             TorsoHalfDepth = 0.79f,
@@ -181,9 +184,9 @@ namespace HideNSeek.Core
             SpikeSlowDuration = 0f,
             VulnerableToFlashlightStun = true,
             FlashlightStunDuration = 1.2f // Heavy resistance to stun
-        };
+        });
 
-        public static BodySpec Stalker() => new BodySpec
+        public static BodySpec Stalker() => WithStrength(new BodySpec
         {
             // Measured from the model (Hide-N-Seek > Measure Bodies).
             TorsoHalfDepth = 0.24f,
@@ -210,7 +213,14 @@ namespace HideNSeek.Core
             SpikeSlowDuration = 5.0f,
             VulnerableToFlashlightStun = true,
             FlashlightStunDuration = 3.5f // Extremely vulnerable to light
-        };
+        });
+
+        /// <summary>Arm strength follows body mass (<see cref="StrengthSpec.ForMass"/>).</summary>
+        private static BodySpec WithStrength(BodySpec body)
+        {
+            body.Strength = StrengthSpec.ForMass(body.Mass);
+            return body;
+        }
 
         public static BodySpec ForArchetype(OniArchetype archetype) => OniArchetypeCatalog.For(archetype).Body();
     }

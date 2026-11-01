@@ -48,7 +48,6 @@ namespace HideNSeek
         private CameraBob bob;
         private PlayerController controller;
         private PlayerStamina stamina;
-        private CharacterController character;
         private float lastYaw;
         private bool hasYaw;
         private Vector3 pullShown;
@@ -57,7 +56,6 @@ namespace HideNSeek
         {
             controller = GetComponent<PlayerController>();
             stamina = GetComponent<PlayerStamina>();
-            character = GetComponent<CharacterController>();
         }
 
         /// <summary>A short jolt of the view (a fright): <paramref name="strength"/> 0..1 over <paramref name="seconds"/>.</summary>
@@ -155,7 +153,7 @@ namespace HideNSeek
                 Lateral = Vector3.Dot(velocity, transform.right),
                 YawRate = yawRate,
                 StaminaRatio = stamina != null && stamina.Pool != null ? stamina.Pool.Ratio : 1f,
-                Grounded = character == null || !character.enabled || character.isGrounded,
+                Grounded = controller == null || controller.Rigid == null || controller.Rigid.isKinematic || controller.IsGrounded,
                 Sliding = controller != null && controller.IsSliding,
                 Crouched = controller != null && controller.Posture == Posture.Crouch
             };

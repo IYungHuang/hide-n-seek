@@ -50,12 +50,18 @@ namespace HideNSeek.Tests
 
         private PhysicalProp prop;
 
+        /// <summary>
+        /// Metres between a body's skin and the prop's face to start a run from: the hands (out as the prop comes within their
+        /// reach) are not already inside the prop, and have a few steps to come out before they touch.
+        /// </summary>
+        private static float RunUp(BodySpec body) => body.TorsoHalfDepth + body.ArmReach * GrabGeometry.ReachBend + 0.4f - body.Radius;
+
         private IEnumerator PlayerHits(float speed, bool walk, bool sprint)
         {
             yield return PropArena();
             yield return Array(p => prop = p);
             Listen();
-            Vector3 at = Behind(prop, rig.Controller.Body.Radius);
+            Vector3 at = Behind(prop, rig.Controller.Body.Radius, RunUp(rig.Controller.Body));
             Teleport(rig.Controller, new Vector3(at.x, 0.05f, at.z));
             rig.transform.rotation = Quaternion.identity;
             Physics.SyncTransforms();
@@ -105,7 +111,7 @@ namespace HideNSeek.Tests
             Listen();
             oni.ApplyArchetype(archetype);
             Stand0(oni);
-            Vector3 at = Behind(prop, oni.Body.Radius);
+            Vector3 at = Behind(prop, oni.Body.Radius, RunUp(oni.Body));
             oni.transform.position = new Vector3(at.x, oni.transform.position.y, at.z);
             oni.transform.rotation = Quaternion.identity;
             Teleport(rig.Controller, InSpawnRoom(-3f, -3f) + Vector3.up * 0.05f);
@@ -162,12 +168,94 @@ namespace HideNSeek.Tests
             Physics.SyncTransforms();
             input.Current.MoveY = 1f;
             rig.Controller.TakeImpulse(Vector3.forward * (rig.Controller.Body.Mass * 4.6f), null);
-            yield return null;
-            yield return null;
+            yield return Seconds(0.3f);
             Assert.Greater(contacts.Count, 0);
             Assert.LessOrEqual(rig.Controller.PlanarVelocity.z, 0.05f, "no speed left into the arm");
             yield return Seconds(1f);
             Assert.AreEqual(0f, Vector3.Distance(arm.transform.position, armStart), 1e-4f, "the arm did not move");
+        }
+
+        [UnityTest]
+        public IEnumerator ASlidingPropShovesThePlayer()
+        {
+            yield return PropArena();
+            Vector3 player = InSpawnRoom(0f, -3f);
+            Teleport(rig.Controller, new Vector3(player.x, 0.05f, player.z));
+            rig.transform.rotation = Quaternion.identity;
+            float radius = rig.Controller.Body.Radius;
+            // The 200 kg array, as in the impact tests. (The 15 kg crate at 3 m/s overlaps the player by 8 cm before the engine has a
+            // contact for it, and the solver then leaves the pair 20% short of the classical impulse: see the report.)
+            prop = SpawnProp(PropKind.GasCylinder, new Vector3(player.x, 0f, player.z + radius + 0.5f + PropShapes.GasCylinderHalfZ));
+            Frictionless(prop);
+            Physics.SyncTransforms();
+            yield return Seconds(0.6f);
+
+            // The array slides at the standing player; both velocities are read the instant the engine has solved the contact.
+            Vector3 crateAfter = Vector3.zero;
+            Vector3 playerAfter = Vector3.zero;
+            bool hit = false;
+            Object.FindObjectOfType<CharacterContacts>().PropContacted += (body, p, j, point) =>
+            {
+                if (!hit && j > 0f)
+                {
+                    hit = true;
+                    crateAfter = prop.Body.linearVelocity;
+                    playerAfter = rig.Controller.Rigid.linearVelocity;
+                }
+            };
+            const float speed = 3f;
+            Vector3 crateBefore = new Vector3(0f, 0f, -speed);
+            prop.Body.linearVelocity = crateBefore;
+            yield return Until(() => hit, 1.5f);
+            Assert.IsTrue(hit, "the array reached the player");
+
+            // The array comes down -Z: from the crate to the player is the direction of its motion.
+            ImpulseResult result = ContactImpulse.Resolve(
+                new Planar(0f, -speed), prop.Spec, new Planar(0f, 0f), rig.Controller.Body, new Planar(0f, -1f));
+            float expectedPlayer = -result.Impulse / rig.Controller.Body.Mass;
+            float expectedCrate = -speed + result.Impulse / prop.Spec.Mass;
+            Debug.Log($"MEASURE sliding array: J {result.Impulse:F1}, player {playerAfter.z:F3} (expected {expectedPlayer:F3}), crate {crateAfter.z:F3} (expected {expectedCrate:F3})");
+            Assert.Greater(result.Impulse, 0f);
+            Assert.AreEqual(expectedPlayer, playerAfter.z, Mathf.Abs(expectedPlayer) * 0.15f, "the player is shoved by the collision solution");
+            Assert.AreEqual(expectedCrate, crateAfter.z, Mathf.Abs(expectedCrate - -speed) * 0.15f + 0.05f, "and the array slows by the same impulse");
+        }
+
+        [UnityTest]
+        public IEnumerator PushingWithTheHandsActsAtTheShoulder()
+        {
+            yield return PlayerHits(4.6f, false, false);
+            yield return Seconds(1f);
+            Contact first = default;
+            foreach (Contact each in contacts)
+            {
+                if (each.Impulse > 50f)
+                {
+                    first = each;
+                    break;
+                }
+            }
+
+            Assert.Greater(first.Impulse, 50f, "the player hit the array");
+            // The hands are a box 0.1 m thick at the shoulder: a contact on it is within half that, and the engine's contact offset, of the shoulder.
+            float shoulder = rig.Controller.Body.ShoulderHeight;
+            Assert.AreEqual(shoulder, first.Point.y, PushHands.Thickness * 0.5f + Physics.defaultContactOffset + 0.001f, "the force lands at shoulder height");
+        }
+
+        [UnityTest]
+        public IEnumerator APlayerCannotWalkThroughAProp()
+        {
+            yield return PropArena();
+            prop = SpawnProp(PropKind.GasCylinder, InSpawnRoom(3f, 0f));
+            yield return Seconds(1f);
+            Vector3 at = Behind(prop, rig.Controller.Body.Radius, 1.0f);
+            Teleport(rig.Controller, new Vector3(at.x, 0.05f, at.z));
+            rig.transform.rotation = Quaternion.identity;
+            Physics.SyncTransforms();
+            input.Current.MoveY = 1f;
+            yield return Seconds(4f);
+
+            Assert.Less(rig.Controller.PhysicalPosition.z, prop.transform.position.z, "the player is still on its side of the array's middle");
+            Assert.Less(rig.Controller.PhysicalPosition.z + rig.Controller.Body.Radius, prop.transform.position.z + PropShapes.GasCylinderHalfZ, "never past its far face");
         }
     }
 }

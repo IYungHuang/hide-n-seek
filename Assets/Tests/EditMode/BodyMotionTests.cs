@@ -97,5 +97,57 @@ namespace HideNSeek.Tests
                 last = s;
             }
         }
+
+        [Test]
+        public void LegForceMatchesStep()
+        {
+            BodySpec body = BodySpec.Player();
+            Planar current = new Planar(0.5f, 1f);
+            Planar wanted = new Planar(0f, 4.6f);
+            for (int i = 0; i < 40; i++)
+            {
+                Planar force = BodyMotion.LegForce(current, wanted, body, 1f, Dt);
+                Planar viaForce = new Planar(current.X + force.X * Dt / body.Mass, current.Z + force.Z * Dt / body.Mass);
+                Planar viaStep = BodyMotion.Step(current, wanted, body.Mass, body.DriveForce, body.BrakeForce, Dt);
+                Assert.AreEqual(viaStep.X, viaForce.X, 1e-4f);
+                Assert.AreEqual(viaStep.Z, viaForce.Z, 1e-4f);
+                current = viaStep;
+            }
+        }
+
+        [Test]
+        public void LegForceNeverExceedsTraction()
+        {
+            BodySpec body = BodySpec.Player();
+            body.DriveForce = 2000f;
+            Planar force = BodyMotion.LegForce(new Planar(0f, 0f), new Planar(0f, 4.6f), body, 1f, Dt);
+            Assert.LessOrEqual(force.Length, 0.8f * body.Mass * 9.81f + 1e-3f);
+            Assert.AreEqual(0.8f * body.Mass * 9.81f, force.Length, 0.5f);
+
+            body.BrakeForce = 2000f;
+            force = BodyMotion.LegForce(new Planar(0f, 4.6f), new Planar(0f, 0f), body, 1f, Dt);
+            Assert.LessOrEqual(force.Length, 0.8f * body.Mass * 9.81f + 1e-3f);
+        }
+
+        [Test]
+        public void LegForceDoesNotOvershoot()
+        {
+            BodySpec body = BodySpec.Player();
+            Planar current = new Planar(0f, 4.55f);
+            Planar wanted = new Planar(0f, 4.6f);
+            Planar force = BodyMotion.LegForce(current, wanted, body, 1f, Dt);
+            float after = current.Z + force.Z * Dt / body.Mass;
+            Assert.AreEqual(4.6f, after, 1e-4f);
+            Assert.AreEqual(0f, BodyMotion.LegForce(wanted, wanted, body, 1f, Dt).Length);
+        }
+
+        [Test]
+        public void AFasterBrakeThanTheSolesGripIsClipped()
+        {
+            // A player's brake is 630 N but the soles pass 549 N: a run stops in v^2 / (2 * 549 / 70) = 1.35 m, not 1.18 m.
+            BodySpec body = BodySpec.Player();
+            Planar force = BodyMotion.LegForce(new Planar(0f, 4.6f), new Planar(0f, 0f), body, 1f, Dt);
+            Assert.AreEqual(-549f, force.Z, 0.5f);
+        }
     }
 }

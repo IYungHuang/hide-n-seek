@@ -206,10 +206,10 @@ namespace HideNSeek
             Test(mine.CachedStart, mine.CachedEnd, mine.Radius, theirs.CachedStart, theirs.CachedEnd, theirs.Radius, away, ref deepest, ref normal);
         }
 
-        /// <summary>True for a collider a body part must stay out of: solid, not a character's rules capsule, and not one the character's own collider ignores (a turnstile it is passing). A mesh collider counts too: against a surface mesh the penetration test works, only inside a closed one it finds nothing.</summary>
+        /// <summary>True for a collider a body part must stay out of: solid, not a character's body capsule (another character is the physics engine's to handle), and not one the character's own collider ignores (a turnstile it is passing). A mesh collider counts too: against a surface mesh the penetration test works, only inside a closed one it finds nothing.</summary>
         public static bool IsObstacle(BodyParts character, Collider collider)
         {
-            if (collider == null || collider.isTrigger || collider is CharacterController)
+            if (collider == null || collider.isTrigger || collider.GetComponentInParent<IPhysicalBody>() != null)
             {
                 return false;
             }

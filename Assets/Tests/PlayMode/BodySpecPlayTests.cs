@@ -50,7 +50,7 @@ namespace HideNSeek.Tests
             player.Teleport(playerAt + Vector3.up * 0.1f);
             player.transform.rotation = Quaternion.LookRotation(Vector3.left, Vector3.up);
             oni.ResetOni();
-            oni.transform.position = oniAt + Vector3.up;
+            oni.MoveTo(oniAt + Vector3.up);
             oni.transform.rotation = Quaternion.LookRotation(Vector3.right, Vector3.up);
             Physics.SyncTransforms();
         }
@@ -68,7 +68,7 @@ namespace HideNSeek.Tests
         public IEnumerator TheBodiesStartAsTodaysNumbers()
         {
             yield return Setup();
-            CharacterController body = player.GetComponent<CharacterController>();
+            CapsuleCollider body = player.Capsule;
             Assert.AreEqual(1.8f, body.height, 0.001f);
             Assert.AreEqual(0.35f, body.radius, 0.001f);
             Assert.AreEqual(0.9f, body.center.y, 0.001f);
@@ -98,6 +98,7 @@ namespace HideNSeek.Tests
 
             oni.Body.CatchReach = 3f;
             oni.Body.Radius = 0.9f;
+            oni.ApplyBody();
             for (int i = 0; i < 90; i++)
             {
                 yield return null;
@@ -143,7 +144,7 @@ namespace HideNSeek.Tests
             player.Body.Height = 1.2f;
             player.Body.Radius = 0.5f;
             player.ApplyBody();
-            CharacterController body = player.GetComponent<CharacterController>();
+            CapsuleCollider body = player.Capsule;
             Assert.AreEqual(1.2f, body.height, 0.001f);
             Assert.AreEqual(0.5f, body.radius, 0.001f);
             Assert.AreEqual(0.6f, body.center.y, 0.001f);

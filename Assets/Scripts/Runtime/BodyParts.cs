@@ -102,7 +102,7 @@ namespace HideNSeek
 
             BodyParts result = root.AddComponent<BodyParts>();
             result.Hips = animator.GetBoneTransform(HumanBodyBones.Hips);
-            result.Own = root.GetComponentInParent<CharacterController>();
+            result.Own = root.GetComponentInParent<CapsuleCollider>();
             Build(animator, radii, root.transform.lossyScale.y, result.parts);
             for (int limb = 0; limb < 4; limb++)
             {

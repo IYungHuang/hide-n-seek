@@ -193,7 +193,7 @@ namespace HideNSeek.Tests
 
             input.Current.Jump = true;
             yield return Frames(6);
-            Assert.IsFalse(player.GetComponent<CharacterController>().isGrounded, "airborne");
+            Assert.IsFalse(player.IsGrounded, "airborne");
             input.Current.Crouch = true;
             yield return null;
             Assert.IsFalse(player.IsSliding);

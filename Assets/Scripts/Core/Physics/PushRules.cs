@@ -31,6 +31,15 @@ namespace HideNSeek.Core
             return body != null && prop != null && prop.Movable && prop.Mass <= body.LiftLimit;
         }
 
+        /// <summary>
+        /// The most force (N) a pair of hands pulls or holds with before the grip gives: the arms' pull, or the squeeze times the
+        /// hand's friction on the thing held, whichever is less.
+        /// </summary>
+        public static float GripLimit(StrengthSpec strength)
+        {
+            return System.Math.Min(strength.PullForce, strength.GripForce * strength.HandFriction);
+        }
+
         /// <summary>True when the drive beats the prop's static friction.</summary>
         public static bool CanShift(float drive, PhysicalPropSpec prop)
         {

@@ -90,6 +90,8 @@ namespace HideNSeek
             body.mass = spec.Mass;
             body.centerOfMass = new Vector3(0f, spec.CenterOfMassHeight, 0f);
             body.interpolation = RigidbodyInterpolation.Interpolate;
+            // Characters are continuous too, so a fast body and a prop meet at the instant of touching, not a step later inside each other.
+            body.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
             body.maxDepenetrationVelocity = 0.3f;
 
             Physics.SyncTransforms();
@@ -207,6 +209,8 @@ namespace HideNSeek
                 return;
             }
 
+            CharacterContacts.ReportProp(other, this, landed, contact.point);
+
             IImpactReceiver receiver = collision.collider.GetComponentInParent<IImpactReceiver>();
             Object key = receiver as Object;
             bool fresh = key == null || !lastContact.TryGetValue(key, out float last) || Time.time - last > ReHitSeconds;
@@ -237,31 +241,9 @@ namespace HideNSeek
                 return;
             }
 
-            // The engine stopped the prop as if the body were a wall. Redo the exchange with the body's real mass and
-            // speed: the body takes its share, the prop is given back what the wall took beyond it.
-            Vector3 bodyVelocity = other.PlanarVelocity;
-            ImpulseResult result = ContactImpulse.Resolve(
-                new Planar(before.x, before.z), Spec, new Planar(bodyVelocity.x, bodyVelocity.z), other.Physical,
-                new Planar(toBody.x, toBody.z));
-            if (result.Impulse <= 0f)
-            {
-                return;
-            }
-
-            other.TakeImpulse(toBody * result.Impulse, null);
-            Vector3 applied = collision.impulse;
-            if (Vector3.Dot(applied, before) > 0f)
-            {
-                applied = -applied;
-            }
-
-            float extra = applied.magnitude - result.Impulse;
-            if (extra > 0f)
-            {
-                body.AddForceAtPosition(-applied.normalized * extra, contact.point, ForceMode.Impulse);
-            }
-
-            EmitNoise(contact.point, result.Impulse);
+            // The engine solved this contact with both masses (D-061). The damage tiers (ImpactRules) are defined on the prop's own
+            // momentum, mass times the speed it closed on the body with, so that is what is graded; the impulse the engine
+            // applied is smaller (it is shared with the body's mass) and would move every tier.
             if (receiver != null && fresh)
             {
                 receiver.TakeImpact(Spec.Mass * approach, toBody, ImpactSource);
