@@ -121,15 +121,20 @@ namespace HideNSeek.Tests
             oni.ScriptedPress = Vector3.forward * speed;
         }
 
+        /// <summary>
+        /// The Stalker's measured torso (front 0.24, half width 0.15) is inside its 0.32 capsule, so it has no arms box and no
+        /// armour: the hit spreads down the capsule and the array slides without tipping (the user's pick, 2026-11-01; it used
+        /// to tip only through an arms box sized from the standard oni's torso).
+        /// </summary>
         [UnityTest]
-        [Ignore("the Stalker's measured torso (front 0.24, half width 0.15) is inside its 0.32 capsule, so it has no arms box and no armour; it used to tip the array only because its arms box was sized from the standard oni's 0.67 m torso (a stale body spec captured before ApplyArchetype). With the capsule alone the hit spreads down the capsule and the array slides 0.42 m without tipping. Decision for the user.")]
-        public IEnumerator StalkerKnocksThemOver()
+        public IEnumerator StalkerShovesThemWithoutTipping()
         {
             yield return OniHits(OniArchetype.Stalker, 4.85f);
             Vector3 start = prop.transform.position;
             yield return Seconds(2f);
             Assert.Greater(contacts.Count, 0);
-            Assert.IsTrue(prop.IsToppled, "at its 1.36 m shoulder the Stalker tips it (PhysX agrees with TipRules)");
+            Assert.IsFalse(prop.IsToppled, "the capsule alone does not tip it");
+            Assert.Greater(Vector3.Distance(prop.transform.position, start), 0.1f, "it is shoved along");
             Assert.Less(contacts[0].SpeedAfter, 4.85f);
         }
 
