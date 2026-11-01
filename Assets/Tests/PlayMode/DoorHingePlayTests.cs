@@ -101,7 +101,7 @@ namespace HideNSeek.Tests
             door.PlaceLeaves(90f);
             yield return new WaitForFixedUpdate();
 
-            // The closer is a spring hinge, torque = -k theta - c omega, k = 18 N*m over 90 degrees, c = 2 sqrt(k I) (critical): from
+            // The closer is a spring hinge, torque = -k theta - c omega, k from CloseSeconds (2 s), c = 2 sqrt(k I) (critical): from
             // rest at theta0 the angle is theta0 (1 + w t) exp(-w t), w = sqrt(k / I). Time until it is under 2 degrees:
             float inertia = door.LeafInertia(0);
             float k = door.ClosingStiffness;
@@ -129,6 +129,7 @@ namespace HideNSeek.Tests
 
             float alpha = k / inertia;
             Debug.Log($"DOORNUM closing inertia {door.LeafInertia(0)} alpha {alpha} expected {expected} took {took}");
+            Assert.AreEqual(door.Definition.CloseSeconds, expected, 0.01f, "the stiffness is the one that closes in CloseSeconds");
             Assert.AreEqual(expected, took, expected * 0.15f, "seconds from 90 degrees to under 2");
         }
 
@@ -153,10 +154,11 @@ namespace HideNSeek.Tests
                 }
             }
 
-            // Holding takes the closer's torque over the arm: 18 N*m on a 0.9 m leaf is 20 N, far under what a hand holds.
-            Assert.Less(door.Definition.CloserTorque / door.LeafLength, peeker.HoldForce, "the hand is strong enough");
-            Assert.AreEqual(wanted, lowest, 2f);
-            Assert.AreEqual(wanted, highest, 2f);
+            // Holding takes the closer's torque at the held angle over the arm, under the hand's share (half the hold force).
+            Assert.Less(door.ClosingStiffness * Mathf.Abs(wanted) * Mathf.Deg2Rad / door.LeafLength, peeker.HoldForce / 2f, "the hand is strong enough");
+            // The hand is a spring against the closer: it settles short of the crack by the closer's share (HeldPeekAngle).
+            Assert.AreEqual(door.HeldPeekAngle, lowest, 1f);
+            Assert.AreEqual(door.HeldPeekAngle, highest, 1f);
             door.SetPeek(peeker, -1, false);
             door.RemoveBody(peeker);
         }

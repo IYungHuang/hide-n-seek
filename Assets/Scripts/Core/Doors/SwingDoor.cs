@@ -30,10 +30,14 @@ namespace HideNSeek.Core
         public float HingeDamping = 2.5f;
 
         /// <summary>
-        /// Torque (N*m) the door closer gives: EN 1154 power size 3, the smallest closing moment for a leaf up to 950 mm wide and
-        /// 60 kg (the leaf here is 0.93 m and 50 kg). <see cref="CloseSpeed"/> is the fastest the closer lets the leaf close.
+        /// Seconds the closer (a double-acting spring hinge, critically damped) takes to bring a leaf let go at rest at
+        /// <see cref="MaxAngle"/> to under <see cref="ClosedDegrees"/>. The spring's stiffness is worked out from it and the
+        /// leaf's inertia; 2 s is the user's pick (2026-11-01) for a door that does not stand open long.
         /// </summary>
-        public float CloserTorque = 18f;
+        public float CloseSeconds = 2f;
+
+        /// <summary>Angle (degrees) under which a closing leaf counts as shut for <see cref="CloseSeconds"/>.</summary>
+        public float ClosedDegrees = 2f;
     }
 
     /// <summary>Someone pushing the door. <see cref="Side"/> is the side they stand on (-1, 1); 0 means nobody.</summary>

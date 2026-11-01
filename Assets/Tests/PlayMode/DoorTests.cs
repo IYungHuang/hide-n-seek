@@ -455,9 +455,11 @@ namespace HideNSeek.Tests
 
             input.Current = default;
             bool clipped = false;
+            float peak = 0f;
             for (int i = 0; i < 90; i++)
             {
                 yield return null;
+                peak = Mathf.Max(peak, Mathf.Abs(door.Model.Angle));
                 float across = Vector3.Dot(player.transform.position - door.Midpoint, door.Normal);
                 if (across > -0.1f && door.Model.IsClosed)
                 {
@@ -466,7 +468,17 @@ namespace HideNSeek.Tests
             }
 
             Assert.IsFalse(clipped, "a body sliding into a closed door shoves it open instead of passing through the leaf");
-            Assert.Greater(map.NoiseLog.TotalAdded, 0, "and the door makes its noise");
+            Assert.Greater(peak, 5f, "the body's momentum turns the leaves");
+            // The door bangs only when it is pushed past NoiseThresholdAngle (25 degrees). A coasting body carries about 2.5 m/s
+            // into the leaves and the 2 s closer stops them near 17 degrees: a nudge that quiet makes no noise.
+            if (peak >= door.Definition.NoiseThresholdAngle)
+            {
+                Assert.Greater(map.NoiseLog.TotalAdded, 0, "pushed past the threshold, the door makes its noise");
+            }
+            else
+            {
+                Assert.AreEqual(0, map.NoiseLog.TotalAdded, "under the threshold, the door stays quiet");
+            }
         }
 
         [UnityTest]

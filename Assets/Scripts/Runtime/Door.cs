@@ -951,7 +951,7 @@ namespace HideNSeek
         /// <summary>
         /// A door opens only by contact: a body (or a prop) that leans on a leaf turns it, nothing else (D-059). What the leaf
         /// feels besides is the closer, a double-acting spring hinge, torque = -k theta - c omega about the hinge (theta in radians
-        /// from shut): k is the closer's 18 N*m (<see cref="DoorDefinition.CloserTorque"/>) at the full opening, c is critical damping
+        /// from shut): k is the stiffness that closes a full opening in <see cref="DoorDefinition.CloseSeconds"/> (<see cref="ClosingStiffness"/>), c is critical damping
         /// for the leaf's own inertia, 2 sqrt(k I). A peeker holds its leaf at the crack with a hand spring (the grip's, critically damped over
         /// <see cref="GripSpring.Seconds"/>) limited to the hand's hold force times its arm from the hinge.
         /// </summary>
@@ -1013,8 +1013,19 @@ namespace HideNSeek
             Model.SetPhysicalJam(anyJam);
         }
 
-        /// <summary>Closer stiffness (N*m per radian): <see cref="DoorDefinition.CloserTorque"/> at the full opening.</summary>
-        public float ClosingStiffness => Definition.CloserTorque / (Definition.MaxAngle * Mathf.Deg2Rad);
+        /// <summary>
+        /// Closer stiffness (N*m per radian): the spring that, critically damped on the leaf's inertia, closes a leaf from
+        /// <see cref="DoorDefinition.MaxAngle"/> to under <see cref="DoorDefinition.ClosedDegrees"/> in
+        /// <see cref="DoorDefinition.CloseSeconds"/>: k = I w^2, w = x / T, where (1 + x) exp(-x) is the angle ratio.
+        /// </summary>
+        public float ClosingStiffness
+        {
+            get
+            {
+                float omega = CriticalSettle(Definition.ClosedDegrees / Definition.MaxAngle) / Definition.CloseSeconds;
+                return LeafInertia(0) * omega * omega;
+            }
+        }
 
         /// <summary>
         /// Seconds the closer takes to bring a leaf at rest at <paramref name="fromDegrees"/> to under <paramref name="toDegrees"/>:
@@ -1023,7 +1034,25 @@ namespace HideNSeek
         public float ClosingSeconds(float fromDegrees, float toDegrees)
         {
             float omega = Mathf.Sqrt(ClosingStiffness / LeafInertia(0));
-            float ratio = Mathf.Clamp01(toDegrees / Mathf.Max(toDegrees, fromDegrees));
+            return CriticalSettle(Mathf.Clamp01(toDegrees / Mathf.Max(toDegrees, fromDegrees))) / omega;
+        }
+
+        /// <summary>
+        /// Where a peeker's hand holds the leaf (degrees from shut): the hand is a spring of stiffness I / GripSpring.Seconds^2
+        /// and the closer pulls back with k theta, so it settles at PeekAngle * k_hand / (k_hand + k).
+        /// </summary>
+        public float HeldPeekAngle
+        {
+            get
+            {
+                float hand = LeafInertia(0) / (GripSpring.Seconds * GripSpring.Seconds);
+                return Definition.PeekAngle * hand / (hand + ClosingStiffness);
+            }
+        }
+
+        /// <summary>The x (= w t) at which a critically damped return from rest, (1 + x) exp(-x), has fallen to <paramref name="ratio"/>.</summary>
+        public static float CriticalSettle(float ratio)
+        {
             float lo = 0f, hi = 40f;
             for (int n = 0; n < 60; n++)
             {
@@ -1031,7 +1060,7 @@ namespace HideNSeek
                 if ((1f + mid) * Mathf.Exp(-mid) > ratio) lo = mid; else hi = mid;
             }
 
-            return hi / omega;
+            return hi;
         }
 
         /// <summary>Damping (N*m*s per radian) of leaf <paramref name="index"/>: critical for its own inertia.</summary>

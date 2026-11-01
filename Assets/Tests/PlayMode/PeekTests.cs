@@ -70,7 +70,7 @@ namespace HideNSeek.Tests
 
             input.Current = new PlayerInputFrame { Peek = true };
             yield return Frames(60);
-            Assert.AreEqual(door.Definition.PeekAngle, Mathf.Abs(door.Angle), 1f);
+            Assert.AreEqual(door.HeldPeekAngle, Mathf.Abs(door.Angle), 1f);
 
             // The closer is a critically damped spring hinge: down from the crack to under half a degree takes a derived time.
             input.Current = default;
@@ -154,7 +154,7 @@ namespace HideNSeek.Tests
             oni.MoveTo(door.Midpoint + door.Normal * 6f);
             Physics.SyncTransforms();
             yield return new WaitForSeconds(2f);
-            Assert.AreEqual(door.Definition.PeekAngle, Mathf.Abs(door.Angle), 1.5f, "back to the held crack");
+            Assert.AreEqual(door.HeldPeekAngle, Mathf.Abs(door.Angle), 1.5f, "back to the held crack");
 
             input.Current = default;
             yield return new WaitForSeconds(door.ClosingSeconds(door.Definition.PeekAngle, 0.5f) + 0.3f);
