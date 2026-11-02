@@ -35,8 +35,9 @@ namespace HideNSeek.Core
     }
 
     /// <summary>
-    /// A fixed upright block turned about the vertical, from the floor to above any body (a wall or a door post): its centre, the unit
-    /// direction of its long side and its two half extents. The nav grid keeps a body this far from it by the body's widest half width.
+    /// A fixed upright block turned about the vertical (a wall, a door post, a cooling tower, a breach's low corner): its centre, the unit
+    /// direction of its long side, its two half extents and the heights it fills. The nav grid keeps a body as far from it as the
+    /// widest of the body's colliders that reach those heights (<see cref="BodySpec.ClearanceRadius(float, float)"/>).
     /// </summary>
     public struct WallBlock
     {
@@ -47,7 +48,16 @@ namespace HideNSeek.Core
         public float HalfLength;
         public float HalfWidth;
 
+        /// <summary>Heights it fills above the floor (a wall: the floor to above any body).</summary>
+        public float Bottom;
+        public float Top;
+
         public WallBlock(float centerX, float centerZ, float axisX, float axisZ, float halfLength, float halfWidth)
+            : this(centerX, centerZ, axisX, axisZ, halfLength, halfWidth, 0f, float.MaxValue)
+        {
+        }
+
+        public WallBlock(float centerX, float centerZ, float axisX, float axisZ, float halfLength, float halfWidth, float bottom, float top)
         {
             CenterX = centerX;
             CenterZ = centerZ;
@@ -55,6 +65,8 @@ namespace HideNSeek.Core
             AxisZ = axisZ;
             HalfLength = halfLength;
             HalfWidth = halfWidth;
+            Bottom = bottom;
+            Top = top;
         }
 
         /// <summary>Flat distance from (x, z) to the block (0 inside it).</summary>

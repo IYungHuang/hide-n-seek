@@ -53,6 +53,20 @@ namespace HideNSeek
 
         public float MouseSensitivity = 2f;
 
+        /// <summary>
+        /// 0 = the view turns only with the mouse. Above 0 the view swings round behind the watched oni, closing the angle with this
+        /// time constant (seconds), as a person following it with the mouse would; used to record a walk unattended.
+        /// </summary>
+        public float AutoYawSeconds;
+
+        /// <summary>Sets the orbit (degrees, degrees, metres), held within its limits.</summary>
+        public void SetView(float yaw, float pitch, float distance)
+        {
+            Yaw = yaw;
+            Pitch = Mathf.Clamp(pitch, MinPitch, MaxPitch);
+            Distance = Mathf.Clamp(distance, MinDistance, MaxDistance);
+        }
+
         private void Awake()
         {
             rig = GetComponent<PlayerRig>();
@@ -330,6 +344,11 @@ namespace HideNSeek
             if (!IsObserving || observeCamera == null)
             {
                 return;
+            }
+
+            if (AutoYawSeconds > 0f && !snap)
+            {
+                Yaw = Mathf.LerpAngle(Yaw, Target.transform.eulerAngles.y, 1f - Mathf.Exp(-Time.deltaTime / AutoYawSeconds));
             }
 
             Vector3 anchor = Anchor;

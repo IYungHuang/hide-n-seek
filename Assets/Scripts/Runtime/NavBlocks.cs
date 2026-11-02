@@ -13,7 +13,7 @@ namespace HideNSeek
     {
         private static readonly Collider[] wallHits = new Collider[256];
 
-        /// <summary>The walls, door posts and cooling towers (fixed, taller than any body) within the room's grid: their box colliders, as turned in the world.</summary>
+        /// <summary>The walls, door posts and cooling towers (fixed, taller than any body) and the low corners of breached doorways within the room's grid: their box colliders, as turned in the world.</summary>
         public static List<WallBlock> WallsAround(Room room)
         {
             var walls = new List<WallBlock>();
@@ -26,6 +26,15 @@ namespace HideNSeek
                 if (wallHits[i] is BoxCollider box && (box.name == "Wall" || box.name == "DoorPost" || box.name == "Prop_CoolingTower"))
                 {
                     walls.Add(Block(box));
+                }
+                else if (wallHits[i] is BoxCollider corner && corner.name.StartsWith("BreachedCorner_") && corner.bounds.min.y - room.Center.y < RigidCharacter.MaxStep)
+                {
+                    // A breached doorway's low corners (0.55 m blocks on the floor at each side) narrow it to 2.5 m at knee height:
+                    // the Breaker's lower body fits only within 0.57 m of the middle. The top corners are above every body.
+                    WallBlock block = Block(corner);
+                    block.Bottom = 0f;
+                    block.Top = corner.bounds.max.y - room.Center.y;
+                    walls.Add(block);
                 }
             }
 

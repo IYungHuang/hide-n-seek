@@ -354,5 +354,26 @@ namespace HideNSeek.Tests
             Assert.IsFalse(routed, "no way out: the caller is told, not left standing");
             Assert.Less(Math.Abs(x), 1.2f, "and it was still in the pocket");
         }
+
+        [Test]
+        public void ALowBlockKeepsTheBodyOnlyAsFarAsTheCollidersThatReachIt()
+        {
+            // The Breaker: a 0.3 m block on the floor is under its lower-body block (from 0.35 m), so only its capsule (0.48) meets it;
+            // a wall meets the widest block (0.79). Cells are 0.25 m, so the two clearances are told apart a cell centre 0.575 m
+            // from the block's face (grid origin -8.5, centres at -8.375 + 0.25 k).
+            BodySpec breaker = BodySpec.ForArchetype(OniArchetype.Breaker);
+            float low3 = breaker.ClearanceRadius(0f, 0.3f);
+            float all = breaker.ClearanceRadius(0f, float.MaxValue);
+            Assert.Less(low3, 0.575f, "setup: the capsule alone is narrower than the gap");
+            Assert.Greater(all, 0.575f, "setup: the widest block is wider");
+            var low = new List<WallBlock> { new WallBlock(0f, 2f, 1f, 0f, 0.3f, 0.3f, 0f, 0.3f) };
+            var tall = new List<WallBlock> { new WallBlock(0f, 2f, 1f, 0f, 0.3f, 0.3f) };
+            var props = Props(PropKind.Pillar, 5f, -5f);
+            var lowGrid = new RoomNavGrid(0f, 0f, 8.5f, props, low, null, breaker.Radius, breaker.Height, breaker.CrouchHeight, 0.25f, breaker, 1f);
+            var tallGrid = new RoomNavGrid(0f, 0f, 8.5f, props, tall, null, breaker.Radius, breaker.Height, breaker.CrouchHeight, 0.25f, breaker, 1f);
+            float between = 1.125f;
+            Assert.IsFalse(lowGrid.IsBlocked(0f, between, true), "the low block keeps only the legs' width");
+            Assert.IsTrue(tallGrid.IsBlocked(0f, between, true), "a wall keeps the widest");
+        }
     }
 }

@@ -130,8 +130,13 @@ namespace HideNSeek.Core
 
         private void PlaceWalls(IReadOnlyList<WallBlock> walls, IReadOnlyList<WallBlock> lanes, float bodyRadius)
         {
-            // A wall stands from the floor to above every body, so it meets every collider of the body: the widest half width counts.
-            float inflate = body != null ? Math.Max(bodyRadius, body.ClearanceRadius(0f, float.MaxValue, false)) : bodyRadius;
+            // Each block keeps the body as far as the widest of its colliders that reach the block's heights (a wall: all of them).
+            var inflates = new float[walls.Count];
+            for (int w = 0; w < walls.Count; w++)
+            {
+                inflates[w] = body != null ? Math.Max(bodyRadius, body.ClearanceRadius(walls[w].Bottom, walls[w].Top, false)) : bodyRadius;
+            }
+
             for (int z = 0; z < size; z++)
             {
                 for (int x = 0; x < size; x++)
@@ -156,9 +161,9 @@ namespace HideNSeek.Core
                         continue;
                     }
 
-                    foreach (WallBlock wall in walls)
+                    for (int w = 0; w < walls.Count; w++)
                     {
-                        if (wall.DistanceTo(cx, cz) <= inflate)
+                        if (walls[w].DistanceTo(cx, cz) <= inflates[w])
                         {
                             int index = z * size + x;
                             clearance[index] = 0f;
