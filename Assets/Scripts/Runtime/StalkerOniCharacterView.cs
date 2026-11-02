@@ -33,6 +33,8 @@ namespace HideNSeek
             {
                 // The clips play in place; where the body goes is the physics' (the loops carry no baked travel, CharacterPipeline).
                 animator.applyRootMotion = false;
+                // The head follows where the rules say the oni looks (looks only, D-039).
+                OniHeadLook.Attach(animator, controller);
             }
         }
 
