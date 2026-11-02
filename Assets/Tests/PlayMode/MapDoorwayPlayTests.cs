@@ -1,0 +1,100 @@
+using System.Collections;
+using System.Collections.Generic;
+using System.Text;
+using HideNSeek.Core;
+using NUnit.Framework;
+using UnityEngine;
+using UnityEngine.TestTools;
+
+namespace HideNSeek.Tests
+{
+    /// <summary>
+    /// Every door of a generated floor is usable by every oni (the user's pick, 2026-11-02): no fixed prop leaves a body too little
+    /// room to line up in front of a door. A cooling tower toward a corner stood in front of the doors beside it and the Breaker, unable
+    /// to reach the door, stood still in front of the tower (the user's recording). Built as the game is (props and archetypes on).
+    /// </summary>
+    public class MapDoorwayPlayTests : GrabArenaTests
+    {
+        [TearDown]
+        public void DoorwayTearDown()
+        {
+            GrayboxBootstrap.ArchetypesEnabled = false;
+            GrayboxBootstrap.PropsEnabled = false;
+            GrayboxBootstrap.SeedOverride = null;
+        }
+
+        public static ulong[] Seeds => new ulong[]
+        {
+            1UL, 2UL, 3UL, 4UL, 5UL, 6UL, 7UL, 8UL, 9UL, 10UL, 11UL, 12UL, 13UL, 14UL, 15UL, 16UL,
+            639292250058305580UL, // the user's recording, 2026-11-02
+        };
+
+        [UnityTest]
+        public IEnumerator EveryDoorFitsTheWidestOniAndTheTowersStayOffTheSpawn([ValueSource(nameof(Seeds))] ulong seed)
+        {
+            GrayboxBootstrap.ArchetypesEnabled = true;
+            GrayboxBootstrap.PropsEnabled = true;
+            GrayboxBootstrap.SeedOverride = seed;
+            yield return Load(1);
+            game = GrayboxGame.Instance;
+            RoomMap map = game.Map;
+            OniController widest = null;
+            foreach (OniController oni in Object.FindObjectsOfType<OniController>())
+            {
+                oni.HoldOff(600f);
+                if (widest == null || oni.Body.ClearanceRadius(0f, float.MaxValue) > widest.Body.ClearanceRadius(0f, float.MaxValue))
+                {
+                    widest = oni;
+                }
+            }
+
+            Assert.IsNotNull(widest);
+            var report = new StringBuilder($"DOORWAYS seed {seed} widest {widest.Archetype} ({widest.Body.ClearanceRadius(0f, float.MaxValue):F2}):");
+            var closed = new List<string>();
+            foreach (Door door in map.Doors)
+            {
+                if (door.Kind == DoorKind.TurnstileGate || !door.CanOniPass())
+                {
+                    continue;
+                }
+
+                if (!widest.BodyFitsDoor(door.RoomA, door.RoomB))
+                {
+                    closed.Add($"{door.RoomA}-{door.RoomB}");
+                }
+            }
+
+            var towers = new List<Collider>();
+            foreach (Collider c in Object.FindObjectsOfType<Collider>())
+            {
+                if (c.name == "Prop_CoolingTower")
+                {
+                    towers.Add(c);
+                    report.Append($" tower at {c.bounds.center}");
+                }
+            }
+
+            Debug.Log(report + (closed.Count > 0 ? " CLOSED " + string.Join(",", closed) : " all doors fit"));
+            Assert.IsEmpty(closed, "doors the widest oni cannot reach");
+
+            Vector3 spawn = game.SpawnPosition;
+            foreach (Collider tower in towers)
+            {
+                Vector3 nearest = tower.ClosestPoint(new Vector3(spawn.x, tower.bounds.center.y, spawn.z));
+                float gap = new Vector2(nearest.x - spawn.x, nearest.z - spawn.z).magnitude;
+                Assert.Greater(gap, 0.6f, "a tower leaves the spawn point clear");
+                foreach (Collider other in Object.FindObjectsOfType<Collider>())
+                {
+                    if (other == tower || !other.name.StartsWith("Prop_") || other.name == "Prop_CoolingTower")
+                    {
+                        continue;
+                    }
+
+                    Assert.IsFalse(Physics.ComputePenetration(tower, tower.transform.position, tower.transform.rotation,
+                            other, other.transform.position, other.transform.rotation, out _, out float depth) && depth > 0.05f,
+                        $"the tower does not stand in {other.name} at {other.bounds.center}");
+                }
+            }
+        }
+    }
+}

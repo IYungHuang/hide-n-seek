@@ -290,5 +290,69 @@ namespace HideNSeek.Tests
             Assert.Greater(WalkNorth(GridDriving(across, 525f), -3f, 3f), 2.5f, "walks through it");
             Assert.Less(WalkNorth(GridDriving(across, 50f), -3f, 3f), -0.5f, "stops short of a wall");
         }
+
+        // A wall along z = 1 with a 1.2 m gap at x = 0 (two 3 m segments, 0.2 m thick); a pillar beside the gap keeps a grid.
+        private static List<WallBlock> WallWithGap() => new List<WallBlock>
+        {
+            new WallBlock(-2.1f, 1f, 1f, 0f, 1.5f, 0.1f),
+            new WallBlock(2.1f, 1f, 1f, 0f, 1.5f, 0.1f),
+        };
+
+        [Test]
+        public void AWallKeepsTheBodyItsHalfWidthAwayAndAGapNarrowerThanTheBodyIsClosed()
+        {
+            var props = Props(PropKind.Pillar, 5f, -5f);
+            var grid = new RoomNavGrid(0f, 0f, 8.5f, props, WallWithGap(), null, 0.45f, OniStand, OniCrouch);
+            Assert.IsTrue(grid.IsBlocked(-2f, 1.3f, true), "within the radius of the wall");
+            Assert.IsFalse(grid.IsBlocked(-2f, 2.2f, true), "further than the radius plus half the wall");
+            var wide = new RoomNavGrid(0f, 0f, 8.5f, props, WallWithGap(), null, 0.7f, OniStand, OniCrouch);
+            Assert.IsTrue(wide.IsBlocked(0f, 1f, true), "a 1.2 m gap is closed to a body 1.4 m wide");
+            Assert.IsFalse(wide.NextWaypoint(0f, -3f, 0f, 4f, true, out _, out _) && wide.StraightClear(0f, -3f, 0f, 4f),
+                "no way straight through the closed gap");
+        }
+
+        [Test]
+        public void ADoorLaneKeepsTheWayThroughOpenForABodyThatFitsOnlyCentred()
+        {
+            var props = Props(PropKind.Pillar, 5f, -5f);
+            var lane = new List<WallBlock> { new WallBlock(0f, 1f, 0f, 1f, 3f, 0.15f) };
+            var grid = new RoomNavGrid(0f, 0f, 8.5f, props, WallWithGap(), lane, 0.55f, OniStand, OniCrouch);
+            Assert.IsFalse(grid.IsBlocked(0.1f, 1f, true), "on the axis of the gap");
+            Assert.IsTrue(grid.IsBlocked(0.45f, 1f, true), "off the lane the wall still counts");
+            Assert.IsTrue(grid.StraightClear(0f, -1.5f, 0f, 3.5f), "the way through along the axis is clear");
+        }
+
+        [Test]
+        public void ABodyInAPocketTheGridShowsClosedIsToldThereIsNoWay()
+        {
+            // A ring of walls around the body with no gap.
+            var ring = new List<WallBlock>
+            {
+                new WallBlock(0f, 1.2f, 1f, 0f, 1.4f, 0.1f),
+                new WallBlock(0f, -1.2f, 1f, 0f, 1.4f, 0.1f),
+                new WallBlock(1.2f, 0f, 0f, 1f, 1.4f, 0.1f),
+                new WallBlock(-1.2f, 0f, 0f, 1f, 1.4f, 0.1f),
+            };
+            var grid = new RoomNavGrid(0f, 0f, 8.5f, Props(PropKind.Pillar, 5f, -5f), ring, null, 0.45f, OniStand, OniCrouch);
+            // It first walks to the corner of the pocket nearest the target, then is told there is no way.
+            float x = 0f, z = 0f;
+            bool routed = true;
+            for (int i = 0; i < 300 && routed; i++)
+            {
+                routed = grid.NextWaypoint(x, z, 5f, 5f, true, out float wx, out float wz);
+                float dx = wx - x, dz = wz - z, length = (float)Math.Sqrt(dx * dx + dz * dz);
+                if (length < 0.01f)
+                {
+                    break;
+                }
+
+                float step = Math.Min(0.1f, length);
+                x += dx / length * step;
+                z += dz / length * step;
+            }
+
+            Assert.IsFalse(routed, "no way out: the caller is told, not left standing");
+            Assert.Less(Math.Abs(x), 1.2f, "and it was still in the pocket");
+        }
     }
 }

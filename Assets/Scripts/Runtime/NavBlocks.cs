@@ -1,0 +1,120 @@
+using System.Collections.Generic;
+using HideNSeek.Core;
+using UnityEngine;
+
+namespace HideNSeek
+{
+    /// <summary>
+    /// What a room's nav grid is built from, shared by the onis (routing, steering) and the map builder (which keeps every door usable
+    /// by every oni, <see cref="DoorwayClearance"/>): the props, the walls, door posts and cooling towers as turned in the world, and
+    /// one lane per door where a body centred on the axis fits between the posts.
+    /// </summary>
+    public static class NavBlocks
+    {
+        private static readonly Collider[] wallHits = new Collider[256];
+
+        /// <summary>The walls, door posts and cooling towers (fixed, taller than any body) within the room's grid: their box colliders, as turned in the world.</summary>
+        public static List<WallBlock> WallsAround(Room room)
+        {
+            var walls = new List<WallBlock>();
+            float half = room.Size + 1f;
+            Physics.SyncTransforms();
+            int count = Physics.OverlapBoxNonAlloc(room.Center, new Vector3(half, 10f, half), wallHits, Quaternion.identity,
+                1 << GrayboxLayers.TallWall, QueryTriggerInteraction.Ignore);
+            for (int i = 0; i < count; i++)
+            {
+                if (wallHits[i] is BoxCollider box && (box.name == "Wall" || box.name == "DoorPost" || box.name == "Prop_CoolingTower"))
+                {
+                    walls.Add(Block(box));
+                }
+            }
+
+            return walls;
+        }
+
+        /// <summary>A box collider's footprint as turned in the world (its long side as the axis).</summary>
+        public static WallBlock Block(BoxCollider box)
+        {
+            Transform t = box.transform;
+            Vector3 centre = t.TransformPoint(box.center);
+            Vector3 size = Vector3.Scale(box.size, t.lossyScale);
+            Vector3 axis = t.right;
+            float halfLength = size.x * 0.5f, halfWidth = size.z * 0.5f;
+            if (size.z > size.x)
+            {
+                axis = t.forward;
+                halfLength = size.z * 0.5f;
+                halfWidth = size.x * 0.5f;
+            }
+
+            axis.y = 0f;
+            axis.Normalize();
+            return new WallBlock(centre.x, centre.z, axis.x, axis.z, halfLength, halfWidth);
+        }
+
+        /// <summary>The way through a doorway for <paramref name="body"/>: lane, line-up distance and half the opening (<see cref="DoorwayClearance"/>).</summary>
+        public static void DoorLane(Door door, BodySpec body, out float lane, out float approach, out float half)
+        {
+            float width = body.ClearanceRadius(0f, body.Height);
+            half = door != null && door.Definition != null ? door.Definition.OpeningWidth * 0.5f : 0.9f;
+            float leaf = door != null && door.LeafLength > 0f ? door.LeafLength : half;
+            lane = DoorwayClearance.Lane(half, width);
+            approach = DoorwayClearance.Approach(leaf, width);
+        }
+
+        /// <summary>
+        /// One strip per door of the room along the door's axis, as far as the body lines up in front (and as far again behind):
+        /// as wide as the room the body has between the posts when centred, but never narrower than a little over half a grid
+        /// cell, so a row of cells always runs through.
+        /// </summary>
+        public static List<WallBlock> DoorLanes(RoomMap map, Room room, BodySpec body)
+        {
+            var lanes = new List<WallBlock>();
+            RoomId id = RoomMap.ToId(room);
+            foreach (Door door in map.Doors)
+            {
+                if (door == null || (!door.RoomA.Equals(id) && !door.RoomB.Equals(id)))
+                {
+                    continue;
+                }
+
+                DoorLane(door, body, out float lane, out float approach, out _);
+                Vector3 axis = door.Normal;
+                axis.y = 0f;
+                axis.Normalize();
+                Vector3 mid = door.Midpoint;
+                lanes.Add(new WallBlock(mid.x, mid.z, axis.x, axis.z, approach + DoorwayClearance.FurtherBack, Mathf.Max(lane, 0.15f)));
+            }
+
+            return lanes;
+        }
+
+        /// <summary>The room's grid for <paramref name="body"/>, or null for a room with no props (it moves straight, as it always has).</summary>
+        public static RoomNavGrid Grid(RoomMap map, Room room, BodySpec body, float walkSpeed, IReadOnlyList<PropBox> props = null, List<WallBlock> walls = null)
+        {
+            props ??= map.PropsIn(RoomMap.ToId(room));
+            return props.Count == 0
+                ? null
+                : new RoomNavGrid(room.Center.x, room.Center.z, room.Size + 1f, props, walls ?? WallsAround(room), DoorLanes(map, room, body),
+                    body.Radius, body.Height, body.CrouchHeight, 0.25f, body, walkSpeed);
+        }
+
+        /// <summary>
+        /// <paramref name="body"/> can walk up to the door between <paramref name="room"/> and <paramref name="other"/> from inside
+        /// <paramref name="room"/> (<see cref="DoorwayClearance.FreeApproach"/> on <paramref name="grid"/>).
+        /// </summary>
+        public static bool SideFits(RoomMap map, RoomNavGrid grid, Room room, Room other, BodySpec body, bool allowCrouch)
+        {
+            if (grid == null)
+            {
+                return true;
+            }
+
+            Door door = map.GetDoorBetween(RoomMap.ToId(room), RoomMap.ToId(other));
+            Vector3 mid = (room.Center + other.Center) * 0.5f;
+            Vector3 axis = (other.Center - room.Center).normalized;
+            DoorLane(door, body, out _, out float approach, out _);
+            return DoorwayClearance.FreeApproach(grid, mid.x, mid.z, axis.x, axis.z, approach, allowCrouch, out _, out _);
+        }
+    }
+}

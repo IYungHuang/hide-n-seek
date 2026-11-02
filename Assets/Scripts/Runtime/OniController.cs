@@ -529,7 +529,7 @@ namespace HideNSeek
             startingRoom = startRoom;
             brainRandom = random;
             brain = new OniBrain(roomMap.Layout, random, Tuning, intel, oniId);
-            brain.CanTraverseEdge = (a, b) => map != null && map.CanOniPassBetween(a, b);
+            brain.CanTraverseEdge = (a, b) => map != null && map.CanOniPassBetween(a, b) && BodyFitsDoor(a, b);
             PassagePlay = new PassageGame(Passage);
             ulong passageSeed = (ulong)(uint)random.NextInt(int.MaxValue) * 0x9E3779B97F4A7C15UL ^ (ulong)(oniId + 1);
             passageRandom = new SeededRandom(passageSeed);
@@ -1644,6 +1644,11 @@ namespace HideNSeek
                 {
                     inDoorwayTransit = false;
                 }
+                else if (inDoorwayTransit && Vector3.Dot(transform.position - doorwayMid, doorwayAxis) < 0.75f)
+                {
+                    // Still going through the last door: the room it counts as being in flips at the door's plane, and lining up
+                    // for the next door from there pulled it back through this one (it swung across the doorway, back and forth).
+                }
                 else
                 {
                     Vector3 door = (CurrentRoom.Center + nextStepRoom.Center) * 0.5f;
@@ -1713,6 +1718,42 @@ namespace HideNSeek
             MoveToward(target, speed);
         }
 
+        private readonly Dictionary<(RoomId, RoomId), bool> doorFits = new Dictionary<(RoomId, RoomId), bool>();
+        private int doorFitsVersion = -1;
+
+        /// <summary>
+        /// This body can walk up to the door between <paramref name="from"/> and <paramref name="to"/> on both sides: in each room the
+        /// line-up point (<see cref="FreeApproach"/>) lies in the room proper. A door a prop leaves no room for (a cooling tower standing
+        /// in front of it, inflated by a heavy oni's half width) counts as closed to this oni, as a turnstile does, so its brain routes
+        /// round instead of sending it to stand at the tower (the user's pick, 2026-11-02). Rooms without props always fit; the answer
+        /// is kept until the props change.
+        /// </summary>
+        public bool BodyFitsDoor(RoomId from, RoomId to)
+        {
+            if (map == null)
+            {
+                return true;
+            }
+
+            if (doorFitsVersion != map.PropVersion)
+            {
+                doorFits.Clear();
+                doorFitsVersion = map.PropVersion;
+            }
+
+            if (doorFits.TryGetValue((from, to), out bool fits))
+            {
+                return fits;
+            }
+
+            Room a = map.Get(from), b = map.Get(to);
+            fits = a == null || b == null || (SideFits(a, b) && SideFits(b, a));
+            doorFits[(from, to)] = fits;
+            return fits;
+        }
+
+        private bool SideFits(Room room, Room other) => NavBlocks.SideFits(map, GridFor(room), room, other, Body, !standingOnly);
+
         /// <summary>Where this oni would line up to go from its current room into <paramref name="next"/> (see <see cref="FreeApproach"/>); false when the axis is taken or there is no such room.</summary>
         public bool LineUpPoint(Room next, out Vector3 point)
         {
@@ -1736,35 +1777,16 @@ namespace HideNSeek
         /// push from: a pushed leaf swings away from the pusher. An approach point inside a block made the route planner leave the body
         /// where it stood (no way to a blocked cell, so the waypoint was its own position): the Breaker stood still in front of the spawn
         /// room's door, whose axis the cooling tower takes from 1.0 m in (the user's recording, 2026-11-02). False when the whole axis
-        /// is taken.
+        /// is taken. The point must also lie in the room proper (<see cref="RoomNavGrid.InMainRegion"/>), not in a pocket cut off from it.
         /// </summary>
-        private bool FreeApproach(Vector3 door, Vector3 axis, float approach, out Vector3 point)
+        private bool FreeApproach(Vector3 door, Vector3 axis, float approach, out Vector3 point) =>
+            FreeApproach(GridFor(CurrentRoom), door, axis, approach, out point);
+
+        private bool FreeApproach(RoomNavGrid grid, Vector3 door, Vector3 axis, float approach, out Vector3 point)
         {
-            RoomNavGrid grid = GridFor(CurrentRoom);
-            point = door - axis * approach;
-            if (grid == null)
-            {
-                return true;
-            }
-
-            const float step = 0.25f;
-            for (int k = 0; k <= 2 * Mathf.CeilToInt((approach + 2.5f) / step); k++)
-            {
-                float distance = approach + ((k & 1) == 0 ? 1f : -1f) * ((k + 1) / 2) * step;
-                if (distance < step || distance > approach + 2.5f)
-                {
-                    continue;
-                }
-
-                Vector3 candidate = door - axis * distance;
-                if (!grid.IsBlocked(candidate.x, candidate.z, !standingOnly))
-                {
-                    point = candidate;
-                    return true;
-                }
-            }
-
-            return false;
+            bool free = DoorwayClearance.FreeApproach(grid, door.x, door.z, axis.x, axis.z, approach, !standingOnly, out float x, out float z);
+            point = new Vector3(x, door.y, z);
+            return free;
         }
 
         /// <summary>
@@ -1773,14 +1795,8 @@ namespace HideNSeek
         /// front of the door it lines up: a leaf length plus that half width, so a leaf swinging toward it clears it (the same distance as
         /// the ambush spot); <paramref name="half"/> = half the opening.
         /// </summary>
-        private void DoorLane(Door door, out float lane, out float approach, out float half)
-        {
-            float width = Body.ClearanceRadius(0f, Body.Height);
-            half = door != null && door.Definition != null ? door.Definition.OpeningWidth * 0.5f : 0.9f;
-            float leaf = door != null && door.LeafLength > 0f ? door.LeafLength : half;
-            lane = Mathf.Max(0.05f, half - width);
-            approach = leaf + width;
-        }
+        private void DoorLane(Door door, out float lane, out float approach, out float half) =>
+            NavBlocks.DoorLane(door, Body, out lane, out approach, out half);
 
         /// <summary>Wants to head for <paramref name="target"/> at <paramref name="speed"/>; <see cref="Drive"/> does the moving.</summary>
         private void MoveToward(Vector3 target, float speed) => MoveToward(target, speed, true);
@@ -1914,11 +1930,13 @@ namespace HideNSeek
                 waypointRoom = CurrentRoom;
                 waypointFor = flatTarget;
                 nextReplanAt = Time.time + ReplanInterval;
-                grid.NextWaypoint(
+                bool routed = grid.NextWaypoint(
                     transform.position.x, transform.position.z, target.x, target.z, !standingOnly,
                     out float wx, out float wz,
                     avoidX, avoidZ, avoidRadius);
-                waypoint = new Vector3(wx, 0f, wz);
+                // No way on in the grid (a pocket it shows closed, the body squeezed in by contact): head straight for the target
+                // and let the contacts and the unstick back-off sort it out, as an empty room does.
+                waypoint = routed ? new Vector3(wx, 0f, wz) : new Vector3(target.x, 0f, target.z);
             }
 
             // Passing the waypoint before the next replan: aim straight once the way is clear.
@@ -2055,10 +2073,7 @@ namespace HideNSeek
                 return grid;
             }
 
-            IReadOnlyList<PropBox> props = map.PropsIn(RoomMap.ToId(room));
-            grid = props.Count == 0
-                ? null
-                : new RoomNavGrid(room.Center.x, room.Center.z, room.Size + 1f, props, Body.Radius, Body.Height, Body.CrouchHeight, 0.25f, Body, PatrolSpeed);
+            grid = NavBlocks.Grid(map, room, Body, PatrolSpeed);
             grids[room] = grid;
             return grid;
         }

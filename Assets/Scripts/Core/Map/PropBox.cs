@@ -34,6 +34,42 @@ namespace HideNSeek.Core
         }
     }
 
+    /// <summary>
+    /// A fixed upright block turned about the vertical, from the floor to above any body (a wall or a door post): its centre, the unit
+    /// direction of its long side and its two half extents. The nav grid keeps a body this far from it by the body's widest half width.
+    /// </summary>
+    public struct WallBlock
+    {
+        public float CenterX;
+        public float CenterZ;
+        public float AxisX;
+        public float AxisZ;
+        public float HalfLength;
+        public float HalfWidth;
+
+        public WallBlock(float centerX, float centerZ, float axisX, float axisZ, float halfLength, float halfWidth)
+        {
+            CenterX = centerX;
+            CenterZ = centerZ;
+            AxisX = axisX;
+            AxisZ = axisZ;
+            HalfLength = halfLength;
+            HalfWidth = halfWidth;
+        }
+
+        /// <summary>Flat distance from (x, z) to the block (0 inside it).</summary>
+        public float DistanceTo(float x, float z)
+        {
+            float dx = x - CenterX;
+            float dz = z - CenterZ;
+            float along = System.Math.Abs(dx * AxisX + dz * AxisZ) - HalfLength;
+            float across = System.Math.Abs(-dx * AxisZ + dz * AxisX) - HalfWidth;
+            float a = System.Math.Max(along, 0f);
+            float b = System.Math.Max(across, 0f);
+            return (float)System.Math.Sqrt(a * a + b * b);
+        }
+    }
+
     public enum PropKind { Crate, Pillar, LowPassage, GasCylinder, RoboticArm, SingleCylinder, SmallCrate }
 
     /// <summary>The blocks each kind of prop is made of. Heights are what the rules care about, so they live here.</summary>

@@ -287,8 +287,9 @@ namespace HideNSeek
             if (PropsEnabled)
             {
                 CreateProps();
-                CreateCoolingTowers();
+                // The spawn showcase first: the towers are placed around everything already standing (PlaceCoolingTower).
                 CreateSpawnGasCylinder();
+                CreateCoolingTowers();
             }
 
             GrayboxGame game = CreateGame();
@@ -1572,7 +1573,7 @@ namespace HideNSeek
             }
         }
 
-        private readonly List<(Vector2Int Room, int Corner, float Yaw)> plannedCoolingTowers = new List<(Vector2Int, int, float)>();
+        private readonly List<(Vector2Int Room, int Corner, float Yaw, float Distance)> plannedCoolingTowers = new List<(Vector2Int, int, float, float)>();
 
         private void PlanCoolingTowers()
         {
@@ -1583,7 +1584,7 @@ namespace HideNSeek
             }
 
             // Spawn room tower straight ahead
-            plannedCoolingTowers.Add((SpawnCoord, CoolingTowerCorner, 180f));
+            plannedCoolingTowers.Add((SpawnCoord, CoolingTowerCorner, 180f, CoolingTowerDistance));
 
             // Seeded random cooling towers in other rooms as heavy industrial props
             IRandom random = SeededRandom.Derive(runSeed, 99UL);
@@ -1620,7 +1621,7 @@ namespace HideNSeek
                 candidates.RemoveAt(pick);
                 int corner = random.NextInt(6);
                 float yaw = corner * 60f + 180f;
-                plannedCoolingTowers.Add((coord, corner, yaw));
+                plannedCoolingTowers.Add((coord, corner, yaw, CoolingTowerDistance));
             }
         }
 
@@ -1672,11 +1673,15 @@ namespace HideNSeek
                 return;
             }
 
-            foreach (var towerInfo in plannedCoolingTowers)
+            foreach (var planned in plannedCoolingTowers)
             {
-                float angleRad = (30f + 60f * towerInfo.Corner) * Mathf.Deg2Rad;
-                Vector3 offset = new Vector3(Mathf.Cos(angleRad), 0f, Mathf.Sin(angleRad)) * CoolingTowerDistance;
-                Vector3 position = rooms[towerInfo.Room].Center + offset;
+                if (!PlaceCoolingTower(planned.Room, planned.Corner, planned.Yaw, out Vector3 position))
+                {
+                    Debug.LogWarning($"No place for the cooling tower in room {planned.Room} that leaves every door usable; left out.");
+                    continue;
+                }
+
+                var towerInfo = planned;
 
                 GameObject tower = Instantiate(CoolingTowerModel, position, Quaternion.Euler(0f, towerInfo.Yaw, 0f), mazeRoot);
                 tower.transform.localScale = new Vector3(2f, 2f, 2f); // Doubled in size as requested
@@ -1690,8 +1695,11 @@ namespace HideNSeek
                 BoxCollider collider = tower.AddComponent<BoxCollider>();
                 collider.center = new Vector3(0f, 2.6f * 0.5f, 0f);
                 collider.size = new Vector3(0.93f * 2f, 2.6f, 0.92f * 2f);
-                roomMap.AddProp(ToRoomId(towerInfo.Room),
-                    new PropBox(position.x, position.z, CoolingTowerHalfX, CoolingTowerHalfZ, 0f, CoolingTowerHeight));
+                // The tower stands turned by its corner (multiples of 60 degrees). The nav grid takes its collider as turned (a wall
+                // block, NavBlocks.WallsAround); the axis-aligned block registered here is the largest one inside the turned
+                // footprint, so it never claims floor the tower does not stand on (the unturned box missed the turned corners and a
+                // heavy oni was wedged there; its world bounds closed the way past the tower; the user's recording, 2026-11-02).
+                roomMap.AddProp(ToRoomId(towerInfo.Room), InscribedTowerBox(position, towerInfo.Yaw));
                 AnchoredProp.Attach(tower, PropCatalog.CoolingTower);
 
                 // The map camera does not draw tall walls; a knee-high copy shows the footprint from above.
@@ -1699,11 +1707,90 @@ namespace HideNSeek
                     new Vector3(position.x, position.y + MapWallHeight * 0.5f, position.z),
                     new Vector3(CoolingTowerHalfX * 2f, MapWallHeight, CoolingTowerHalfZ * 2f),
                     propMaterial, mazeRoot);
+                low.transform.rotation = Quaternion.Euler(0f, towerInfo.Yaw, 0f);
                 Destroy(low.GetComponent<Collider>());
                 low.layer = GrayboxLayers.MapWall;
             }
 
             Physics.SyncTransforms();
+        }
+
+        /// <summary>Metres a cooling tower keeps clear of the spawn point: a player standing there and a step to move off.</summary>
+        private const float TowerSpawnClearance = 1.0f;
+
+        private static readonly Collider[] towerOverlaps = new Collider[32];
+
+        /// <summary>
+        /// Where a cooling tower stands in <paramref name="coord"/> so that every door of the room stays usable by every oni (the user's
+        /// pick, 2026-11-02): toward its planned corner first, from <see cref="CoolingTowerDistance"/> in toward the room's middle 0.25 m
+        /// at a time, then toward the other corners the same way. A place counts when the widest oni can walk up to every door of the
+        /// room by the same rule its brain routes by (<see cref="NavBlocks.SideFits"/> on the room's grid with the tower in it), the tower
+        /// stands in no other prop, and in the spawn room it keeps <see cref="TowerSpawnClearance"/> off the spawn point. A tower toward
+        /// a corner stood in front of the doors beside it and the Breaker could not reach them (the user's recording). False when no
+        /// place counts: the tower is left out.
+        /// </summary>
+        private bool PlaceCoolingTower(Vector2Int coord, int plannedCorner, float yaw, out Vector3 position)
+        {
+            Room room = rooms[coord];
+            BodySpec widest = DoorwayClearance.WidestOni();
+            Quaternion turn = Quaternion.Euler(0f, yaw, 0f);
+            Vector3 axis = turn * Vector3.right;
+            var halfExtents = new Vector3(CoolingTowerHalfX, CoolingTowerHeight * 0.5f, CoolingTowerHalfZ);
+            List<WallBlock> walls = NavBlocks.WallsAround(room);
+            for (int c = 0; c < 6; c++)
+            {
+                int corner = (plannedCorner + c) % 6;
+                float angleRad = (30f + 60f * corner) * Mathf.Deg2Rad;
+                Vector3 toward = new Vector3(Mathf.Cos(angleRad), 0f, Mathf.Sin(angleRad));
+                for (float distance = CoolingTowerDistance; distance >= 1f - 1e-4f; distance -= 0.25f)
+                {
+                    position = room.Center + toward * distance;
+                    var footprint = new WallBlock(position.x, position.z, axis.x, axis.z, CoolingTowerHalfX, CoolingTowerHalfZ);
+                    if (coord == SpawnCoord && footprint.DistanceTo(room.Center.x, room.Center.z) < TowerSpawnClearance)
+                    {
+                        continue;
+                    }
+
+                    int hits = Physics.OverlapBoxNonAlloc(position + Vector3.up * halfExtents.y, halfExtents, towerOverlaps, turn, ~0, QueryTriggerInteraction.Ignore);
+                    bool inProp = false;
+                    for (int h = 0; h < hits; h++)
+                    {
+                        inProp |= towerOverlaps[h].GetComponentInParent<PhysicalProp>() != null || towerOverlaps[h].GetComponentInParent<AnchoredProp>() != null
+                                  || towerOverlaps[h].name.StartsWith("Prop_");
+                    }
+
+                    if (inProp)
+                    {
+                        continue;
+                    }
+
+                    var props = new List<PropBox>(roomMap.PropsIn(ToRoomId(coord))) { InscribedTowerBox(position, yaw) };
+                    var withTower = new List<WallBlock>(walls) { footprint };
+                    RoomNavGrid grid = NavBlocks.Grid(roomMap, room, widest, 1f, props, withTower);
+                    bool fits = true;
+                    foreach (Room other in room.Neighbors)
+                    {
+                        fits &= NavBlocks.SideFits(roomMap, grid, room, other, widest, true);
+                    }
+
+                    if (fits)
+                    {
+                        return true;
+                    }
+                }
+            }
+
+            position = room.Center;
+            return false;
+        }
+
+        /// <summary>The largest axis-aligned block inside the tower's turned footprint (see <see cref="CreateCoolingTowers"/>).</summary>
+        private static PropBox InscribedTowerBox(Vector3 position, float yaw)
+        {
+            float turn = Mathf.Abs(Mathf.Repeat(yaw, 90f));
+            float fit = Mathf.Cos(turn * Mathf.Deg2Rad) + Mathf.Sin(turn * Mathf.Deg2Rad);
+            float half = Mathf.Min(CoolingTowerHalfX, CoolingTowerHalfZ) / fit;
+            return new PropBox(position.x, position.z, half, half, 0f, CoolingTowerHeight);
         }
 
         /// <summary>
@@ -2173,8 +2260,9 @@ namespace HideNSeek
             if (PropsEnabled)
             {
                 CreateProps();
-                CreateCoolingTowers();
+                // The spawn showcase first: the towers are placed around everything already standing (PlaceCoolingTower).
                 CreateSpawnGasCylinder();
+                CreateCoolingTowers();
             }
 
             CreateExit();

@@ -47,6 +47,21 @@ namespace HideNSeek.Core
         public RoomNavGrid(
             float centerX, float centerZ, float halfExtent, IReadOnlyList<PropBox> props,
             float bodyRadius, float standHeight, float crouchHeight, float cellSize = 0.25f, BodySpec body = null, float walkSpeed = 0f)
+            : this(centerX, centerZ, halfExtent, props, null, null, bodyRadius, standHeight, crouchHeight, cellSize, body, walkSpeed)
+        {
+        }
+
+        /// <summary>
+        /// As above, with the room's <paramref name="walls"/> (walls and door posts) kept a body's widest half width away, except inside
+        /// the <paramref name="lanes"/>: each a strip along a door's axis (a <see cref="WallBlock"/> whose long side is the axis) where
+        /// a body centred on the axis fits between the posts. The lanes are kept open because the free width a heavy body has there
+        /// (the opening less twice its half width, 0.22 m for the Breaker) can fall between cell centres; props still block them.
+        /// Without the walls the grid planned through the gap between a prop and a wall that the body did not fit, and a heavy oni
+        /// stood wedged there (the user's recording, 2026-11-02).
+        /// </summary>
+        public RoomNavGrid(
+            float centerX, float centerZ, float halfExtent, IReadOnlyList<PropBox> props, IReadOnlyList<WallBlock> walls, IReadOnlyList<WallBlock> lanes,
+            float bodyRadius, float standHeight, float crouchHeight, float cellSize = 0.25f, BodySpec body = null, float walkSpeed = 0f)
         {
             this.body = body;
             this.walkSpeed = walkSpeed;
@@ -90,6 +105,11 @@ namespace HideNSeek.Core
                     PlaceBox(box, bodyRadius, crouched);
                 }
 
+                if (walls != null)
+                {
+                    PlaceWalls(walls, lanes, bodyRadius);
+                }
+
                 bool changed = false;
                 for (int i = 0; i < count; i++)
                 {
@@ -104,6 +124,48 @@ namespace HideNSeek.Core
                 if (!changed)
                 {
                     break;
+                }
+            }
+        }
+
+        private void PlaceWalls(IReadOnlyList<WallBlock> walls, IReadOnlyList<WallBlock> lanes, float bodyRadius)
+        {
+            // A wall stands from the floor to above every body, so it meets every collider of the body: the widest half width counts.
+            float inflate = body != null ? Math.Max(bodyRadius, body.ClearanceRadius(0f, float.MaxValue, false)) : bodyRadius;
+            for (int z = 0; z < size; z++)
+            {
+                for (int x = 0; x < size; x++)
+                {
+                    float cx = CenterX(x);
+                    float cz = CenterZ(z);
+                    bool inLane = false;
+                    if (lanes != null)
+                    {
+                        foreach (WallBlock lane in lanes)
+                        {
+                            if (lane.DistanceTo(cx, cz) <= 0f)
+                            {
+                                inLane = true;
+                                break;
+                            }
+                        }
+                    }
+
+                    if (inLane)
+                    {
+                        continue;
+                    }
+
+                    foreach (WallBlock wall in walls)
+                    {
+                        if (wall.DistanceTo(cx, cz) <= inflate)
+                        {
+                            int index = z * size + x;
+                            clearance[index] = 0f;
+                            costly[index] = false;
+                            break;
+                        }
+                    }
                 }
             }
         }
@@ -175,6 +237,86 @@ namespace HideNSeek.Core
         {
             int index = IndexOf(x, z);
             return index >= 0 && BlockedAt(index, allowCrouch);
+        }
+
+        // The connected free areas (4-neighbour), labelled once per posture rule: [0] standing only, [1] crouching allowed.
+        private readonly int[][] regionOf = new int[2][];
+        private readonly int[] mainRegion = new int[2];
+
+        /// <summary>
+        /// (x, z) is free and in the largest connected free area of the grid: the room proper, not a pocket the inflated blocks close
+        /// off (where a body that got in by contact is the only way in). Outside the grid counts as in it.
+        /// </summary>
+        public bool InMainRegion(float x, float z, bool allowCrouch)
+        {
+            int index = IndexOf(x, z);
+            if (index < 0)
+            {
+                return true;
+            }
+
+            int k = allowCrouch ? 1 : 0;
+            if (regionOf[k] == null)
+            {
+                LabelRegions(k, allowCrouch);
+            }
+
+            return regionOf[k][index] == mainRegion[k] && mainRegion[k] > 0;
+        }
+
+        private void LabelRegions(int k, bool allowCrouch)
+        {
+            int[] label = new int[clearance.Length];
+            var sizes = new List<int> { 0 };
+            var stack = new Stack<int>();
+            for (int i = 0; i < label.Length; i++)
+            {
+                if (label[i] != 0 || BlockedAt(i, allowCrouch))
+                {
+                    continue;
+                }
+
+                int id = sizes.Count;
+                int count = 0;
+                label[i] = id;
+                stack.Push(i);
+                while (stack.Count > 0)
+                {
+                    int at = stack.Pop();
+                    count++;
+                    int ax = at % size, az = at / size;
+                    for (int d = 0; d < 4; d++)
+                    {
+                        int nx = ax + (d == 0 ? 1 : d == 1 ? -1 : 0);
+                        int nz = az + (d == 2 ? 1 : d == 3 ? -1 : 0);
+                        if (nx < 0 || nz < 0 || nx >= size || nz >= size)
+                        {
+                            continue;
+                        }
+
+                        int n = nz * size + nx;
+                        if (label[n] == 0 && !BlockedAt(n, allowCrouch))
+                        {
+                            label[n] = id;
+                            stack.Push(n);
+                        }
+                    }
+                }
+
+                sizes.Add(count);
+            }
+
+            int best = 0;
+            for (int id = 1; id < sizes.Count; id++)
+            {
+                if (sizes[id] > sizes[best])
+                {
+                    best = id;
+                }
+            }
+
+            regionOf[k] = label;
+            mainRegion[k] = best;
         }
 
         /// <summary>Free height over this point (positive infinity-like when nothing is overhead).</summary>
@@ -345,9 +487,13 @@ namespace HideNSeek.Core
             }
             else
             {
-                // Already as close as this body gets.
+                // Already as close as this body gets. When the target is what is closed off (inside a passage too low for it) that is
+                // where it waits. When the body itself is: it can reach less than half of the room's free cells, a pocket that the
+                // grid's widest-block inflation closes but that the body got into by contact; standing still there for good is never
+                // right (an oni stood 50 s in one), so the caller is told there is no way and decides.
                 waypointX = fromX;
                 waypointZ = fromZ;
+                return reached * 2 >= FreeCells(allowCrouch);
             }
 
             return true;
@@ -403,6 +549,23 @@ namespace HideNSeek.Core
         }
 
         /// <summary>A* from start toward goal. Returns the goal, or the reached cell nearest to it when it cannot be reached.</summary>
+        // Cells the last search closed (could reach).
+        private int reached;
+
+        private int FreeCells(bool allowCrouch)
+        {
+            int free = 0;
+            for (int i = 0; i < clearance.Length; i++)
+            {
+                if (!BlockedAt(i, allowCrouch))
+                {
+                    free++;
+                }
+            }
+
+            return free;
+        }
+
         private int Search(int start, int goal, bool allowCrouch, float avoidX = float.NaN, float avoidZ = float.NaN, float avoidRadius = 0f)
         {
             bool hasAvoid = avoidRadius > 0f && !float.IsNaN(avoidX) && !float.IsNaN(avoidZ);
@@ -416,6 +579,7 @@ namespace HideNSeek.Core
             }
 
             heap.Clear();
+            reached = 0;
             cost[start] = 0f;
             Push(start, goal);
             int nearest = start;
@@ -429,6 +593,7 @@ namespace HideNSeek.Core
                 }
 
                 closed[current] = true;
+                reached++;
                 float distance = Heuristic(current, goal);
                 if (distance < nearestDistance)
                 {
