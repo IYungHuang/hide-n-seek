@@ -22,6 +22,11 @@ namespace HideNSeek.EditorTools
         public float ShoulderBack;
         public float ShoulderBottom;
         public float ShoulderTop;
+        public float LegHalfWidth;
+        public float LegFront;
+        public float LegBack;
+        public float LegBottom;
+        public float LegTop;
     }
 
     /// <summary>
@@ -67,9 +72,10 @@ namespace HideNSeek.EditorTools
 
         private static void Append(StringBuilder text, string name, BodyMeasurement m)
         {
-            text.AppendFormat("{0}: TorsoHalfDepth = {1:F2}f, ArmReach = {2:F2}f, ShoulderHeight = {3:F2}f, ArmourHalfWidth = {4:F2}f, ArmourFront = {5:F2}f, ArmourBack = {6:F2}f, ArmourBottom = {7:F2}f, ArmourTop = {8:F2}f, ShoulderHalfWidth = {9:F2}f, ShoulderFront = {10:F2}f, ShoulderBack = {11:F2}f, ShoulderBottom = {12:F2}f, ShoulderTop = {13:F2}f\n",
+            text.AppendFormat("{0}: TorsoHalfDepth = {1:F2}f, ArmReach = {2:F2}f, ShoulderHeight = {3:F2}f, ArmourHalfWidth = {4:F2}f, ArmourFront = {5:F2}f, ArmourBack = {6:F2}f, ArmourBottom = {7:F2}f, ArmourTop = {8:F2}f, ShoulderHalfWidth = {9:F2}f, ShoulderFront = {10:F2}f, ShoulderBack = {11:F2}f, ShoulderBottom = {12:F2}f, ShoulderTop = {13:F2}f, LegHalfWidth = {14:F2}f, LegFront = {15:F2}f, LegBack = {16:F2}f, LegBottom = {17:F2}f, LegTop = {18:F2}f\n",
                 name, m.TorsoHalfDepth, m.ArmReach, m.ShoulderHeight, m.ArmourHalfWidth, m.ArmourFront, m.ArmourBack, m.ArmourBottom, m.ArmourTop,
-                m.ShoulderHalfWidth, m.ShoulderFront, m.ShoulderBack, m.ShoulderBottom, m.ShoulderTop);
+                m.ShoulderHalfWidth, m.ShoulderFront, m.ShoulderBack, m.ShoulderBottom, m.ShoulderTop,
+                m.LegHalfWidth, m.LegFront, m.LegBack, m.LegBottom, m.LegTop);
         }
 
         /// <summary>
@@ -138,6 +144,7 @@ namespace HideNSeek.EditorTools
                 result.TorsoHalfDepth = maxZ > minZ ? 0.5f * (maxZ - minZ) : 0f;
                 MeasureArmour(instance, animator, ref result);
                 MeasureShoulders(instance, animator, ref result);
+                MeasureLegs(instance, animator, ref result);
             }
             finally
             {
@@ -379,6 +386,103 @@ namespace HideNSeek.EditorTools
             result.ShoulderHalfWidth = Mathf.Max(right, left);
             result.ShoulderBottom = bottom;
             result.ShoulderTop = top;
+        }
+
+        /// <summary>
+        /// The lower-body block: the boots and greaves, rigid armour that is part of the body (the user's pick, 2026-11-02, "加下半身塊").
+        /// The legs stand straight under the hips, but the boots and greaves of the heavy onis reach far past the narrow stance the capsule
+        /// covers. The skin taken is every triangle whose three corners are skinned mostly (the bone with the largest weight) to a leg bone:
+        /// UpperLeg, LowerLeg, Foot or Toes of either side. Extents like <see cref="MeasureShoulders"/>: rays cast square onto the leg skin
+        /// from far outside, each keeping its first hit, 80th percentile. <b>LegBottom</b> is not the floor: a box down to the floor would
+        /// drag on it and block the step-up, so the block starts at <see cref="RigidCharacter.MaxStep"/> (the highest edge a body steps
+        /// onto; below that the feet stay the solver's). <b>LegTop</b>: the top of the leg skin from rays down from above (80th percentile).
+        /// <b>LegFront/Back/HalfWidth</b> are measured on the leg skin between LegBottom and LegTop (the rest pose has no stride swing).
+        /// </summary>
+        private static void MeasureLegs(GameObject instance, Animator animator, ref BodyMeasurement result)
+        {
+            var legs = new List<Transform>();
+            foreach (HumanBodyBones id in new[]
+            {
+                HumanBodyBones.LeftUpperLeg, HumanBodyBones.LeftLowerLeg, HumanBodyBones.LeftFoot, HumanBodyBones.LeftToes,
+                HumanBodyBones.RightUpperLeg, HumanBodyBones.RightLowerLeg, HumanBodyBones.RightFoot, HumanBodyBones.RightToes
+            })
+            {
+                Transform bone = animator.GetBoneTransform(id);
+                if (bone != null)
+                {
+                    legs.Add(bone);
+                }
+            }
+
+            if (legs.Count == 0)
+            {
+                return;
+            }
+
+            var triangles = new List<Vector3>();
+            var baked = new Mesh();
+            foreach (SkinnedMeshRenderer skin in instance.GetComponentsInChildren<SkinnedMeshRenderer>())
+            {
+                skin.BakeMesh(baked, true);
+                Vector3[] vertices = baked.vertices;
+                int[] indices = baked.triangles;
+                BoneWeight[] weights = skin.sharedMesh.boneWeights;
+                Transform[] bones = skin.bones;
+                Matrix4x4 toWorld = skin.transform.localToWorldMatrix;
+                var leg = new bool[vertices.Length];
+                for (int i = 0; i < vertices.Length; i++)
+                {
+                    BoneWeight w = weights[i];
+                    float best = w.weight0;
+                    int boneIndex = w.boneIndex0;
+                    if (w.weight1 > best) { best = w.weight1; boneIndex = w.boneIndex1; }
+                    if (w.weight2 > best) { best = w.weight2; boneIndex = w.boneIndex2; }
+                    if (w.weight3 > best) { best = w.weight3; boneIndex = w.boneIndex3; }
+                    leg[i] = legs.Contains(bones[boneIndex]);
+                }
+
+                for (int i = 0; i + 2 < indices.Length; i += 3)
+                {
+                    if (leg[indices[i]] && leg[indices[i + 1]] && leg[indices[i + 2]])
+                    {
+                        triangles.Add(toWorld.MultiplyPoint3x4(vertices[indices[i]]));
+                        triangles.Add(toWorld.MultiplyPoint3x4(vertices[indices[i + 1]]));
+                        triangles.Add(toWorld.MultiplyPoint3x4(vertices[indices[i + 2]]));
+                    }
+                }
+            }
+
+            Object.DestroyImmediate(baked);
+            if (triangles.Count == 0)
+            {
+                return;
+            }
+
+            Bounds bounds = new Bounds(triangles[0], Vector3.zero);
+            foreach (Vector3 corner in triangles)
+            {
+                bounds.Encapsulate(corner);
+            }
+
+            float reachX = Mathf.Max(Mathf.Abs(bounds.min.x), Mathf.Abs(bounds.max.x));
+            float zLow = bounds.min.z;
+            float zHigh = bounds.max.z;
+            float bottom = RigidCharacter.MaxStep;
+            float top = PlateDepth(triangles, 1, +1f, -reachX, reachX, zLow, zHigh);
+            if (top <= bottom)
+            {
+                return;
+            }
+
+            float front = PlateDepth(triangles, 2, +1f, -reachX, reachX, bottom, top);
+            float back = PlateDepth(triangles, 2, -1f, -reachX, reachX, bottom, top);
+            float right = PlateDepth(triangles, 0, +1f, bottom, top, Mathf.Min(zLow, -back), Mathf.Max(zHigh, front));
+            float left = PlateDepth(triangles, 0, -1f, bottom, top, Mathf.Min(zLow, -back), Mathf.Max(zHigh, front));
+            result.LegFront = front;
+            result.LegBack = back;
+            result.LegHalfWidth = Mathf.Max(right, left);
+            result.LegBottom = bottom;
+            result.LegTop = top;
         }
 
         /// <summary>

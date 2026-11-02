@@ -86,7 +86,49 @@ namespace HideNSeek.Tests.EditMode
                     float ahead = (float)System.Math.Cos(angle * System.Math.PI / 180.0);
                     float with = GrabGeometry.HoldDistance(oni, player, sideways, ahead);
                     float chestOnly = System.Math.Max(System.Math.Max(oni.ArmReach * GrabGeometry.ReachBend + player.TorsoHalfDepth, oni.Radius + player.Radius), GrabGeometry.ArmourClearance(oni, player.Radius, sideways, ahead));
-                    Assert.AreEqual(chestOnly, with, 1e-4f, oni.ShoulderHalfWidth + " m half width at " + angle + " degrees: the chest block or the reach already holds the target further than the pauldrons would");
+                    float chestAndLegs = System.Math.Max(chestOnly, GrabGeometry.LegClearance(oni, player, sideways, ahead));
+                    Assert.AreEqual(chestAndLegs, with, 1e-4f, oni.ShoulderHalfWidth + " m half width at " + angle + " degrees: the chest block, the reach or the lower body already holds the target further than the pauldrons would");
+                }
+            }
+        }
+
+        [Test]
+        public void TheLowerBodyBlockHoldsAFullHeightTargetOffAtTheFrontCorners()
+        {
+            // A box 0.8 wide each side, 0.3 deep each way, from 0.35 to 1.1 m, on an oni with a thin chest and short reach.
+            var oni = new BodySpec { ArmReach = 0.1f, Radius = 0.1f, LegHalfWidth = 0.8f, LegFront = 0.3f, LegBack = 0.3f, LegBottom = 0.35f, LegTop = 1.1f };
+            Assert.IsTrue(oni.HasLegs);
+            var target = new BodySpec { Radius = 0.3f, Height = 1.8f, TorsoHalfDepth = 0.1f };
+            Assert.AreEqual(1.1f, GrabGeometry.HoldDistance(oni, target, 1f, 0f), 1e-4f, "to the side: half width plus the full radius (the capsule is 0.3 wide at knee height)");
+            Assert.AreEqual(0.6f, GrabGeometry.HoldDistance(oni, target), 1e-4f, "straight ahead: front plus radius");
+            Assert.AreEqual(0f, GrabGeometry.LegClearance(oni, new BodySpec { Radius = 0.3f, Height = 0.3f }, 1f, 0f), "a target under the block's underside is not held off by it");
+        }
+
+        [Test]
+        public void TheMeasuredLowerBodyBlocksChangeTheHoldOnlyAtTheFrontCorners()
+        {
+            // Measured holds of a survivor, every 15 degrees from straight ahead to straight behind: what the lower body changes.
+            BodySpec player = BodySpec.Player();
+            foreach ((BodySpec oni, int angle, float expected) in new[]
+            {
+                (BodySpec.Oni(), 45, 1.043f), (BodySpec.Oni(), 60, 1.048f), (BodySpec.Breaker(), 45, 1.160f), (BodySpec.Breaker(), 60, 1.176f)
+            })
+            {
+                float sideways = (float)System.Math.Sin(angle * System.Math.PI / 180.0);
+                float ahead = (float)System.Math.Cos(angle * System.Math.PI / 180.0);
+                Assert.AreEqual(expected, GrabGeometry.HoldDistance(oni, player, sideways, ahead), 1e-3f, oni.Radius + " m oni at " + angle + " degrees");
+            }
+
+            // Straight ahead, to the side and straight behind the holds stay as they were (the existing hold tests cover those).
+            foreach (BodySpec oni in new[] { BodySpec.Oni(), BodySpec.Breaker() })
+            {
+                foreach (int angle in new[] { 0, 90, 180 })
+                {
+                    float sideways = (float)System.Math.Sin(angle * System.Math.PI / 180.0);
+                    float ahead = (float)System.Math.Cos(angle * System.Math.PI / 180.0);
+                    Assert.Less(GrabGeometry.LegClearance(oni, player, sideways, ahead), GrabGeometry.HoldDistance(oni, player, sideways, ahead) + 1e-4f);
+                    float chestAndReach = System.Math.Max(System.Math.Max(oni.ArmReach * GrabGeometry.ReachBend + player.TorsoHalfDepth, oni.Radius + player.Radius), GrabGeometry.ArmourClearance(oni, player.Radius, sideways, ahead));
+                    Assert.AreEqual(chestAndReach, GrabGeometry.HoldDistance(oni, player, sideways, ahead), 1e-4f, angle + " degrees is unchanged");
                 }
             }
         }

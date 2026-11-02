@@ -268,6 +268,41 @@ namespace HideNSeek
         /// <summary>The horizontal speed the body is carrying (y is 0); the legs, the floor and every contact change it.</summary>
         public Vector3 PlanarVelocity => new Vector3(planar.X, 0f, planar.Z);
 
+        /// <summary>The body's planar velocity in its own frame: x to its right, z ahead (m/s). The locomotion blend and the sight rule read this one.</summary>
+        public Vector3 LocalPlanarVelocity => transform.InverseTransformDirection(PlanarVelocity);
+
+        /// <summary>Whether the oni moves more sideways than forward (<see cref="OniLocomotion.IsSideStepping"/>).</summary>
+        public bool IsSideStepping
+        {
+            get
+            {
+                Vector3 local = LocalPlanarVelocity;
+                return OniLocomotion.IsSideStepping(local.x, local.z);
+            }
+        }
+
+        /// <summary>
+        /// The way the oni looks (flat, unit): its facing, or while it side-steps the way it travels (the user's pick,
+        /// 2026-11-02), but only above <see cref="HeavyOniCharacterView.StandingSpeed"/> (0.08 m/s, the user's pick, 2026-11-02): a body
+        /// that is all but still has no travel to look along and looks along its facing. The cone of sight
+        /// (<see cref="EvaluateSight(PlayerRig)"/>) and the floor fan use it; the eye stays at the head.
+        /// </summary>
+        public Vector3 SightDirection
+        {
+            get
+            {
+                Vector3 velocity = PlanarVelocity;
+                Vector3 facing = transform.forward;
+                facing.y = 0f;
+                if (IsSideStepping && velocity.magnitude > HeavyOniCharacterView.StandingSpeed)
+                {
+                    return velocity.normalized;
+                }
+
+                return facing.sqrMagnitude > 0f ? facing.normalized : Vector3.forward;
+            }
+        }
+
         /// <summary>The rigidbody (D-061): the body's mass, upright, moved by the legs' force and PhysX contacts.</summary>
         public Rigidbody Rigid { get; private set; }
 
@@ -292,10 +327,16 @@ namespace HideNSeek
         /// </summary>
         public BoxCollider Shoulders { get; private set; }
 
+        /// <summary>
+        /// The lower-body box (the boots and greaves, a third child box on the same rigid body): present only when the model's
+        /// lower-body block leaves the capsule (<see cref="BodySpec.HasLegs"/>). It starts at the highest step height, not the floor.
+        /// </summary>
+        public BoxCollider Legs { get; private set; }
+
         /// <summary>Changes whenever the set of this body's colliders does (armour or arms added or removed), so cached lists can be refreshed.</summary>
         public int ColliderVersion { get; private set; }
 
-        /// <summary>Every collider that is this body: the capsule, the chest armour, the shoulder plates and the arms.</summary>
+        /// <summary>Every collider that is this body: the capsule, the chest armour, the shoulder plates, the lower-body box and the arms.</summary>
         public System.Collections.Generic.IEnumerable<Collider> BodyColliders
         {
             get
@@ -309,6 +350,11 @@ namespace HideNSeek
                 if (Shoulders != null)
                 {
                     yield return Shoulders;
+                }
+
+                if (Legs != null)
+                {
+                    yield return Legs;
                 }
 
                 if (Hands != null)
@@ -410,6 +456,9 @@ namespace HideNSeek
 
         /// <summary>For tests: when set, the oni presses this velocity every frame instead of what its brain wants (it still drives, pushes and catches).</summary>
         public Vector3? ScriptedPress;
+
+        /// <summary>Test hook: with <see cref="ScriptedPress"/>, the facing to hold instead of the pressing direction (a sideways slide).</summary>
+        public Vector3? ScriptedFacing;
         private PostureState posture;
         private IRandom brainRandom;
         private readonly Dictionary<Room, RoomNavGrid> grids = new Dictionary<Room, RoomNavGrid>();
@@ -556,6 +605,25 @@ namespace HideNSeek
                 }
             }
 
+            bool booted = Body.HasLegs;
+            if (booted && Legs == null)
+            {
+                Legs = RigidCharacter.AddLegs(gameObject, Body, Capsule);
+                ColliderVersion++;
+            }
+            else if (!booted && Legs != null)
+            {
+                Legs.enabled = false;
+                Destroy(Legs.gameObject);
+                Legs = null;
+                ColliderVersion++;
+                if (Armour == null && Shoulders == null)
+                {
+                    Rigid.ResetCenterOfMass();
+                    Rigid.ResetInertiaTensor();
+                }
+            }
+
             if (Armour != null)
             {
                 Armour.sharedMaterial = Capsule.sharedMaterial;
@@ -568,7 +636,13 @@ namespace HideNSeek
                 RigidCharacter.SizeShoulders(Shoulders, Body, height, -height * 0.5f);
             }
 
-            if (Armour != null || Shoulders != null)
+            if (Legs != null)
+            {
+                Legs.sharedMaterial = Capsule.sharedMaterial;
+                RigidCharacter.SizeLegs(Legs, Body, height, -height * 0.5f);
+            }
+
+            if (Armour != null || Shoulders != null || Legs != null)
             {
                 RigidCharacter.KeepCapsuleMassProperties(Rigid, Capsule);
             }
@@ -843,8 +917,9 @@ namespace HideNSeek
                 pressing = ScriptedPress.Value;
                 if (pressing.sqrMagnitude > 0.01f)
                 {
-                    // It faces the way it presses, as it does on its own: the hands go out in front of it.
-                    transform.rotation = Quaternion.LookRotation(new Vector3(pressing.x, 0f, pressing.z), Vector3.up);
+                    // It faces the way it presses, as it does on its own: the hands go out in front of it (or where a test holds it).
+                    Vector3 face = ScriptedFacing ?? pressing;
+                    transform.rotation = Quaternion.LookRotation(new Vector3(face.x, 0f, face.z), Vector3.up);
                 }
             }
 
@@ -1050,7 +1125,7 @@ namespace HideNSeek
         {
             Vector3 eye = EyePosition;
             Vector3 head = target.Controller.SightPoint;
-            Vector3 facing = transform.forward;
+            Vector3 facing = SightDirection;
 
             if (SmokeCloud.IsObscured(eye, head))
             {
@@ -1345,7 +1420,7 @@ namespace HideNSeek
         {
             Vector3 eye = EyePosition;
             Vector3 at = ally.transform.position;
-            Vector3 facing = transform.forward;
+            Vector3 facing = SightDirection;
             if (!VisionCone.Contains(
                     eye.x, eye.z, facing.x, facing.z, at.x, at.z,
                     Tuning.VisionHalfAngleDegrees, Tuning.VisionRange))
@@ -1894,7 +1969,7 @@ namespace HideNSeek
             Planar force = BodyMotion.LegForce(planar, legWanted, Body, CurrentEffort, Time.fixedDeltaTime);
             Vector3 push = new Vector3(force.X, 0f, force.Z);
             Rigid.AddForce(push, ForceMode.Force);
-            RigidCharacter.StepUp(Rigid, Capsule, transform, legWanted, push, Time.fixedDeltaTime, Armour, Shoulders);
+            RigidCharacter.StepUp(Rigid, Capsule, transform, legWanted, push, Time.fixedDeltaTime, Armour, Shoulders, Legs);
         }
 
         /// <summary>A prop bolted down has no body of its own to report a hit; the character that ran into it does.</summary>

@@ -41,7 +41,32 @@ namespace HideNSeek.Core
                 distance = Math.Max(distance, ShoulderClearance(oni, target, sideways, ahead));
             }
 
+            if (oni.HasLegs)
+            {
+                distance = Math.Max(distance, LegClearance(oni, target, sideways, ahead));
+            }
+
             return distance;
+        }
+
+        /// <summary>
+        /// The least distance along (<paramref name="sideways"/>, <paramref name="ahead"/>) at which a target standing on the floor
+        /// clears the oni's lower-body block (boots and greaves). The block starts at <see cref="BodySpec.LegBottom"/> above the feet
+        /// and the target's capsule is a full-radius cylinder there (its rounded top is far above), so the circle that must clear it
+        /// is the full radius; a target shorter than the block's underside is not held off by it.
+        /// </summary>
+        public static float LegClearance(BodySpec oni, BodySpec target, float sideways, float ahead)
+        {
+            if (!oni.HasLegs || oni.LegBottom >= target.Height)
+            {
+                return 0f;
+            }
+
+            float cap = Math.Max(0f, target.Height - target.Radius);
+            float level = Math.Min(Math.Max(cap, oni.LegBottom), oni.LegTop);
+            float over = Math.Max(0f, level - cap);
+            float radius = (float)Math.Sqrt(Math.Max(0f, target.Radius * target.Radius - over * over));
+            return BlockClearance(oni.LegHalfWidth, oni.LegFront, oni.LegBack, radius, sideways, ahead);
         }
 
         /// <summary>

@@ -74,7 +74,7 @@ namespace HideNSeek.Tests
             Assert.IsFalse(shape.isTrigger, "the capsule is the oni's solid body (D-061)");
             Assert.AreEqual(0.45f, shape.radius * oni.transform.lossyScale.x, 0.001f);
             Assert.AreEqual(2.2f, shape.height * oni.transform.lossyScale.y, 0.001f);
-            Assert.AreEqual(3, oni.GetComponentsInChildren<Collider>(true).Length, "the capsule, the chest armour and the shoulder plates (the standard oni has no arms box)");
+            Assert.AreEqual(4, oni.GetComponentsInChildren<Collider>(true).Length, "the capsule, the chest armour, the shoulder plates and the lower-body box (the standard oni has no arms box)");
         }
 
         [UnityTest]

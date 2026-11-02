@@ -108,6 +108,33 @@ namespace HideNSeek.Core
         public float ShoulderTop;
 
         /// <summary>
+        /// The lower-body block (the boots and greaves, body like the chest armour and shoulder plates, the user's pick of 2026-11-02,
+        /// "加下半身塊") as a third box in the body's frame, measured by <c>BodyMeasure</c>: half its side-to-side width...
+        /// </summary>
+        public float LegHalfWidth;
+
+        /// <summary>...how far its front lies ahead of the body's vertical axis...</summary>
+        public float LegFront;
+
+        /// <summary>...how far its back lies behind the axis...</summary>
+        public float LegBack;
+
+        /// <summary>
+        /// ...and the heights of its underside and top above the feet while standing (scaled with posture, <see cref="Scale"/>).
+        /// The underside is the highest edge a body steps onto (0.35 m), not the floor: a box down to the floor would drag on it and
+        /// block the step-up; below it the feet stay the solver's.
+        /// </summary>
+        public float LegBottom;
+
+        public float LegTop;
+
+        /// <summary>
+        /// The measured lower-body block leaves the capsule (to a side, to the front or to the back). Only such a body gets a third
+        /// box for it; the survivor's and the Stalker's legs are inside their capsules.
+        /// </summary>
+        public bool HasLegs => LegTop > LegBottom && (LegHalfWidth > Radius || LegFront > Radius || LegBack > Radius);
+
+        /// <summary>
         /// The measured shoulder block leaves the capsule (to a side, to the front or to the back). Only such a body gets a second
         /// box for it; the survivor's and the Stalker's shoulders are inside their capsules.
         /// </summary>
@@ -120,7 +147,7 @@ namespace HideNSeek.Core
         public bool HasArmour => ArmourTop > ArmourBottom && (ArmourHalfWidth > Radius || ArmourFront > Radius || ArmourBack > Radius);
 
         /// <summary>
-        /// The furthest the armour (chest block and shoulder block) reaches from the body's axis in a straight line to a side, to
+        /// The furthest the armour (chest block, shoulder block and lower-body block) reaches from the body's axis in a straight line to a side, to
         /// the front or to the back; 0 without any.
         /// </summary>
         public float ArmourReach
@@ -128,7 +155,12 @@ namespace HideNSeek.Core
             get
             {
                 float reach = HasArmour ? Math.Max(ArmourHalfWidth, Math.Max(ArmourFront, ArmourBack)) : 0f;
-                return HasShoulders ? Math.Max(reach, Math.Max(ShoulderHalfWidth, Math.Max(ShoulderFront, ShoulderBack))) : reach;
+                if (HasShoulders)
+                {
+                    reach = Math.Max(reach, Math.Max(ShoulderHalfWidth, Math.Max(ShoulderFront, ShoulderBack)));
+                }
+
+                return HasLegs ? Math.Max(reach, Math.Max(LegHalfWidth, Math.Max(LegFront, LegBack))) : reach;
             }
         }
 
@@ -140,7 +172,7 @@ namespace HideNSeek.Core
 
         /// <summary>
         /// The half width this body needs to pass something spanning <paramref name="bottom"/> to <paramref name="top"/> above
-        /// the floor: the widest half width among the colliders (chest block, shoulder block) that block meets, otherwise the
+        /// the floor: the widest half width among the colliders (chest block, shoulder block, lower-body block) that block meets, otherwise the
         /// capsule's radius, and never less than the radius. A block meets a collider when its span overlaps the height the
         /// collider occupies in the body's posture: standing, or <paramref name="crouched"/> (the collider's height range scales
         /// with the crouch, its width does not). A body walks facing the way it goes, so the width across its travel is what a
@@ -160,6 +192,11 @@ namespace HideNSeek.Core
             if (HasShoulders && top > ShoulderBottom * scale && bottom < ShoulderTop * scale)
             {
                 width = Math.Max(width, ShoulderHalfWidth);
+            }
+
+            if (HasLegs && top > LegBottom * scale && bottom < LegTop * scale)
+            {
+                width = Math.Max(width, LegHalfWidth);
             }
 
             return width;
@@ -215,6 +252,11 @@ namespace HideNSeek.Core
             ShoulderBack = 0.15f,
             ShoulderBottom = 1.44f,
             ShoulderTop = 1.50f,
+            LegHalfWidth = 0.21f,
+            LegFront = 0.08f,
+            LegBack = 0.12f,
+            LegBottom = 0.35f,
+            LegTop = 0.75f,
             Radius = 0.35f,
             Height = 1.8f,
             EyeHeight = 1.65f,
@@ -245,6 +287,11 @@ namespace HideNSeek.Core
             ShoulderBack = 0.25f,
             ShoulderBottom = 1.69f,
             ShoulderTop = 1.84f,
+            LegHalfWidth = 0.57f,
+            LegFront = 0.43f,
+            LegBack = 0.20f,
+            LegBottom = 0.35f,
+            LegTop = 1.13f,
             Radius = 0.45f,
             Height = 2.2f,
             EyeHeight = 0.8f,
@@ -281,6 +328,11 @@ namespace HideNSeek.Core
             ShoulderBack = 0.29f,
             ShoulderBottom = 2.00f,
             ShoulderTop = 2.17f,
+            LegHalfWidth = 0.68f,
+            LegFront = 0.50f,
+            LegBack = 0.23f,
+            LegBottom = 0.35f,
+            LegTop = 1.34f,
             Radius = 0.48f,
             Height = 2.3f,
             EyeHeight = 0.85f,
@@ -320,6 +372,11 @@ namespace HideNSeek.Core
             ShoulderBack = 0.19f,
             ShoulderBottom = 1.38f,
             ShoulderTop = 1.46f,
+            LegHalfWidth = 0.24f,
+            LegFront = 0.19f,
+            LegBack = 0.10f,
+            LegBottom = 0.35f,
+            LegTop = 0.92f,
             Radius = 0.32f,
             Height = 1.75f,
             EyeHeight = 0.75f,

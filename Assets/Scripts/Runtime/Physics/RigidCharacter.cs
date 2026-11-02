@@ -128,6 +128,39 @@ namespace HideNSeek
             box.center = new Vector3(0f, bottomOffset + 0.5f * (low + high), 0.5f * (body.ShoulderFront - body.ShoulderBack));
         }
 
+        /// <summary>Name of the child object that carries the lower-body box.</summary>
+        public const string LegsName = "Legs";
+
+        /// <summary>
+        /// The boots and greaves (D-061, the user's pick of 2026-11-02, "加下半身塊": they are body): a third box child of
+        /// <paramref name="owner"/>, the same rigid body and the capsule's physics material, for a body whose measured lower-body
+        /// block leaves its capsule (<see cref="BodySpec.HasLegs"/>). Null for a body without.
+        /// </summary>
+        public static BoxCollider AddLegs(GameObject owner, BodySpec body, CapsuleCollider capsule)
+        {
+            if (!body.HasLegs)
+            {
+                return null;
+            }
+
+            GameObject legs = new GameObject(LegsName);
+            legs.transform.SetParent(owner.transform, false);
+            legs.layer = owner.layer;
+            BoxCollider box = legs.AddComponent<BoxCollider>();
+            box.sharedMaterial = capsule.sharedMaterial;
+            return box;
+        }
+
+        /// <summary>Sizes the lower-body box like <see cref="SizeShoulders"/>: measured standing heights scaled with the posture (its underside at <see cref="BodySpec.LegBottom"/>, the highest step, not the floor), front and back giving its depth and the offset of its centre.</summary>
+        public static void SizeLegs(BoxCollider box, BodySpec body, float height, float bottomOffset)
+        {
+            float scale = body.Scale(height);
+            float low = body.LegBottom * scale;
+            float high = body.LegTop * scale;
+            box.size = new Vector3(2f * body.LegHalfWidth, high - low, body.LegFront + body.LegBack);
+            box.center = new Vector3(0f, bottomOffset + 0.5f * (low + high), 0.5f * (body.LegFront - body.LegBack));
+        }
+
         /// <summary>
         /// Keeps the rigidbody's centre of mass and inertia those of the capsule alone, whatever colliders are added to it
         /// (the armour is plates on a body of <see cref="BodySpec.Mass"/>, not extra mass): the centre of mass is the capsule's
@@ -194,7 +227,7 @@ namespace HideNSeek
         /// stepped on; a crate or another character is pushed, not climbed. Needs room for the whole body over the edge.
         /// Returns the rise it asked for (0 when no step).
         /// </summary>
-        public static float StepUp(Rigidbody rigid, CapsuleCollider capsule, Transform owner, Planar wanted, Vector3 legForce, float dt, BoxCollider armour = null, BoxCollider shoulders = null)
+        public static float StepUp(Rigidbody rigid, CapsuleCollider capsule, Transform owner, Planar wanted, Vector3 legForce, float dt, BoxCollider armour = null, BoxCollider shoulders = null, BoxCollider legs = null)
         {
             float speed = (float)System.Math.Sqrt(wanted.X * wanted.X + wanted.Z * wanted.Z);
             if (rigid == null || rigid.isKinematic || speed < 0.05f)
@@ -268,8 +301,8 @@ namespace HideNSeek
                 }
             }
 
-            // The armour boxes ride on the body too: they need room over the edge as well, rising with the feet.
-            if (!RoomForBox(armour, rigid, feet, standAt, owner) || !RoomForBox(shoulders, rigid, feet, standAt, owner))
+            // The armour boxes (chest, shoulders, lower body) ride on the body too: they need room over the edge as well, rising with the feet.
+            if (!RoomForBox(armour, rigid, feet, standAt, owner) || !RoomForBox(shoulders, rigid, feet, standAt, owner) || !RoomForBox(legs, rigid, feet, standAt, owner))
             {
                 return 0f;
             }

@@ -63,11 +63,13 @@ namespace HideNSeek.Tests
             yield return PropArena(1, true);
             Vector3 middle = InSpawnRoom(0f, 0f);
             // A wall of fixed crates across the room with one gap, and a small crate standing in it: the only way through.
+            // The gap is 1.6 m (the crates beside it move out by 0.4 m): the standard oni's lower body (boots and greaves, 1.14 m across
+            // from 0.35 to 1.13 m) no longer fits the 1.2 m gap between two 1.2 m crates (D-061, "加下半身塊").
             for (int i = -5; i <= 5; i++)
             {
                 if (i != 0)
                 {
-                    GrayboxProps.Spawn(PropKind.Crate, new Vector3(middle.x, 0f, middle.z + i * 1.2f), false, map, null);
+                    GrayboxProps.Spawn(PropKind.Crate, new Vector3(middle.x, 0f, middle.z + i * 1.2f + Mathf.Sign(i) * 0.4f), false, map, null);
                 }
             }
 

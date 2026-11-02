@@ -142,6 +142,15 @@ namespace HideNSeek.Tests
                 return Region.Torso;
             }
 
+            /// <summary>The locomotion weights the view set on this frame (idle / walk / run / side right / side left) and the state's rate.</summary>
+            private string MixText()
+            {
+                HeavyOniCharacterView view = Oni.GetComponentInChildren<HeavyOniCharacterView>();
+                if (view == null) return "(no heavy view)";
+                OniLocomotion.Weights m = view.LastMix;
+                return $"[idle {m.Idle:F2} walk {m.Walk:F2} run {m.Run:F2} sideR {m.SideRight:F2} sideL {m.SideLeft:F2}] rate {OniLocomotion.PlaybackRate(view.LastLocal.x, view.LastLocal.y):F2}";
+            }
+
             private static float SegmentDistance(Vector3 p, Vector3 a, Vector3 b)
             {
                 Vector3 ab = b - a;
@@ -167,6 +176,29 @@ namespace HideNSeek.Tests
                 }
 
                 return best;
+            }
+
+            /// <summary>Which shape covers the point (colliders first, then limb capsules) and how far inside it is, for the report.</summary>
+            private string CoverText(Vector3 p)
+            {
+                string text = "";
+                foreach (Collider each in Oni.BodyColliders)
+                {
+                    if (each != null && each.enabled)
+                    {
+                        float d = Vector3.Distance(each.ClosestPoint(p), p);
+                        if (d < 0.001f) text += each.name + " ";
+                    }
+                }
+
+                int i = 0;
+                foreach ((Vector3 a, Vector3 b, float r) in limbCapsules)
+                {
+                    if (SegmentDistance(p, a, b) <= r) text += "limb" + i + "(r " + r.ToString("F2") + ") ";
+                    i++;
+                }
+
+                return text.Length == 0 ? "nothing" : text.Trim();
             }
 
             private void LateUpdate()
@@ -235,7 +267,7 @@ namespace HideNSeek.Tests
                                 tally.Raw = depth;
                                 tally.Excess = outside;
                                 Vector3 rel = Oni.transform.InverseTransformPoint(p);
-                                tally.Where = $"{bone.name} h={p.y:F2} local=({rel.x:F2},{rel.z:F2})";
+                                tally.Where = $"covered by {CoverText(p)}; {bone.name} h={p.y:F2} local=({rel.x:F2},{rel.z:F2}) body velocity (right {Oni.LocalPlanarVelocity.x:F2}, forward {Oni.LocalPlanarVelocity.z:F2}) weights {MixText()}";
                             }
 
                             if (depth - outside > tally.Unexplained)
@@ -296,7 +328,7 @@ namespace HideNSeek.Tests
             return half;
         }
 
-        private IEnumerator Run(OniArchetype kind, Walk walk, bool withoutThisChange = false)
+        private IEnumerator Run(OniArchetype kind, Walk walk, bool withoutThisChange = false, bool withoutLegs = false)
         {
             yield return MeshArena(kind);
             if (withoutThisChange)
@@ -304,6 +336,12 @@ namespace HideNSeek.Tests
                 // The state before the shoulder plates and the shoulder / hip turn existed, for the before / after numbers of the report.
                 if (oni.Shoulders != null) oni.Shoulders.enabled = false;
                 BodyPartSolver.PushUpperParts = false;
+            }
+
+            if (withoutLegs && oni.Legs != null)
+            {
+                // The state before the lower-body box, for the before / after numbers of the legs.
+                oni.Legs.enabled = false;
             }
 
             Vector3 along = Vector3.Cross(Vector3.up, toward).normalized;
@@ -369,7 +407,7 @@ namespace HideNSeek.Tests
                 Assert.Less(speedNow, 0.5f, kind + " " + walk + ": and is held there (" + speedNow.ToString("F2") + " m/s)");
             }
 
-            var report = new StringBuilder($"MESHCLEAR {(withoutThisChange ? "BEFORE" : "AFTER")} {kind} {walk} offset {offset:F2} (margin {margin:F2}) allowance {meter.Allowance:F3}:");
+            var report = new StringBuilder($"MESHCLEAR {(withoutLegs ? "BEFORELEGS" : withoutThisChange ? "BEFORE" : "AFTER")} {kind} {walk} offset {offset:F2} (margin {margin:F2}) allowance {meter.Allowance:F3}:");
             foreach (var entry in meter.Tallies.OrderBy(e => e.Key.Item1.ToString() + e.Key.Item2))
             {
                 report.Append($" [{entry.Key.Item1} vs {entry.Key.Item2}: n={entry.Value.Count} deepest {entry.Value.Raw:F3} (skin {entry.Value.Excess:F3} outside its shapes) unexplained max {entry.Value.Unexplained:F3} at {entry.Value.Where}]");
@@ -390,15 +428,19 @@ namespace HideNSeek.Tests
         }
 
         [UnityTest] public IEnumerator StandardWalksThroughADoorwayOffCentre() { yield return Run(OniArchetype.Standard, Walk.ThroughDoorway); }
-        [UnityTest, Ignore("Legs walking into a wall: the walk clips plant the feet wider than the body (Breaker up to 1.09 m off its axis); without the hip turn a thigh or shin ends up to 0.1 m inside. Awaiting the user: narrow the walk in Blender, or accept.")] public IEnumerator StandardWalksDiagonallyIntoAWall() { yield return Run(OniArchetype.Standard, Walk.DiagonalIntoWall); }
+        [UnityTest, Ignore("Accepted by the user 2026-11-02 (D-062, B-026): the collision boxes are measured at the 80th percentile of the skin, so the outer 20 % (thighs, boots, greaves) can sink 0.05-0.12 m into a wall or post; visible only in first person.")] public IEnumerator StandardWalksDiagonallyIntoAWall() { yield return Run(OniArchetype.Standard, Walk.DiagonalIntoWall); }
         [UnityTest] public IEnumerator StandardWalksHeadOnIntoAWall() { yield return Run(OniArchetype.Standard, Walk.HeadOnIntoWall); }
         [UnityTest] public IEnumerator StandardRunsThroughADoorwayOffCentre() { yield return Run(OniArchetype.Standard, Walk.RunThroughDoorway); }
-        [UnityTest]
+        [UnityTest, Ignore("Accepted by the user 2026-11-02 (D-062, B-026): the collision boxes are measured at the 80th percentile of the skin, so the outer 20 % (thighs, boots, greaves) can sink 0.05-0.12 m into a wall or post; visible only in first person.")]
         public IEnumerator BreakerWalksThroughADoorwayOffCentre() { yield return Run(OniArchetype.Breaker, Walk.ThroughDoorway); }
-        [UnityTest, Ignore("Legs walking into a wall: the walk clips plant the feet wider than the body (Breaker up to 1.09 m off its axis); without the hip turn a thigh or shin ends up to 0.1 m inside. Awaiting the user: narrow the walk in Blender, or accept.")] public IEnumerator BreakerWalksDiagonallyIntoAWall() { yield return Run(OniArchetype.Breaker, Walk.DiagonalIntoWall); }
-        [UnityTest, Ignore("Legs walking into a wall: the walk clips plant the feet wider than the body (Breaker up to 1.09 m off its axis); without the hip turn a thigh or shin ends up to 0.1 m inside. Awaiting the user: narrow the walk in Blender, or accept.")] public IEnumerator BreakerWalksHeadOnIntoAWall() { yield return Run(OniArchetype.Breaker, Walk.HeadOnIntoWall); }
+        [UnityTest, Ignore("Accepted by the user 2026-11-02 (D-062, B-026): the collision boxes are measured at the 80th percentile of the skin, so the outer 20 % (thighs, boots, greaves) can sink 0.05-0.12 m into a wall or post; visible only in first person.")] public IEnumerator BreakerWalksDiagonallyIntoAWall() { yield return Run(OniArchetype.Breaker, Walk.DiagonalIntoWall); }
+        [UnityTest, Ignore("Accepted by the user 2026-11-02 (D-062, B-026): the collision boxes are measured at the 80th percentile of the skin, so the outer 20 % (thighs, boots, greaves) can sink 0.05-0.12 m into a wall or post; visible only in first person.")] public IEnumerator BreakerWalksHeadOnIntoAWall() { yield return Run(OniArchetype.Breaker, Walk.HeadOnIntoWall); }
         [UnityTest]
         public IEnumerator BreakerRunsThroughADoorwayOffCentre() { yield return Run(OniArchetype.Breaker, Walk.RunThroughDoorway); }
+
+        // The same walks without the lower-body box: the "before" of the legs (not run with the suite).
+        [UnityTest, Explicit] public IEnumerator BeforeLegsStandard([Values(Walk.DiagonalIntoWall, Walk.HeadOnIntoWall)] Walk walk) { yield return Run(OniArchetype.Standard, walk, false, true); }
+        [UnityTest, Explicit] public IEnumerator BeforeLegsBreaker([Values(Walk.DiagonalIntoWall, Walk.HeadOnIntoWall)] Walk walk) { yield return Run(OniArchetype.Breaker, walk, false, true); }
 
         // The same walks without the shoulder plates and the upper-limb turn: the "before" of the report (not run with the suite).
         [UnityTest, Explicit] public IEnumerator BeforeStandard([Values(Walk.ThroughDoorway, Walk.DiagonalIntoWall, Walk.HeadOnIntoWall, Walk.RunThroughDoorway)] Walk walk) { yield return Run(OniArchetype.Standard, walk, true); }

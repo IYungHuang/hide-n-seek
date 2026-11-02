@@ -63,9 +63,7 @@ namespace HideNSeek
             }
 
             Vector3 eye = oni.EyePosition;
-            Vector3 forward = transform.forward;
-            forward.y = 0f;
-            forward.Normalize();
+            Vector3 forward = oni.SightDirection;
             float half = oni.Tuning.VisionHalfAngleDegrees;
 
             Color tint;

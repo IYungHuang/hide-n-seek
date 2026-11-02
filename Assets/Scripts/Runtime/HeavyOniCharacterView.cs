@@ -5,18 +5,25 @@ namespace HideNSeek
 {
     /// <summary>
     /// Visual presentation for the Heavy Armored Oni (Rustbound Juggernaut).
-    /// Drives the 3-state Locomotion BlendTree (Idle -> Walk -> Sprint), Attack, and Roar states from <see cref="ICharacterView.Apply(in CharacterPose, float)"/>.
+    /// Drives the Locomotion state (a direct blend whose weights come from <see cref="OniLocomotion.Mix"/>: the angle of the body's
+    /// travel against its facing gives the forward and the side-step share, its speed the amplitude), Attack and
+    /// Roar states from <see cref="ICharacterView.Apply(in CharacterPose, float)"/>. The legs play what the body does: the body's
+    /// real velocity in its own frame, in m/s divided by the model's scale.
     /// </summary>
     public sealed class HeavyOniCharacterView : MonoBehaviour, ICharacterView
     {
-        private static readonly int SpeedParamId = Animator.StringToHash("Speed");
+        private static readonly int IdleId = Animator.StringToHash(OniLocomotion.WeightIdle);
+        private static readonly int WalkId = Animator.StringToHash(OniLocomotion.WeightWalk);
+        private static readonly int RunId = Animator.StringToHash(OniLocomotion.WeightRun);
+        private static readonly int SideRightId = Animator.StringToHash(OniLocomotion.WeightSideRight);
+        private static readonly int SideLeftId = Animator.StringToHash(OniLocomotion.WeightSideLeft);
         private static readonly int AttackTriggerId = Animator.StringToHash("Attack");
         private static readonly int RoarTriggerId = Animator.StringToHash("Roar");
         private static readonly int RoarUpperTriggerId = Animator.StringToHash("RoarUpper");
         private static readonly int LocoRateId = Animator.StringToHash("LocoRate");
         private static readonly int RoarStateId = Animator.StringToHash("Roar");
 
-        /// <summary>Planar speed (m/s) below which the oni counts as standing: the locomotion's idle cut and the line between the whole-body and the upper-body roar.</summary>
+        /// <summary>Planar speed (m/s) below which the oni counts as standing: the line between the whole-body and the upper-body roar (the locomotion blend has no cut: it reads the velocity itself).</summary>
         public const float StandingSpeed = 0.08f;
 
         /// <summary>Seconds to fade the upper-body layer in or out.</summary>
@@ -29,6 +36,11 @@ namespace HideNSeek
         private OniController oni;
         private PoseMode lastPoseMode = PoseMode.Patrol;
         private float lastRoarTime = -999f;
+        private float modelScale = 1f;
+
+        /// <summary>The weights set on the last frame and the body velocity (right, forward, scale-1 m/s) they came from; for tests and diagnostics.</summary>
+        public OniLocomotion.Weights LastMix { get; private set; }
+        public Vector2 LastLocal { get; private set; }
 
         public void Setup(OniController controller)
         {
@@ -51,6 +63,7 @@ namespace HideNSeek
             if (controller != null)
             {
                 OniLook look = OniLooks.For(controller.Archetype);
+                modelScale = look.Scale;
                 Color tintColor = look.Tint;
                 if (!Mathf.Approximately(look.Scale, 1f))
                 {
@@ -132,6 +145,30 @@ namespace HideNSeek
             animator.SetLayerWeight(UpperLayer, weight);
         }
 
+        /// <summary>
+        /// The one speed multiplier of the locomotion state (<see cref="OniLocomotion.PlaybackRate"/>): 1 while a roar or an attack
+        /// is on or fading, so they keep their tempo.
+        /// </summary>
+        private float LocomotionRate(float right, float forward)
+        {
+            if (animator.IsInTransition(0) || !animator.GetCurrentAnimatorStateInfo(0).IsName("Locomotion"))
+            {
+                return 1f;
+            }
+
+            return OniLocomotion.PlaybackRate(right, forward);
+        }
+
+        /// <summary>Puts the clips' weights on the animator's direct blend (also used to pose a model by hand).</summary>
+        public static void SetWeights(Animator target, OniLocomotion.Weights mix)
+        {
+            target.SetFloat(IdleId, mix.Idle);
+            target.SetFloat(WalkId, mix.Walk);
+            target.SetFloat(RunId, mix.Run);
+            target.SetFloat(SideRightId, mix.SideRight);
+            target.SetFloat(SideLeftId, mix.SideLeft);
+        }
+
         public void Apply(in CharacterPose pose, float deltaTime)
         {
             if (animator == null)
@@ -141,35 +178,20 @@ namespace HideNSeek
 
             lastPoseMode = pose.Mode;
 
-            float currentSpeed = (oni != null) ? oni.PlanarVelocity.magnitude : (pose.Speed01 * 4.5f);
+            // The body's real velocity in its own frame (right, forward), in the units of a scale-1 model: the clips' feet move at
+            // their measured ground speeds (OniLocomotion), a model scaled by s moves its feet s times as fast.
+            Vector3 local = oni != null ? oni.transform.InverseTransformDirection(oni.PlanarVelocity) / modelScale : Vector3.zero;
+            OniLocomotion.Weights mix = OniLocomotion.Mix(local.x, local.z);
+            SetWeights(animator, mix);
+            LastMix = mix;
+            LastLocal = new Vector2(local.x, local.z);
 
-            // Map physical speed to BlendTree:
-            // 0.0 m/s = 0.0 (Breathing Idle)
-            // ~2.0 m/s = 0.45 (Mutant Walk)
-            // >= 4.0 m/s = 1.0 (Mutant Sprint)
-            float speedParam;
-            if (currentSpeed < StandingSpeed)
-            {
-                speedParam = 0.0f;
-            }
-            else
-            {
-                // Smooth ramp from Walk (0.45) at 1.5 m/s to Run (1.0) at 4.2 m/s
-                speedParam = Mathf.Clamp(Mathf.Lerp(0.40f, 1.0f, (currentSpeed - 1.2f) / 3.0f), 0.35f, 1.0f);
-            }
-            animator.SetFloat(SpeedParamId, speedParam);
-
-            // Stride cadence follows the body's speed (feet stay anchored) through the locomotion state's own multiplier, so the
-            // roar and the attack keep their tempo; standing, the breathing idle plays at 1x.
-            float rate = 1f;
-            if (currentSpeed > StandingSpeed)
-            {
-                float targetRate = Mathf.Lerp(currentSpeed / 1.8f, currentSpeed / 3.6f, (speedParam - 0.4f) / 0.6f);
-                rate = Mathf.Clamp(targetRate, 0.7f, 2.0f);
-            }
-
+            // Inside the clips' speeds the carried speed is the stride (rate 1); past a gait's natural speed the same clips play
+            // faster by the ratio of the body's speed to what the mix carries, which keeps the feet on the floor. On the locomotion
+            // state only (its speed multiplier), so the roar and the attack keep their tempo.
             animator.speed = 1f;
-            animator.SetFloat(LocoRateId, rate);
+            animator.SetFloat(LocoRateId, LocomotionRate(local.x, local.z));
+            float currentSpeed = oni != null ? oni.PlanarVelocity.magnitude : 0f;
             KeepRoarOffMovingFeet(currentSpeed, deltaTime);
         }
     }

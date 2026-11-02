@@ -221,11 +221,63 @@ namespace HideNSeek.Tests
         }
 
         [UnityTest]
+        public IEnumerator TheLegBoxIsTheMeasuredLowerBodyBlockFromTheHighestStepAndShrinksWithTheCrouch()
+        {
+            yield return Arena();
+            foreach (OniArchetype kind in new[] { OniArchetype.Standard, OniArchetype.Breaker })
+            {
+                oni.ApplyArchetype(kind);
+                BodySpec body = oni.Body;
+                BoxCollider box = oni.Legs;
+                Assert.IsTrue(body.HasLegs, kind + " lower body leaves the capsule (half width " + body.LegHalfWidth + " > " + body.Radius + ")");
+                Assert.IsNotNull(box, kind.ToString());
+                Assert.AreSame(oni.Rigid, box.attachedRigidbody, kind + ": the same rigid body");
+                Assert.AreSame(oni.Capsule.sharedMaterial, box.sharedMaterial, kind + ": the capsule's physics material");
+                CollectionAssert.Contains(new List<Collider>(oni.BodyColliders), box, kind + ": the leg box is one of the body's colliders");
+                Assert.AreEqual(2f * body.LegHalfWidth, box.size.x, 1e-4f, kind + " width");
+                Assert.AreEqual(body.LegFront + body.LegBack, box.size.z, 1e-4f, kind + " depth");
+                Assert.AreEqual(body.LegTop - body.LegBottom, box.size.y, 1e-4f, kind + " height");
+                float feet = oni.Capsule.center.y - oni.Capsule.height * 0.5f;
+                Assert.AreEqual(RigidCharacter.MaxStep, box.center.y - box.size.y * 0.5f - feet, 1e-4f, kind + " underside is the highest step, not the floor");
+                Assert.AreEqual(0.5f * (body.LegFront - body.LegBack), box.center.z, 1e-4f, kind + " centre along the facing");
+
+                float crouch = body.CrouchHeight;
+                float scale = body.Scale(crouch);
+                var probe = new GameObject("LegProbe").AddComponent<BoxCollider>();
+                RigidCharacter.SizeLegs(probe, body, crouch, -crouch * 0.5f);
+                Assert.AreEqual((body.LegTop - body.LegBottom) * scale, probe.size.y, 1e-4f, kind + " crouched height");
+                Assert.AreEqual(body.LegBottom * scale, probe.center.y - probe.size.y * 0.5f + crouch * 0.5f, 1e-4f, kind + " crouched underside above the feet");
+                Assert.AreEqual(2f * body.LegHalfWidth, probe.size.x, 1e-4f, kind + " width does not change");
+                Object.Destroy(probe.gameObject);
+                yield return null;
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator TheLegBoxComesAndGoesWithTheArchetypeAndTheColliderVersionSaysSo()
+        {
+            yield return Arena();
+            oni.ApplyArchetype(OniArchetype.Standard);
+            Assert.IsNotNull(oni.Legs);
+            int version = oni.ColliderVersion;
+            oni.ApplyArchetype(OniArchetype.Stalker);
+            Assert.IsNull(oni.Legs, "the Stalker's legs are inside its capsule");
+            Assert.AreNotEqual(version, oni.ColliderVersion);
+            yield return null;
+            Assert.IsNull(oni.transform.Find(RigidCharacter.LegsName), "no leg object under the body");
+            version = oni.ColliderVersion;
+            oni.ApplyArchetype(OniArchetype.Breaker);
+            Assert.IsNotNull(oni.Legs);
+            Assert.AreNotEqual(version, oni.ColliderVersion);
+        }
+
+        [UnityTest]
         public IEnumerator TheTwoBoxesLeaveTheBodysMassAndInertiaThoseOfItsCapsule()
         {
             yield return Arena();
             Assert.IsNotNull(oni.Armour);
             Assert.IsNotNull(oni.Shoulders);
+            Assert.IsNotNull(oni.Legs);
             Assert.AreEqual(oni.Body.Mass, oni.Rigid.mass, 1e-4f);
             Assert.AreEqual(oni.Capsule.center.y, oni.Rigid.centerOfMass.y, 1e-4f, "centre of mass stays the capsule's");
             Assert.AreEqual(0f, oni.Rigid.centerOfMass.z, 1e-4f, "not pulled behind by the plates");
