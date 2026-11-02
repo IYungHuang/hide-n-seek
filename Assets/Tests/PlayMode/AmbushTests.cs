@@ -75,7 +75,9 @@ namespace HideNSeek.Tests
 
             OniController holder = Holder();
             Assert.NotNull(holder, "an oni should have settled into an ambush");
-            Assert.GreaterOrEqual(Time.time - begun, 23f, "not before about 24 s of finding nothing");
+            // Each oni's clock starts at its share of the period (OniIntel.StaggeredStart), so the first ambush comes after the rest of it.
+            float after = holder.Intel.Tuning.AmbushAfterSeconds - holder.Intel.ClockStart;
+            Assert.GreaterOrEqual(Time.time - begun, after - 1f, "not before its own clock has run the 24 s of finding nothing");
 
             // Entering the room starts it; the oni may still have to walk to the spot beside the door.
             float walking = Time.time;
@@ -147,6 +149,17 @@ namespace HideNSeek.Tests
         }
 
         [UnityTest]
+        public IEnumerator TheOnisClocksAreSpreadOverTheAmbushPeriod()
+        {
+            yield return Setup();
+            Assert.AreEqual(2, onis.Length, "setup: two onis");
+            var starts = onis.Select(o => o.Intel.ClockStart).OrderBy(x => x).ToArray();
+            float period = onis[0].Intel.Tuning.AmbushAfterSeconds;
+            Assert.AreEqual(0f, starts[0], 1e-3f);
+            Assert.AreEqual(period * 0.5f, starts[1], 1e-3f, "half a period apart (the user's pick, 2026-11-03, 計時錯開)");
+        }
+
+        [UnityTest]
         [Timeout(300000)]
         public IEnumerator ResetRoundClearsBeliefHabitsAndAmbush()
         {
@@ -167,7 +180,7 @@ namespace HideNSeek.Tests
             }
 
             Assert.AreEqual(0f, intel.Habits.Frequency(new RoomId(2, 2), new RoomId(2, 1)));
-            Assert.AreEqual(0f, intel.SecondsSinceEvidence, 0.05f);
+            Assert.AreEqual(intel.ClockStart, intel.SecondsSinceEvidence, 0.05f, "the clock is back at this oni's start");
             foreach (OniController oni in onis)
             {
                 Assert.AreNotEqual(OniState.Ambush, oni.State);

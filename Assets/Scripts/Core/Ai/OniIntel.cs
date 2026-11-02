@@ -45,6 +45,16 @@ namespace HideNSeek.Core
 
         public float SecondsSinceEvidence { get; private set; }
 
+        /// <summary>
+        /// Where the no-evidence clock starts at a reset (0 for one oni). The onis of a floor are spread evenly over the ambush period
+        /// (<see cref="StaggeredStart"/>): with the same 24 s clock from the start every oni went to ambush together, set off together
+        /// and walked the same way, pushing into each other in doors (the user's pick, 2026-11-03, "計時錯開").
+        /// </summary>
+        public float ClockStart { get; set; }
+
+        /// <summary>The clock start of the <paramref name="index"/>-th of <paramref name="count"/> onis: the period split evenly.</summary>
+        public static float StaggeredStart(int index, int count, float period) => count <= 1 ? 0f : period * (index % count) / count;
+
         public OniIntel(IMapLayout layout, BeliefTuning tuning, IRandom random = null)
         {
             this.layout = layout;
@@ -66,7 +76,7 @@ namespace HideNSeek.Core
             lastEvidenceAt = 0f;
             ambusher = null;
             lastAmbusher = null;
-            SecondsSinceEvidence = 0f;
+            SecondsSinceEvidence = ClockStart;
         }
 
         /// <summary>Call once per tick for the whole group: time passes and the belief spreads.</summary>

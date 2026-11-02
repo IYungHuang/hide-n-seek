@@ -1858,6 +1858,22 @@ namespace HideNSeek
             return false;
         }
 
+        /// <summary>
+        /// Puts this oni's no-evidence clock at its share of the ambush period, the <paramref name="index"/>-th of
+        /// <paramref name="count"/> onis (<see cref="OniIntel.StaggeredStart"/>); kept across round resets.
+        /// </summary>
+        public void StaggerClock(int index, int count)
+        {
+            OniIntel own = Intel;
+            if (own == null)
+            {
+                return;
+            }
+
+            own.ClockStart = OniIntel.StaggeredStart(index, count, own.Tuning.AmbushAfterSeconds);
+            own.Reset();
+        }
+
         /// <summary>Where this oni would line up to go from its current room into <paramref name="next"/> (see <see cref="FreeApproach"/>); false when the axis is taken or there is no such room.</summary>
         public bool LineUpPoint(Room next, out Vector3 point)
         {

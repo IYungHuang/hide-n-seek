@@ -1507,6 +1507,7 @@ namespace HideNSeek
                 controller.Setup(
                     game.Players, roomMap, startRoom, SeededRandom.Derive(runSeed, (ulong)i),
                     null, i);
+                controller.StaggerClock(i, count);
                 if (ArchetypesEnabled)
                 {
                     OniArchetype archetype = (i % 2 == 0) ? OniArchetype.Breaker : OniArchetype.Stalker;

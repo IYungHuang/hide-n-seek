@@ -337,5 +337,19 @@ namespace HideNSeek.Tests
                 Assert.LessOrEqual(steps, 1, "oni in " + oni + " was sent to " + spot.Room);
             }
         }
+
+        [Test]
+        public void ClockStartsSpreadEvenlyAndAResetGoesBackToTheStart()
+        {
+            Assert.AreEqual(0f, OniIntel.StaggeredStart(0, 1, 24f));
+            Assert.AreEqual(0f, OniIntel.StaggeredStart(0, 2, 24f));
+            Assert.AreEqual(12f, OniIntel.StaggeredStart(1, 2, 24f), 1e-4f);
+            Assert.AreEqual(18f, OniIntel.StaggeredStart(3, 4, 24f), 1e-4f);
+            var intel = new OniIntel(new HoneycombLayout(4, 4), new BeliefTuning()) { ClockStart = 12f };
+            intel.Reset();
+            Assert.AreEqual(12f, intel.SecondsSinceEvidence, 1e-4f);
+            intel.ReportSeen(new RoomId(1, 1));
+            Assert.AreEqual(0f, intel.SecondsSinceEvidence, "evidence still starts it over");
+        }
     }
 }
