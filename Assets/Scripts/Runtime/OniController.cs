@@ -1648,16 +1648,29 @@ namespace HideNSeek
                 {
                     Vector3 door = (CurrentRoom.Center + nextStepRoom.Center) * 0.5f;
                     Vector3 axis = (nextStepRoom.Center - CurrentRoom.Center).normalized;
+                    DoorLane(connectingDoor, out float lane, out float approach, out float half);
+                    Vector3 rel = transform.position - door;
+                    rel.y = 0f;
+                    float along = Vector3.Dot(rel, axis);
+                    float side = Mathf.Abs(Vector3.Dot(rel, Vector3.Cross(Vector3.up, axis).normalized));
 
-                    Vector3 toDoor = transform.position - door;
-                    float dot = Vector3.Dot(toDoor, axis);
-                    float distToDoor = (new Vector2(toDoor.x, toDoor.z)).magnitude;
-
-                    if (distToDoor < 2.0f && dot < 0.75f)
+                    // Straight through when the line to the far side (a metre past the door) crosses the door's plane inside the lane,
+                    // or the body is already in the opening; otherwise first to the point in front of the door on its axis, as a person
+                    // walks up to a doorway. Heading for the next room's centre ran the body into the wall beside the door, and it slid
+                    // along it facing the wall (the user's pick, 2026-11-02, "改成先對準門口").
+                    float crossing = along < 0.75f ? side / (1f - along) : 0f;
+                    bool inOpening = along > -0.3f && side < half;
+                    if (along < 0.75f && (crossing <= lane || inOpening))
                     {
                         inDoorwayTransit = true;
                         doorwayMid = door;
                         doorwayAxis = axis;
+                    }
+                    else if (along < 0.75f)
+                    {
+                        inDoorwayTransit = false;
+                        target = door - axis * approach;
+                        target.y = transform.position.y;
                     }
                 }
             }
@@ -1666,7 +1679,7 @@ namespace HideNSeek
             {
                 Vector3 toDoor = transform.position - doorwayMid;
                 float dot = Vector3.Dot(toDoor, doorwayAxis);
-                if (dot >= 0.75f || dot < -2.2f)
+                if (dot >= 0.75f || dot < -6f)
                 {
                     inDoorwayTransit = false;
                 }
@@ -1691,6 +1704,21 @@ namespace HideNSeek
             }
 
             MoveToward(target, speed);
+        }
+
+        /// <summary>
+        /// The way through a doorway for this body: <paramref name="lane"/> = how far its centre may be off the door's axis and still pass
+        /// clear of the posts (half the opening less the body's widest half width, at least 5 cm); <paramref name="approach"/> = how far in
+        /// front of the door it lines up: a leaf length plus that half width, so a leaf swinging toward it clears it (the same distance as
+        /// the ambush spot); <paramref name="half"/> = half the opening.
+        /// </summary>
+        private void DoorLane(Door door, out float lane, out float approach, out float half)
+        {
+            float width = Body.ClearanceRadius(0f, Body.Height);
+            half = door != null && door.Definition != null ? door.Definition.OpeningWidth * 0.5f : 0.9f;
+            float leaf = door != null && door.LeafLength > 0f ? door.LeafLength : half;
+            lane = Mathf.Max(0.05f, half - width);
+            approach = leaf + width;
         }
 
         /// <summary>Wants to head for <paramref name="target"/> at <paramref name="speed"/>; <see cref="Drive"/> does the moving.</summary>

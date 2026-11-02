@@ -439,6 +439,40 @@ namespace HideNSeek.Tests
         public IEnumerator BreakerRunsThroughADoorwayOffCentre() { yield return Run(OniArchetype.Breaker, Walk.RunThroughDoorway); }
 
         // The same walks without the lower-body box: the "before" of the legs (not run with the suite).
+        /// <summary>Diagnostic: an oni pressing at <paramref name="degrees"/> into a wall while it walks along it; logs the motion and what the look plays.</summary>
+        [UnityTest, Explicit]
+        public IEnumerator DiagWallSlide([Values(OniArchetype.Standard, OniArchetype.Breaker)] OniArchetype kind, [Values(10f, 30f)] float degrees)
+        {
+            yield return MeshArena(kind);
+            Vector3 along = Vector3.Cross(Vector3.up, toward).normalized;
+            Vector3 mid = Flat(door.Midpoint);
+            float rad = degrees * Mathf.Deg2Rad;
+            Vector3 dir = (Mathf.Cos(rad) * along + Mathf.Sin(rad) * toward).normalized;
+            Vector3 start = mid - toward * 1.6f + along * 2.5f;
+            oni.ScriptedPress = Vector3.zero;
+            Place(start, dir);
+            oni.Rigid.linearVelocity = Vector3.zero;
+            yield return Seconds(0.3f);
+            Animator anim = oni.GetComponentInChildren<Animator>();
+            oni.ScriptedPress = dir * oni.PatrolSpeed;
+            float until = Time.time + 6f, next = 0f;
+            var log = new StringBuilder($"WALLDIAG {kind} {degrees} deg into the wall, press {oni.PatrolSpeed:F2}:");
+            while (Time.time < until)
+            {
+                yield return null;
+                if (Time.time < next) continue;
+                next = Time.time + 0.2f;
+                Vector3 v = Flat(oni.Rigid.linearVelocity);
+                Vector3 local = oni.transform.InverseTransformDirection(v);
+                float wall = Vector3.Dot(Flat(oni.PhysicalPosition) - mid, toward);
+                log.Append($"\n t {Time.time:F1} wallDist {-wall:F2} speed {v.magnitude:F2} local ({local.x:F2},{local.z:F2}) side {oni.IsSideStepping}" +
+                           $" W idle {anim.GetFloat("WIdle"):F2} walk {anim.GetFloat("WWalk"):F2} run {anim.GetFloat("WRun"):F2} sideR {anim.GetFloat("WSideRight"):F2} sideL {anim.GetFloat("WSideLeft"):F2} rate {anim.GetFloat("LocoRate"):F2}" +
+                           $" push {(anim.layerCount > 2 ? anim.GetLayerWeight(2) : -1f):F2} pushing {oni.IsPushingDoor} hands {(oni.Hands != null && oni.Hands.IsOut)}");
+            }
+
+            Debug.Log(log.ToString());
+        }
+
         [UnityTest, Explicit] public IEnumerator BeforeLegsStandard([Values(Walk.DiagonalIntoWall, Walk.HeadOnIntoWall)] Walk walk) { yield return Run(OniArchetype.Standard, walk, false, true); }
         [UnityTest, Explicit] public IEnumerator BeforeLegsBreaker([Values(Walk.DiagonalIntoWall, Walk.HeadOnIntoWall)] Walk walk) { yield return Run(OniArchetype.Breaker, walk, false, true); }
 
