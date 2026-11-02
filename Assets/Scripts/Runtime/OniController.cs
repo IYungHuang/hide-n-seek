@@ -1666,11 +1666,18 @@ namespace HideNSeek
                         doorwayMid = door;
                         doorwayAxis = axis;
                     }
-                    else if (along < 0.75f)
+                    else if (along < 0.75f && FreeApproach(door, axis, approach, out Vector3 lineUp))
                     {
                         inDoorwayTransit = false;
-                        target = door - axis * approach;
+                        target = lineUp;
                         target.y = transform.position.y;
+                    }
+                    else if (along < 0.75f)
+                    {
+                        // Nowhere on the axis to line up (a prop stands there): straight for the doorway as before.
+                        inDoorwayTransit = true;
+                        doorwayMid = door;
+                        doorwayAxis = axis;
                     }
                 }
             }
@@ -1704,6 +1711,60 @@ namespace HideNSeek
             }
 
             MoveToward(target, speed);
+        }
+
+        /// <summary>Where this oni would line up to go from its current room into <paramref name="next"/> (see <see cref="FreeApproach"/>); false when the axis is taken or there is no such room.</summary>
+        public bool LineUpPoint(Room next, out Vector3 point)
+        {
+            point = Vector3.zero;
+            if (CurrentRoom == null || next == null || next == CurrentRoom)
+            {
+                return false;
+            }
+
+            Door connecting = map != null ? map.GetDoorBetween(RoomMap.ToId(CurrentRoom), RoomMap.ToId(next)) : null;
+            Vector3 door = (CurrentRoom.Center + next.Center) * 0.5f;
+            Vector3 axis = (next.Center - CurrentRoom.Center).normalized;
+            DoorLane(connecting, out _, out float approach, out _);
+            return FreeApproach(door, axis, approach, out point);
+        }
+
+        /// <summary>
+        /// The point on the door's axis where this body lines up: <paramref name="approach"/> in front of the door, or, when a prop
+        /// (inflated by the body's clearance) takes that spot, the free point on the axis nearest to it, closer to the door or further
+        /// back (every 0.25 m, from 0.25 m in front of the door to 2.5 m past the approach). Closer than a leaf length is still fine to
+        /// push from: a pushed leaf swings away from the pusher. An approach point inside a block made the route planner leave the body
+        /// where it stood (no way to a blocked cell, so the waypoint was its own position): the Breaker stood still in front of the spawn
+        /// room's door, whose axis the cooling tower takes from 1.0 m in (the user's recording, 2026-11-02). False when the whole axis
+        /// is taken.
+        /// </summary>
+        private bool FreeApproach(Vector3 door, Vector3 axis, float approach, out Vector3 point)
+        {
+            RoomNavGrid grid = GridFor(CurrentRoom);
+            point = door - axis * approach;
+            if (grid == null)
+            {
+                return true;
+            }
+
+            const float step = 0.25f;
+            for (int k = 0; k <= 2 * Mathf.CeilToInt((approach + 2.5f) / step); k++)
+            {
+                float distance = approach + ((k & 1) == 0 ? 1f : -1f) * ((k + 1) / 2) * step;
+                if (distance < step || distance > approach + 2.5f)
+                {
+                    continue;
+                }
+
+                Vector3 candidate = door - axis * distance;
+                if (!grid.IsBlocked(candidate.x, candidate.z, !standingOnly))
+                {
+                    point = candidate;
+                    return true;
+                }
+            }
+
+            return false;
         }
 
         /// <summary>

@@ -170,6 +170,13 @@ namespace HideNSeek.Core
             return index >= 0 && costly[index];
         }
 
+        /// <summary>This body cannot stand here (a block, inflated by its clearance, is in the way; crouching allowed or not). Outside the grid is not blocked.</summary>
+        public bool IsBlocked(float x, float z, bool allowCrouch)
+        {
+            int index = IndexOf(x, z);
+            return index >= 0 && BlockedAt(index, allowCrouch);
+        }
+
         /// <summary>Free height over this point (positive infinity-like when nothing is overhead).</summary>
         public float ClearanceAt(float x, float z)
         {
