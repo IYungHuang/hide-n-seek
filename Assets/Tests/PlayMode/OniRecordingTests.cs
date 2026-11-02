@@ -56,7 +56,13 @@ namespace HideNSeek.Tests
             const int w = 1280, h = 720;
             var target = new RenderTexture(w, h, 24);
             var image = new Texture2D(w, h, TextureFormat.RGB24, false);
-            var timeline = new StringBuilder("t,room,state,next,x,z,speed,local_x,local_z,side_step,pushing_door,moved_3s\n");
+            var timeline = new StringBuilder("t,room,state,next,x,z,speed,local_x,local_z,side_step,pushing_door,moved_3s,in_transit,steer_x,steer_z,other,other_state,other_x,other_z,other_speed\n");
+            bool saveFrames = System.Environment.GetEnvironmentVariable("HIDENSEEK_NOFRAMES") != "1";
+            OniController other = null;
+            foreach (OniController each in game.Onis)
+            {
+                if (each != oni) other = each;
+            }
             Time.captureFramerate = Fps;
             int frames = Mathf.RoundToInt(Duration * Fps);
             Vector3 markPos = oni.PhysicalPosition;
@@ -64,6 +70,8 @@ namespace HideNSeek.Tests
             for (int f = 0; f < frames; f++)
             {
                 yield return null;
+                if (saveFrames)
+                {
                 camera.targetTexture = target;
                 camera.Render();
                 RenderTexture.active = target;
@@ -72,6 +80,8 @@ namespace HideNSeek.Tests
                 RenderTexture.active = null;
                 camera.targetTexture = null;
                 File.WriteAllBytes(Path.Combine(folder, $"f_{f:D5}.jpg"), image.EncodeToJPG(85));
+                }
+
                 if (Time.time - markTime >= 3f)
                 {
                     moved = Vector2.Distance(new Vector2(oni.PhysicalPosition.x, oni.PhysicalPosition.z), new Vector2(markPos.x, markPos.z));
@@ -79,15 +89,23 @@ namespace HideNSeek.Tests
                     markTime = Time.time;
                 }
 
-                if (f % Fps == 0)
+                if (f % (saveFrames ? Fps : Fps / 4) == 0)
                 {
                     Vector3 v = oni.Rigid.linearVelocity;
                     v.y = 0f;
                     Vector3 local = oni.transform.InverseTransformDirection(v);
-                    timeline.Append(string.Format(CultureInfo.InvariantCulture, "{0:F1},{1},{2},{3},{4:F2},{5:F2},{6:F2},{7:F2},{8:F2},{9},{10},{11:F2}\n",
+                    var flags = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
+                    bool transit = (bool)typeof(OniController).GetField("inDoorwayTransit", flags).GetValue(oni);
+                    Vector3 steer = (Vector3)typeof(OniController).GetField("steerPoint", flags).GetValue(oni);
+                    Vector3 ov = other != null ? other.Rigid.linearVelocity : Vector3.zero;
+                    ov.y = 0f;
+                    string otherPart = other != null
+                        ? string.Format(CultureInfo.InvariantCulture, "{0},{1},{2:F2},{3:F2},{4:F2}", other.Archetype, other.LastIntent.State, other.PhysicalPosition.x, other.PhysicalPosition.z, ov.magnitude)
+                        : "-,-,0,0,0";
+                    timeline.Append(string.Format(CultureInfo.InvariantCulture, "{0:F1},{1},{2},{3},{4:F2},{5:F2},{6:F2},{7:F2},{8:F2},{9},{10},{11:F2},{12},{13:F2},{14:F2},{15}\n",
                         Time.time - start, oni.CurrentRoom != null ? RoomMap.ToId(oni.CurrentRoom).ToString().Replace(",", " ") : "-",
                         oni.LastIntent.State, oni.LastIntent.NextRoom.ToString().Replace(",", " "), oni.PhysicalPosition.x, oni.PhysicalPosition.z,
-                        v.magnitude, local.x, local.z, oni.IsSideStepping ? 1 : 0, oni.IsPushingDoor ? 1 : 0, moved));
+                        v.magnitude, local.x, local.z, oni.IsSideStepping ? 1 : 0, oni.IsPushingDoor ? 1 : 0, moved, transit ? 1 : 0, steer.x, steer.z, otherPart));
                 }
             }
 

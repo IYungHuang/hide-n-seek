@@ -25,6 +25,12 @@ namespace HideNSeek
         /// <summary>How far short of a wall the camera stops (metres).</summary>
         public const float WallMargin = 0.05f;
 
+        /// <summary>Metres the camera keeps beyond the watched oni's widest reach before it rises over it instead of closing in.</summary>
+        public const float BodyMargin = 0.4f;
+
+        /// <summary>The pitch shown this frame: <see cref="Pitch"/>, or higher where walls would have put the camera inside the oni.</summary>
+        public float ShownPitch { get; private set; }
+
         private PlayerRig rig;
         private Camera observeCamera;
         private AudioListener ownListener;
@@ -352,8 +358,41 @@ namespace HideNSeek
             }
 
             Vector3 anchor = Anchor;
-            Quaternion look = Quaternion.Euler(Pitch, Yaw, 0f);
+            // Walls may pull the camera in. Short of the oni's own body it would end inside it (a screen of red armour), so the
+            // camera rises instead, over the oni's head, 5 degrees at a time, until the boom clears the body (or it is looking down
+            // from MaxPitch); the pitch the viewer chose is kept for when there is room again.
+            float clear = Mathf.Max(Target.Body.Radius, Target.Body.ArmourReach, Target.Body.ClearanceRadius(0f, float.MaxValue)) + ClearRadius + BodyMargin;
+            float pitch = Pitch;
+            Quaternion look = Quaternion.Euler(pitch, Yaw, 0f);
             Vector3 back = look * Vector3.back;
+            float allowed = Allowed(anchor, back);
+            float bestAllowed = allowed;
+            float bestPitch = pitch;
+            for (float p = Pitch + 5f; allowed < Mathf.Min(clear, Distance) && p <= MaxPitch + 1e-3f; p += 5f)
+            {
+                Vector3 b = Quaternion.Euler(p, Yaw, 0f) * Vector3.back;
+                allowed = Allowed(anchor, b);
+                if (allowed > bestAllowed)
+                {
+                    bestAllowed = allowed;
+                    bestPitch = p;
+                }
+            }
+
+            pitch = bestPitch;
+            allowed = bestAllowed;
+            look = Quaternion.Euler(pitch, Yaw, 0f);
+            back = look * Vector3.back;
+            ShownPitch = pitch;
+            ShownDistance = allowed;
+            Transform t = observeCamera.transform;
+            t.position = anchor + back * allowed;
+            t.rotation = look;
+        }
+
+        /// <summary>How far back along <paramref name="back"/> from the anchor the camera may stand before a wall (characters do not count).</summary>
+        private float Allowed(Vector3 anchor, Vector3 back)
+        {
             float allowed = Distance;
             int count = Physics.SphereCastNonAlloc(
                 anchor, ClearRadius, back, castHits, Distance, ~0, QueryTriggerInteraction.Ignore);
@@ -381,10 +420,7 @@ namespace HideNSeek
                 allowed = Mathf.Min(allowed, Mathf.Max(0f, hit.distance - WallMargin));
             }
 
-            ShownDistance = allowed;
-            Transform t = observeCamera.transform;
-            t.position = anchor + back * allowed;
-            t.rotation = look;
+            return allowed;
         }
 
         private static bool IsCharacter(Collider collider)

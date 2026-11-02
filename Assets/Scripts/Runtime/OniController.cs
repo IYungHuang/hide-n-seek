@@ -318,6 +318,9 @@ namespace HideNSeek
         /// <summary>Seconds the oni still counts as pushing a door after its hands leave the leaf: the player's (<c>PlayerController.IsPushingWithHands</c>), so a leaf swinging off the hands for a step does not make the pose flicker.</summary>
         public const float DoorPushLinger = 0.15f;
 
+        /// <summary>Seconds an oni pushing a door may stand nearly still before it counts as blocked and backs off (see Update).</summary>
+        public const float DoorPushStuckSeconds = 1.5f;
+
         /// <summary>
         /// The oni is pushing a door with its hands: they came out toward a leaf within their reach (it wants to go forward into it)
         /// in the last <see cref="DoorPushLinger"/> s. Rule state, not a bone (D-039): the look follows this.
@@ -915,7 +918,10 @@ namespace HideNSeek
                 if (isTryingToMove && isBlocked && !IsHolding && !IsScanning && !passageDriving && (!canSeePlayer || HasAllyBlocking()))
                 {
                     stuckSeconds += Time.deltaTime;
-                    if (stuckSeconds > 0.35f)
+                    // Pushing a door, the body slows while the leaves give way (about a second to swing a leaf fully open): only a door
+                    // that stays shut that long is a block. At 0.35 s the oni backed off in the middle of every slow push and tried again,
+                    // edging through a door bit by bit (the 3-minute recording, 2026-11-03).
+                    if (stuckSeconds > (IsPushingDoor ? DoorPushStuckSeconds : 0.35f))
                     {
                         stuckSeconds = 0f;
                         unstickTimer = 0.5f;
@@ -1648,6 +1654,15 @@ namespace HideNSeek
                 {
                     // Still going through the last door: the room it counts as being in flips at the door's plane, and lining up
                     // for the next door from there pulled it back through this one (it swung across the doorway, back and forth).
+                    // Not yet at the door's plane, it still gives way to an oni coming the other way further in.
+                    float progress = Vector3.Dot(transform.position - doorwayMid, doorwayAxis);
+                    if (progress < 0f && GiveWay(doorwayMid, doorwayAxis, progress, out OniController coming))
+                    {
+                        inDoorwayTransit = false;
+                        DoorLane(connectingDoor, out _, out float waitAt, out _);
+                        target = WaitSpot(doorwayMid, doorwayAxis, waitAt, coming);
+                        target.y = transform.position.y;
+                    }
                 }
                 else
                 {
@@ -1665,7 +1680,14 @@ namespace HideNSeek
                     // along it facing the wall (the user's pick, 2026-11-02, "改成先對準門口").
                     float crossing = along < 0.75f ? side / (1f - along) : 0f;
                     bool inOpening = along > -0.3f && side < half;
-                    if (along < 0.75f && (crossing <= lane || inOpening))
+                    if (along < 0f && GiveWay(door, axis, along, out OniController coming))
+                    {
+                        // Another oni has the doorway (coming the other way with the right of way, or ahead going the same way): wait (WaitSpot).
+                        inDoorwayTransit = false;
+                        target = WaitSpot(door, axis, approach, coming);
+                        target.y = transform.position.y;
+                    }
+                    else if (along < 0.75f && (crossing <= lane || inOpening))
                     {
                         inDoorwayTransit = true;
                         doorwayMid = door;
@@ -1753,6 +1775,88 @@ namespace HideNSeek
         }
 
         private bool SideFits(Room room, Room other) => NavBlocks.SideFits(map, GridFor(room), room, other, Body, !standingOnly);
+
+        /// <summary>
+        /// Where to wait for <paramref name="coming"/>. Coming the other way: beside the door's axis at the line-up distance, far enough to
+        /// the side that it walks past along the axis without touching (both bodies' widest half widths and 0.1 m), on whichever side the
+        /// floor is free; else the line-up point itself. Going the same way ahead: behind, out of the doorway (see the code).
+        /// </summary>
+        private Vector3 WaitSpot(Vector3 door, Vector3 axis, float approach, OniController coming)
+        {
+            if (coming != null && coming.GoingThrough(door, out Vector3 theirAxis, out _) && Vector3.Dot(theirAxis, axis) > 0.5f)
+            {
+                // Queueing behind one going the same way: wait where it is now, or as far back as its own half width and a hand clear
+                // of the doorway if it is closer than that.
+                float along = Vector3.Dot(transform.position - door, axis);
+                float back = Mathf.Max(-along, Body.ClearanceRadius(0f, float.MaxValue) + 0.3f);
+                Vector3 sideways = Vector3.Cross(Vector3.up, axis).normalized;
+                return door - axis * back + sideways * Vector3.Dot(transform.position - door, sideways);
+            }
+
+            float aside = Body.ClearanceRadius(0f, float.MaxValue) + (coming != null ? coming.Body.ClearanceRadius(0f, float.MaxValue) : Body.Radius) + 0.1f;
+            Vector3 across = Vector3.Cross(Vector3.up, axis).normalized;
+            RoomNavGrid grid = GridFor(CurrentRoom);
+            Vector3 front = door - axis * approach;
+            foreach (float sign in new[] { 1f, -1f })
+            {
+                Vector3 spot = front + across * (sign * aside);
+                if (grid == null || (!grid.IsBlocked(spot.x, spot.z, !standingOnly) && grid.InMainRegion(spot.x, spot.z, !standingOnly)))
+                {
+                    return spot;
+                }
+            }
+
+            return FreeApproach(door, axis, approach, out Vector3 lineUp) ? lineUp : front;
+        }
+
+        /// <summary>This oni is going through the door whose middle is <paramref name="mid"/>: along its axis of travel, how far past the middle (negative before it).</summary>
+        public bool GoingThrough(Vector3 mid, out Vector3 axis, out float progress)
+        {
+            axis = doorwayAxis;
+            progress = Vector3.Dot(transform.position - doorwayMid, doorwayAxis);
+            Vector3 d = doorwayMid - mid;
+            d.y = 0f;
+            return inDoorwayTransit && d.sqrMagnitude < 0.01f && progress < 0.75f;
+        }
+
+        /// <summary>Another oni is going through this door: the other way with the right of way (<see cref="DoorwayPriority"/>), or the same way further in.</summary>
+        private bool GiveWay(Vector3 mid, Vector3 axis, float progress) => GiveWay(mid, axis, progress, out _);
+
+        private bool GiveWay(Vector3 mid, Vector3 axis, float progress, out OniController coming)
+        {
+            coming = null;
+            GrayboxGame game = GrayboxGame.Instance;
+            if (game == null)
+            {
+                return false;
+            }
+
+            foreach (OniController other in game.Onis)
+            {
+                if (other == null || other == this || !other.isActiveAndEnabled)
+                {
+                    continue;
+                }
+
+                if (!other.GoingThrough(mid, out Vector3 theirAxis, out float theirs))
+                {
+                    continue;
+                }
+
+                float facing = Vector3.Dot(theirAxis, axis);
+                bool oncoming = facing < -0.5f && DoorwayPriority.Yields(progress, OniId, theirs, other.OniId);
+                // The same way and further in: a doorway takes one at a time, so this one queues behind (the two onis that walked
+                // together pushed into each other in the door, and the one knocked off the axis kept backing out to line up again).
+                bool ahead = facing > 0.5f && theirs > progress + DoorwayPriority.Tie;
+                if (oncoming || ahead)
+                {
+                    coming = other;
+                    return true;
+                }
+            }
+
+            return false;
+        }
 
         /// <summary>Where this oni would line up to go from its current room into <paramref name="next"/> (see <see cref="FreeApproach"/>); false when the axis is taken or there is no such room.</summary>
         public bool LineUpPoint(Room next, out Vector3 point)

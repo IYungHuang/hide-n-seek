@@ -232,6 +232,51 @@ namespace HideNSeek.Tests
         }
 
         [UnityTest]
+        public IEnumerator BackedAgainstAWallTheCameraRisesOverTheOniInsteadOfEnteringIt()
+        {
+            yield return Arena();
+            oni.enabled = false;
+            Vector3 centre = game.Map.Nearest(oni.transform.position).Center;
+            Vector3 chest = centre + Vector3.up;
+            RaycastHit wall = default;
+            Vector3 toWall = Vector3.zero;
+            float best = float.MaxValue;
+            for (int deg = 0; deg < 360; deg += 30)
+            {
+                Vector3 d = Quaternion.Euler(0f, deg, 0f) * Vector3.forward;
+                if (Physics.Raycast(chest, d, out RaycastHit hit, 30f, ~0, QueryTriggerInteraction.Ignore) &&
+                    hit.collider.gameObject.layer == GrayboxLayers.TallWall && hit.distance < best)
+                {
+                    best = hit.distance;
+                    wall = hit;
+                    toWall = d;
+                }
+            }
+
+            // The oni's back a hand's width off the wall: straight behind it there is no room for the camera outside its body.
+            float back = Mathf.Max(oni.Body.Radius, oni.Body.ArmourReach) + 0.1f;
+            Vector3 spot = wall.point - toWall * back;
+            oni.MoveTo(new Vector3(spot.x, oni.CurrentHeight * 0.5f, spot.z));
+            oni.transform.rotation = Quaternion.LookRotation(-toWall);
+            Physics.SyncTransforms();
+
+            rig.Observer.Cycle();
+            rig.Observer.Look(0f, 0f);
+            rig.Observer.Follow(true);
+            Vector3 cam = rig.Observer.Camera.transform.position;
+            Debug.Log($"[Observe] against the wall: shown pitch {rig.Observer.ShownPitch:F0} (chosen {rig.Observer.Pitch:F0}), distance {rig.Observer.ShownDistance:F2}");
+            Assert.Greater(rig.Observer.ShownPitch, rig.Observer.Pitch, "the camera rose");
+            foreach (Collider part in oni.GetComponentsInChildren<Collider>())
+            {
+                if (!part.enabled || part.isTrigger) continue;
+                Vector3 nearest = part.ClosestPoint(cam);
+                Assert.Greater(Vector3.Distance(nearest, cam), OniObserver.ClearRadius * 0.5f, "the camera is outside the oni's " + part.name);
+            }
+
+            Assert.Less(Vector3.Dot(cam - wall.point, toWall), 0f, "and on the room side of the wall");
+        }
+
+        [UnityTest]
         public IEnumerator MouseAndWheelMoveTheCameraWithinTheirLimits()
         {
             yield return Arena();
