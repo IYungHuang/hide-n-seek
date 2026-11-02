@@ -117,6 +117,22 @@ namespace HideNSeek.Tests.EditMode
         }
 
         [Test]
+        public void OnlyTheHeavyOnisPushDoorsWithTheirHandsAndTheHandsStandAheadOfTheBodyBlocks()
+        {
+            Assert.IsFalse(BodySpec.Player().PushesDoorsWithHands);
+            Assert.IsFalse(BodySpec.Stalker().PushesDoorsWithHands, "no push clip for the Stalker");
+            foreach (BodySpec oni in new[] { BodySpec.Oni(), BodySpec.Breaker() })
+            {
+                Assert.IsTrue(oni.PushesDoorsWithHands);
+                float front = PushHands.DoorFront(oni);
+                Assert.Greater(front, oni.ArmourFront, "the hands meet a door before the chest plate does");
+                Assert.Greater(front, oni.ShoulderFront);
+                Assert.Greater(front, oni.LegFront);
+                Assert.Less(2f * oni.Radius, 1.8f, "and are narrower than the doorway");
+            }
+        }
+
+        [Test]
         public void BodySpecsMatchTheirModels()
         {
             Matches("Player", BodySpec.Player(), AssetDatabase.LoadAssetAtPath<GameObject>(BodyMeasure.SurvivorPath), 1f);

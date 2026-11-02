@@ -69,9 +69,23 @@ namespace HideNSeek.Tests
         [Test]
         public void AWantedLookIsHeldWithinTheTotalRangeOfThePelvis()
         {
-            Assert.AreEqual(90f + 115f, HeadTurn.ClampToPelvis(90f, 90f + 130f), 1e-3f);
+            Assert.AreEqual(90f + 120f, HeadTurn.ClampToPelvis(90f, 90f + 130f), 1e-3f);
             Assert.AreEqual(10f + 60f, HeadTurn.ClampToPelvis(10f, 70f), 1e-3f);
-            Assert.AreEqual(-115f, HeadTurn.ClampToPelvis(0f, -150f), 1e-3f);
+            Assert.AreEqual(-120f, HeadTurn.ClampToPelvis(0f, -150f), 1e-3f);
+            Assert.AreEqual(-72f, HeadTurn.ClampToPelvis(0f, -150f, HeadTurn.RangeFor(0.4f)), 1e-3f, "a helmet on 0.4 of the head: trunk 40 + 0.4 x 80");
+        }
+
+        [Test]
+        public void AFaceOnPartOfTheHeadIsTurnedByTheTrunkMakingUpTheRest()
+        {
+            const float share = 0.4f;
+            HeadTurn.Share(36f, share, out float head, out float neck, out float trunk);
+            Assert.AreEqual(36f, trunk + share * (head + neck), 1e-3f, "the face (0.4 head, 0.6 chest) turns by the asked amount");
+            Assert.AreEqual(0.5f, trunk / HeadTurn.TrunkRange, 1e-4f, "half of the range asked for, half of every range used");
+            Assert.AreEqual(0.5f, (head + neck) / HeadTurn.CervicalRange, 1e-4f);
+            HeadTurn.Share(HeadTurn.RangeFor(share), share, out head, out neck, out trunk);
+            Assert.AreEqual(HeadTurn.TrunkRange, trunk, 1e-3f, "at the face's limit the trunk is at its stop");
+            Assert.AreEqual(HeadTurn.CervicalRange, head + neck, 1e-3f, "and so is the neck");
         }
 
         [Test]

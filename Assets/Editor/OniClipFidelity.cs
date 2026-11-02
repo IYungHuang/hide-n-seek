@@ -48,7 +48,7 @@ namespace HideNSeek.EditorTools
 
         public static readonly string[] Clips =
         {
-            "HeavyOni_Idle", "HeavyOni_Walk", "HeavyOni_Run", "HeavyOni_SideStep", "HeavyOni_Attack", "HeavyOni_Roar"
+            "HeavyOni_Idle", "HeavyOni_Walk", "HeavyOni_Run", "HeavyOni_SideStep", "HeavyOni_Attack", "HeavyOni_Roar", "HeavyOni_PushDoor"
         };
 
         /// <summary>How far each clip file's own shown pose (what an avatar built from the file takes as rest) is from the survivor's Mixamo rest, per bone.</summary>

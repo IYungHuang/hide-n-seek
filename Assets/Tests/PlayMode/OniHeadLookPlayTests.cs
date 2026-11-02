@@ -80,7 +80,16 @@ namespace HideNSeek.Tests
             }
         }
 
-        private float HeadVsSight() => Vector3.Angle(look.HeadForward, oni.SightDirection);
+        // The face against the sight as far round as the face can stand from the pelvis (HeadTurn.RangeFor: 72 degrees for the heavy
+        // oni's helmet, so a side step's quarter turn shows as 72).
+        private float HeadVsSight()
+        {
+            float pelvis = oni.transform.eulerAngles.y;
+            float sight = Mathf.Atan2(oni.SightDirection.x, oni.SightDirection.z) * Mathf.Rad2Deg;
+            float reachable = HeadTurn.ClampToPelvis(pelvis, sight, HeadTurn.RangeFor(look.FaceShareOfHead));
+            float face = Mathf.Atan2(look.FaceForward.x, look.FaceForward.z) * Mathf.Rad2Deg;
+            return Mathf.Abs(HeadTurn.DeltaAngle(face, reachable));
+        }
 
         [UnityTest]
         public IEnumerator AStandingHeavyOniLooksAlongItsFacing()
@@ -220,7 +229,7 @@ namespace HideNSeek.Tests
         }
 
         [UnityTest]
-        public IEnumerator TheHelmetShowsLessOfTheTurnThanTheHead()
+        public IEnumerator TheHelmetIsTurnedOntoTheSightByTheTrunkMakingUpTheRest()
         {
             yield return OniArena(OniArchetype.Standard);
             yield return Press(Right, 1f, 3f);
@@ -298,6 +307,8 @@ namespace HideNSeek.Tests
             skin.BakeMesh(baked, true);
             Vector3[] withLook = Positions(baked, skin, helmet);
             float headWith = Mathf.Atan2(look.HeadForward.x, look.HeadForward.z) * Mathf.Rad2Deg;
+            float faceWith = Mathf.Atan2(look.FaceForward.x, look.FaceForward.z) * Mathf.Rad2Deg;
+            float faceVsSight = HeadVsSight();
             Transform chest = System.Array.Find(animator.GetComponentsInChildren<Transform>(), b => b.name == "Chest");
             Transform spine = animator.GetBoneTransform(HumanBodyBones.Spine);
             Quaternion chestWith = chest.rotation;
@@ -306,6 +317,8 @@ namespace HideNSeek.Tests
             skin.BakeMesh(baked, true);
             Vector3[] plain = Positions(baked, skin, helmet);
             float headPlain = Mathf.Atan2(look.HeadForward.x, look.HeadForward.z) * Mathf.Rad2Deg;
+            float facePlain = Mathf.Atan2(look.FaceForward.x, look.FaceForward.z) * Mathf.Rad2Deg;
+            float faceTurn = HeadTurn.DeltaAngle(facePlain, faceWith);
 
             float headTurn = HeadTurn.DeltaAngle(headPlain, headWith);
             float helmetTurn = YawBetween(plain, withLook);
@@ -315,7 +328,10 @@ namespace HideNSeek.Tests
             Debug.Log($"[HeadLook] helmet: {helmet.Count} vertices; head bone turned {headTurn:F1} deg by the look, the helmet's vertices {helmetTurn:F1} deg ({helmetTurn / headTurn * 100f:F0} % of it)");
             Assert.Greater(Mathf.Abs(headTurn), 10f, "setup: the look turns the head");
             Assert.AreEqual(Mathf.Sign(headTurn), Mathf.Sign(helmetTurn), "the helmet turns the same way");
-            Assert.Less(Mathf.Abs(helmetTurn), Mathf.Abs(headTurn), "less than the head (it is 0.4 head, 0.6 chest)");
+            Debug.Log($"[HeadLook] face (0.4 head, 0.6 chest) turned {faceTurn:F1} deg by the look; helmet vertices {helmetTurn:F1}; face vs sight {faceVsSight:F1} deg (within the reachable)");
+            Assert.Less(Mathf.Abs(helmetTurn), Mathf.Abs(headTurn), "the head bone turns further than the helmet shows (0.4 head, 0.6 chest)");
+            Assert.AreEqual(faceTurn, helmetTurn, 0.15f * Mathf.Abs(faceTurn) + 1f, "the helmet's vertices turn as the face rule says");
+            Assert.Less(faceVsSight, Tolerance, "and the helmet looks along the sight as far round as it can (the trunk makes up the rest)");
         }
 
         private static void AddWeight(int index, float weight, Transform[] bones, Transform head, Transform chest, ref float onHead, ref float onChest)

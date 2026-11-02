@@ -26,8 +26,17 @@ namespace HideNSeek
         /// <summary>Planar speed (m/s) below which the oni counts as standing: the line between the whole-body and the upper-body roar (the locomotion blend has no cut: it reads the velocity itself).</summary>
         public const float StandingSpeed = 0.08f;
 
+        /// <summary>The helmet and mask follow this share of the head bone's turn, the rest the chest's (<c>HELMET_HEAD_SHARE</c> in <c>tools/rig_meshy_oni.py</c>; change both together). The head look aims the helmet with it.</summary>
+        public const float HelmetHeadShare = 0.4f;
+
         /// <summary>Seconds to fade the upper-body layer in or out.</summary>
         private const float UpperFadeSeconds = 0.15f;
+
+        /// <summary>Seconds the push layer takes to go out: the roar layer's exit transition (<c>CharacterPipeline.BuildUpperBodyRoar</c>, 0.20 s). It comes in over <see cref="UpperFadeSeconds"/>.</summary>
+        private const float PushFadeOutSeconds = 0.20f;
+
+        /// <summary>Index of the door push layer (<c>CharacterPipeline.BuildUpperBodyPush</c>), above the roar's; absent on an older controller.</summary>
+        public const int PushLayer = 2;
 
         /// <summary>Index of the upper-body layer (<c>CharacterPipeline.BuildUpperBodyRoar</c>); absent on an older controller.</summary>
         private const int UpperLayer = 1;
@@ -59,7 +68,7 @@ namespace HideNSeek
                 // The clips play in place; where the body goes is the physics' (the loops carry no baked travel, CharacterPipeline).
                 animator.applyRootMotion = false;
                 // The head follows where the rules say the oni looks (looks only, D-039).
-                OniHeadLook.Attach(animator, controller);
+                OniHeadLook.Attach(animator, controller, HelmetHeadShare);
             }
 
             if (controller != null)
@@ -120,6 +129,36 @@ namespace HideNSeek
         }
 
         private bool HasUpperLayer => animator.layerCount > UpperLayer;
+
+        private bool HasPushLayer => animator.layerCount > PushLayer;
+
+        /// <summary>Test hook: the oni shows the push pose whatever its hands do (to measure the pose on the model).</summary>
+        public bool ForcePush { get; set; }
+
+        /// <summary>The push layer's own fade (0 to 1), before the roar takes its share; what the layer's weight is without a roar.</summary>
+        public float PushFade { get; private set; }
+
+        /// <summary>
+        /// The relaxed hands-forward push pose is on the upper body while the oni pushes a door (<see cref="OniController.IsPushingDoor"/>,
+        /// rule state, never a bone) and a whole-body performance (attack, roar, grab, stun) is not playing; it fades in over
+        /// <see cref="UpperFadeSeconds"/> and out over <see cref="PushFadeOutSeconds"/> (the roar layer's own fade times). The roar on the upper layer
+        /// wins: the push layer's weight is its fade times what the roar leaves of 1, so at a full roar it is out.
+        /// </summary>
+        private void UpdatePushLayer(float deltaTime)
+        {
+            if (!HasPushLayer)
+            {
+                return;
+            }
+
+            bool performing = oni != null && (oni.IsGrabbing || oni.IsStunned);
+            bool base0 = animator.IsInTransition(0) || !animator.GetCurrentAnimatorStateInfo(0).IsName("Locomotion");
+            bool wanted = ForcePush || (oni != null && oni.IsPushingDoor && !performing && !base0);
+            float seconds = wanted ? UpperFadeSeconds : PushFadeOutSeconds;
+            PushFade = Mathf.MoveTowards(PushFade, wanted ? 1f : 0f, deltaTime / seconds);
+            float roar = HasUpperLayer ? animator.GetLayerWeight(UpperLayer) : 0f;
+            animator.SetLayerWeight(PushLayer, PushFade * (1f - roar));
+        }
 
         private float Speed => oni != null ? oni.PlanarVelocity.magnitude : 0f;
 
@@ -195,6 +234,7 @@ namespace HideNSeek
             animator.SetFloat(LocoRateId, LocomotionRate(local.x, local.z));
             float currentSpeed = oni != null ? oni.PlanarVelocity.magnitude : 0f;
             KeepRoarOffMovingFeet(currentSpeed, deltaTime);
+            UpdatePushLayer(deltaTime);
         }
     }
 }

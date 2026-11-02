@@ -8,10 +8,11 @@ namespace HideNSeek
     /// (the user's pick, 2026-11-02, "頭跟著視線轉"; D-039: looks only, nothing here is read by a rule, and the cone and the floor fan
     /// are not delayed by it). It writes bones after the Animator in LateUpdate (Unity's Humanoid look-at has a muscle-clamp and a
     /// body weight whose split cannot be stated in degrees, so the split of <see cref="HeadTurn"/> is applied directly).
-    /// Each frame: the wanted yaw (the sight, held within <see cref="HeadTurn.TotalRange"/> of the pelvis) is followed by a smoothed
-    /// look yaw at <see cref="HeadTurn.Step"/>'s human head speed; the head's own yaw after the clip is measured from the bone, and
+    /// Each frame: the wanted yaw (the sight, held within <see cref="HeadTurn.RangeFor"/> of the pelvis) is followed by a smoothed
+    /// look yaw at <see cref="HeadTurn.Step"/>'s human head speed; the face's own yaw after the clip is measured from the bones (the
+    /// head bone, or for a face skinned partly to the chest, <see cref="FaceShareOfHead"/> of the head and the rest of the chest), and
     /// the difference (times the weight) is shared out to the head, neck and spine bones as turns about the vertical, top of the
-    /// trunk first. The clip's own pitch and roll stay. Closed loop: the measure is taken after the Animator wrote, so nothing builds
+    /// trunk first, so the face, not the head bone inside it, ends on the sight (the trunk makes up what a helmet does not show). The clip's own pitch and roll stay. Closed loop: the measure is taken after the Animator wrote, so nothing builds
     /// up if the Animator does not rewrite a frame. While an authored performance plays (a roar, an attack, a crawl, a hold, a stun)
     /// the weight fades out (<see cref="HeadTurn.FadeOutSeconds"/>) and back (<see cref="HeadTurn.FadeInSeconds"/>) so the clip keeps its head.
     /// </summary>
@@ -26,7 +27,12 @@ namespace HideNSeek
         private readonly Transform[] trunk = new Transform[3];
         private int trunkCount;
         private Vector3 headForwardLocal = Vector3.forward;
+        private Transform chest;
+        private Vector3 chestForwardLocal = Vector3.forward;
         private bool started;
+
+        /// <summary>How much of the head bone's turn the face shows (the rest follows the top of the trunk): 1 for a plain head.</summary>
+        public float FaceShareOfHead { get; private set; } = 1f;
 
         /// <summary>The yaw (degrees, world) the head is being turned toward right now: the sight, delayed by the head's speed.</summary>
         public float LookYaw { get; private set; }
@@ -43,7 +49,7 @@ namespace HideNSeek
         /// <summary>The look-at is faded out by an authored performance (see the class text).</summary>
         public bool Authored { get; private set; }
 
-        public static OniHeadLook Attach(Animator animator, OniController oni)
+        public static OniHeadLook Attach(Animator animator, OniController oni, float faceShareOfHead = 1f)
         {
             if (animator == null)
             {
@@ -56,6 +62,7 @@ namespace HideNSeek
                 look = animator.gameObject.AddComponent<OniHeadLook>();
             }
 
+            look.FaceShareOfHead = Mathf.Clamp01(faceShareOfHead);
             look.Setup(animator, oni);
             return look;
         }
@@ -85,6 +92,14 @@ namespace HideNSeek
                 headForwardLocal = Quaternion.Inverse(head.rotation) * transform.forward;
             }
 
+            // The bone the neck hangs from is the one a face skinned partly to the chest follows (the heavy rig's Chest is not a
+            // humanoid bone: the avatar maps only its Spine, and the Chest rides on it).
+            chest = neck != null ? neck.parent : trunkCount > 0 ? trunk[trunkCount - 1] : null;
+            if (chest != null)
+            {
+                chestForwardLocal = Quaternion.Inverse(chest.rotation) * transform.forward;
+            }
+
             started = false;
         }
 
@@ -102,6 +117,30 @@ namespace HideNSeek
                 f.y = 0f;
                 return f.sqrMagnitude > 1e-6f ? f.normalized : transform.forward;
             }
+        }
+
+        /// <summary>The face's forward, flat and unit, in the world: <see cref="FaceShareOfHead"/> of the head's turn on the chest's.</summary>
+        public Vector3 FaceForward
+        {
+            get
+            {
+                float yaw = FaceYaw();
+                return new Vector3(Mathf.Sin(yaw * Mathf.Deg2Rad), 0f, Mathf.Cos(yaw * Mathf.Deg2Rad));
+            }
+        }
+
+        private float FaceYaw()
+        {
+            float headYaw = YawOf(HeadForward);
+            if (chest == null || FaceShareOfHead >= 1f)
+            {
+                return headYaw;
+            }
+
+            Vector3 c = chest.rotation * chestForwardLocal;
+            c.y = 0f;
+            float chestYaw = c.sqrMagnitude > 1e-6f ? YawOf(c.normalized) : headYaw;
+            return chestYaw + FaceShareOfHead * HeadTurn.DeltaAngle(chestYaw, headYaw);
         }
 
         private static float YawOf(Vector3 flat)
@@ -122,15 +161,8 @@ namespace HideNSeek
                 return true;
             }
 
-            for (int i = 1; i < animator.layerCount; i++)
-            {
-                if (animator.GetLayerWeight(i) > 0.001f)
-                {
-                    return true;
-                }
-            }
-
-            return false;
+            // The roar layer is an authored head performance; the door push layer is not (its mask has no head or neck, so the look keeps them).
+            return animator.layerCount > 1 && animator.GetLayerWeight(1) > 0.001f;
         }
 
         private void LateUpdate()
@@ -143,7 +175,8 @@ namespace HideNSeek
             float dt = Time.deltaTime;
             Vector3 sight = oni.SightDirection;
             float pelvisYaw = oni.transform.eulerAngles.y;
-            float wanted = HeadTurn.ClampToPelvis(pelvisYaw, YawOf(sight));
+            float range = HeadTurn.RangeFor(FaceShareOfHead);
+            float wanted = HeadTurn.ClampToPelvis(pelvisYaw, YawOf(sight), range);
             if (!started)
             {
                 LookYaw = wanted;
@@ -154,7 +187,7 @@ namespace HideNSeek
             LookYaw = HeadTurn.Step(LookYaw, wanted, dt);
             LastTurnSpeed = dt > 0f ? Mathf.Abs(HeadTurn.DeltaAngle(before, LookYaw)) / dt : 0f;
             // The delayed look is held within range of the pelvis as the body turns under it.
-            LookYaw = HeadTurn.ClampToPelvis(pelvisYaw, LookYaw);
+            LookYaw = HeadTurn.ClampToPelvis(pelvisYaw, LookYaw, range);
 
             Authored = Disabled || PerformanceOn();
             Weight = HeadTurn.FadeWeight(Weight, Authored, dt);
@@ -163,13 +196,13 @@ namespace HideNSeek
                 return;
             }
 
-            float turn = HeadTurn.DeltaAngle(YawOf(HeadForward), LookYaw) * Weight;
+            float turn = HeadTurn.DeltaAngle(FaceYaw(), LookYaw) * Weight;
             if (Mathf.Abs(turn) < 1e-3f)
             {
                 return;
             }
 
-            HeadTurn.Share(turn, out float headTurn, out float neckTurn, out float thoracicTurn);
+            HeadTurn.Share(turn, FaceShareOfHead, out float headTurn, out float neckTurn, out float thoracicTurn);
             // Top of the trunk first: a bone turned about its own origin carries every bone under it, so the turns add up.
             for (int i = 0; i < trunkCount; i++)
             {

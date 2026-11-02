@@ -129,6 +129,13 @@ namespace HideNSeek.Core
         public float LegTop;
 
         /// <summary>
+        /// The body has an authored door push pose (the user's pick, 2026-11-02: the heavy onis push doors with their hands, relaxed), so
+        /// its hands come out toward a door leaf before its chest meets it (<c>PushHands</c>). False for the survivor (it has no leaf-pushing
+        /// hands rule) and the Stalker (no push clip yet). Data, not read from a model.
+        /// </summary>
+        public bool PushesDoorsWithHands;
+
+        /// <summary>
         /// The measured lower-body block leaves the capsule (to a side, to the front or to the back). Only such a body gets a third
         /// box for it; the survivor's and the Stalker's legs are inside their capsules.
         /// </summary>
@@ -292,6 +299,7 @@ namespace HideNSeek.Core
             LegBack = 0.20f,
             LegBottom = 0.35f,
             LegTop = 1.13f,
+            PushesDoorsWithHands = true,
             Radius = 0.45f,
             Height = 2.2f,
             EyeHeight = 0.8f,
@@ -333,6 +341,7 @@ namespace HideNSeek.Core
             LegBack = 0.23f,
             LegBottom = 0.35f,
             LegTop = 1.34f,
+            PushesDoorsWithHands = true,
             Radius = 0.48f,
             Height = 2.3f,
             EyeHeight = 0.85f,

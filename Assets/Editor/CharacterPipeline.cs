@@ -291,7 +291,14 @@ namespace HideNSeek.EditorTools
         /// Walk 29 to 6, Run 48 to 30 degrees) but changes the leg poses so that thighs and shins end inside walls and door posts in
         /// <c>OniMeshClearancePlayTests</c> (6 of 16 fail), so it waits for the user's decision (D-062).
         /// </summary>
-        public static readonly string[] NeutralRestClips = { HideNSeek.Core.OniLocomotion.SideStepRightClip };
+        public static readonly string[] NeutralRestClips = { HideNSeek.Core.OniLocomotion.SideStepRightClip, PushDoorClip };
+
+        /// <summary>
+        /// Name of the relaxed door push pose (the user's pick, 2026-11-02): one static pose authored in Blender (upright torso with a
+        /// 4 degree spine lean, both hands about 0.48 m ahead of and 0.12 m below the shoulders on the 1.8 m Mixamo skeleton). Its first
+        /// frame is not a neutral rest, so it takes the neutral rest like the side step.
+        /// </summary>
+        public const string PushDoorClip = "HeavyOni_PushDoor";
 
         /// <summary>
         /// Gives a clip's avatar the rest its file's shown pose gives, the way Unity builds it from a skin-less file: the rotations of the avatar a
@@ -521,6 +528,7 @@ namespace HideNSeek.EditorTools
                 }
 
                 BuildUpperBodyRoar(controller, roarClip);
+                BuildUpperBodyPush(controller, LoadFirstClip($"{AnimDir}/{PushDoorClip}.fbx"));
                 EditorUtility.SetDirty(controller);
                 Debug.Log("[CharacterPipeline] Configured the direct Locomotion blend (idle, walk, run, side steps), Attack, and Roar states.");
             }
@@ -587,6 +595,53 @@ namespace HideNSeek.EditorTools
 
         /// <summary>Name of the heavy oni's upper-body layer (index 1).</summary>
         public const string UpperBodyLayer = "UpperBody";
+
+        /// <summary>Name of the heavy oni's door-push layer (index 2, above the roar's so it can be faded out while the roar plays).</summary>
+        public const string PushLayer = "PushDoor";
+
+        /// <summary>
+        /// The relaxed push pose on the spine, chest, arms and fingers only (the mask has no head, so the head look keeps its neck
+        /// and head, and no legs or root). The layer plays the one static pose all the time; <c>HeavyOniCharacterView</c> sets its weight
+        /// (up while the hands are on a door, down after).
+        /// </summary>
+        private static void BuildUpperBodyPush(AnimatorController controller, AnimationClip pushClip)
+        {
+            if (pushClip == null || controller.layers.Length < 2)
+            {
+                Debug.LogError("[CharacterPipeline] The door push clip is missing or the roar layer was not built (run Reimport Oni Clips).");
+                return;
+            }
+
+            string maskPath = $"{AnimDir}/HeavyOni_PushUpper.mask";
+            AvatarMask mask = AssetDatabase.LoadAssetAtPath<AvatarMask>(maskPath);
+            if (mask == null)
+            {
+                mask = new AvatarMask();
+                AssetDatabase.CreateAsset(mask, maskPath);
+            }
+
+            for (AvatarMaskBodyPart part = 0; part < AvatarMaskBodyPart.LastBodyPart; part++)
+            {
+                bool upper = part == AvatarMaskBodyPart.Body
+                             || part == AvatarMaskBodyPart.LeftArm || part == AvatarMaskBodyPart.RightArm
+                             || part == AvatarMaskBodyPart.LeftFingers || part == AvatarMaskBodyPart.RightFingers;
+                mask.SetHumanoidBodyPartActive(part, upper);
+            }
+
+            EditorUtility.SetDirty(mask);
+
+            controller.AddLayer(PushLayer);
+            AnimatorControllerLayer[] layers = controller.layers;
+            AnimatorControllerLayer layer = layers[2];
+            layer.avatarMask = mask;
+            layer.blendingMode = AnimatorLayerBlendingMode.Override;
+            layer.defaultWeight = 0f;
+            AnimatorState push = layer.stateMachine.AddState("Push");
+            push.motion = pushClip;
+            push.writeDefaultValues = false;
+            layer.stateMachine.defaultState = push;
+            controller.layers = layers;
+        }
 
         private static void EnsureFloatParameter(AnimatorController controller, string paramName, float value)
         {

@@ -11,6 +11,10 @@ namespace HideNSeek
     /// the capsule alone is the body. The box is as wide as the capsule, <see cref="Depth"/> deep and as thick as an arm,
     /// its front face one bent arm and a half torso out (<see cref="GrabGeometry.ReachBend"/>, the same reach a grab uses).
     /// Friction is the hand's on a prop (<see cref="StrengthSpec.HandFriction"/>).
+    /// A body with an authored door push pose (<see cref="BodySpec.PushesDoorsWithHands"/>, the heavy onis, the user's pick of 2026-11-02:
+    /// onis push doors with their hands) also puts its hands out toward a door leaf within their reach: the box then has the player's
+    /// arms geometry (front face at <see cref="DoorFront"/>, at the measured shoulder, as wide as the capsule, <see cref="Thickness"/> thick),
+    /// in front of any armour, so the leaf meets the hands before the chest.
     /// </summary>
     public sealed class PushHands : MonoBehaviour
     {
@@ -33,6 +37,21 @@ namespace HideNSeek
         /// </summary>
         public bool UsesArms = true;
 
+        /// <summary>Whether the hands come out for a movable prop (false for an armoured oni: its armour box is the chest, the hands are for doors only).</summary>
+        public bool ForProps = true;
+
+        /// <summary>Whether the hands come out toward a door leaf (the body has a measured push pose).</summary>
+        public bool ForDoors;
+
+        /// <summary>The hands are out because a door leaf is within their reach (the look and the layer follow this, never a bone).</summary>
+        public bool IsOutForDoor { get; private set; }
+
+        /// <summary>Game time (s) the hands were last out toward a door leaf.</summary>
+        public float LastOutForDoorTime { get; private set; } = -10f;
+
+        /// <summary>The body's current height (posture) and the offset of its feet from its origin: the measured hand heights scale with the posture.</summary>
+        private float bodyHeight;
+
         private BoxCollider box;
         private BodySpec spec;
         private IPhysicalBody body;
@@ -42,6 +61,18 @@ namespace HideNSeek
         public Collider Collider => box;
 
         public bool IsOut => box != null && box.enabled;
+
+        /// <summary>Gives the hands the body they belong to now (an oni changes archetype after the hands were attached).</summary>
+        public void SetBody(BodySpec body)
+        {
+            spec = body;
+        }
+
+        /// <summary>Tells the hands how tall the body is now (a crouch lowers them with it, like the measured blocks).</summary>
+        public void SetHeight(float height)
+        {
+            bodyHeight = height;
+        }
 
         /// <summary>Adds the hands to <paramref name="owner"/>: <paramref name="wantedVelocity"/> is where its legs want to go.</summary>
         public static PushHands Attach(GameObject owner, BodySpec spec, Func<Vector3> wantedVelocity)
@@ -90,7 +121,15 @@ namespace HideNSeek
             want.y = 0f;
             bool going = Vector3.Dot(want, forward) > 0.1f;
             bool handsOut = false;
-            if (going && NearestAhead(forward, out IPhysicalProp prop, out _))
+            IsOutForDoor = false;
+            if (ForDoors && going && DoorWithinReach(forward))
+            {
+                handsOut = true;
+                IsOutForDoor = true;
+                LastOutForDoorTime = Time.time;
+                SizeForDoor();
+            }
+            else if (ForProps && going && NearestAhead(forward, out IPhysicalProp prop, out _))
             {
                 float front = UsesArms ? spec.TorsoHalfDepth + spec.ArmReach * GrabGeometry.ReachBend : spec.TorsoHalfDepth;
                 // A door in the way is pushed by the door's own logic (the body leans on the leaf), not by the arms.
@@ -110,6 +149,46 @@ namespace HideNSeek
             {
                 box.enabled = handsOut;
             }
+        }
+
+        private static readonly Collider[] leafOverlaps = new Collider[16];
+
+        /// <summary>How far ahead of the body's axis the hands' front face is toward a door: the player's arms rule (a torso half depth and a bent arm, <see cref="GrabGeometry.ReachBend"/>), from the measured body.</summary>
+        public static float DoorFront(BodySpec spec) => spec.TorsoHalfDepth + spec.ArmReach * GrabGeometry.ReachBend;
+
+        /// <summary>
+        /// The hands' size toward a door: the arms box of a prop push (the capsule's width, <see cref="Thickness"/> thick, its front face
+        /// <see cref="DoorFront"/>), at the measured shoulder height scaled with the posture (<see cref="BodySpec.Scale"/>; the capsule is
+        /// centred on the body origin, so the feet are half the height down).
+        /// </summary>
+        private void SizeForDoor()
+        {
+            float height = bodyHeight > 0f ? bodyHeight : spec.Height;
+            float front = DoorFront(spec);
+            box.size = new Vector3(2f * spec.Radius, Thickness, Depth);
+            box.center = new Vector3(0f, -height * 0.5f + spec.ShoulderHeight * spec.Scale(height), front - Depth * 0.5f);
+        }
+
+        /// <summary>
+        /// A door leaf (on whichever layer it is: a jammed leaf moves to layer 0) inside the volume the hands sweep: from the body's
+        /// axis to the front of the hands, as wide as the capsule, at the shoulder's height.
+        /// </summary>
+        private bool DoorWithinReach(Vector3 forward)
+        {
+            float height = bodyHeight > 0f ? bodyHeight : spec.Height;
+            float front = DoorFront(spec);
+            Vector3 centre = transform.parent.position + Vector3.down * (height * 0.5f) + Vector3.up * (spec.ShoulderHeight * spec.Scale(height));
+            Vector3 half = new Vector3(spec.Radius, Thickness * 0.5f, front * 0.5f);
+            int count = Physics.OverlapBoxNonAlloc(centre + forward * (front * 0.5f), half, leafOverlaps, Quaternion.LookRotation(forward), ~0, QueryTriggerInteraction.Ignore);
+            for (int i = 0; i < count; i++)
+            {
+                if (leafOverlaps[i].name.StartsWith("Leaf") && leafOverlaps[i].GetComponentInParent<Door>() != null)
+                {
+                    return true;
+                }
+            }
+
+            return false;
         }
 
         private static readonly RaycastHit[] leafHits = new RaycastHit[8];

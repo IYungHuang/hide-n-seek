@@ -28,12 +28,18 @@ namespace HideNSeek.Core
     /// found no source in this session that states both figures together, the C1-C2 share in an upright CT study is 66 %, the
     /// classic CT figure about 50 %, so <see cref="HeadShareOfCervical"/> is 0.5, the neutral choice) and through the thoracic
     /// spine (<see cref="ThoracicRange"/> 35 degrees to each side: White and Panjabi's segment ranges, about 7 degrees in the upper,
-    /// 5 in the middle and 2-3 in the lowest segments, add up to roughly that; lumbar rotation, about 5 degrees, is left out). A
-    /// turn is shared by range: the cervical spine takes <see cref="CervicalRange"/> / (cervical + thoracic) of it, the
-    /// thoracic spine the rest, so every part works the same fraction of its own range (the neck is not run to its stop while the
-    /// trunk stands still). The head bone (C0-C2) takes <see cref="HeadShareOfCervical"/> of the cervical part, the neck bone the
-    /// other half; the thoracic part goes equally to the spine bones the rig has. The total the head can stand turned from the pelvis
-    /// is the sum of the two ranges (<see cref="TotalRange"/> 115 degrees); a wanted look further round is clamped to it.
+    /// 5 in the middle and 2-3 in the lowest segments, add up to roughly that) and the lumbar spine (<see cref="LumbarRange"/> 5
+    /// degrees, the same tables' 1-2 degrees per segment). Every part works the same fraction of its own range (the neck is not run
+    /// to its stop while the trunk stands still). The head bone (C0-C2) takes <see cref="HeadShareOfCervical"/> of the cervical
+    /// part, the neck bone the other half; the trunk part (<see cref="TrunkRange"/>) goes equally to the spine bones the rig has.
+    /// </para>
+    /// <para>
+    /// <b>The face, not the head bone, is aimed</b> (the user's pick, 2026-11-02, "頭轉角度不足的就用身體轉動去補償"). What a player
+    /// reads is the face; on a model whose face is skinned only partly to the head bone (the heavy oni's helmet and mask: 0.4 head,
+    /// 0.6 chest, <c>HELMET_HEAD_SHARE</c> in <c>tools/rig_meshy_oni.py</c>) the face turns by trunk + share * cervical, so the same
+    /// fraction of every range is asked for until the face itself is on the sight: f = turn / <see cref="RangeFor"/>(share). The
+    /// face can stand at most <see cref="RangeFor"/> from the pelvis (120 degrees for a face wholly on the head, 72 for the helmet);
+    /// a wanted look further round is clamped to it. A share of 1 is a plain head.
     /// </para>
     /// </summary>
     public static class HeadTurn
@@ -43,13 +49,28 @@ namespace HideNSeek.Core
         public const float ReferenceAmplitude = 90f;
         public const float CervicalRange = 80f;
         public const float ThoracicRange = 35f;
+        public const float LumbarRange = 5f;
         public const float HeadShareOfCervical = 0.5f;
+
+        /// <summary>The trunk's share of a turn: thoracic and lumbar spine.</summary>
+        public const float TrunkRange = ThoracicRange + LumbarRange;
 
         /// <summary>The slope of speed against remaining error (1/s): the largest jump starts at the peak.</summary>
         public const float Slope = (PeakSpeed - RestSpeed) / ReferenceAmplitude;
 
-        /// <summary>The most the head can be turned from the pelvis (cervical plus thoracic).</summary>
-        public const float TotalRange = CervicalRange + ThoracicRange;
+        /// <summary>The most a face wholly on the head bone can be turned from the pelvis (cervical plus trunk).</summary>
+        public const float TotalRange = CervicalRange + TrunkRange;
+
+        /// <summary>The most a face that follows <paramref name="faceShareOfHead"/> of the head bone (the rest on the top of the trunk) can be turned from the pelvis.</summary>
+        public static float RangeFor(float faceShareOfHead)
+        {
+            return TrunkRange + Clamp01(faceShareOfHead) * CervicalRange;
+        }
+
+        private static float Clamp01(float v)
+        {
+            return Math.Max(0f, Math.Min(1f, v));
+        }
 
         /// <summary>Seconds the look-at takes to fade out when an authored performance (roar, attack, hold) begins: the controller's own cross-fade into the roar (0.15 s).</summary>
         public const float FadeOutSeconds = 0.15f;
@@ -92,17 +113,34 @@ namespace HideNSeek.Core
         /// <summary>The wanted yaw held within <see cref="TotalRange"/> of the pelvis's yaw.</summary>
         public static float ClampToPelvis(float pelvisYaw, float wantedYaw)
         {
-            float off = DeltaAngle(pelvisYaw, wantedYaw);
-            return pelvisYaw + Math.Max(-TotalRange, Math.Min(TotalRange, off));
+            return ClampToPelvis(pelvisYaw, wantedYaw, TotalRange);
         }
 
-        /// <summary>The shares of a turn (degrees, same sign as <paramref name="turn"/>): the head bone, the neck bone and the thoracic spine as a whole.</summary>
-        public static void Share(float turn, out float head, out float neck, out float thoracic)
+        /// <summary>The wanted yaw held within <paramref name="range"/> degrees of the pelvis's yaw.</summary>
+        public static float ClampToPelvis(float pelvisYaw, float wantedYaw, float range)
         {
-            float cervical = turn * CervicalRange / TotalRange;
+            float off = DeltaAngle(pelvisYaw, wantedYaw);
+            return pelvisYaw + Math.Max(-range, Math.Min(range, off));
+        }
+
+        /// <summary>The shares of a turn of a face wholly on the head bone (degrees, same sign as <paramref name="turn"/>): the head bone, the neck bone and the trunk as a whole.</summary>
+        public static void Share(float turn, out float head, out float neck, out float trunk)
+        {
+            Share(turn, 1f, out head, out neck, out trunk);
+        }
+
+        /// <summary>
+        /// The shares that turn a face following <paramref name="faceShareOfHead"/> of the head bone by <paramref name="faceTurn"/>
+        /// (same fraction of every range): the head bone, the neck bone and the trunk as a whole. The head bone itself turns by
+        /// trunk + head + neck, more than the face when the share is below 1.
+        /// </summary>
+        public static void Share(float faceTurn, float faceShareOfHead, out float head, out float neck, out float trunk)
+        {
+            float fraction = faceTurn / RangeFor(faceShareOfHead);
+            float cervical = fraction * CervicalRange;
             head = cervical * HeadShareOfCervical;
             neck = cervical - head;
-            thoracic = turn - cervical;
+            trunk = fraction * TrunkRange;
         }
 
         /// <summary>Moves a weight toward 0 (an authored performance is on) or 1, at the fade times above.</summary>

@@ -315,6 +315,15 @@ namespace HideNSeek
         /// </summary>
         public PushHands Hands { get; private set; }
 
+        /// <summary>Seconds the oni still counts as pushing a door after its hands leave the leaf: the player's (<c>PlayerController.IsPushingWithHands</c>), so a leaf swinging off the hands for a step does not make the pose flicker.</summary>
+        public const float DoorPushLinger = 0.15f;
+
+        /// <summary>
+        /// The oni is pushing a door with its hands: they came out toward a leaf within their reach (it wants to go forward into it)
+        /// in the last <see cref="DoorPushLinger"/> s. Rule state, not a bone (D-039): the look follows this.
+        /// </summary>
+        public bool IsPushingDoor => Hands != null && Hands.ForDoors && Time.time - Hands.LastOutForDoorTime < DoorPushLinger;
+
         /// <summary>
         /// The chest armour box (a child of this body, same rigid body, measured from the model): present only when the
         /// model's chest block leaves the capsule (<see cref="BodySpec.HasArmour"/>).
@@ -572,18 +581,29 @@ namespace HideNSeek
                 ColliderVersion++;
             }
 
-            if (armoured && Hands != null)
+            // The arms box. An armoured oni's chest is its armour box, so it has no arms for props; but a body with a measured door push
+            // pose (BodySpec.PushesDoorsWithHands) has its hands for doors, whatever it wears.
+            bool wantsHands = !armoured || Body.PushesDoorsWithHands;
+            if (!wantsHands && Hands != null)
             {
                 Hands.Collider.enabled = false;
                 Destroy(Hands.gameObject);
                 Hands = null;
                 ColliderVersion++;
             }
-            else if (!armoured && Hands == null)
+            else if (wantsHands && Hands == null)
             {
                 Hands = PushHands.Attach(gameObject, Body, () => pressing);
                 Hands.UsesArms = false;
                 ColliderVersion++;
+            }
+
+            if (Hands != null)
+            {
+                Hands.SetBody(Body);
+                Hands.ForProps = !armoured;
+                Hands.ForDoors = Body.PushesDoorsWithHands;
+                Hands.SetHeight(height);
             }
 
             bool plated = Body.HasShoulders;

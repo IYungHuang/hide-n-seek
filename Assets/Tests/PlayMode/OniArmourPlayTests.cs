@@ -105,7 +105,9 @@ namespace HideNSeek.Tests
             Assert.AreEqual(0f, oni.Armour.sharedMaterial.dynamicFriction);
             Assert.AreEqual(oni.Body.Restitution, oni.Armour.sharedMaterial.bounciness, 1e-5f);
             Assert.AreEqual(oni.Body.Mass, oni.Rigid.mass, 1e-4f, "the mass is the body's, not the plates'");
-            Assert.IsNull(oni.Hands, "the armour is the chest; no separate arms box");
+            Assert.IsNotNull(oni.Hands, "the arms box is there for doors (the user's pick, 2026-11-02: onis push doors with their hands)");
+            Assert.IsFalse(oni.Hands.ForProps, "but the armour is the chest for a prop: the arms stay away from props");
+            Assert.IsFalse(oni.Hands.IsOut, "and away from a door that is not ahead");
             Assert.IsNotNull(oni.Shoulders, "and the pauldrons are a second box");
             Assert.AreSame(oni.Rigid, oni.Shoulders.attachedRigidbody, "on the same rigid body");
             Assert.AreSame(oni.Capsule.sharedMaterial, oni.Shoulders.sharedMaterial, "with the capsule's physics material");
@@ -294,6 +296,8 @@ namespace HideNSeek.Tests
             Assert.Less(body.ArmourHalfWidth, body.Radius, "measured half width");
             Assert.IsNull(oni.Armour, "so no armour collider");
             Assert.IsNotNull(oni.Hands, "and it keeps the barging arms box of an oni without armour");
+            Assert.IsTrue(oni.Hands.ForProps);
+            Assert.IsFalse(oni.Hands.ForDoors, "but no door hands: it has no push clip yet (BodySpec.PushesDoorsWithHands)");
             int colliders = 0;
             foreach (Collider each in oni.BodyColliders)
             {
@@ -308,7 +312,9 @@ namespace HideNSeek.Tests
             // And back to a heavy one: the armour comes back and the arms go.
             oni.ApplyArchetype(OniArchetype.Breaker);
             Assert.IsNotNull(oni.Armour);
-            Assert.IsNull(oni.Hands);
+            Assert.IsNotNull(oni.Hands, "the heavy one keeps its arms box, for doors only (the user's pick, 2026-11-02)");
+            Assert.IsFalse(oni.Hands.ForProps, "the armour is the chest for a prop");
+            Assert.IsTrue(oni.Hands.ForDoors);
         }
 
         // ---------------------------------------------------------------- walls and posts
@@ -412,6 +418,9 @@ namespace HideNSeek.Tests
         {
             yield return Arena();
             oni.ApplyArchetype(kind);
+            // This is about the armour: the hands that come out toward a leaf (the post stands beside one) have their own tests
+            // (OniPushDoorPlayTests) and would meet the post first.
+            oni.Hands.ForDoors = false;
             var posts = new List<BoxCollider>();
             foreach (BoxCollider box in Object.FindObjectsOfType<BoxCollider>())
             {
@@ -635,6 +644,9 @@ namespace HideNSeek.Tests
         {
             yield return Arena();
             oni.ApplyArchetype(kind);
+            // This is about the armour: the hands that come out toward a leaf (the post stands beside one) have their own tests
+            // (OniPushDoorPlayTests) and would meet the post first.
+            oni.Hands.ForDoors = false;
             BodySpec body = oni.Body;
             List<BoxCollider> frame = FrameOf(door);
             Assert.GreaterOrEqual(frame.Count, 2);
