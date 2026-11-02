@@ -407,7 +407,7 @@ namespace HideNSeek
             }
 
             PlayerRig rig = other.GetComponentInParent<PlayerRig>();
-            if (rig == null || !rig.IsActive || rig.Inventory == null)
+            if (rig == null || !rig.IsInPlay || rig.Inventory == null)
             {
                 return;
             }

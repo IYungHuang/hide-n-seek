@@ -109,7 +109,7 @@ namespace HideNSeek
         {
             PlayerRig shover = LastShover;
             LastShover = null;
-            if (shover == null || !shover.IsActive || brain == null || map == null ||
+            if (shover == null || !shover.IsInPlay || brain == null || map == null ||
                 Time.time - LastShoveAt > Shove.RetargetWindowSeconds)
             {
                 return;
@@ -141,7 +141,7 @@ namespace HideNSeek
             for (int i = 0; i < players.Count; i++)
             {
                 PlayerRig rig = players[i];
-                if (rig == Holding || !rig.IsActive || (rig.Grab != null && rig.Grab.IsBusy) ||
+                if (rig == Holding || !rig.IsInPlay || (rig.Grab != null && rig.Grab.IsBusy) ||
                     (nextShoveAt.TryGetValue(rig.Id, out float readyAt) && Time.time < readyAt))
                 {
                     continue;
@@ -193,7 +193,7 @@ namespace HideNSeek
             for (int i = 0; i < players.Count; i++)
             {
                 PlayerRig rig = players[i];
-                if (rig == null || !rig.IsActive || rig.Controller == null)
+                if (rig == null || !rig.IsInPlay || rig.Controller == null)
                 {
                     continue;
                 }
@@ -995,7 +995,7 @@ namespace HideNSeek
                 canSeePlayer = false;
                 for (int i = 0; i < players.Count; i++)
                 {
-                    seen[i] = players[i].IsActive && EvaluateSight(players[i]);
+                    seen[i] = players[i].IsInPlay && EvaluateSight(players[i]);
                     canSeePlayer |= seen[i];
                 }
             }
@@ -1005,7 +1005,7 @@ namespace HideNSeek
             for (int i = 0; i < players.Count; i++)
             {
                 PlayerRig rig = players[i];
-                if (!rig.IsActive)
+                if (!rig.IsInPlay)
                 {
                     continue;
                 }
@@ -1111,7 +1111,7 @@ namespace HideNSeek
         {
             foreach (PlayerRig rig in players)
             {
-                if (rig.IsActive)
+                if (rig.IsInPlay)
                 {
                     return EvaluateSight(rig);
                 }
@@ -1999,7 +1999,7 @@ namespace HideNSeek
             float nearestDistance = float.MaxValue;
             foreach (PlayerRig rig in players)
             {
-                if (!rig.IsActive)
+                if (!rig.IsInPlay)
                 {
                     continue;
                 }
@@ -2067,7 +2067,7 @@ namespace HideNSeek
             foreach (PlayerRig rig in players)
             {
                 // A held or knocked-down player is already someone's; nobody else can take them.
-                if (!rig.IsActive || (rig.Grab != null && rig.Grab.IsBusy))
+                if (!rig.IsInPlay || (rig.Grab != null && rig.Grab.IsBusy))
                 {
                     continue;
                 }

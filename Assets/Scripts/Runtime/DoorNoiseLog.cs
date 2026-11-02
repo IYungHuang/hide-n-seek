@@ -55,6 +55,12 @@ namespace HideNSeek
                     continue;
                 }
 
+                // A player watching through the observe camera is out of play: a door they pushed just before is not evidence either.
+                if (entry.Source is PlayerController watcher && watcher.Rig != null && watcher.Rig.Observing)
+                {
+                    continue;
+                }
+
                 // Onis opening doors is not evidence of the player; only the player's doors are worth investigating.
                 if (entry.Source is OniController)
                 {

@@ -328,7 +328,7 @@ namespace HideNSeek
             float closestDist = float.MaxValue;
             foreach (PlayerRig rig in GrayboxGame.Instance.Players)
             {
-                if (rig == null || !rig.IsActive) continue;
+                if (rig == null || !rig.IsInPlay) continue;
                 float d = Vector3.Distance(transform.position, rig.transform.position);
                 if (d < closestDist)
                 {

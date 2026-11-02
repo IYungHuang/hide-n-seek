@@ -62,6 +62,56 @@ namespace HideNSeek
         public PlayerStatus Status { get; private set; }
         public bool IsActive => Status == PlayerStatus.Alive;
 
+        /// <summary>
+        /// Watching an oni through the observe camera (development tool, one player). The player is still in the round but out of play:
+        /// frozen, off the doors, no collider, not a target for any oni, no room pressure or damage (see <see cref="OniObserver"/>).
+        /// </summary>
+        public bool Observing { get; private set; }
+
+        /// <summary>Alive and in the maze: what the onis, pickups, exits and doors react to. False while out, escaped or observing.</summary>
+        public bool IsInPlay => IsActive && !Observing;
+
+        private OniObserver observer;
+
+        /// <summary>The observe camera of this player (created on first use).</summary>
+        public OniObserver Observer => observer != null ? observer : (observer = GetComponent<OniObserver>() ?? gameObject.AddComponent<OniObserver>());
+
+        /// <summary>Takes the player out of play for the observe camera, or puts them back exactly where and how they were.</summary>
+        internal void SetObserving(bool on)
+        {
+            if (on == Observing || (on && !IsActive))
+            {
+                return;
+            }
+
+            Observing = on;
+            if (on)
+            {
+                ThrowAim.Cancel();
+                Grip.Release();
+                if (Peek != null)
+                {
+                    Peek.Tick(false);
+                }
+
+                Controller.Frozen = true;
+                Controller.SetBodyActive(false);
+                if (Map != null)
+                {
+                    Map.RemoveDoorBody(Controller);
+                }
+            }
+            else if (IsActive)
+            {
+                Controller.Frozen = false;
+                Controller.SetBodyActive(true);
+                if (Map != null)
+                {
+                    Map.AddDoorBody(Controller);
+                }
+            }
+        }
+
         private static readonly ImpactTuning PropImpact = new ImpactTuning();
         private static readonly DamageTuning PropDamage = new DamageTuning();
 
@@ -71,7 +121,7 @@ namespace HideNSeek
         /// </summary>
         public void TakeImpact(float momentum, Vector3 direction, string source)
         {
-            if (!IsActive || (Grab != null && Grab.IsBusy))
+            if (!IsInPlay || (Grab != null && Grab.IsBusy))
             {
                 return;
             }
@@ -113,6 +163,11 @@ namespace HideNSeek
             if (!IsActive)
             {
                 return;
+            }
+
+            if (Observing)
+            {
+                Observer.Stop();
             }
 
             Status = status;
@@ -277,6 +332,11 @@ namespace HideNSeek
 
         public void ResetForRound()
         {
+            if (Observing)
+            {
+                Observer.Stop();
+            }
+
             Status = PlayerStatus.Alive;
             ThrowAim.Cancel();
             Grip.Release();

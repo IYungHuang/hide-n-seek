@@ -181,6 +181,12 @@ namespace HideNSeek
                 return;
             }
 
+            // Watching an oni through the observe camera: the stay clock and the spikes' damage wait where they are.
+            if (rig != null && rig.Observing)
+            {
+                return;
+            }
+
             // During extraction holdout / lockpicking in the exit room, environmental floor spikes
             // are suppressed so the climax focuses purely on the encroaching onis.
             if (ExitGate.Instance != null &&

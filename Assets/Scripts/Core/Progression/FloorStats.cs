@@ -48,6 +48,17 @@ namespace HideNSeek.Core
 
         readonly HashSet<int> visitedRooms = new HashSet<int>();
 
+        /// <summary>Seconds a player spent watching the onis through the observe camera. Not part of <see cref="Seconds"/>; a floor with any is not a normal playtest floor.</summary>
+        public float ObservedSeconds { get; private set; }
+
+        public void TickObserved(float deltaTime)
+        {
+            if (deltaTime > 0f)
+            {
+                ObservedSeconds += deltaTime;
+            }
+        }
+
         public void Tick(float deltaTime)
         {
             if (deltaTime > 0f)
@@ -128,6 +139,7 @@ namespace HideNSeek.Core
             Shoves = 0;
             Outcome = FloorOutcome.None;
             Seconds = 0f;
+            ObservedSeconds = 0f;
             Chases = 0;
             SpikeHits = 0;
             ItemsCollected = 0;

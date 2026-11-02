@@ -119,7 +119,7 @@ namespace HideNSeek
         public bool Begin(OniController oni, float momentum)
         {
             PlayerRig player = Rig;
-            if (IsBusy || oni == null || player == null || !player.IsActive || oni.IsGrabbing || !CanBeGrabbed)
+            if (IsBusy || oni == null || player == null || !player.IsInPlay || oni.IsGrabbing || !CanBeGrabbed)
             {
                 return false;
             }

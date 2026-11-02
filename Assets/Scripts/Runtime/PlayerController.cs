@@ -238,7 +238,7 @@ namespace HideNSeek
             get
             {
                 PlayerRig owner = Rig;
-                return this != null && !Frozen && owner != null && owner.IsActive && (Grab == null || !Grab.IsBusy);
+                return this != null && !Frozen && owner != null && owner.IsInPlay && (Grab == null || !Grab.IsBusy);
             }
         }
 
@@ -255,7 +255,7 @@ namespace HideNSeek
             }
         }
 
-        private PlayerRig Rig => rig != null ? rig : (rig = GetComponent<PlayerRig>());
+        public PlayerRig Rig => rig != null ? rig : (rig = GetComponent<PlayerRig>());
 
         private void OnEnable() => PhysicalBodies.Register(this);
 

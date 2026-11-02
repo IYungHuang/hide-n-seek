@@ -37,7 +37,7 @@ namespace HideNSeek
         /// <summary>The single damage entry. Returns true when HP was removed.</summary>
         public bool Apply(DamageEvent damage)
         {
-            if (damage.Amount <= 0 || vitality.IsDown || IsInvulnerable || (rig != null && !rig.IsActive))
+            if (damage.Amount <= 0 || vitality.IsDown || IsInvulnerable || (rig != null && !rig.IsInPlay))
             {
                 return false;
             }

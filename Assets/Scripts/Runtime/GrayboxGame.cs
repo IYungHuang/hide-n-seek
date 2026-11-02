@@ -59,6 +59,23 @@ namespace HideNSeek
 
         /// <summary>What happened on the current floor; the intermission's debrief reads it.</summary>
         public FloorStats Stats { get; } = new FloorStats();
+
+        /// <summary>A player is watching the onis through the observe camera (development tool).</summary>
+        public bool AnyObserving
+        {
+            get
+            {
+                for (int i = 0; i < Players.Count; i++)
+                {
+                    if (Players[i] != null && Players[i].Observing)
+                    {
+                        return true;
+                    }
+                }
+
+                return false;
+            }
+        }
         public bool IsSimulationRunning => IsPlaying && !IsPaused && !RoundOver && !IsPreviewShowing;
 
         /// <summary>Who is still in the maze and how the round ended.</summary>
@@ -109,7 +126,15 @@ namespace HideNSeek
         {
             if (IsSimulationRunning)
             {
-                Stats.Tick(Time.deltaTime);
+                // Time spent watching onis through the observe camera is not play time: it has its own counter.
+                if (AnyObserving)
+                {
+                    Stats.TickObserved(Time.deltaTime);
+                }
+                else
+                {
+                    Stats.Tick(Time.deltaTime);
+                }
             }
 
             if (Flow.Phase == MatchPhase.Intermission)

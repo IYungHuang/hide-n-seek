@@ -1452,7 +1452,7 @@ namespace HideNSeek
             {
                 foreach (PlayerRig rig in GrayboxGame.Instance.Players)
                 {
-                    if (rig != null && rig.IsActive && rig.Controller != null)
+                    if (rig != null && rig.IsInPlay && rig.Controller != null)
                     {
                         float d = Vector3.Distance(rig.transform.position, Midpoint);
                         if (d < 2.5f && d < closestDist)
@@ -1663,7 +1663,7 @@ namespace HideNSeek
             {
                 foreach (PlayerRig rig in GrayboxGame.Instance.Players)
                 {
-                    if (rig != null && rig.IsActive && rig.Controller != null)
+                    if (rig != null && rig.IsInPlay && rig.Controller != null)
                     {
                         float d = Vector3.Distance(rig.transform.position, Midpoint);
                         if (d < 2.5f && d < closestDist)
