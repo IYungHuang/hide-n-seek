@@ -13,6 +13,8 @@ namespace HideNSeek
         private const float WallHeight = 4f;
         private const float WallThickness = 0.5f;
         private const float DoorWidth = 1.8f;
+        /// <summary>Thickness of a door post along the wall. Its inner face is the clear opening's edge (D-061 draft: the opening between the posts is <see cref="DoorWidth"/>, the posts stand outside it).</summary>
+        private const float DoorPostWidth = 0.25f;
         private int oniCount = 2;
         private const int FirstBodyLayer = GrayboxLayers.FirstBody;
         private const float MapWallHeight = 0.4f;
@@ -1050,8 +1052,9 @@ namespace HideNSeek
             }
             else
             {
-                // Normal doorway with bunker doorway frame and door leaves
-                float gapHalf = DoorWidth * 0.5f;
+                // Normal doorway with bunker doorway frame and door leaves. The clear opening is DoorWidth between the post faces,
+                // so the wall stops at the posts' outer faces.
+                float gapHalf = DoorWidth * 0.5f + DoorPostWidth;
 
                 GameObject leftSeg = BuildHexWallSegment(a, midpoint - direction * gapHalf, normal);
                 if (leftSeg != null)
@@ -1118,7 +1121,8 @@ namespace HideNSeek
         private void BuildHexDoorFrame(Vector3 midpoint, Vector3 direction, Vector3 normal)
         {
             Quaternion rotation = Quaternion.LookRotation(normal, Vector3.up);
-            float gapHalf = DoorWidth * 0.5f;
+            // Post centres: the inner face is at DoorWidth / 2 from the midpoint, the outer face one post thickness further.
+            float gapHalf = DoorWidth * 0.5f + DoorPostWidth * 0.5f;
 
             if (BunkerDoorFrameModel != null)
             {
@@ -1147,7 +1151,7 @@ namespace HideNSeek
             GameObject leftPost = CreateCube(
                 "DoorPost",
                 midpoint - direction * gapHalf + Vector3.up * (WallHeight * 0.5f),
-                new Vector3(0.25f, WallHeight, 0.75f),
+                new Vector3(DoorPostWidth, WallHeight, 0.75f),
                 doorMaterial,
                 mazeRoot
             );
@@ -1158,12 +1162,12 @@ namespace HideNSeek
                 Renderer r = leftPost.GetComponent<Renderer>();
                 if (r != null) r.enabled = false;
             }
-            CreateMapWall(midpoint - direction * gapHalf, new Vector3(0.25f, MapWallHeight, 0.75f), doorMaterial, rotation);
+            CreateMapWall(midpoint - direction * gapHalf, new Vector3(DoorPostWidth, MapWallHeight, 0.75f), doorMaterial, rotation);
 
             GameObject rightPost = CreateCube(
                 "DoorPost",
                 midpoint + direction * gapHalf + Vector3.up * (WallHeight * 0.5f),
-                new Vector3(0.25f, WallHeight, 0.75f),
+                new Vector3(DoorPostWidth, WallHeight, 0.75f),
                 doorMaterial,
                 mazeRoot
             );
@@ -1174,12 +1178,12 @@ namespace HideNSeek
                 Renderer r = rightPost.GetComponent<Renderer>();
                 if (r != null) r.enabled = false;
             }
-            CreateMapWall(midpoint + direction * gapHalf, new Vector3(0.25f, MapWallHeight, 0.75f), doorMaterial, rotation);
+            CreateMapWall(midpoint + direction * gapHalf, new Vector3(DoorPostWidth, MapWallHeight, 0.75f), doorMaterial, rotation);
 
             GameObject beam = CreateCube(
                 "DoorBeam",
                 midpoint + Vector3.up * (WallHeight - 0.15f),
-                new Vector3(DoorWidth + 0.5f, 0.3f, 0.75f),
+                new Vector3(DoorWidth + 2f * DoorPostWidth, 0.3f, 0.75f),
                 doorMaterial,
                 mazeRoot
             );

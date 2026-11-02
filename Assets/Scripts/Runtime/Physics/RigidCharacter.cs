@@ -95,6 +95,39 @@ namespace HideNSeek
             box.center = new Vector3(0f, bottomOffset + 0.5f * (low + high), 0.5f * (body.ArmourFront - body.ArmourBack));
         }
 
+        /// <summary>Name of the child object that carries the shoulder box.</summary>
+        public const string ShouldersName = "Shoulders";
+
+        /// <summary>
+        /// The shoulder plates (D-061, the user's pick of 2026-11-02: the pauldrons are body): a second box child of
+        /// <paramref name="owner"/>, the same rigid body and the capsule's physics material, for a body whose measured shoulder block
+        /// leaves its capsule (<see cref="BodySpec.HasShoulders"/>). Null for a body without.
+        /// </summary>
+        public static BoxCollider AddShoulders(GameObject owner, BodySpec body, CapsuleCollider capsule)
+        {
+            if (!body.HasShoulders)
+            {
+                return null;
+            }
+
+            GameObject shoulders = new GameObject(ShouldersName);
+            shoulders.transform.SetParent(owner.transform, false);
+            shoulders.layer = owner.layer;
+            BoxCollider box = shoulders.AddComponent<BoxCollider>();
+            box.sharedMaterial = capsule.sharedMaterial;
+            return box;
+        }
+
+        /// <summary>Sizes the shoulder box like <see cref="SizeArmour"/>: measured standing heights scaled with the posture, front and back giving its depth and the offset of its centre.</summary>
+        public static void SizeShoulders(BoxCollider box, BodySpec body, float height, float bottomOffset)
+        {
+            float scale = body.Scale(height);
+            float low = body.ShoulderBottom * scale;
+            float high = body.ShoulderTop * scale;
+            box.size = new Vector3(2f * body.ShoulderHalfWidth, high - low, body.ShoulderFront + body.ShoulderBack);
+            box.center = new Vector3(0f, bottomOffset + 0.5f * (low + high), 0.5f * (body.ShoulderFront - body.ShoulderBack));
+        }
+
         /// <summary>
         /// Keeps the rigidbody's centre of mass and inertia those of the capsule alone, whatever colliders are added to it
         /// (the armour is plates on a body of <see cref="BodySpec.Mass"/>, not extra mass): the centre of mass is the capsule's
@@ -161,7 +194,7 @@ namespace HideNSeek
         /// stepped on; a crate or another character is pushed, not climbed. Needs room for the whole body over the edge.
         /// Returns the rise it asked for (0 when no step).
         /// </summary>
-        public static float StepUp(Rigidbody rigid, CapsuleCollider capsule, Transform owner, Planar wanted, Vector3 legForce, float dt, BoxCollider armour = null)
+        public static float StepUp(Rigidbody rigid, CapsuleCollider capsule, Transform owner, Planar wanted, Vector3 legForce, float dt, BoxCollider armour = null, BoxCollider shoulders = null)
         {
             float speed = (float)System.Math.Sqrt(wanted.X * wanted.X + wanted.Z * wanted.Z);
             if (rigid == null || rigid.isKinematic || speed < 0.05f)
@@ -235,19 +268,10 @@ namespace HideNSeek
                 }
             }
 
-            // The armour box rides on the body too: it needs room over the edge as well, rising with the feet.
-            if (armour != null)
+            // The armour boxes ride on the body too: they need room over the edge as well, rising with the feet.
+            if (!RoomForBox(armour, rigid, feet, standAt, owner) || !RoomForBox(shoulders, rigid, feet, standAt, owner))
             {
-                Vector3 offset = rigid.rotation * armour.center + rigid.position - feet;
-                Vector3 half = Vector3.Scale(armour.size, armour.transform.lossyScale) * 0.5f;
-                int armoured = Physics.OverlapBoxNonAlloc(standAt + offset, half, overlapsArmour, rigid.rotation, ~0, QueryTriggerInteraction.Ignore);
-                for (int i = 0; i < armoured; i++)
-                {
-                    if (!overlapsArmour[i].transform.IsChildOf(owner))
-                    {
-                        return 0f;
-                    }
-                }
+                return 0f;
             }
 
             // The take-off speed whose coast tops out at the edge under the engine's step (velocity takes gravity, then moves
@@ -281,6 +305,27 @@ namespace HideNSeek
 
             float gaining = Mathf.Min(seconds, (top - speed) / accel);
             return speed * gaining + 0.5f * accel * gaining * gaining + top * (seconds - gaining);
+        }
+
+        private static bool RoomForBox(BoxCollider box, Rigidbody rigid, Vector3 feet, Vector3 standAt, Transform owner)
+        {
+            if (box == null)
+            {
+                return true;
+            }
+
+            Vector3 offset = rigid.rotation * box.center + rigid.position - feet;
+            Vector3 half = Vector3.Scale(box.size, box.transform.lossyScale) * 0.5f;
+            int found = Physics.OverlapBoxNonAlloc(standAt + offset, half, overlapsArmour, rigid.rotation, ~0, QueryTriggerInteraction.Ignore);
+            for (int i = 0; i < found; i++)
+            {
+                if (!overlapsArmour[i].transform.IsChildOf(owner))
+                {
+                    return false;
+                }
+            }
+
+            return true;
         }
 
         private static readonly Collider[] overlaps = new Collider[8];

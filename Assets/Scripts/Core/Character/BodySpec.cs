@@ -91,31 +91,78 @@ namespace HideNSeek.Core
         public float ArmourTop;
 
         /// <summary>
+        /// The shoulder block (the pauldrons, rigid armour that is part of the body, the user's pick of 2026-11-02) as a second box
+        /// in the body's frame, measured by <c>BodyMeasure</c>: half its side-to-side width (across both shoulders)...
+        /// </summary>
+        public float ShoulderHalfWidth;
+
+        /// <summary>...how far its front lies ahead of the body's vertical axis...</summary>
+        public float ShoulderFront;
+
+        /// <summary>...how far its back lies behind the axis...</summary>
+        public float ShoulderBack;
+
+        /// <summary>...and the heights of its underside (the shoulder joint) and top above the feet while standing (scaled with posture, <see cref="Scale"/>).</summary>
+        public float ShoulderBottom;
+
+        public float ShoulderTop;
+
+        /// <summary>
+        /// The measured shoulder block leaves the capsule (to a side, to the front or to the back). Only such a body gets a second
+        /// box for it; the survivor's and the Stalker's shoulders are inside their capsules.
+        /// </summary>
+        public bool HasShoulders => ShoulderTop > ShoulderBottom && (ShoulderHalfWidth > Radius || ShoulderFront > Radius || ShoulderBack > Radius);
+
+        /// <summary>
         /// The measured chest block leaves the capsule: it reaches past <see cref="Radius"/> to a side, to the front or to
         /// the back. Only such a body gets a collider for it (a torso inside the capsule is already the capsule).
         /// </summary>
         public bool HasArmour => ArmourTop > ArmourBottom && (ArmourHalfWidth > Radius || ArmourFront > Radius || ArmourBack > Radius);
 
-        /// <summary>The furthest the armour reaches from the body's axis in a straight line to a side, to the front or to the back; 0 without armour.</summary>
-        public float ArmourReach => HasArmour ? Math.Max(ArmourHalfWidth, Math.Max(ArmourFront, ArmourBack)) : 0f;
+        /// <summary>
+        /// The furthest the armour (chest block and shoulder block) reaches from the body's axis in a straight line to a side, to
+        /// the front or to the back; 0 without any.
+        /// </summary>
+        public float ArmourReach
+        {
+            get
+            {
+                float reach = HasArmour ? Math.Max(ArmourHalfWidth, Math.Max(ArmourFront, ArmourBack)) : 0f;
+                return HasShoulders ? Math.Max(reach, Math.Max(ShoulderHalfWidth, Math.Max(ShoulderFront, ShoulderBack))) : reach;
+            }
+        }
 
         /// <summary>
         /// The half width this body needs to pass something spanning <paramref name="bottom"/> to <paramref name="top"/> above
-        /// the floor: the armour's half width when that span meets the height the armour occupies (standing, or crouched: the
-        /// chest block's underside scales with the crouch), otherwise the capsule's radius, and never less than the radius. A
-        /// body walks facing the way it goes, so the width across its travel is what a gap must fit; the armour's front and
-        /// back extents lie along the travel (measured: using the widest reach in every direction, 0.58 m for the standard
-        /// oni, leaves 0.04 m of the 1.2 m low passage, which the 0.25 m grid cannot walk, and the oni stops crouching into it).
+        /// the floor, standing: <see cref="ClearanceRadius(float, float, bool)"/>.
         /// </summary>
-        public float ClearanceRadius(float bottom, float top)
+        public float ClearanceRadius(float bottom, float top) => ClearanceRadius(bottom, top, false);
+
+        /// <summary>
+        /// The half width this body needs to pass something spanning <paramref name="bottom"/> to <paramref name="top"/> above
+        /// the floor: the widest half width among the colliders (chest block, shoulder block) that block meets, otherwise the
+        /// capsule's radius, and never less than the radius. A block meets a collider when its span overlaps the height the
+        /// collider occupies in the body's posture: standing, or <paramref name="crouched"/> (the collider's height range scales
+        /// with the crouch, its width does not). A body walks facing the way it goes, so the width across its travel is what a
+        /// gap must fit; the blocks' front and back extents lie along the travel. Which posture a body has at a place is the
+        /// map's to say (standing where there is headroom, crouched only where a low ceiling forces it): a 1.2 m crate passes
+        /// under the standing shoulders (from 1.69 m) and meets only the chest block.
+        /// </summary>
+        public float ClearanceRadius(float bottom, float top, bool crouched)
         {
-            if (!HasArmour)
+            float width = Radius;
+            float scale = crouched ? Math.Min(1f, Scale(CrouchHeight)) : 1f;
+            if (HasArmour && top > ArmourBottom * scale && bottom < ArmourTop * scale)
             {
-                return Radius;
+                width = Math.Max(width, ArmourHalfWidth);
             }
 
-            float lowest = ArmourBottom * Math.Min(1f, Scale(CrouchHeight));
-            return top > lowest && bottom < ArmourTop ? Math.Max(Radius, ArmourHalfWidth) : Radius;
+            if (HasShoulders && top > ShoulderBottom * scale && bottom < ShoulderTop * scale)
+            {
+                width = Math.Max(width, ShoulderHalfWidth);
+            }
+
+            return width;
         }
 
         /// <summary>Seconds for a full change between standing and crouching.</summary>
@@ -163,6 +210,11 @@ namespace HideNSeek.Core
             ArmourBack = 0.17f,
             ArmourBottom = 0.96f,
             ArmourTop = 1.41f,
+            ShoulderHalfWidth = 0.24f,
+            ShoulderFront = 0.01f,
+            ShoulderBack = 0.15f,
+            ShoulderBottom = 1.44f,
+            ShoulderTop = 1.50f,
             Radius = 0.35f,
             Height = 1.8f,
             EyeHeight = 1.65f,
@@ -188,6 +240,11 @@ namespace HideNSeek.Core
             ArmourBack = 0.58f,
             ArmourBottom = 1.10f,
             ArmourTop = 1.66f,
+            ShoulderHalfWidth = 0.67f,
+            ShoulderFront = 0.20f,
+            ShoulderBack = 0.25f,
+            ShoulderBottom = 1.69f,
+            ShoulderTop = 1.84f,
             Radius = 0.45f,
             Height = 2.2f,
             EyeHeight = 0.8f,
@@ -219,6 +276,11 @@ namespace HideNSeek.Core
             ArmourBack = 0.68f,
             ArmourBottom = 1.30f,
             ArmourTop = 1.96f,
+            ShoulderHalfWidth = 0.79f,
+            ShoulderFront = 0.23f,
+            ShoulderBack = 0.29f,
+            ShoulderBottom = 2.00f,
+            ShoulderTop = 2.17f,
             Radius = 0.48f,
             Height = 2.3f,
             EyeHeight = 0.85f,
@@ -253,6 +315,11 @@ namespace HideNSeek.Core
             ArmourBack = 0.19f,
             ArmourBottom = 1.02f,
             ArmourTop = 1.36f,
+            ShoulderHalfWidth = 0.18f,
+            ShoulderFront = 0.14f,
+            ShoulderBack = 0.19f,
+            ShoulderBottom = 1.38f,
+            ShoulderTop = 1.46f,
             Radius = 0.32f,
             Height = 1.75f,
             EyeHeight = 0.75f,

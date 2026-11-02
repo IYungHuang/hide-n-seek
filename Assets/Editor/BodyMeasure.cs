@@ -17,6 +17,11 @@ namespace HideNSeek.EditorTools
         public float ArmourBack;
         public float ArmourBottom;
         public float ArmourTop;
+        public float ShoulderHalfWidth;
+        public float ShoulderFront;
+        public float ShoulderBack;
+        public float ShoulderBottom;
+        public float ShoulderTop;
     }
 
     /// <summary>
@@ -62,8 +67,9 @@ namespace HideNSeek.EditorTools
 
         private static void Append(StringBuilder text, string name, BodyMeasurement m)
         {
-            text.AppendFormat("{0}: TorsoHalfDepth = {1:F2}f, ArmReach = {2:F2}f, ShoulderHeight = {3:F2}f, ArmourHalfWidth = {4:F2}f, ArmourFront = {5:F2}f, ArmourBack = {6:F2}f, ArmourBottom = {7:F2}f, ArmourTop = {8:F2}f\n",
-                name, m.TorsoHalfDepth, m.ArmReach, m.ShoulderHeight, m.ArmourHalfWidth, m.ArmourFront, m.ArmourBack, m.ArmourBottom, m.ArmourTop);
+            text.AppendFormat("{0}: TorsoHalfDepth = {1:F2}f, ArmReach = {2:F2}f, ShoulderHeight = {3:F2}f, ArmourHalfWidth = {4:F2}f, ArmourFront = {5:F2}f, ArmourBack = {6:F2}f, ArmourBottom = {7:F2}f, ArmourTop = {8:F2}f, ShoulderHalfWidth = {9:F2}f, ShoulderFront = {10:F2}f, ShoulderBack = {11:F2}f, ShoulderBottom = {12:F2}f, ShoulderTop = {13:F2}f\n",
+                name, m.TorsoHalfDepth, m.ArmReach, m.ShoulderHeight, m.ArmourHalfWidth, m.ArmourFront, m.ArmourBack, m.ArmourBottom, m.ArmourTop,
+                m.ShoulderHalfWidth, m.ShoulderFront, m.ShoulderBack, m.ShoulderBottom, m.ShoulderTop);
         }
 
         /// <summary>
@@ -131,6 +137,7 @@ namespace HideNSeek.EditorTools
                 Object.DestroyImmediate(baked);
                 result.TorsoHalfDepth = maxZ > minZ ? 0.5f * (maxZ - minZ) : 0f;
                 MeasureArmour(instance, animator, ref result);
+                MeasureShoulders(instance, animator, ref result);
             }
             finally
             {
@@ -263,6 +270,150 @@ namespace HideNSeek.EditorTools
                     if (nearest < float.MaxValue)
                     {
                         depths.Add(sign * (axis == 2 ? origin.z + direction.z * nearest : origin.x + direction.x * nearest));
+                    }
+                }
+            }
+
+            if (depths.Count == 0)
+            {
+                return 0f;
+            }
+
+            depths.Sort();
+            return depths[Mathf.Min(depths.Count - 1, Mathf.FloorToInt(depths.Count * Percentile))];
+        }
+
+        /// <summary>
+        /// The shoulder block: the pauldrons, rigid armour that is part of the body (the user's pick, 2026-11-02). The rig skins a
+        /// pauldron half to the shoulder (clavicle) bone and half to the upper arm (<c>rigidify_armor</c>), and only its back part is
+        /// clavicle-rigid: measuring just the triangles that carry the clavicle puts the block wholly behind the body's axis
+        /// (heavy oni: front -0.22, back 0.35, half width 0.51) and misses the plate over the shoulder. So the plates are taken as the
+        /// triangles whose three corners are skinned mostly (the bone with the largest weight) to a shoulder (clavicle) bone or to an
+        /// upper-arm bone, and all lie at or above the shoulder joint, the upper-arm bone's own height (an anatomical landmark of the
+        /// model, no tuned cutoff). Everything below the joint is the arm, left to the limb solver. A model whose shoulders stay inside
+        /// its capsule (the survivor, the Stalker) simply measures a block that gives no collider (<see cref="BodySpec.HasShoulders"/>).
+        /// Extents like <see cref="MeasureArmour"/>: rays cast square onto the block from far outside over a
+        /// <see cref="ArmourGrid"/> x <see cref="ArmourGrid"/> grid, each keeping its first hit, 80th percentile. <b>ShoulderFront/Back</b>
+        /// are how far the plates lie ahead of / behind the model root's vertical axis (negative when all lie on the other side),
+        /// <b>ShoulderHalfWidth</b> the farther side's distance from the axis, and <b>ShoulderBottom/Top</b> the heights above the
+        /// feet, from rays up from below and down from above.
+        /// </summary>
+        private static void MeasureShoulders(GameObject instance, Animator animator, ref BodyMeasurement result)
+        {
+            var clavicles = new List<Transform>
+            {
+                animator.GetBoneTransform(HumanBodyBones.LeftShoulder), animator.GetBoneTransform(HumanBodyBones.RightShoulder)
+            };
+            clavicles.RemoveAll(t => t == null);
+            var uppers = new List<Transform>
+            {
+                animator.GetBoneTransform(HumanBodyBones.LeftUpperArm), animator.GetBoneTransform(HumanBodyBones.RightUpperArm)
+            };
+            uppers.RemoveAll(t => t == null);
+            if (clavicles.Count == 0 || uppers.Count == 0)
+            {
+                return;
+            }
+
+            float jointHeight = 0.5f * (uppers[0].position.y + uppers[uppers.Count - 1].position.y);
+
+            var triangles = new List<Vector3>();
+            var baked = new Mesh();
+            foreach (SkinnedMeshRenderer skin in instance.GetComponentsInChildren<SkinnedMeshRenderer>())
+            {
+                skin.BakeMesh(baked, true);
+                Vector3[] vertices = baked.vertices;
+                int[] indices = baked.triangles;
+                BoneWeight[] weights = skin.sharedMesh.boneWeights;
+                Transform[] bones = skin.bones;
+                Matrix4x4 toWorld = skin.transform.localToWorldMatrix;
+                var plate = new bool[vertices.Length];
+                for (int i = 0; i < vertices.Length; i++)
+                {
+                    BoneWeight w = weights[i];
+                    float best = w.weight0;
+                    int boneIndex = w.boneIndex0;
+                    if (w.weight1 > best) { best = w.weight1; boneIndex = w.boneIndex1; }
+                    if (w.weight2 > best) { best = w.weight2; boneIndex = w.boneIndex2; }
+                    if (w.weight3 > best) { best = w.weight3; boneIndex = w.boneIndex3; }
+                    Transform bone = bones[boneIndex];
+                    bool onShoulder = clavicles.Contains(bone) || uppers.Contains(bone);
+                    plate[i] = onShoulder && toWorld.MultiplyPoint3x4(vertices[i]).y >= jointHeight;
+                }
+
+                for (int i = 0; i + 2 < indices.Length; i += 3)
+                {
+                    if (plate[indices[i]] && plate[indices[i + 1]] && plate[indices[i + 2]])
+                    {
+                        triangles.Add(toWorld.MultiplyPoint3x4(vertices[indices[i]]));
+                        triangles.Add(toWorld.MultiplyPoint3x4(vertices[indices[i + 1]]));
+                        triangles.Add(toWorld.MultiplyPoint3x4(vertices[indices[i + 2]]));
+                    }
+                }
+            }
+
+            Object.DestroyImmediate(baked);
+            if (triangles.Count == 0)
+            {
+                return;
+            }
+
+            // The bounds of the plates only place the ray grids; the extents come from the rays.
+            Bounds bounds = new Bounds(triangles[0], Vector3.zero);
+            foreach (Vector3 corner in triangles)
+            {
+                bounds.Encapsulate(corner);
+            }
+
+            float reachX = Mathf.Max(Mathf.Abs(bounds.min.x), Mathf.Abs(bounds.max.x));
+            float front = PlateDepth(triangles, 2, +1f, -reachX, reachX, bounds.min.y, bounds.max.y);
+            float back = PlateDepth(triangles, 2, -1f, -reachX, reachX, bounds.min.y, bounds.max.y);
+            float zLow = Mathf.Min(bounds.min.z, -back);
+            float zHigh = Mathf.Max(bounds.max.z, front);
+            float right = PlateDepth(triangles, 0, +1f, bounds.min.y, bounds.max.y, zLow, zHigh);
+            float left = PlateDepth(triangles, 0, -1f, bounds.min.y, bounds.max.y, zLow, zHigh);
+            float top = PlateDepth(triangles, 1, +1f, -reachX, reachX, zLow, zHigh);
+            float bottom = -PlateDepth(triangles, 1, -1f, -reachX, reachX, zLow, zHigh);
+            result.ShoulderFront = front;
+            result.ShoulderBack = back;
+            result.ShoulderHalfWidth = Mathf.Max(right, left);
+            result.ShoulderBottom = bottom;
+            result.ShoulderTop = top;
+        }
+
+        /// <summary>
+        /// As <see cref="BlockDepth"/> for any axis (0 x, 1 y, 2 z): the 80th percentile of the signed distance along
+        /// <paramref name="axis"/> in direction <paramref name="sign"/> to the first surface met by rays cast from 5 m out, over
+        /// a grid across [<paramref name="a0"/>, <paramref name="a1"/>] and [<paramref name="b0"/>, <paramref name="b1"/>] (the
+        /// other two axes in x, y, z order).
+        /// </summary>
+        private static float PlateDepth(List<Vector3> triangles, int axis, float sign, float a0, float a1, float b0, float b1)
+        {
+            var depths = new List<float>();
+            Vector3 direction = Vector3.zero;
+            direction[axis] = -sign;
+            int first = axis == 0 ? 1 : 0;
+            int second = axis == 2 ? 1 : 2;
+            for (int i = 0; i < ArmourGrid; i++)
+            {
+                for (int j = 0; j < ArmourGrid; j++)
+                {
+                    Vector3 origin = Vector3.zero;
+                    origin[first] = Mathf.Lerp(a0, a1, (i + 0.5f) / ArmourGrid);
+                    origin[second] = Mathf.Lerp(b0, b1, (j + 0.5f) / ArmourGrid);
+                    origin[axis] = sign * 5f;
+                    float nearest = float.MaxValue;
+                    for (int t = 0; t + 2 < triangles.Count; t += 3)
+                    {
+                        if (RayTriangle(origin, direction, triangles[t], triangles[t + 1], triangles[t + 2], out float distance) && distance < nearest)
+                        {
+                            nearest = distance;
+                        }
+                    }
+
+                    if (nearest < float.MaxValue)
+                    {
+                        depths.Add(sign * (origin[axis] + direction[axis] * nearest));
                     }
                 }
             }

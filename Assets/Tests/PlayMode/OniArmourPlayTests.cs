@@ -106,6 +106,9 @@ namespace HideNSeek.Tests
             Assert.AreEqual(oni.Body.Restitution, oni.Armour.sharedMaterial.bounciness, 1e-5f);
             Assert.AreEqual(oni.Body.Mass, oni.Rigid.mass, 1e-4f, "the mass is the body's, not the plates'");
             Assert.IsNull(oni.Hands, "the armour is the chest; no separate arms box");
+            Assert.IsNotNull(oni.Shoulders, "and the pauldrons are a second box");
+            Assert.AreSame(oni.Rigid, oni.Shoulders.attachedRigidbody, "on the same rigid body");
+            Assert.AreSame(oni.Capsule.sharedMaterial, oni.Shoulders.sharedMaterial, "with the capsule's physics material");
 
             // The same capsule on a rigidbody of its own, with no armour: the engine's centre of mass and inertia.
             var reference = new GameObject("ReferenceCapsule");
@@ -163,6 +166,69 @@ namespace HideNSeek.Tests
                 Object.Destroy(probe.gameObject);
                 yield return null;
             }
+        }
+
+        [UnityTest]
+        public IEnumerator TheShoulderBoxIsTheMeasuredPauldronBlockAndShrinksWithTheCrouch()
+        {
+            yield return Arena();
+            foreach (OniArchetype kind in new[] { OniArchetype.Standard, OniArchetype.Breaker })
+            {
+                oni.ApplyArchetype(kind);
+                BodySpec body = oni.Body;
+                BoxCollider box = oni.Shoulders;
+                Assert.IsTrue(body.HasShoulders, kind + " shoulders leave the capsule (half width " + body.ShoulderHalfWidth + " > " + body.Radius + ")");
+                Assert.IsNotNull(box, kind.ToString());
+                CollectionAssert.Contains(new List<Collider>(oni.BodyColliders), box, kind + ": the shoulder box is one of the body's colliders");
+                Assert.AreEqual(2f * body.ShoulderHalfWidth, box.size.x, 1e-4f, kind + " width");
+                Assert.AreEqual(body.ShoulderFront + body.ShoulderBack, box.size.z, 1e-4f, kind + " depth");
+                Assert.AreEqual(body.ShoulderTop - body.ShoulderBottom, box.size.y, 1e-4f, kind + " height");
+                float feet = oni.Capsule.center.y - oni.Capsule.height * 0.5f;
+                Assert.AreEqual(body.ShoulderBottom, box.center.y - box.size.y * 0.5f - feet, 1e-4f, kind + " underside above the feet");
+                Assert.AreEqual(0.5f * (body.ShoulderFront - body.ShoulderBack), box.center.z, 1e-4f, kind + " centre along the facing");
+                Assert.Greater(box.size.x, oni.Armour.size.x, kind + ": the pauldrons are wider than the chest plate");
+                Assert.Greater(box.size.x, 2f * body.Radius, kind + ": and than the capsule");
+                Assert.Greater(box.center.y - box.size.y * 0.5f, oni.Armour.center.y, kind + ": they sit up on the chest block");
+
+                float crouch = body.CrouchHeight;
+                float scale = body.Scale(crouch);
+                var probe = new GameObject("ShoulderProbe").AddComponent<BoxCollider>();
+                RigidCharacter.SizeShoulders(probe, body, crouch, -crouch * 0.5f);
+                Assert.AreEqual((body.ShoulderTop - body.ShoulderBottom) * scale, probe.size.y, 1e-4f, kind + " crouched height");
+                Assert.AreEqual(body.ShoulderBottom * scale, probe.center.y - probe.size.y * 0.5f + crouch * 0.5f, 1e-4f, kind + " crouched underside above the feet");
+                Assert.AreEqual(2f * body.ShoulderHalfWidth, probe.size.x, 1e-4f, kind + " width does not change");
+                Object.Destroy(probe.gameObject);
+                yield return null;
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator TheShoulderBoxComesAndGoesWithTheArchetypeAndTheColliderVersionSaysSo()
+        {
+            yield return Arena();
+            oni.ApplyArchetype(OniArchetype.Standard);
+            Assert.IsNotNull(oni.Shoulders);
+            int version = oni.ColliderVersion;
+            oni.ApplyArchetype(OniArchetype.Stalker);
+            Assert.IsNull(oni.Shoulders, "the Stalker's shoulders are inside its capsule");
+            Assert.AreNotEqual(version, oni.ColliderVersion, "leaving the shoulder box changes the version doors read");
+            yield return null;
+            Assert.IsNull(oni.transform.Find(RigidCharacter.ShouldersName), "no shoulder object under the body");
+            version = oni.ColliderVersion;
+            oni.ApplyArchetype(OniArchetype.Breaker);
+            Assert.IsNotNull(oni.Shoulders);
+            Assert.AreNotEqual(version, oni.ColliderVersion, "and getting it back changes it again");
+        }
+
+        [UnityTest]
+        public IEnumerator TheTwoBoxesLeaveTheBodysMassAndInertiaThoseOfItsCapsule()
+        {
+            yield return Arena();
+            Assert.IsNotNull(oni.Armour);
+            Assert.IsNotNull(oni.Shoulders);
+            Assert.AreEqual(oni.Body.Mass, oni.Rigid.mass, 1e-4f);
+            Assert.AreEqual(oni.Capsule.center.y, oni.Rigid.centerOfMass.y, 1e-4f, "centre of mass stays the capsule's");
+            Assert.AreEqual(0f, oni.Rigid.centerOfMass.z, 1e-4f, "not pulled behind by the plates");
         }
 
         [UnityTest]

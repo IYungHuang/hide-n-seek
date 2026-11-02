@@ -56,5 +56,39 @@ namespace HideNSeek.Tests.EditMode
             BodySpec stalker = BodySpec.Stalker();
             Assert.AreEqual(GrabGeometry.HoldDistance(stalker, player), GrabGeometry.HoldDistance(stalker, player, 1f, 1f), 1e-6f);
         }
+
+        [Test]
+        public void TheShoulderBlockHoldsAStandingTargetOffOnlyWhereItReachesTheBlock()
+        {
+            // A box 0.8 wide on each side, 0.2 deep each way, from 1.6 to 1.8 m, on an oni with a thin chest.
+            var oni = new BodySpec { ArmReach = 0.1f, Radius = 0.1f, ShoulderHalfWidth = 0.8f, ShoulderFront = 0.2f, ShoulderBack = 0.2f, ShoulderBottom = 1.6f, ShoulderTop = 1.8f };
+            Assert.IsTrue(oni.HasShoulders);
+            var tall = new BodySpec { Radius = 0.3f, Height = 1.8f, TorsoHalfDepth = 0.1f };
+            var short_ = new BodySpec { Radius = 0.3f, Height = 1.5f, TorsoHalfDepth = 0.1f };
+            // The capsule is 0.3 wide up to 1.5 m, then rounds off: at the block's underside (1.6 m) it is sqrt(0.3^2 - 0.1^2) wide.
+            float radiusAtBlock = (float)System.Math.Sqrt(0.3f * 0.3f - 0.1f * 0.1f);
+            Assert.AreEqual(0.8f + radiusAtBlock, GrabGeometry.HoldDistance(oni, tall, 1f, 0f), 1e-4f, "held to the side: the box's half width plus the capsule's width at the block");
+            Assert.AreEqual(GrabGeometry.ShoulderClearance(oni, tall, 1f, 0f), GrabGeometry.HoldDistance(oni, tall, 1f, 0f), 1e-5f);
+            Assert.AreEqual(0.2f + radiusAtBlock, GrabGeometry.HoldDistance(oni, tall), 1e-4f, "straight ahead: the block's front plus the capsule's width at the block (more than the capsules' 0.1 + 0.3)");
+            Assert.AreEqual(0f, GrabGeometry.ShoulderClearance(oni, short_, 1f, 0f), "a target that stands under the block's underside is not held off by it");
+            Assert.AreEqual(0.4f, GrabGeometry.HoldDistance(oni, short_, 1f, 0f), 1e-4f, "so only the capsules decide");
+        }
+
+        [Test]
+        public void TheMeasuredShoulderBlocksDoNotChangeAnyHoldThatTheChestBlockAndReachAlreadySet()
+        {
+            foreach (BodySpec oni in new[] { BodySpec.Oni(), BodySpec.Breaker() })
+            {
+                BodySpec player = BodySpec.Player();
+                for (int angle = 0; angle <= 180; angle += 15)
+                {
+                    float sideways = (float)System.Math.Sin(angle * System.Math.PI / 180.0);
+                    float ahead = (float)System.Math.Cos(angle * System.Math.PI / 180.0);
+                    float with = GrabGeometry.HoldDistance(oni, player, sideways, ahead);
+                    float chestOnly = System.Math.Max(System.Math.Max(oni.ArmReach * GrabGeometry.ReachBend + player.TorsoHalfDepth, oni.Radius + player.Radius), GrabGeometry.ArmourClearance(oni, player.Radius, sideways, ahead));
+                    Assert.AreEqual(chestOnly, with, 1e-4f, oni.ShoulderHalfWidth + " m half width at " + angle + " degrees: the chest block or the reach already holds the target further than the pauldrons would");
+                }
+            }
+        }
     }
 }

@@ -286,10 +286,16 @@ namespace HideNSeek
         /// </summary>
         public BoxCollider Armour { get; private set; }
 
+        /// <summary>
+        /// The shoulder box (the pauldrons, a second child box on the same rigid body): present only when the model's shoulder block
+        /// leaves the capsule (<see cref="BodySpec.HasShoulders"/>). Unlike the chest armour it does not replace the arms box.
+        /// </summary>
+        public BoxCollider Shoulders { get; private set; }
+
         /// <summary>Changes whenever the set of this body's colliders does (armour or arms added or removed), so cached lists can be refreshed.</summary>
         public int ColliderVersion { get; private set; }
 
-        /// <summary>Every collider that is this body: the capsule, the armour and the arms.</summary>
+        /// <summary>Every collider that is this body: the capsule, the chest armour, the shoulder plates and the arms.</summary>
         public System.Collections.Generic.IEnumerable<Collider> BodyColliders
         {
             get
@@ -298,6 +304,11 @@ namespace HideNSeek
                 if (Armour != null)
                 {
                     yield return Armour;
+                }
+
+                if (Shoulders != null)
+                {
+                    yield return Shoulders;
                 }
 
                 if (Hands != null)
@@ -526,10 +537,39 @@ namespace HideNSeek
                 ColliderVersion++;
             }
 
+            bool plated = Body.HasShoulders;
+            if (plated && Shoulders == null)
+            {
+                Shoulders = RigidCharacter.AddShoulders(gameObject, Body, Capsule);
+                ColliderVersion++;
+            }
+            else if (!plated && Shoulders != null)
+            {
+                Shoulders.enabled = false;
+                Destroy(Shoulders.gameObject);
+                Shoulders = null;
+                ColliderVersion++;
+                if (Armour == null)
+                {
+                    Rigid.ResetCenterOfMass();
+                    Rigid.ResetInertiaTensor();
+                }
+            }
+
             if (Armour != null)
             {
                 Armour.sharedMaterial = Capsule.sharedMaterial;
                 RigidCharacter.SizeArmour(Armour, Body, height, -height * 0.5f);
+            }
+
+            if (Shoulders != null)
+            {
+                Shoulders.sharedMaterial = Capsule.sharedMaterial;
+                RigidCharacter.SizeShoulders(Shoulders, Body, height, -height * 0.5f);
+            }
+
+            if (Armour != null || Shoulders != null)
+            {
                 RigidCharacter.KeepCapsuleMassProperties(Rigid, Capsule);
             }
         }
@@ -1854,7 +1894,7 @@ namespace HideNSeek
             Planar force = BodyMotion.LegForce(planar, legWanted, Body, CurrentEffort, Time.fixedDeltaTime);
             Vector3 push = new Vector3(force.X, 0f, force.Z);
             Rigid.AddForce(push, ForceMode.Force);
-            RigidCharacter.StepUp(Rigid, Capsule, transform, legWanted, push, Time.fixedDeltaTime, Armour);
+            RigidCharacter.StepUp(Rigid, Capsule, transform, legWanted, push, Time.fixedDeltaTime, Armour, Shoulders);
         }
 
         /// <summary>A prop bolted down has no body of its own to report a hit; the character that ran into it does.</summary>

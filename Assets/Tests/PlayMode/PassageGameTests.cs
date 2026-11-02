@@ -264,6 +264,9 @@ namespace HideNSeek.Tests
         public IEnumerator LosingThePlayerEndsTheGame()
         {
             yield return Setup();
+            // The passage is 1.2 m between its walls: the standard oni's shoulder plates (1.34 m across, D-061) no longer fit it,
+            // so the oni that follows the player in is a Stalker body (radius 0.32, shoulders inside its capsule).
+            oni.ApplyArchetype(OniArchetype.Stalker);
             StandPlayerAt(HiddenSpot);
             ForcePlan(PassagePlan.Follow);
             PlaceOni(new Vector3(-4f, 0f, 0f), Vector3.right);

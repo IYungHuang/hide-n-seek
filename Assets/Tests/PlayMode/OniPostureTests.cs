@@ -177,6 +177,8 @@ namespace HideNSeek.Tests
         public IEnumerator CrouchedOniCreepsSlowerThanACrouchedPlayer()
         {
             yield return Setup();
+            // The 1.2 m passage is narrower than the standard oni's shoulder plates (1.34 m, D-061): the oni that crawls in is a Stalker body.
+            oni.ApplyArchetype(OniArchetype.Stalker);
             yield return Crouch();
             GrayboxProps.Spawn(PropKind.LowPassage, room.Center, false, map, null);
             player.Teleport(room.Center + new Vector3(0f, 0.1f, 0.9f));
@@ -207,6 +209,8 @@ namespace HideNSeek.Tests
         public IEnumerator OniCrouchesIntoPassageAndCatches()
         {
             yield return Setup();
+            // The 1.2 m passage is narrower than the standard oni's shoulder plates (1.34 m, D-061): the oni that crawls in is a Stalker body.
+            oni.ApplyArchetype(OniArchetype.Stalker);
             yield return Crouch();
             GrayboxProps.Spawn(PropKind.LowPassage, room.Center, false, map, null);
             PlaceOni(new Vector3(0f, 0f, -6f));

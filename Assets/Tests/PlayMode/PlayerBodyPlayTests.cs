@@ -728,6 +728,7 @@ namespace HideNSeek.Tests
         {
             yield return Load(1);
             yield return RunUp();
+            BodyPartSolver.ResetCost();
             input.Current.MoveY = 1f;
             input.Current.Sprint = true;
             yield return Seconds(1.0f);
@@ -753,6 +754,8 @@ namespace HideNSeek.Tests
 
                 Assert.GreaterOrEqual(visible, 1, "a boot is in view ahead while sliding, pitch " + pitch);
             }
+
+            Debug.Log($"SLIDETURN largest hip turn in one correction while sprinting and sliding: {BodyPartSolver.LargestUpperTurnDegrees:F1} degrees");
         }
 
         // ---- sprint fists ----

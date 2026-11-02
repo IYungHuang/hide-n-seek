@@ -236,6 +236,104 @@ namespace HideNSeek.Tests
             Assert.LessOrEqual(with, 0.02f, "the hand stays out of the wall");
         }
 
+        [UnityTest]
+        public IEnumerator AnOnisUpperArmIsTurnedClearOfAWallAtItsLowerPart()
+        {
+            yield return Arena();
+            AlwaysAnimate();
+            oni.enabled = false;
+            Teleport(rig.Controller, oni.transform.position + new Vector3(0f, -0.9f, 0f) - oni.transform.forward * 8f);
+            Physics.SyncTransforms();
+            BodyParts parts = oni.GetComponentInChildren<BodyParts>();
+            Assert.NotNull(parts);
+            yield return Seconds(0.5f);
+            // The animation is stopped and each limb hung straight down (its pose then stays what the test makes it, the solver
+            // works on it every frame), so a slab beside it means the same for the arm and the thigh whatever clip was playing.
+            foreach (Animator animator in oni.GetComponentsInChildren<Animator>())
+            {
+                animator.enabled = false;
+            }
+
+            // Arms only: the hip is not turned (a thigh turn kicked the Breaker's leg up and through a door post, see BodyPartSolver).
+            foreach (int limb in new[] { 1 })
+            {
+                BodyPartShape upper = parts.LimbUpper[limb];
+                Assert.NotNull(upper, "limb " + limb + " has an upper part");
+                Transform[] chain = { parts.LimbBones[limb, 0], parts.LimbBones[limb, 1], parts.LimbBones[limb, 2] };
+                chain[0].rotation = Quaternion.FromToRotation(upper.End - upper.Start, Vector3.down) * chain[0].rotation;
+                var hung = new Quaternion[3];
+                for (int k = 0; k < 3; k++) hung[k] = chain[k].localRotation;
+                parts.RefreshAll();
+                void Rehang()
+                {
+                    for (int k = 0; k < 3; k++) chain[k].localRotation = hung[k];
+                    parts.RefreshAll();
+                }
+
+                // A slab on the outer side whose face is 8 cm inside the bone's outer surface at its innermost point over the lower 70 %
+                // of the bone, its top a radius and 5 cm below the joint (a turn about the joint cannot move the capsule's round end around it) and its underside just above the elbow (knee): the
+                // lower part of the bone sticks 8 cm into it, the joint at the top and the forearm (shin) do not, so only turning the
+                // shoulder (hip) can clear it.
+                Vector3 outward = Vector3.ProjectOnPlane((upper.Start + upper.End) * 0.5f - oni.PhysicalPosition, Vector3.up).normalized;
+                float length = Vector3.Distance(upper.Start, upper.End);
+                float innermost = float.MaxValue;
+                for (int k = 3; k <= 10; k++)
+                {
+                    innermost = Mathf.Min(innermost, Vector3.Dot(Vector3.Lerp(upper.Start, upper.End, k / 10f) - upper.Start, outward));
+                }
+
+                Vector3 face = upper.Start + outward * (innermost + upper.Radius - 0.08f);
+                float top = upper.Start.y - (upper.Radius + 0.05f);
+                float bottom = upper.End.y + 0.05f;
+                var slab = new GameObject("Slab" + limb).AddComponent<BoxCollider>();
+                slab.transform.rotation = Quaternion.LookRotation(outward);
+                slab.size = new Vector3(3f, top - bottom, 0.5f);
+                slab.transform.position = new Vector3(face.x, 0.5f * (top + bottom), face.z) + outward * 0.25f;
+                Physics.SyncTransforms();
+                try
+                {
+                    BodyPartSolver.Enabled = false;
+                    Rehang();
+                    float animation = 0f;
+                    for (int i = 0; i < 20; i++)
+                    {
+                        yield return null;
+                        animation = Mathf.Max(animation, Walls.DepthInto(slab, upper.Start, upper.End, upper.Radius));
+                    }
+
+                    BodyPartSolver.Enabled = true;
+                    BodyPartSolver.PushUpperParts = false;
+                    Rehang();
+                    float forearmOnly = 0f;
+                    for (int i = 0; i < 20; i++)
+                    {
+                        yield return null;
+                        forearmOnly = Mathf.Max(forearmOnly, Walls.DepthInto(slab, upper.Start, upper.End, upper.Radius));
+                    }
+
+                    BodyPartSolver.PushUpperParts = true;
+                    Rehang();
+                    float with = 0f;
+                    for (int i = 0; i < 20; i++)
+                    {
+                        yield return null;
+                        with = Mathf.Max(with, Walls.DepthInto(slab, upper.Start, upper.End, upper.Radius));
+                    }
+
+                    Debug.Log($"Upper part {upper.Kind} {upper.Side}: {animation:F3} m in the slab in the animation's pose, {forearmOnly:F3} m with the forearm / shin solve only, {with:F3} m with the shoulder (hip) turn");
+                    Assert.Greater(animation, 0.06f, upper.Kind + ": the pose by itself sticks into the slab");
+                    Assert.Greater(forearmOnly, 0.02f, upper.Kind + ": the forearm (shin) solve alone leaves it in the slab (the slab ends above the elbow, so it only turns the bone a little)");
+                    Assert.LessOrEqual(with, 0.02f, upper.Kind + ": the shoulder (hip) turns it clear, to within the gap and the iterations' residual");
+                }
+                finally
+                {
+                    BodyPartSolver.Enabled = true;
+                    BodyPartSolver.PushUpperParts = true;
+                    Object.Destroy(slab.gameObject);
+                }
+            }
+        }
+
         private static string worstPair = "";
 
         private static float WorstArmBetween(BodyParts a, BodyParts b)

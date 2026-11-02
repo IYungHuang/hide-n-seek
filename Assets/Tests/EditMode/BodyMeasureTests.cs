@@ -24,6 +24,11 @@ namespace HideNSeek.Tests.EditMode
             Assert.AreEqual(measured.ArmourBack, spec.ArmourBack, Tolerance, name + " ArmourBack");
             Assert.AreEqual(measured.ArmourBottom, spec.ArmourBottom, Tolerance, name + " ArmourBottom");
             Assert.AreEqual(measured.ArmourTop, spec.ArmourTop, Tolerance, name + " ArmourTop");
+            Assert.AreEqual(measured.ShoulderHalfWidth, spec.ShoulderHalfWidth, Tolerance, name + " ShoulderHalfWidth");
+            Assert.AreEqual(measured.ShoulderFront, spec.ShoulderFront, Tolerance, name + " ShoulderFront");
+            Assert.AreEqual(measured.ShoulderBack, spec.ShoulderBack, Tolerance, name + " ShoulderBack");
+            Assert.AreEqual(measured.ShoulderBottom, spec.ShoulderBottom, Tolerance, name + " ShoulderBottom");
+            Assert.AreEqual(measured.ShoulderTop, spec.ShoulderTop, Tolerance, name + " ShoulderTop");
         }
 
         [Test]
@@ -33,6 +38,46 @@ namespace HideNSeek.Tests.EditMode
             Assert.IsTrue(BodySpec.Oni().HasArmour);
             Assert.IsTrue(BodySpec.Breaker().HasArmour);
             Assert.IsFalse(BodySpec.Stalker().HasArmour, "the Stalker's torso (front 0.24, back 0.19, half width 0.15) is inside its 0.32 capsule");
+        }
+
+        [Test]
+        public void OnlyTheHeavyOnisShouldersLeaveTheirCapsule()
+        {
+            Assert.IsFalse(BodySpec.Player().HasShoulders, "the survivor's shoulders (half width 0.24) are inside its 0.35 capsule");
+            Assert.IsTrue(BodySpec.Oni().HasShoulders);
+            Assert.IsTrue(BodySpec.Breaker().HasShoulders);
+            Assert.IsFalse(BodySpec.Stalker().HasShoulders, "the Stalker's shoulders (half 0.18, front 0.14, back 0.19) are inside its 0.32 capsule");
+        }
+
+        [Test]
+        public void TheShoulderBlockStartsAtTheShoulderJointAndSitsOverTheChest()
+        {
+            foreach (BodySpec oni in new[] { BodySpec.Oni(), BodySpec.Breaker() })
+            {
+                Assert.AreEqual(oni.ShoulderHeight, oni.ShoulderBottom, 0.05f, "the plates are cut at the shoulder joint's height");
+                Assert.Greater(oni.ShoulderTop, oni.ShoulderBottom);
+                Assert.Less(oni.ShoulderTop, oni.Height, "under the crown");
+                Assert.Greater(oni.ShoulderHalfWidth, oni.ArmourHalfWidth, "pauldrons stand out past the chest plate");
+                Assert.Greater(oni.ShoulderHalfWidth, oni.Radius, "and past the capsule");
+                Assert.GreaterOrEqual(oni.ShoulderFront, 0f, "the plates straddle the axis");
+                Assert.GreaterOrEqual(oni.ShoulderBack, 0f);
+            }
+        }
+
+        [Test]
+        public void TheWidestBlockSetsTheClearanceWidth()
+        {
+            BodySpec oni = BodySpec.Oni();
+            Assert.AreEqual(oni.ShoulderHalfWidth, oni.ClearanceRadius(1.2f, 2.5f), 1e-5f, "a lintel at 1.2 m meets both blocks standing: the wider shoulders count");
+            Assert.AreEqual(oni.Radius, oni.ClearanceRadius(0f, 0.7f), 1e-5f, "standing, a block to 0.7 m is under both blocks (they start at 1.10 m and 1.69 m)");
+            Assert.AreEqual(oni.Radius, oni.ClearanceRadius(0f, 0.7f, true), 1e-5f, "crouched it reaches the chest block (from 1.10 x 0.5 = 0.55 m, half width 0.40 m, inside the 0.45 m capsule) but not the shoulders (from 0.85 m)");
+            Assert.AreEqual(oni.Radius, oni.ClearanceRadius(0f, 1.2f), 1e-5f, "a 1.2 m crate meets the standing chest block (inside the capsule) but passes under the standing shoulders (from 1.69 m)");
+            Assert.AreEqual(oni.ShoulderHalfWidth, oni.ClearanceRadius(0f, 1.2f, true), 1e-5f, "the same crate reaches the crouched shoulders (from 0.85 m)");
+            Assert.AreEqual(oni.Radius, oni.ClearanceRadius(0f, 0.3f), 1e-5f, "a low block at the feet meets neither");
+            Assert.AreEqual(oni.Radius, oni.ClearanceRadius(0f, 0.3f, true), 1e-5f, "crouched or not");
+            Assert.AreEqual(oni.ShoulderHalfWidth, oni.ClearanceRadius(1.7f, 1.8f), 1e-5f, "a block at shoulder height meets the shoulders");
+            Assert.AreEqual(oni.Radius, oni.ClearanceRadius(1.7f, 1.8f, true), 1e-5f, "crouched the shoulders are down at 0.85-0.92 m, the block is over them");
+            Assert.AreEqual(BodySpec.Stalker().Radius, BodySpec.Stalker().ClearanceRadius(0f, 2.5f), 1e-5f, "no blocks outside the capsule");
         }
 
         [Test]

@@ -43,7 +43,7 @@ namespace HideNSeek
             CachedHalfSpan = Vector3.Distance(CachedStart, CachedEnd) * 0.5f + Radius;
         }
 
-        /// <summary>True for the parts at the end of a limb (forearm, hand, shin, foot): the ones the solver moves.</summary>
+        /// <summary>True for the parts at the end of a limb (forearm, hand, shin, foot): the ones the solver moves by a two-bone solve (the upper arm is also turned at the shoulder).</summary>
         public bool IsLimbEnd => Kind == BodyPartKind.LowerArm || Kind == BodyPartKind.Hand || Kind == BodyPartKind.LowerLeg || Kind == BodyPartKind.Foot;
     }
 
@@ -71,6 +71,12 @@ namespace HideNSeek
 
         /// <summary>The four limbs, each as its three bones (upper, lower, end): arms L, R then legs L, R.</summary>
         public readonly Transform[,] LimbBones = new Transform[4, 3];
+
+        /// <summary>The upper part of each limb (upper arm, thigh): the solver turns the shoulder so the upper arm clears what it overlaps; thighs are only an obstacle shape.</summary>
+        public readonly BodyPartShape[] LimbUpper = new BodyPartShape[4];
+
+        /// <summary>Whether the solver turns this character's shoulders to clear the upper arms. Off for a body whose arms are solved to targets elsewhere (the player's hands).</summary>
+        public bool TurnUpperArms = true;
 
         /// <summary>The two parts the solver moves per limb: the lower part (forearm, shin) and the end part (hand, foot).</summary>
         public readonly BodyPartShape[,] LimbParts = new BodyPartShape[4, 2];
@@ -117,6 +123,7 @@ namespace HideNSeek
                 result.LimbBones[limb, 0] = upper.StartBone;
                 result.LimbBones[limb, 1] = lower.StartBone;
                 result.LimbBones[limb, 2] = end.StartBone;
+                result.LimbUpper[limb] = upper;
                 result.LimbParts[limb, 0] = lower;
                 result.LimbParts[limb, 1] = end;
             }

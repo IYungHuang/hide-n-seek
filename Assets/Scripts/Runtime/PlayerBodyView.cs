@@ -349,6 +349,9 @@ namespace HideNSeek
             if (Parts != null)
             {
                 Parts.AfterSolve = UpdateHeld;
+                // The arms are solved to targets in this view (the pose's hand IK and the pull-back from walls, PullHandsBack): turning the
+                // shoulder afterwards would carry the hand and what it holds off them. The thighs turn like everyone's.
+                Parts.TurnUpperArms = false;
             }
         }
 
