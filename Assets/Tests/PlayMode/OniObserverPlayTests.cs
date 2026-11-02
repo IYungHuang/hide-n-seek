@@ -18,6 +18,16 @@ namespace HideNSeek.Tests
         }
 
         [UnityTest]
+        public IEnumerator TheF3ListenerExistsFromTheStart()
+        {
+            // The key is read in the observer's own Update: if the component only appeared on first use, nothing would ever read F3
+            // in play (the tests used to make it by calling rig.Observer, which hid that).
+            yield return Arena();
+            Assert.IsNotNull(rig.GetComponent<OniObserver>(), "the observer is on the rig before anyone asks for it");
+            Assert.IsTrue(rig.GetComponent<OniObserver>().isActiveAndEnabled, "and it runs its Update");
+        }
+
+        [UnityTest]
         public IEnumerator F3GoesThroughTheOnisAndBackToTheOwnEyes()
         {
             yield return Arena(1, keepOtherOnis: true);

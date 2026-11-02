@@ -55,6 +55,9 @@ namespace HideNSeek
                 Flashlight = gameObject.AddComponent<TacticalFlashlight>();
                 Flashlight.Setup(this, Camera);
             }
+
+            // The observer listens for F3 in its own Update, so it has to exist before the first press (its camera is made on first use).
+            _ = Observer;
         }
 
         public PlayerView View { get; private set; }
@@ -73,7 +76,7 @@ namespace HideNSeek
 
         private OniObserver observer;
 
-        /// <summary>The observe camera of this player (created on first use).</summary>
+        /// <summary>The observe camera of this player (the component is added in Start; its camera is made on first use).</summary>
         public OniObserver Observer => observer != null ? observer : (observer = GetComponent<OniObserver>() ?? gameObject.AddComponent<OniObserver>());
 
         /// <summary>Takes the player out of play for the observe camera, or puts them back exactly where and how they were.</summary>
