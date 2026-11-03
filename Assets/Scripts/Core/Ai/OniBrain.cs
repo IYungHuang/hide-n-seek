@@ -47,6 +47,10 @@ namespace HideNSeek.Core
         private readonly int oniId;
         private RoomId? dwellRoom;
         private float roomDwell;
+
+        /// <summary>The room it walked in from, and when (<see cref="Backtracks"/>).</summary>
+        private RoomId? cameFrom;
+        private float arrivedAt;
         private float nextHeardReportAt;
         private AmbushSpot? ambushSpot;
         private float ambushHoldUntil;
@@ -114,6 +118,8 @@ namespace HideNSeek.Core
             allyRooms.Clear();
             dwellRoom = null;
             roomDwell = 0f;
+            cameFrom = null;
+            arrivedAt = 0f;
             nextHeardReportAt = 0f;
             ambushSpot = null;
             ambushHoldUntil = 0f;
@@ -212,6 +218,8 @@ namespace HideNSeek.Core
 
             if (dwellRoom != oniRoom)
             {
+                cameFrom = dwellRoom;
+                arrivedAt = clock;
                 dwellRoom = oniRoom;
                 roomDwell = 0f;
             }
@@ -827,12 +835,45 @@ namespace HideNSeek.Core
             return scratch.Count == 0 ? (RoomId?)null : scratch[random.NextInt(scratch.Count)];
         }
 
+        /// <summary>Just in from <see cref="cameFrom"/> (within <see cref="OniTuning.NoBacktrackSeconds"/>) and the way to <paramref name="target"/> starts back into it.</summary>
+        private bool Backtracks(RoomId target)
+        {
+            if (!cameFrom.HasValue || clock - arrivedAt >= tuning.NoBacktrackSeconds || target == currentRoom)
+            {
+                return false;
+            }
+
+            if (target == cameFrom.Value)
+            {
+                return true;
+            }
+
+            return RoomPathing.TryNextStep(layout, currentRoom, target, out RoomId step, CanTraverseEdge) && step == cameFrom.Value;
+        }
+
         private RoomId? ChoosePatrolRoom()
         {
             bool avoiding = AnyAllySeen();
+            bool backtrackWindow = cameFrom.HasValue && clock - arrivedAt < tuning.NoBacktrackSeconds;
+            // In order: neither back the way it came nor toward a seen ally; then not back (a U-turn through the door it just came
+            // through is what shows); then not toward the ally; then anything.
+            var skips = new System.Collections.Generic.List<System.Func<RoomId, bool>>();
+            if (avoiding && backtrackWindow) skips.Add(room => LeadsThroughAlly(room) || Backtracks(room));
+            if (backtrackWindow) skips.Add(Backtracks);
+            if (avoiding) skips.Add(LeadsThroughAlly);
+
             if (tuning.UseBeliefMap)
             {
-                RoomId? likely = avoiding ? intel.PickRoom(oniId, currentRoom, random, LeadsThroughAlly) : null;
+                RoomId? likely = null;
+                foreach (System.Func<RoomId, bool> skip in skips)
+                {
+                    likely = intel.PickRoom(oniId, currentRoom, random, skip);
+                    if (likely.HasValue)
+                    {
+                        break;
+                    }
+                }
+
                 likely = likely ?? intel.PickRoom(oniId, currentRoom, random);
                 if (likely.HasValue)
                 {
@@ -842,9 +883,13 @@ namespace HideNSeek.Core
 
             scratch.Clear();
             RoomPathing.CollectWithin(layout, currentRoom, tuning.PatrolMinRooms, tuning.PatrolMaxRooms, scratch, CanTraverseEdge);
-            if (avoiding && scratch.Exists(room => !LeadsThroughAlly(room)))
+            foreach (System.Func<RoomId, bool> skip in skips)
             {
-                scratch.RemoveAll(LeadsThroughAlly);
+                if (scratch.Exists(room => !skip(room)))
+                {
+                    scratch.RemoveAll(room => skip(room));
+                    break;
+                }
             }
 
             return scratch.Count == 0 ? RandomNeighbor() : scratch[random.NextInt(scratch.Count)];

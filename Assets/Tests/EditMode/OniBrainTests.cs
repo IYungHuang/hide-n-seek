@@ -74,6 +74,43 @@ namespace HideNSeek.Tests
         }
 
         [Test]
+        public void JustInThroughADoorItDoesNotPickAGoalBackThroughIt()
+        {
+            // The oni walks on its own route; each time it steps into a room, for the next couple of seconds its patrol does not start
+            // back into the room it came from (rooms with two ways or fewer are left out of the count).
+            List<PlayerObservation> nobody = new List<PlayerObservation>();
+            int back = 0, entries = 0;
+            for (ulong seed = 1; seed <= 20; seed++)
+            {
+                OniBrain brain = NewBrain(seed, new RoomId(1, 1));
+                RoomId at = new RoomId(1, 1), previous = at;
+                float inRoom = 0f;
+                for (int i = 0; i < 600; i++)
+                {
+                    OniIntent intent = brain.Tick(Dt, at, nobody);
+                    inRoom += Dt;
+                    // Patrol only: going back to start an ambush in the room it just left is a decision of its own (24 s with no
+                    // evidence), not a pick of the walk.
+                    if (brain.State == OniState.Patrol && inRoom < 2f && at != previous && intent.NextRoom == previous && layout.Neighbors(at).Count > 2)
+                    {
+                        back++;
+                    }
+
+                    if (inRoom >= 1f && intent.NextRoom != at)
+                    {
+                        previous = at;
+                        at = intent.NextRoom;
+                        inRoom = 0f;
+                        entries++;
+                    }
+                }
+            }
+
+            Assert.Greater(entries, 100);
+            Assert.AreEqual(0, back, "no way back through the door it just came in by while other ways exist");
+        }
+
+        [Test]
         public void ADoorFarAwayDoesNotPullItOffAPlayerItJustSaw()
         {
             // The user's playtest, 2026-11-03: an oni that had seen the player gave the chase up. Sight breaks for a moment (a prop,
