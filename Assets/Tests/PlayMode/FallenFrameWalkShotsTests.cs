@@ -71,6 +71,10 @@ namespace HideNSeek.Tests
             animator.cullingMode = AnimatorCullingMode.AlwaysAnimate;
             Transform leftFoot = animator.GetBoneTransform(HumanBodyBones.LeftFoot);
             Transform rightFoot = animator.GetBoneTransform(HumanBodyBones.RightFoot);
+            Transform leftThigh = animator.GetBoneTransform(HumanBodyBones.LeftUpperLeg), leftShin = animator.GetBoneTransform(HumanBodyBones.LeftLowerLeg);
+            Transform rightThigh = animator.GetBoneTransform(HumanBodyBones.RightUpperLeg), rightShin = animator.GetBoneTransform(HumanBodyBones.RightLowerLeg);
+            // Knee bend: 0 with the leg straight, the angle between thigh and shin otherwise.
+            float Knee(Transform thigh, Transform shin, Transform foot) => Vector3.Angle(shin.position - thigh.position, foot.position - shin.position);
             Camera camera = new GameObject("FrameShotCamera").AddComponent<Camera>();
             camera.enabled = false;
             camera.fieldOfView = 45f;
@@ -105,7 +109,7 @@ namespace HideNSeek.Tests
                         OniLocomotion.Weights w = view.LastMix;
                         log.Append($"\n t {t:F2} along {Vector3.Dot(oni.PhysicalPosition - mid, dir):F2} feet {feet:F2} vy {v.y:F2} right {local.x:F2} fwd {local.z:F2} " +
                                    $"idle {w.Idle:F2} walk {w.Walk:F2} run {w.Run:F2} sideR {w.SideRight:F2} sideL {w.SideLeft:F2} back {w.WalkBack:F2} rate {animator.GetFloat("LocoRate"):F2} " +
-                                   $"footL {leftFoot.position.y - feet:F2} footR {rightFoot.position.y - feet:F2} groundL {(placement != null ? placement.LeftDelta : 0f):F2} groundR {(placement != null ? placement.RightDelta : 0f):F2} sink {(placement != null ? placement.Sink : 0f):F2}");
+                                   $"kneeL {Knee(leftThigh, leftShin, leftFoot):F0} kneeR {Knee(rightThigh, rightShin, rightFoot):F0} footL {leftFoot.position.y - feet:F2} footR {rightFoot.position.y - feet:F2} groundL {(placement != null ? placement.LeftDelta : 0f):F2} groundR {(placement != null ? placement.RightDelta : 0f):F2} sink {(placement != null ? placement.Sink : 0f):F2}");
                     }
 
                     float alongNow = Vector3.Dot(oni.PhysicalPosition - mid, dir);
@@ -113,9 +117,10 @@ namespace HideNSeek.Tests
                     {
                         nextShot = t + 0.15f;
                         Vector3 p = oni.PhysicalPosition;
-                        camera.transform.position = new Vector3(p.x, 0f, p.z) - dir * 3.2f + side * 3.2f + Vector3.up * 2.0f;
-                        camera.transform.LookAt(new Vector3(p.x, 0.7f, p.z));
+                        camera.transform.position = new Vector3(p.x, 0f, p.z) - dir * 2.6f + side * 2.2f + Vector3.up * 1.3f;
+                        camera.transform.LookAt(new Vector3(p.x, 0.5f, p.z));
                         Render(camera, Path.Combine(folder, $"framewalk_{(sign > 0 ? "a" : "b")}_{shot:00}.png"));
+                        log.Append($"\n SHOT {shot:00} at t {t:F2} kneeL {Knee(leftThigh, leftShin, leftFoot):F0} kneeR {Knee(rightThigh, rightShin, rightFoot):F0} sink {(placement != null ? placement.Sink : 0f):F2}");
                         shot++;
                     }
                 }
