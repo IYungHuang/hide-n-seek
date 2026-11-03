@@ -105,6 +105,7 @@ namespace HideNSeek.Tests
             FindDoor();
             SetUpCameras();
             following = true;
+            jitterLog = new StringBuilder("frame,hips_vs_physics,hips_vs_transform,speed");
             Time.captureFramerate = Fps;
             Vector3 start = InSpawnRoom(0f, -3f);
             Teleport(rig.Controller, new Vector3(start.x, 0.05f, start.z));
@@ -144,10 +145,12 @@ namespace HideNSeek.Tests
             Time.captureFramerate = 0;
             Debug.Log(log.ToString());
             File.WriteAllText(Path.Combine(folder, "carry.txt"), log.ToString());
+            File.WriteAllText(Path.Combine(folder, "jitter.csv"), jitterLog.ToString());
             Object.Destroy(overview.gameObject);
         }
 
         private bool following;
+        private StringBuilder jitterLog;
 
         /// <summary>
         /// Every way a player meets a prop, seen from the side (the user's request, 2026-11-03: "the interaction with things looks
@@ -585,11 +588,23 @@ namespace HideNSeek.Tests
                 return;
             }
 
+            if (following && jitterLog != null)
+            {
+                Animator a = rig.Controller.GetComponentInChildren<Animator>();
+                Transform hips = a != null ? a.GetBoneTransform(HumanBodyBones.Hips) : null;
+                if (hips != null)
+                {
+                    Vector3 f = rig.transform.forward;
+                    jitterLog.Append($"\n{frame},{Vector3.Dot(hips.position - rig.Controller.PhysicalPosition, f):F4},{Vector3.Dot(hips.position - rig.Controller.transform.position, f):F4},{rig.Controller.PlanarVelocity.magnitude:F2}");
+                }
+            }
+
             if (following)
             {
-                // From the front right of the player, at chest height, looking back at the chest and the hands.
+                // From the right of the player, at chest height. It follows the drawn (interpolated) body, as every game camera does:
+                // following the physics position (50 Hz) on 30 fps frames shook the body by up to 0.1 m a frame against the camera.
                 Transform me = rig.Controller.transform;
-                Vector3 chest = rig.Controller.PhysicalPosition + Vector3.up * 1.15f;
+                Vector3 chest = me.position + Vector3.up * 1.15f;
                 overview.transform.position = chest + me.forward * 0.9f + me.right * 1.9f + Vector3.up * 0.25f;
                 overview.transform.LookAt(chest + me.forward * 0.2f - Vector3.up * 0.15f);
             }
