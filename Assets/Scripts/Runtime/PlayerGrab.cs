@@ -43,6 +43,69 @@ namespace HideNSeek
         /// <summary>Thrown, on the ground and not yet rising: the body lies flat (its collider too, <see cref="PlayerController"/>).</summary>
         public bool IsLying => IsKnockedDown && thrownDown && !IsRising && Time.time >= landAt;
 
+        /// <summary>Half the width of a body lying face down, arms in (m; a stated value: shoulders about 0.25 a side and a hand's room).</summary>
+        public const float LyingHalfWidth = 0.3f;
+
+        /// <summary>Metres the lying body may be pushed before its block in the onis' nav grids is filed again.</summary>
+        private const float LyingBlockRefile = 0.2f;
+
+        private bool lyingBlockFiled;
+        private Vector3 lyingBlockAt;
+
+        /// <summary>
+        /// A body lying on the floor is in the onis' way like a prop (the user's call, 2026-11-03: an oni walked onto a thrown
+        /// player): filed as a block of its own mass and lying friction (<see cref="RoomMap.SetPropBlocks"/>), so the nav grid
+        /// makes it a costly cell an oni shoves only when there is no way round (<see cref="PushRules.ShoveSeconds"/>). Its footprint
+        /// is the lying body's (a body's length along its facing, <see cref="LyingHalfWidth"/> across), boxed square to the axes.
+        /// </summary>
+        private void UpdateLyingBlock()
+        {
+            RoomMap map = GrayboxGame.Instance != null ? GrayboxGame.Instance.Map : null;
+            if (map == null)
+            {
+                return;
+            }
+
+            if (!IsLying)
+            {
+                if (lyingBlockFiled)
+                {
+                    map.ClearPropBlocks(this);
+                    lyingBlockFiled = false;
+                }
+
+                return;
+            }
+
+            Vector3 at = Rig.Controller.PhysicalPosition;
+            if (lyingBlockFiled && (at - lyingBlockAt).sqrMagnitude < LyingBlockRefile * LyingBlockRefile)
+            {
+                return;
+            }
+
+            BodySpec body = Rig.Controller.Body;
+            Vector3 f = Rig.Controller.transform.forward;
+            float halfLength = body.Height * 0.5f;
+            var box = new PropBox(at.x, at.z,
+                Mathf.Abs(f.x) * halfLength + Mathf.Abs(f.z) * LyingHalfWidth,
+                Mathf.Abs(f.z) * halfLength + Mathf.Abs(f.x) * LyingHalfWidth,
+                0f, 2f * PlayerController.LyingRadius)
+            {
+                Mass = body.Mass,
+                Friction = body.LyingFriction
+            };
+            map.SetPropBlocks(this, new[] { box });
+            lyingBlockFiled = true;
+            lyingBlockAt = at;
+            LyingBlock = box;
+        }
+
+        /// <summary>The block last filed for the lying body (for tests).</summary>
+        public PropBox LyingBlock { get; private set; }
+
+        /// <summary>Whether the lying body is in the onis' nav grids now.</summary>
+        public bool LyingBlockFiled => lyingBlockFiled;
+
         private bool thrownDown;
         private float landAt;
         private float riseUntil;
@@ -247,6 +310,11 @@ namespace HideNSeek
             IsKnockedDown = false;
             IsRising = false;
             thrownDown = false;
+            if (lyingBlockFiled)
+            {
+                GrayboxGame.Instance?.Map?.ClearPropBlocks(this);
+                lyingBlockFiled = false;
+            }
             PullDirection = Vector3.zero;
             OniBraced = false;
             TooTired = false;
@@ -280,6 +348,7 @@ namespace HideNSeek
             {
                 player.Controller.EmitNoise(0.5f);
                 SetPull(Vector3.zero);
+                UpdateLyingBlock();
                 if (thrownDown && !IsRising && Time.time >= getUpAt)
                 {
                     // Lain long enough: the rise begins (the body is still busy until it stands).

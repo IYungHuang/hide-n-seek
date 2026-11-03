@@ -101,8 +101,19 @@ namespace HideNSeek.Tests
             CapsuleCollider body = rig.Controller.GetComponent<CapsuleCollider>();
             Assert.AreEqual(2, body.direction, "its collider lies along the body");
             Assert.AreEqual(rig.Controller.Body.Height, body.height, 1e-3f, "a body's length");
+            // In the onis' way like a prop of its own mass (a costly cell they go round), not something to walk onto.
+            Assert.IsTrue(rig.Grab.LyingBlockFiled, "the lying body is in the onis' nav grids");
+            RoomId lyingRoom = RoomMap.ToId(game.Map.Nearest(rig.Controller.PhysicalPosition));
+            bool listed = false;
+            foreach (PropBox box in game.Map.PropsIn(lyingRoom))
+            {
+                listed |= Mathf.Approximately(box.Mass, rig.Controller.Body.Mass) && Mathf.Approximately(box.Friction, rig.Controller.Body.LyingFriction);
+            }
+
+            Assert.IsTrue(listed, "as a block of the body's mass and lying friction");
             yield return Until(() => !rig.Grab.IsKnockedDown, FlingRules.DownSeconds + FlingRules.RiseSeconds);
             Assert.IsFalse(rig.Grab.IsBusy, "up again");
+            Assert.IsFalse(rig.Grab.LyingBlockFiled, "and out of the nav grids");
             Assert.IsTrue(rig.Controller.IsStaggered, "and unsteady on its legs for a while");
         }
 
