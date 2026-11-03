@@ -74,6 +74,32 @@ namespace HideNSeek.Tests
         }
 
         [Test]
+        public void ADoorFarAwayDoesNotPullItOffAPlayerItJustSaw()
+        {
+            // The user's playtest, 2026-11-03: an oni that had seen the player gave the chase up. Sight breaks for a moment (a prop,
+            // a turn) and a door pushed somewhere else (an ally's, heard since onis hear each other) took it away from the chase.
+            RoomId at = new RoomId(1, 1), player = new RoomId(1, 2);
+            OniBrain brain = NewBrain(7, at);
+            PlayerObservation seen = Quiet(0, player, 6f);
+            seen.Visible = true;
+            seen.Moving = true;
+            seen.MovingRecently = true;
+            brain.Tick(Dt, at, One(seen));
+            Assert.AreEqual(OniState.Chase, brain.State);
+
+            PlayerObservation lost = Quiet(0, player, 6f);
+            var farDoor = new List<DoorNoise> { new DoorNoise { RoomA = new RoomId(3, 3), RoomB = new RoomId(3, 2), Loudness = 1f, Distance = 12f, Id = 1 } };
+            OniIntent intent = brain.Tick(Dt, at, One(lost), farDoor);
+            Assert.AreEqual(OniState.Chase, brain.State, "a moment out of sight it still chases the player it saw");
+            Assert.AreEqual(player, intent.NextRoom, "toward where it saw them");
+
+            // A door of the room the player was last in is them getting away: that one is followed.
+            var theirDoor = new List<DoorNoise> { new DoorNoise { RoomA = player, RoomB = new RoomId(1, 3), Loudness = 1f, Distance = 8f, Id = 2 } };
+            brain.Tick(Dt, at, One(lost), theirDoor);
+            Assert.AreEqual(OniState.Investigate, brain.State, "the door they went through is heard");
+        }
+
+        [Test]
         public void OnPatrolItKeepsOutOfTheRoomsItSawAnAllyInOrHeadingFor()
         {
             RoomId at = new RoomId(1, 1);

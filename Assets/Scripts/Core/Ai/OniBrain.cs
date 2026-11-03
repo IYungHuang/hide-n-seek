@@ -388,7 +388,11 @@ namespace HideNSeek.Core
                 return;
             }
 
-            if (TryHearDoor(doorNoises, out RoomId doorRoom))
+            // A player it saw a moment ago outranks a door pushed somewhere else (the user's playtest, 2026-11-03: since the onis hear
+            // each other's doors, sight breaking for a moment let an ally's door take the oni off the chase). While the memory is
+            // fresh, only a door of the room the player was last in is heard: that is the player getting away through it.
+            bool chasingMemory = lastKnownRoom.HasValue && clock - lastKnownAt <= tuning.ChaseMemorySeconds;
+            if (TryHearDoor(doorNoises, out RoomId doorRoom, chasingMemory ? lastKnownRoom : null))
             {
                 if (State == OniState.Ambush)
                 {
@@ -617,8 +621,11 @@ namespace HideNSeek.Core
             return picked ?? currentRoom;
         }
 
-        /// <summary>Loudest heard door noise wins; the oni goes to the side of the door it is not on.</summary>
-        private bool TryHearDoor(IReadOnlyList<DoorNoise> doorNoises, out RoomId target)
+        /// <summary>
+        /// Loudest heard door noise wins; the oni goes to the side of the door it is not on. With <paramref name="onlyRoom"/>, only a
+        /// door of that room is heard (the rest are left for later: their ids are not marked handled).
+        /// </summary>
+        private bool TryHearDoor(IReadOnlyList<DoorNoise> doorNoises, out RoomId target, RoomId? onlyRoom = null)
         {
             target = default;
             bool found = false;
@@ -629,6 +636,11 @@ namespace HideNSeek.Core
             {
                 DoorNoise noise = doorNoises[i];
                 if (noise.Id <= handledNoiseId)
+                {
+                    continue;
+                }
+
+                if (onlyRoom.HasValue && noise.RoomA != onlyRoom.Value && noise.RoomB != onlyRoom.Value)
                 {
                     continue;
                 }
