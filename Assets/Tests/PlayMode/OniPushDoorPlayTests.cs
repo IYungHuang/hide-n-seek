@@ -26,7 +26,8 @@ namespace HideNSeek.Tests
         [TearDown]
         public void PushTearDown()
         {
-            GrayboxBootstrap.ArchetypesEnabled = true;
+            // Back to the test default (PlayModeSetUp): left on, every later test got a Breaker and a Stalker instead of standard onis.
+            GrayboxBootstrap.ArchetypesEnabled = false;
         }
 
         protected static Vector3 Flat(Vector3 v) => new Vector3(v.x, 0f, v.z);

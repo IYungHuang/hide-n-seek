@@ -15,6 +15,21 @@ namespace HideNSeek.Tests
         private GrayboxGame game;
         private RoomMap map;
 
+        /// <summary>
+        /// The world with no evidence at all for <paramref name="lone"/> oni: the player far outside the maze, and the other onis switched
+        /// off, because an ally's door is heard like any door (the user's pick, 2026-11-03) and would restart the clock.
+        /// </summary>
+        private IEnumerator LoneSetup()
+        {
+            yield return Setup();
+            for (int i = 1; i < onis.Length; i++)
+            {
+                onis[i].gameObject.SetActive(false);
+            }
+
+            onis = new[] { onis[0] };
+        }
+
         private IEnumerator Setup()
         {
             GrayboxBootstrap.SkipMenu = true;
@@ -69,7 +84,7 @@ namespace HideNSeek.Tests
         [Timeout(300000)]
         public IEnumerator AfterTwentyFourSecondsWithNoEvidenceOneOniStandsAtADoor()
         {
-            yield return Setup();
+            yield return LoneSetup();
             float begun = Time.time;
             yield return WaitForHold(60f);
 
@@ -106,7 +121,7 @@ namespace HideNSeek.Tests
         [Timeout(300000)]
         public IEnumerator TheAmbushEndsAndTheOniGoesBackToSearching()
         {
-            yield return Setup();
+            yield return LoneSetup();
             yield return WaitForHold(60f);
             OniController holder = Holder();
             Assert.NotNull(holder);
@@ -134,7 +149,7 @@ namespace HideNSeek.Tests
         [Timeout(300000)]
         public IEnumerator AnAmbushIsBrokenWhenThePlayerAppearsInFrontOfTheOni()
         {
-            yield return Setup();
+            yield return LoneSetup();
             yield return WaitForHold(60f);
             OniController holder = Holder();
             Assert.NotNull(holder);
@@ -163,7 +178,7 @@ namespace HideNSeek.Tests
         [Timeout(300000)]
         public IEnumerator ResetRoundClearsBeliefHabitsAndAmbush()
         {
-            yield return Setup();
+            yield return LoneSetup();
             yield return WaitForHold(60f);
             Assert.NotNull(Holder());
 
