@@ -429,6 +429,19 @@ namespace HideNSeek
                 push = new Vector3(force.X, 0f, force.Z);
             }
 
+            else if (legMode == LegMode.Limp && Grab != null && Grab.IsKnockedDown && IsGrounded)
+            {
+                // Lying on the floor (thrown or knocked down): no legs, only the floor's friction on the body (FlingRules).
+                Vector3 v = Rigid.linearVelocity;
+                v.y = 0f;
+                float speed = v.magnitude;
+                float friction = FlingRules.LyingFrictionForce(Body, speed, -Physics.gravity.y, dt);
+                if (speed > 1e-4f)
+                {
+                    push = -v / speed * friction;
+                }
+            }
+
             if (legMode == LegMode.Free)
             {
                 RigidCharacter.StepUp(Rigid, Capsule, transform, legWanted, push, dt);
@@ -467,7 +480,12 @@ namespace HideNSeek
             legWanted = default;
             legEffort = 1f;
             pressing = Vector3.zero;
-            if (Grab != null && Grab.IsHolding)
+            if (Grab != null && Grab.IsKnockedDown)
+            {
+                // Down on the floor: the legs do nothing; the body slides to a stop on the floor's friction (FixedUpdate).
+                legMode = LegMode.Limp;
+            }
+            else if (Grab != null && Grab.IsHolding)
             {
                 // The struggle: the legs push away with what the player steers (at a run, or a sprint), on the body's effort
                 // when it was grabbed. Without a push the legs hang loose: the grip alone holds the body.

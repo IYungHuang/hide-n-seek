@@ -36,6 +36,9 @@ namespace HideNSeek.Core
         /// <summary>Kilograms. Heavier bodies start, stop and turn more slowly for the same force.</summary>
         public float Mass = 70f;
 
+        /// <summary>Friction of this body lying on the floor (clothing on concrete, quoted 0.4-0.6; a stated value): how a thrown or knocked-down body slides (<see cref="FlingRules"/>).</summary>
+        public float LyingFriction = 0.5f;
+
         /// <summary>How bouncy a hit on this body is. People are soft.</summary>
         public float Restitution = 0.2f;
 

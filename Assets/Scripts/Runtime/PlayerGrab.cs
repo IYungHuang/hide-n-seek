@@ -28,6 +28,25 @@ namespace HideNSeek
         /// <summary>After throwing a player the oni steadies itself this long before it can touch anyone again.</summary>
         public float FlingRecoverSeconds = 1.0f;
 
+        /// <summary>
+        /// Seconds a thrown player lies before getting up: longer than a knockdown's (a body thrown down takes a moment to gather
+        /// itself). A stated placeholder until a get-up clip gives its own length (the user is looking for one, 2026-11-03).
+        /// </summary>
+        public float FlungGetUpSeconds = 2.0f;
+
+        /// <summary>After getting up from a throw: seconds of unsteady legs, at this share of the speed, and the view swaying.</summary>
+        public float FlungWobbleSeconds = 1.6f;
+        public float FlungWobbleSpeed = 0.6f;
+
+        /// <summary>Metres of drag per stumbling step (the feet scuff about a stride apart at the drag's 2 m/s).</summary>
+        public const float DragStepMetres = 0.6f;
+
+        /// <summary>The throw speed this player last got (m/s, on top of the drag's), for tests.</summary>
+        public float LastThrowSpeed { get; private set; }
+
+        private bool wobbleAfterGetUp;
+        private float dragStepLeft = DragStepMetres;
+
         public float EscapeStunSeconds = 1.0f;
         public float GetUpStunSeconds = 1.2f;
 
@@ -157,6 +176,9 @@ namespace HideNSeek
             dragTellCued = false;
             dragStarted = false;
             dragRoom = null;
+            DragSteps = 0;
+            dragStepLeft = DragStepMetres;
+            wobbleAfterGetUp = false;
             IsKnockedDown = false;
             PullDirection = FlatToward(oni);
             // Where the oni's hand holds the player: HoldDistance away from the oni, the way the player stands now. The hand
@@ -386,6 +408,8 @@ namespace HideNSeek
             // the two, since walls and the player's own legs hold them back) is what the struggle counts.
             Vector3 direction = toTarget / remaining;
             oni.HoldWanted = direction * Tuning.DragSpeed;
+            // Hauled along: the view is pulled the way the pair goes, not only toward the oni (the user's call, 2026-11-03).
+            PullDirection = direction;
             Vector3 oniMoved = oni.transform.position - oniLast;
             Vector3 playerMoved = transform.position - playerLast;
             oniMoved.y = 0f;
@@ -393,11 +417,30 @@ namespace HideNSeek
             oniLast = oni.transform.position;
             playerLast = transform.position;
             Struggle.Travelled(Mathf.Min(oniMoved.magnitude, playerMoved.magnitude));
+
+            // The feet scuff as the body is hauled: a jolt and a scrape at each stride of what the player really covered.
+            dragStepLeft -= playerMoved.magnitude;
+            if (dragStepLeft <= 0f)
+            {
+                dragStepLeft += DragStepMetres;
+                DragSteps++;
+                player.Controller.Jolt(0.45f, 0.22f, 3f);
+                GrayboxAudio.Instance?.PlayDragScrape(player.Id, PlayerCount());
+                Pad()?.Rumble(0.3f, 0.1f, 0.12f);
+            }
         }
 
-        /// <summary>The drag ends in a throw: a hit, a stagger, no knockdown, no dropped item, and the oni is not stunned.</summary>
+        /// <summary>Stumbling steps of the current or last drag, for tests.</summary>
+        public int DragSteps { get; private set; }
+
+        /// <summary>
+        /// The drag ends in a throw: a hit, and the body really thrown (<see cref="FlingRules.ThrowSpeed"/>, away from the oni on top
+        /// of the drag's speed), landing on the floor and lying there (<see cref="FlungGetUpSeconds"/>), then getting up unsteady
+        /// (the user's call, 2026-11-03). Still no dropped item, no injury, no knockdown judge, and the oni is not stunned.
+        /// </summary>
         private void Fling(PlayerRig player)
         {
+            OniController thrower = GrabbedBy;
             PlayerHealth health = player.Health;
             // The throw costs the oni its footing: no touch at all (not even a graze) for a moment.
             GrabbedBy.HoldOff(FlingRecoverSeconds);
@@ -411,14 +454,31 @@ namespace HideNSeek
             GrayboxGame.Instance?.Stats.AddFling();
             LastFlung = true;
             bool alive = player.IsActive;
+            Vector3 away = thrower != null ? -FlatToward(thrower) : Vector3.zero;
             Clear();
             if (alive)
             {
                 grabImmuneUntil = Time.time + GrabImmuneSeconds;
-                player.Controller.Stagger(0.4f, 0.5f);
                 player.Controller.EmitNoise(0.5f);
-                // Thrown: the body loses its footing.
+                // Thrown: the arms push the body off through their reach; the engine carries it (walls and props take their share).
+                LastThrowSpeed = thrower != null ? FlingRules.ThrowSpeed(thrower.Body, player.Controller.Body) : 0f;
+                if (player.Controller.Rigid != null && away.sqrMagnitude > 1e-4f)
+                {
+                    player.Controller.Rigid.AddForce(away.normalized * LastThrowSpeed, ForceMode.VelocityChange);
+                }
+
                 player.Controller.Jolt(1f, 1.0f, 9f);
+                if (GrayboxAudio.Instance != null)
+                {
+                    GrayboxAudio.Instance.PlayKnockdown(player.Id, PlayerCount());
+                }
+
+                Pad()?.Rumble(0.8f, 0.6f, 0.35f);
+                IsKnockedDown = true;
+                getUpAt = Time.time + FlungGetUpSeconds;
+                wobbleAfterGetUp = true;
+                player.Controller.PostureState.Set(Posture.Slide);
+                player.Controller.GetComponent<PlayerCameraBob>()?.Daze(FlungGetUpSeconds + FlungWobbleSeconds);
             }
         }
 
@@ -588,9 +648,17 @@ namespace HideNSeek
         private void GetUp()
         {
             OniController oni = GrabbedBy;
+            bool wobble = wobbleAfterGetUp;
+            wobbleAfterGetUp = false;
             Clear();
             grabImmuneUntil = Time.time + GrabImmuneSeconds;
             Rig.Controller.PostureState.Set(Posture.Stand);
+            if (wobble)
+            {
+                // Up from a throw: the legs are unsteady for a while.
+                Rig.Controller.Stagger(FlungWobbleSeconds, FlungWobbleSpeed);
+            }
+
             if (oni != null)
             {
                 oni.ApplyStun(GetUpStunSeconds);

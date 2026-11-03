@@ -55,8 +55,9 @@ namespace HideNSeek.Tests
         }
 
         [UnityTest]
-        public IEnumerator ADragEndsInAFlingNotAKnockdown()
+        public IEnumerator ADragEndsInAThrowThatLandsThePlayerOnTheFloor()
         {
+            // The user's call, 2026-11-03: the throw is felt (the body really thrown), it lands, lies, and gets up unsteady.
             yield return Arena();
             oni.ApplyArchetype(OniArchetype.Stalker);
             Stand(rig, 1f, 0f);
@@ -66,14 +67,39 @@ namespace HideNSeek.Tests
             int afterGraze = rig.Health.CurrentHealth;
             yield return Until(() => rig.Grab.LastFlung, 3f);
             Assert.IsTrue(rig.Grab.LastFlung);
-            yield return null;
-            Assert.IsFalse(rig.Grab.IsBusy);
-            Assert.IsFalse(rig.Grab.IsKnockedDown);
-            Assert.IsTrue(rig.Controller.IsStaggered);
+            Assert.That(rig.Grab.LastThrowSpeed, Is.InRange(2.2f, 2.9f), "the Stalker's arms through their reach");
+            yield return new WaitForFixedUpdate();
+            yield return new WaitForFixedUpdate();
+            // The arms push it away from the oni; the drag's own speed may go the other way, so the throw is read against the oni.
+            Vector3 away = rig.Controller.PhysicalPosition - oni.PhysicalPosition;
+            away.y = 0f;
+            Vector3 rel = rig.Controller.Rigid.linearVelocity - oni.Rigid.linearVelocity;
+            rel.y = 0f;
+            Assert.Greater(Vector3.Dot(rel, away.normalized), rig.Grab.LastThrowSpeed * 0.6f, "the body leaves the oni at about the throw speed");
+            Vector3 v;
+            Assert.IsTrue(rig.Grab.IsKnockedDown, "thrown down on the floor");
             Assert.GreaterOrEqual(Lost(rig, afterGraze), 20);
             Assert.LessOrEqual(Lost(rig, afterGraze), 30);
             Assert.AreEqual(PickupType.DecoyBeacon, rig.Inventory.Slot, "a throw does not jar the item loose");
             Assert.IsFalse(oni.IsStunned);
+
+            // It slides to a stop on the floor's friction, then lies until it gets up.
+            // The floor's friction alone from here: the oni stops (walking on, it would push the lying body along, as it should).
+            oni.enabled = false;
+            oni.Rigid.linearVelocity = Vector3.zero;
+            Vector3 landed = rig.Controller.PhysicalPosition;
+            yield return Seconds(1.2f);
+            v = rig.Controller.Rigid.linearVelocity;
+            v.y = 0f;
+            Assert.Less(v.magnitude, 0.1f, "stopped");
+            Vector3 slid = rig.Controller.PhysicalPosition - landed;
+            slid.y = 0f;
+            float most = FlingRules.SlideDistance(rig.Controller.Body, 2f + rig.Grab.LastThrowSpeed, -Physics.gravity.y) + 0.2f;
+            Assert.LessOrEqual(slid.magnitude, most, "no further than the friction allows");
+            Assert.IsTrue(rig.Grab.IsKnockedDown, "still down");
+            yield return Until(() => !rig.Grab.IsKnockedDown, 2f);
+            Assert.IsFalse(rig.Grab.IsBusy, "up again");
+            Assert.IsTrue(rig.Controller.IsStaggered, "and unsteady on its legs for a while");
         }
 
         [UnityTest]

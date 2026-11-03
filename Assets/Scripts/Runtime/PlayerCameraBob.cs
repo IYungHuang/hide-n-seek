@@ -84,6 +84,25 @@ namespace HideNSeek
         /// </summary>
         public float HeldTremor;
 
+        /// <summary>
+        /// A slow sway of a dazed head (thrown down and getting up, the user's call 2026-11-03): roll and yaw drift of up to
+        /// <see cref="DazeDegrees"/>, fading out over <paramref name="seconds"/>. Look only.
+        /// </summary>
+        public void Daze(float seconds)
+        {
+            dazeSeconds = Mathf.Max(0.01f, seconds);
+            dazeStart = Time.time;
+        }
+
+        /// <summary>Peak sway (degrees) at the start of a daze.</summary>
+        public const float DazeDegrees = 4f;
+
+        private float dazeSeconds = 0.01f;
+        private float dazeStart = -999f;
+
+        /// <summary>How much daze is left, 1 at the start, 0 when over.</summary>
+        public float DazeLeft => Mathf.Clamp01(1f - (Time.time - dazeStart) / dazeSeconds);
+
         /// <summary>Peak tremor angle (degrees) and head jerk (metres) at full <see cref="HeldTremor"/>.</summary>
         public const float TremorDegrees = 2.2f;
         public const float TremorMetres = 0.035f;
@@ -107,6 +126,7 @@ namespace HideNSeek
         {
             shakeStrength = 0f;
             HeldTremor = 0f;
+            dazeStart = -999f;
             EyeDrop = 0f;
             Bob.Reset();
             hasYaw = false;
@@ -176,6 +196,9 @@ namespace HideNSeek
                 float t = Time.time;
                 pose.Pitch += shake * Noise(t * 22f, 0.1f) + tremor * Noise(t * 9f, 3.3f);
                 pose.Roll += shake * 0.8f * Noise(t * 19f, 7.7f) + tremor * 0.8f * Noise(t * 8f, 11.1f);
+                float daze = DazeDegrees * DazeLeft * scale;
+                pose.Roll += daze * Noise(t * 0.7f, 3.3f);
+                pose.Yaw += daze * 0.6f * Noise(t * 0.5f, 5.9f);
                 pose.Yaw += shake * 0.5f * Noise(t * 17f, 5.5f) + tremor * 0.5f * Noise(t * 7f, 13.3f);
                 pose.X += jerk * Noise(t * 20f, 17.7f);
                 pose.Y += jerk * Noise(t * 18f, 19.9f);

@@ -333,6 +333,12 @@ namespace HideNSeek
             PlayForPlayer(dragTell, 0.7f, playerId, playerCount);
         }
 
+        /// <summary>The feet scuffing the floor as the body is dragged, once a stride (the slide's scrape, quieter). This player's half only.</summary>
+        public void PlayDragScrape(int playerId, int playerCount)
+        {
+            PlayForPlayer(slide, 0.3f, playerId, playerCount);
+        }
+
         /// <summary>A teammate's body hitting the oni.</summary>
         public void PlayShoveThud()
         {
