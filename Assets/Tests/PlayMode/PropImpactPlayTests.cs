@@ -164,9 +164,9 @@ namespace HideNSeek.Tests
             yield return Seconds(0.4f);
             Assert.Greater(map.NoiseLog.TotalAdded, 0);
             // A listener cannot tell who knocked it over by the sound (the user's call, 2026-11-03), only by seeing who did.
-            map.NoiseLog.Collect(at, null, heard, _ => false);
+            map.NoiseLog.Collect(at, null, heard, (_, _) => false);
             Assert.Greater(heard.Count, 0, "a fall an oni caused is heard like any other");
-            map.NoiseLog.Collect(at, null, heard, source => ReferenceEquals(source, oni));
+            map.NoiseLog.Collect(at, null, heard, (source, _) => ReferenceEquals(source, oni));
             Assert.AreEqual(0, heard.Count, "a listener that sees the oni do it knows it was not the player");
         }
     }

@@ -693,6 +693,7 @@ namespace HideNSeek
 
         public void ResetOni()
         {
+            allySeen.Clear();
             CurrentRoom = startingRoom;
             IsHolding = false;
             IsScanning = false;
@@ -805,6 +806,7 @@ namespace HideNSeek
             Observe();
             NoticeAllies();
             map.NoiseLog.Collect(transform.position, this, doorNoises, RecognisesPusher);
+
             brain.AtAmbushSpot = IsAtAmbushSpot;
             OniIntent intent = brain.Tick(Time.deltaTime, RoomMap.ToId(CurrentRoom), observations, doorNoises);
 
@@ -1423,10 +1425,57 @@ namespace HideNSeek
         }
 
         /// <summary>
-        /// A door pusher this oni knows is not the player: an ally it can see. An ally's door it only hears is a door being
-        /// pushed like any other (the user's call, 2026-11-03: filtering every ally's door out was knowing who pushed it).
+        /// The doorway a transit was started for is still the one on the way: the door between the room the body counts as in and the
+        /// next room. Short of the door's plane a transit for another door is dropped (the user's recording, 2026-11-03: the plan
+        /// changed while the oni walked to a door, it kept walking through it, then turned back through it again).
         /// </summary>
-        public bool RecognisesPusher(IDoorBody pusher) => pusher is OniController ally && ally != this && CanSeeAlly(ally);
+        private bool IsPlannedDoor(Vector3 mid, Room nextStepRoom)
+        {
+            if (CurrentRoom == null || nextStepRoom == null)
+            {
+                return false;
+            }
+
+            Vector3 planned = (CurrentRoom.Center + nextStepRoom.Center) * 0.5f - mid;
+            planned.y = 0f;
+            return planned.sqrMagnitude < 0.01f;
+        }
+
+        /// <summary>Where this oni last saw each ally, and when (for telling an ally's door from the player's).</summary>
+        private readonly Dictionary<OniController, (Vector3 At, float Time)> allySeen = new Dictionary<OniController, (Vector3, float)>();
+
+        /// <summary>Seconds a sighting of an ally lets this oni put a door noise down to it.</summary>
+        private const float AllyMemorySeconds = 4f;
+
+        /// <summary>
+        /// A door pusher this oni knows is not the player, for a noise heard at <paramref name="heardAt"/>: an ally it can see, or one
+        /// it saw within <see cref="AllyMemorySeconds"/> where it could have walked to the noise since. Any other ally's door is a
+        /// door being pushed like any other (the user's call, 2026-11-03: filtering every ally's door out was knowing who pushed it).
+        /// </summary>
+        public bool RecognisesPusher(IDoorBody pusher, Vector3 heardAt)
+        {
+            if (!(pusher is OniController ally) || ally == this)
+            {
+                return false;
+            }
+
+            if (CanSeeAlly(ally))
+            {
+                return true;
+            }
+
+            // Seen a moment ago, and the door is where it could have walked since: the oni puts the noise down to it (the user's
+            // recording, 2026-11-03: an ally it had just watched pushed a door behind it and the oni turned back to search there).
+            if (!allySeen.TryGetValue(ally, out var seen) || Time.time - seen.Time > AllyMemorySeconds)
+            {
+                return false;
+            }
+
+            Vector3 from = seen.At - heardAt;
+            from.y = 0f;
+            float reach = ally.ChaseSpeed * (Time.time - seen.Time) + 1.5f;
+            return from.magnitude <= reach;
+        }
 
         /// <summary>Tells the brain where it sees its allies and which room a walking one heads for (<see cref="OniBrain.SeeAlly"/>).</summary>
         private void NoticeAllies()
@@ -1444,6 +1493,7 @@ namespace HideNSeek
                     continue;
                 }
 
+                allySeen[ally] = (ally.PhysicalPosition, Time.time);
                 Room room = map.Nearest(ally.PhysicalPosition);
                 if (room == null)
                 {
@@ -1700,7 +1750,8 @@ namespace HideNSeek
                 {
                     inDoorwayTransit = false;
                 }
-                else if (inDoorwayTransit && Vector3.Dot(transform.position - doorwayMid, doorwayAxis) < 0.75f)
+                else if (inDoorwayTransit && Vector3.Dot(transform.position - doorwayMid, doorwayAxis) < 0.75f &&
+                         (Vector3.Dot(transform.position - doorwayMid, doorwayAxis) >= 0f || IsPlannedDoor(doorwayMid, nextStepRoom)))
                 {
                     // Still going through the last door: the room it counts as being in flips at the door's plane, and lining up
                     // for the next door from there pulled it back through this one (it swung across the doorway, back and forth).

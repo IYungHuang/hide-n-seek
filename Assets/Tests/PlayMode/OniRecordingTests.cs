@@ -56,7 +56,7 @@ namespace HideNSeek.Tests
             const int w = 1280, h = 720;
             var target = new RenderTexture(w, h, 24);
             var image = new Texture2D(w, h, TextureFormat.RGB24, false);
-            var timeline = new StringBuilder("t,room,state,next,x,z,speed,local_x,local_z,side_step,pushing_door,moved_3s,in_transit,steer_x,steer_z,other,other_state,other_x,other_z,other_speed\n");
+            var timeline = new StringBuilder("t,room,state,next,x,z,speed,local_x,local_z,side_step,pushing_door,moved_3s,in_transit,steer_x,steer_z,other,other_state,other_x,other_z,other_speed,sees_other,goal,fits_next\n");
             bool saveFrames = System.Environment.GetEnvironmentVariable("HIDENSEEK_NOFRAMES") != "1";
             OniController other = null;
             foreach (OniController each in game.Onis)
@@ -102,6 +102,13 @@ namespace HideNSeek.Tests
                     string otherPart = other != null
                         ? string.Format(CultureInfo.InvariantCulture, "{0},{1},{2:F2},{3:F2},{4:F2}", other.Archetype, other.LastIntent.State, other.PhysicalPosition.x, other.PhysicalPosition.z, ov.magnitude)
                         : "-,-,0,0,0";
+                    bool seesOther = other != null && (bool)typeof(OniController).GetMethod("CanSeeAlly", flags).Invoke(oni, new object[] { other });
+                    otherPart += seesOther ? ",1" : ",0";
+                    object brainObj = typeof(OniController).GetField("brain", flags).GetValue(oni);
+                    object goalObj = brainObj.GetType().GetField("goal", flags).GetValue(brainObj);
+                    RoomId here = oni.CurrentRoom != null ? RoomMap.ToId(oni.CurrentRoom) : default;
+                    bool fits = oni.BodyFitsDoor(here, oni.LastIntent.NextRoom);
+                    otherPart += "," + (goalObj != null ? goalObj.ToString().Replace(",", " ") : "-") + "," + (fits ? 1 : 0);
                     timeline.Append(string.Format(CultureInfo.InvariantCulture, "{0:F1},{1},{2},{3},{4:F2},{5:F2},{6:F2},{7:F2},{8:F2},{9},{10},{11:F2},{12},{13:F2},{14:F2},{15}\n",
                         Time.time - start, oni.CurrentRoom != null ? RoomMap.ToId(oni.CurrentRoom).ToString().Replace(",", " ") : "-",
                         oni.LastIntent.State, oni.LastIntent.NextRoom.ToString().Replace(",", " "), oni.PhysicalPosition.x, oni.PhysicalPosition.z,

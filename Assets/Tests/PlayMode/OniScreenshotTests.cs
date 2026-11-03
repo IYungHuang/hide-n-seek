@@ -140,6 +140,8 @@ namespace HideNSeek.Tests
                 // Standing (idle legs) with its capsule against a wall, the facing 45 degrees off the wall's normal.
                 ("pressed45_side", 0f, 0f, new Vector3(4.4f, 1.4f, 0.5f), new Vector3(0f, 1.0f, 0.5f)),
                 ("pressed45_threequarter", 0f, 0f, new Vector3(3.2f, 1.7f, -2.6f), new Vector3(0f, 1.0f, 0.4f)),
+                ("walkback_side", 0f, -OniLocomotion.WalkBackSpeed, new Vector3(4.4f, 1.4f, 0.6f), new Vector3(0f, 1.0f, 0f)),
+                ("runback_side", 0f, -OniLocomotion.RunBackSpeed, new Vector3(4.4f, 1.4f, 0.6f), new Vector3(0f, 1.0f, 0f)),
                 ("breaker_sidestep_right_front", OniLocomotion.SideStepSpeed, 0f, new Vector3(0.7f, 1.7f, 5.2f), new Vector3(0f, 1.3f, 0f)),
                 ("breaker_sidestep_right_threequarter", OniLocomotion.SideStepSpeed, 0f, new Vector3(3.8f, 2.0f, 3.6f), new Vector3(0f, 1.3f, 0f)),
             };
@@ -178,6 +180,63 @@ namespace HideNSeek.Tests
                 if (wallObject != null)
                 {
                     Object.Destroy(wallObject);
+                }
+            }
+
+            Object.Destroy(oni);
+        }
+
+        /// <summary>By hand: the Stalker's direct blend (the user's pick, 2026-11-03: the heavy oni's side step and backward clips on it).</summary>
+        [UnityTest]
+        public IEnumerator StalkerLocomotion()
+        {
+            string folder = System.Environment.GetEnvironmentVariable("HIDENSEEK_SHOTS") ?? Path.Combine(Application.temporaryCachePath, "shots");
+            Directory.CreateDirectory(folder);
+            SceneManager.SetActiveScene(SceneManager.CreateScene("StalkerShots"));
+            yield return null;
+
+            GameObject prefab = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Art/Characters/StalkerOni.prefab");
+            GameObject oni = Object.Instantiate(prefab, Vector3.zero, Quaternion.identity);
+            Animator animator = oni.GetComponentInChildren<Animator>();
+            animator.cullingMode = AnimatorCullingMode.AlwaysAnimate;
+            animator.applyRootMotion = false;
+            Light key = new GameObject("Key").AddComponent<Light>();
+            key.type = LightType.Directional;
+            key.intensity = 1.1f;
+            key.transform.rotation = Quaternion.Euler(35f, 150f, 0f);
+            RenderSettings.ambientLight = new Color(0.45f, 0.45f, 0.48f);
+            RenderSettings.fog = false;
+            GameObject floor = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            floor.transform.position = new Vector3(0f, -0.05f, 0f);
+            floor.transform.localScale = new Vector3(12f, 0.1f, 12f);
+            Camera camera = new GameObject("ShotCamera").AddComponent<Camera>();
+            camera.clearFlags = CameraClearFlags.SolidColor;
+            camera.backgroundColor = new Color(0.55f, 0.55f, 0.55f);
+            camera.fieldOfView = 35f;
+            OniLocomotion.Speeds sp = OniLocomotion.Stalker;
+            var cases = new (string tag, float right, float forward, Vector3 from)[]
+            {
+                ("walk_side", 0f, sp.Walk, new Vector3(4.2f, 1.3f, 0.5f)),
+                ("sidestep_right_front", sp.SideStep, 0f, new Vector3(0.6f, 1.4f, 4.2f)),
+                ("sidestep_right_threequarter", sp.SideStep, 0f, new Vector3(3.0f, 1.6f, 2.9f)),
+                ("walkback_side", 0f, -sp.WalkBack, new Vector3(4.2f, 1.3f, 0.5f)),
+                ("runback_side", 0f, -sp.RunBack, new Vector3(4.2f, 1.3f, 0.5f)),
+            };
+
+            foreach (var c in cases)
+            {
+                HeavyOniCharacterView.SetWeights(animator, OniLocomotion.Mix(c.right, c.forward, sp));
+                animator.SetFloat("LocoRate", OniLocomotion.PlaybackRate(c.right, c.forward, sp));
+                foreach (float t in new[] { 0.1f, 0.4f, 0.75f })
+                {
+                    animator.Play("Locomotion", 0, t);
+                    animator.Update(0f);
+                    yield return null;
+                    animator.Play("Locomotion", 0, t);
+                    animator.Update(0f);
+                    camera.transform.position = c.from;
+                    camera.transform.LookAt(new Vector3(0f, 1.0f, 0f));
+                    Render(camera, Path.Combine(folder, $"stalker_loco_{c.tag}_{t * 100:00}.png"));
                 }
             }
 

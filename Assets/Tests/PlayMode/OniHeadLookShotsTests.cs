@@ -124,6 +124,67 @@ namespace HideNSeek.Tests
             yield return Press(Vector3.zero, 0f, 0.6f);
         }
 
+        /// <summary>
+        /// By hand: the head leading and the trunk following (the user's pick, 2026-11-03). The sight jumps a quarter turn (a side step
+        /// starts) and the same fixed cameras (in front, and close above) are shot at 0.1 / 0.3 / 0.6 / 1.0 / 1.5 s; the log lists the
+        /// trunk's part, the face's yaw against the body and the look at each.
+        /// </summary>
+        [UnityTest]
+        public IEnumerator HeadLeadsTrunkFollowsShots()
+        {
+            yield return Setup();
+            Vector3 right = Vector3.Cross(Vector3.up, facing);
+            OniHeadLook look = oni.GetComponentInChildren<OniHeadLook>();
+            yield return Recentre(-right * 1.5f);
+            yield return Press(Vector3.zero, 0f, 1f);
+            oni.ScriptedFacing = facing;
+            oni.ScriptedPress = right * 1f;
+            yield return Until(() => oni.IsSideStepping && oni.PlanarVelocity.magnitude > HeavyOniCharacterView.StandingSpeed, 3f);
+            // First without rendering, every frame: the shots below stall frames and would skew the timing.
+            var frames = new System.Text.StringBuilder("[HeadShots] per frame (no rendering):");
+            float t0 = Time.time, nextLog = 0f;
+            while (Time.time - t0 < 1.6f)
+            {
+                yield return null;
+                if (Time.time - t0 < nextLog) continue;
+                nextLog += 0.1f;
+                float by = oni.transform.eulerAngles.y;
+                frames.Append($"\n  t {Time.time - t0:F2} dt {Time.deltaTime:F3} look vs body {Mathf.DeltaAngle(by, look.LookYaw):F1} trunk {look.TrunkTurn:F1} speed {look.LastTurnSpeed:F0}");
+            }
+
+            Debug.Log(frames.ToString());
+            yield return Recentre(-right * 1.5f);
+            yield return Press(Vector3.zero, 0f, 1f);
+            oni.ScriptedFacing = facing;
+            oni.ScriptedPress = right * 1f;
+            yield return Until(() => oni.IsSideStepping && oni.PlanarVelocity.magnitude > HeavyOniCharacterView.StandingSpeed, 3f);
+            float start = Time.time;
+            var log = new System.Text.StringBuilder("[HeadShots] head leads, trunk follows:");
+            foreach (float at in new[] { 0.1f, 0.3f, 0.6f, 1.0f, 1.5f })
+            {
+                while (Time.time - start < at)
+                {
+                    yield return null;
+                }
+
+                float bodyYaw = oni.transform.eulerAngles.y;
+                float faceYaw = Mathf.Atan2(look.FaceForward.x, look.FaceForward.z) * Mathf.Rad2Deg;
+                log.Append($"\n  t {at:F1} s: trunk part {look.TrunkTurn:F1}, face vs body {Mathf.DeltaAngle(bodyYaw, faceYaw):F1}, look vs body {Mathf.DeltaAngle(bodyYaw, look.LookYaw):F1}, sight vs body {Mathf.DeltaAngle(bodyYaw, Mathf.Atan2(oni.SightDirection.x, oni.SightDirection.z) * Mathf.Rad2Deg):F1}, sidestepping {oni.IsSideStepping}, speed {oni.PlanarVelocity.magnitude:F2}, look weight {look.Weight:F2}");
+                Vector3 head = oni.PhysicalPosition + Vector3.up * 0.7f;
+                camera.orthographic = false;
+                camera.transform.position = head + facing * 3.4f + Vector3.up * 0.4f;
+                camera.transform.LookAt(head);
+                Render(Path.Combine(folder, $"headlead_{at * 10:00}_front.png"), 800, 900);
+                camera.orthographic = true;
+                camera.orthographicSize = 1.4f;
+                camera.transform.position = oni.PhysicalPosition + Vector3.up * 6f;
+                camera.transform.rotation = Quaternion.LookRotation(Vector3.down, facing);
+                Render(Path.Combine(folder, $"headlead_{at * 10:00}_top.png"), 800, 800);
+            }
+
+            Debug.Log(log.ToString());
+        }
+
         [UnityTest]
         public IEnumerator HeadLookShots()
         {

@@ -48,7 +48,7 @@ namespace HideNSeek
         /// whose pusher the listener <paramref name="recognises"/> (an oni that sees the ally at the door knows it is not the
         /// player; a door it hears but does not see being pushed is a door, whoever pushed it).
         /// </summary>
-        public void Collect(Vector3 listener, IDoorBody self, List<DoorNoise> into, System.Func<IDoorBody, bool> recognises = null)
+        public void Collect(Vector3 listener, IDoorBody self, List<DoorNoise> into, System.Func<IDoorBody, Vector3, bool> recognises = null)
         {
             entries.RemoveAll(e => Time.time - e.Time > LifetimeSeconds);
             into.Clear();
@@ -65,7 +65,7 @@ namespace HideNSeek
                     continue;
                 }
 
-                if (entry.Source != null && recognises != null && recognises(entry.Source))
+                if (entry.Source != null && recognises != null && recognises(entry.Source, entry.Position))
                 {
                     continue;
                 }
