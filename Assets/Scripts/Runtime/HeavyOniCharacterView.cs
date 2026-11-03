@@ -70,6 +70,8 @@ namespace HideNSeek
                 // The clips play in place; where the body goes is the physics' (the loops carry no baked travel, CharacterPipeline).
                 animator.applyRootMotion = false;
                 // The head follows where the rules say the oni looks (looks only, D-039).
+                // The feet stand on the ground under them (steps, the fallen door frame), looks only.
+                OniFootPlacement.Attach(animator, controller);
                 OniHeadLook.Attach(animator, controller, HelmetHeadShare,
                     controller != null ? OniLooks.For(controller.Archetype).HeadRanges : OniLooks.HeavyHeadRanges);
             }

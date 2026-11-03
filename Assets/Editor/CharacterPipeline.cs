@@ -545,6 +545,7 @@ namespace HideNSeek.EditorTools
 
                 BuildUpperBodyRoar(controller, roarClip);
                 BuildUpperBodyPush(controller, LoadFirstClip($"{AnimDir}/{PushDoorOneHandClip}.fbx"));
+                EnableBaseIKPass(controller);
                 EditorUtility.SetDirty(controller);
                 Debug.Log("[CharacterPipeline] Configured the direct Locomotion blend (idle, walk, run, side steps), Attack, and Roar states.");
             }
@@ -656,6 +657,14 @@ namespace HideNSeek.EditorTools
             push.motion = pushClip;
             push.writeDefaultValues = false;
             layer.stateMachine.defaultState = push;
+            controller.layers = layers;
+        }
+
+        /// <summary>The base layer runs the IK pass, where <c>OniFootPlacement</c> puts the feet on the ground under them.</summary>
+        private static void EnableBaseIKPass(AnimatorController controller)
+        {
+            AnimatorControllerLayer[] layers = controller.layers;
+            layers[0].iKPass = true;
             controller.layers = layers;
         }
 
@@ -941,6 +950,7 @@ namespace HideNSeek.EditorTools
             }
 
             BuildUpperBodyPush(controller, LoadFirstClip($"{AnimDir}/{PushDoorClip}.fbx"));
+            EnableBaseIKPass(controller);
             EditorUtility.SetDirty(controller);
             Debug.Log("[CharacterPipeline] Configured the Stalker's direct Locomotion blend (idle, walk, run, side steps, backward walk and run), Crawl, Attack and the door push layer.");
         }
