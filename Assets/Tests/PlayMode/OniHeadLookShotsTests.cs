@@ -185,6 +185,46 @@ namespace HideNSeek.Tests
             Debug.Log(log.ToString());
         }
 
+        /// <summary>By hand: the same settled side step with the head look on and off, to tell what stretches the cloth over the back.</summary>
+        [UnityTest]
+        public IEnumerator SideStepLookOnAndOffShots()
+        {
+            yield return Setup();
+            Vector3 right = Vector3.Cross(Vector3.up, facing);
+            OniHeadLook look = oni.GetComponentInChildren<OniHeadLook>();
+            float share = look.FaceShareOfHead;
+            look.FaceShareOfHead = System.Environment.GetEnvironmentVariable("HIDENSEEK_FACESHARE") is string fs ? float.Parse(fs, System.Globalization.CultureInfo.InvariantCulture) : share;
+            foreach (bool off in new[] { false, true })
+            {
+                look.Disabled = off;
+                yield return Recentre(-right * 1.5f);
+                yield return Press(right, 1f, 2f);
+                Vector3 head = oni.PhysicalPosition + Vector3.up * 0.7f;
+                camera.orthographic = false;
+                camera.transform.position = head + facing * 3.4f + Vector3.up * 0.4f;
+                camera.transform.LookAt(head);
+                Render(Path.Combine(folder, $"sidestep_look_{(off ? "off" : "on")}_front.png"), 800, 900);
+                camera.transform.position = head - facing * 2.2f + right * 2.2f + Vector3.up * 0.6f;
+                camera.transform.LookAt(head);
+                Render(Path.Combine(folder, $"sidestep_look_{(off ? "off" : "on")}_back34.png"), 800, 900);
+                if (off)
+                {
+                    // The front camera turned about the oni by the trunk's part of the look, either way, so it sees the arm as it did with
+                    // the look on (the trunk carries the arms round with it).
+                    foreach (float turn in new[] { -27f, 27f })
+                    {
+                        Vector3 from = Quaternion.AngleAxis(turn, Vector3.up) * (facing * 3.4f);
+                        camera.transform.position = head + from + Vector3.up * 0.4f;
+                        camera.transform.LookAt(head);
+                        Render(Path.Combine(folder, $"sidestep_look_off_front_turned{turn:+0;-0}.png"), 800, 900);
+                    }
+                }
+            }
+
+            look.Disabled = false;
+            look.FaceShareOfHead = share;
+        }
+
         [UnityTest]
         public IEnumerator HeadLookShots()
         {

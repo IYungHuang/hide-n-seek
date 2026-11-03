@@ -36,7 +36,7 @@ namespace HideNSeek
         private bool started;
 
         /// <summary>How much of the head bone's turn the face shows (the rest follows the top of the trunk): 1 for a plain head.</summary>
-        public float FaceShareOfHead { get; private set; } = 1f;
+        public float FaceShareOfHead { get; set; } = 1f;
 
         /// <summary>The yaw (degrees, world) the head is being turned toward right now: the sight, delayed by the head's speed.</summary>
         public float LookYaw { get; private set; }
