@@ -89,6 +89,24 @@ namespace HideNSeek.Tests
         }
 
         [Test]
+        public void EachKindCarriesItsOwnWind()
+        {
+            var spec = new OniStaminaSpec { MaxSeconds = 4f, WalkingRegenPerSecond = 0f, RecoverFraction = 1f };
+            OniStamina stamina = new OniStamina();
+            stamina.Configure(spec);
+            Assert.AreEqual(1f, stamina.Ratio, 1e-4f, "starts full");
+            stamina.Tick(4.1f, true);
+            Assert.IsTrue(stamina.IsExhausted, "a 4 s tank runs dry in 4 s");
+            stamina.Tick(10f, true);
+            Assert.IsTrue(stamina.IsExhausted, "a kind that does not recover at a walk stays spent while it chases");
+
+            foreach (OniArchetypeDefinition kind in OniArchetypeCatalog.All)
+            {
+                Assert.IsNotNull(kind.Stamina?.Invoke(), kind.Id + " has its numbers");
+            }
+        }
+
+        [Test]
         public void RestingRefillsButNeverPastFull()
         {
             OniStamina stamina = new OniStamina();

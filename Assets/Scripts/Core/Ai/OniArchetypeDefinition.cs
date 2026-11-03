@@ -26,6 +26,9 @@ namespace HideNSeek.Core
 
         /// <summary>Seconds between two bashes on a door.</summary>
         public float DoorBashCooldown = 1.35f;
+
+        /// <summary>How this kind runs out of wind and gets it back (data per kind; all three still have the defaults).</summary>
+        public Func<OniStaminaSpec> Stamina = OniStaminaSpec.Default;
     }
 
     public static class OniArchetypeCatalog

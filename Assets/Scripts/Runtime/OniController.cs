@@ -692,6 +692,7 @@ namespace HideNSeek
             PatrolSpeed = definition.PatrolSpeed;
             InvestigateSpeed = definition.InvestigateSpeed;
             ChaseSpeed = definition.ChaseSpeed;
+            Stamina.Configure(definition.Stamina?.Invoke());
             posture = new PostureState(Body);
             appliedHeight = CurrentHeight;
             if (startingRoom != null && Rigid != null)
@@ -842,7 +843,7 @@ namespace HideNSeek
             else
             {
                 timeSinceChased += Time.deltaTime;
-                if (timeSinceChased >= 1.5f)
+                if (timeSinceChased >= Stamina.RestDelaySeconds)
                 {
                     Stamina.Tick(Time.deltaTime, false);
                 }
