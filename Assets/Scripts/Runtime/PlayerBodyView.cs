@@ -1611,20 +1611,37 @@ namespace HideNSeek
         /// direction, fading in and out over <see cref="HeadCameraFadeSeconds"/>. Look only: the rules never read the camera here
         /// (the body is busy, it neither looks nor acts).
         /// </summary>
-        /// <summary>How much the eyes follow the head while picking a prop up (0..1, faded like <see cref="HeadCameraWeight"/>).</summary>
+        /// <summary>
+        /// How much the eyes follow the head while picking a prop up or dragging one (0..1, faded like <see cref="HeadCameraWeight"/>):
+        /// both clips bend the body well below the standing eye, and a lens left there looked down on the body's own head.
+        /// </summary>
         public float PickCameraWeight { get; private set; }
+
+        private bool Dragging => rig != null && rig.Grip != null && rig.Grip.Mode == GripMode.Drag;
 
         private void FollowHeadWhileDown(Transform cam, Transform floor, float dt)
         {
             bool wanted = rig != null && rig.Grab != null && rig.Grab.IsThrownDown;
             HeadCameraWeight = Mathf.MoveTowards(HeadCameraWeight, wanted ? 1f : 0f, dt / HeadCameraFadeSeconds);
-            // Picking something up the eyes go down with the head (where they look stays the player's).
-            PickCameraWeight = Mathf.MoveTowards(PickCameraWeight, Picking ? 1f : 0f, dt / HeadCameraFadeSeconds);
+            // Picking something up or dragging it the eyes go down with the head (where they look stays the player's).
+            PickCameraWeight = Mathf.MoveTowards(PickCameraWeight, Picking || Dragging ? 1f : 0f, dt / HeadCameraFadeSeconds);
             if (PickCameraWeight > 0f && head != null && HeadCameraWeight <= 0f)
             {
-                Vector3 headUp = head.rotation * headUpLocal;
-                Vector3 headAhead = head.rotation * headForwardLocal;
-                Vector3 eyes = head.position + headUp * EyeAboveHead + headAhead * EyeAheadOfHead;
+                Vector3 eyes;
+                if (Picking)
+                {
+                    Vector3 headUp = head.rotation * headUpLocal;
+                    Vector3 headAhead = head.rotation * headForwardLocal;
+                    eyes = head.position + headUp * EyeAboveHead + headAhead * EyeAheadOfHead;
+                }
+                else
+                {
+                    // Dragging the body is still hung behind the lens (the clip's head sway averaged out): only the height follows,
+                    // the eyes as far above the head as they are standing (the face's frame read at rest turns sideways with the
+                    // clip's tilted head and put the lens 9 cm to the side).
+                    eyes = new Vector3(cam.position.x, head.position.y + HeadBelowEye, cam.position.z);
+                }
+
                 cam.position = Vector3.Lerp(cam.position, eyes, PickCameraWeight);
             }
 

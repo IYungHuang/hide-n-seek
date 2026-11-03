@@ -311,6 +311,61 @@ namespace HideNSeek.Tests
             Assert.Less(playerMoved, freeMoved - 0.5f, "dragging slowed the player");
         }
 
+        /// <summary>
+        /// The user's report (2026-11-04): dragging, the first-person eyes stayed at the standing height while the "Pull Heavy Object"
+        /// clip bent the body low. The eyes go down with the head, as they do picking something up.
+        /// </summary>
+        [UnityTest]
+        public IEnumerator DraggingBringsTheEyesDownWithTheHead()
+        {
+            yield return PropArena();
+            Vector3 at = InSpawnRoom(-2f, -2.5f);
+            StandFacing(at, Vector3.forward);
+            Vector3 lyingAt = at + Vector3.forward * 0.8f;
+            prop = SpawnProp(PropKind.SingleCylinder, lyingAt);
+            yield return Seconds(0.5f);
+            prop.Apply(new PropState { Position = new Vector3(lyingAt.x, PropShapes.SingleCylinderRadius, lyingAt.z), Rotation = Quaternion.Euler(90f, 0f, 0f), Asleep = true });
+            yield return Seconds(0.5f);
+            Animator animator = rig.Controller.GetComponentInChildren<Animator>();
+            Assert.IsNotNull(animator, "the test needs the survivor's body");
+            Transform head = animator.GetBoneTransform(HumanBodyBones.Head);
+            // Read after every LateUpdate (the controller puts the lens back at the standing height in its Update each frame).
+            EyeProbe probe = rig.gameObject.AddComponent<EyeProbe>();
+            probe.Lens = rig.Camera.transform;
+            probe.Head = head;
+            yield return null;
+            float standingEye = probe.Eye;
+            float standingHead = probe.HeadY;
+            input.Current.GripHeld = true;
+            yield return null;
+            input.Current.MoveY = -1f;
+            yield return Seconds(1.5f);
+            Assert.AreEqual(GripMode.Drag, rig.Grip.Mode);
+            float eye = probe.Eye;
+            Debug.Log($"DRAGEYES standing eye {standingEye:F3} head {standingHead:F3}; dragging eye {eye:F3} head {probe.HeadY:F3}; eye from head in the body's frame {probe.EyeFromHead}");
+            Assert.Less(eye, standingEye - 0.1f, "the eyes came down with the bent body");
+            Assert.AreEqual(standingEye - standingHead, eye - probe.HeadY, 0.08f, "and sit over the head as they do standing");
+            Assert.Less(new Vector2(probe.EyeFromHead.x, probe.EyeFromHead.z - 0.14f).magnitude, 0.08f, "not off to the side of it");
+            input.Current = default;
+        }
+
+        [DefaultExecutionOrder(10000)]
+        private sealed class EyeProbe : MonoBehaviour
+        {
+            public Transform Lens;
+            public Transform Head;
+            public float Eye;
+            public float HeadY;
+            public Vector3 EyeFromHead;
+
+            private void LateUpdate()
+            {
+                Eye = Lens.position.y;
+                HeadY = Head.position.y;
+                EyeFromHead = Quaternion.Inverse(transform.rotation) * (Lens.position - Head.position);
+            }
+        }
+
         [UnityTest]
         public IEnumerator TheArrayCannotBeDragged()
         {
