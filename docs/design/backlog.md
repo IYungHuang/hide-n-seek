@@ -550,6 +550,15 @@
   2. 在 Blender 把待機與走路的腳幅收窄（側移已這樣做）。
   3. 讓 `BodyPartSolver` 也能把大腿推出牆（之前轉髖的做法會把腿往前踢進門柱，見 D-061）。
 
+## B-027：撿起時抬到一半，手陷進箱子約 5 cm
+
+- 日期：2026-11-04
+- 狀態：記下待查（使用者 2026-11-04：「不用現在查，記下來就好」）
+- 來源：D-074 撿起動作
+- 現況：手剛碰到箱子、站直、搬著走時，手部網格陷進箱子最深 1.3–2 cm；但抬到一半約 0.3 秒（撿起計時 1.24 s 附近），兩手的目標位置都超出手臂長度約 0.25 m，手停在箱子裡，最深 5.7 cm。
+- 已知：箱子沒有歪、沒有偏（左右 0 cm、轉角 0°）；肩膀位置用的是遊戲實測（`PickUpShoulderMeasureTests`），抓握彈簧已算進手上升的速度。量測方式在 `PlayerBarricadeRecordingTests.RecordCarry`（`carry.txt` 的 `beyond reach`、`Body_Arms ... inside the crate`）。
+- 待查：那一刻箱子目標（`LiftRules.ShoulderOffset` 與 `Raised` 的混合）跟手在箱子上的位置（搬運姿勢偏移與頂邊抓點的混合）為何差 0.25 m；先記下箱子中心、手的目標點與肩膀的實際距離。
+
 ## 💡 開發洞察：借鑑《Iron Curtain Call》一人開發爆款遊戲工作流
 
 ### 核心靈感（Case Study Takeaways）
