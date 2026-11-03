@@ -145,6 +145,137 @@ namespace HideNSeek.Tests
 
         private bool following;
 
+        /// <summary>
+        /// Every way a player meets a prop, seen from the side (the user's request, 2026-11-03: "the interaction with things looks
+        /// odd; a third-person view shows it more"): sprinting, running and walking into the gas cylinder array, pushing and dragging
+        /// the single cylinder, carrying the crate, and walking and sprinting through a swing door. Logs the speed at the hit, how
+        /// far the prop tilted and whether it fell. The player's eyes left, a fixed side camera right.
+        /// </summary>
+        [UnityTest, Explicit("records about 70 s of frames; run by name with graphics"), Timeout(900000)]
+        public IEnumerator RecordInteractions()
+        {
+            folder = System.Environment.GetEnvironmentVariable("HIDENSEEK_SHOTS");
+            Assert.IsFalse(string.IsNullOrEmpty(folder), "set HIDENSEEK_SHOTS");
+            Directory.CreateDirectory(folder);
+            PlayerCameraBob.Enabled = true;
+            yield return PropArena(1);
+            rig.Pressure.SafeSeconds = 1000000f;
+            FindDoor();
+            SetUpCameras();
+            Time.captureFramerate = Fps;
+
+            yield return IntoProp("sprint, array narrow side", PropKind.GasCylinder, 90f, 6.5f, false, true, false, 0f, 4f);
+            yield return IntoProp("sprint, array wide side", PropKind.GasCylinder, 0f, 6.5f, false, true, false, 0f, 4f);
+            yield return IntoProp("run, array narrow side", PropKind.GasCylinder, 90f, 6.5f, false, false, false, 0f, 4f);
+            yield return IntoProp("walk, lean on array", PropKind.GasCylinder, 90f, 2.0f, true, false, false, 0f, 4f);
+            yield return IntoProp("push single cylinder (grip)", PropKind.SingleCylinder, 0f, 1.2f, true, false, true, 0f, 5f);
+            yield return IntoProp("drag single cylinder (grip, walk back)", PropKind.SingleCylinder, 0f, 0.9f, true, false, true, -1f, 5f);
+            yield return IntoProp("carry crate", PropKind.SmallCrate, 0f, 1.2f, false, false, true, 0f, 5f);
+            yield return ThroughDoor("walk through door", false);
+            yield return ThroughDoor("sprint through door", true);
+
+            Time.captureFramerate = 0;
+            Debug.Log(log.ToString());
+            File.WriteAllText(Path.Combine(folder, "interactions.txt"), log.ToString());
+            Object.Destroy(overview.gameObject);
+        }
+
+        /// <summary>
+        /// One meeting with a prop: the prop at the spawn room's middle turned <paramref name="yaw"/>, the player
+        /// <paramref name="runUp"/> m short of it going +x; with <paramref name="grip"/> the grip is taken once within reach, and
+        /// <paramref name="afterGrip"/> is the move then (1 on, -1 back, 0 = keep going on).
+        /// </summary>
+        private IEnumerator IntoProp(string name, PropKind kind, float yaw, float runUp, bool walk, bool sprint, bool grip, float afterGrip, float seconds)
+        {
+            input.Current = default;
+            Vector3 at = InSpawnRoom(1.5f, 0f);
+            PhysicalProp prop = SpawnProp(kind, at, yaw);
+            float half = Mathf.Abs(Mathf.Sin(yaw * Mathf.Deg2Rad)) > 0.5f
+                ? (kind == PropKind.GasCylinder ? PropShapes.GasCylinderHalfZ : 0.3f)
+                : (kind == PropKind.GasCylinder ? PropShapes.GasCylinderHalfX : 0.3f);
+            Vector3 start = at - Vector3.right * (half + rig.Controller.Body.Radius + runUp);
+            Teleport(rig.Controller, new Vector3(start.x, 0.05f, start.z));
+            rig.transform.rotation = Quaternion.LookRotation(Vector3.right);
+            Pitch(kind == PropKind.GasCylinder ? 5f : 25f);
+            Physics.SyncTransforms();
+            overview.transform.position = at - Vector3.right * 1.6f - Vector3.forward * 4.2f + Vector3.up * 1.5f;
+            overview.transform.LookAt(at - Vector3.right * 0.9f + Vector3.up * 0.8f);
+            yield return Hold(0.8f);
+            input.Current.Walk = walk;
+            input.Current.Sprint = sprint;
+            input.Current.MoveY = 1f;
+            float t0 = Time.time, hitSpeed = -1f, tilt = 0f, fastest = 0f;
+            bool gripped = false;
+            Vector3 from = prop.transform.position;
+            float lastSpeed = 0f;
+            while (Time.time - t0 < seconds)
+            {
+                lastSpeed = rig.Controller.PlanarVelocity.magnitude;
+                fastest = Mathf.Max(fastest, lastSpeed);
+                yield return Frame();
+                if (hitSpeed < 0f && prop.Body.linearVelocity.magnitude + prop.Body.angularVelocity.magnitude * 0.5f > 0.05f)
+                {
+                    hitSpeed = lastSpeed;
+                }
+
+                tilt = Mathf.Max(tilt, Vector3.Angle(prop.transform.up, Vector3.up));
+                if (grip && !gripped && Flat(prop.ClosestPoint(rig.Controller.PhysicalPosition) - rig.Controller.PhysicalPosition).magnitude < 0.85f)
+                {
+                    input.Current.MoveY = 0f;
+                    yield return Hold(0.3f);
+                    input.Current.GripHeld = true;
+                    yield return Hold(0.6f);
+                    gripped = true;
+                    input.Current.MoveY = afterGrip == 0f ? 1f : afterGrip;
+                    log.Append($"\n {name}: took hold as {rig.Grip.Mode}");
+                }
+            }
+
+            input.Current = default;
+            yield return Hold(1.0f);
+            Vector3 moved = prop.transform.position - from;
+            moved.y = 0f;
+            log.Append($"\n {name}: fastest {fastest:F2} m/s, at the hit {(hitSpeed < 0f ? "never moved it" : hitSpeed.ToString("F2") + " m/s")}, tilted up to {tilt:F0} degrees, toppled {prop.IsToppled}, moved {moved.magnitude:F2} m");
+            Object.Destroy(prop.gameObject);
+            yield return Hold(0.3f);
+        }
+
+        private IEnumerator ThroughDoor(string name, bool sprint)
+        {
+            foreach (Door each in map.Doors)
+            {
+                each.ForceClose();
+            }
+
+            input.Current = default;
+            Vector3 start = door.Midpoint - toward * 6f;
+            Teleport(rig.Controller, new Vector3(start.x, 0.05f, start.z));
+            rig.transform.rotation = Quaternion.LookRotation(toward);
+            Pitch(5f);
+            Physics.SyncTransforms();
+            Vector3 floorMid = new Vector3(door.Midpoint.x, 0f, door.Midpoint.z);
+            overview.transform.position = floorMid - toward * 3.0f + side * 3.6f + Vector3.up * 1.7f;
+            overview.transform.LookAt(floorMid - toward * 0.6f + Vector3.up * 0.9f);
+            yield return Hold(0.8f);
+            input.Current.Sprint = sprint;
+            input.Current.MoveY = 1f;
+            float t0 = Time.time, maxAngle = 0f, slowest = 99f, fastest = 0f;
+            bool reached = false;
+            while (Time.time - t0 < 4.5f && Ahead(rig.Controller.PhysicalPosition) > -2.0f)
+            {
+                yield return Frame();
+                float v = rig.Controller.PlanarVelocity.magnitude;
+                fastest = Mathf.Max(fastest, v);
+                if (Ahead(rig.Controller.PhysicalPosition) < 1.0f) reached = true;
+                if (reached && Ahead(rig.Controller.PhysicalPosition) > -0.5f) slowest = Mathf.Min(slowest, v);
+                maxAngle = Mathf.Max(maxAngle, Mathf.Abs(door.Angle));
+            }
+
+            input.Current = default;
+            yield return Hold(1.0f);
+            log.Append($"\n {name}: fastest {fastest:F2} m/s, slowest in the doorway {slowest:F2} m/s, door opened to {maxAngle:F0} degrees, through {Ahead(rig.Controller.PhysicalPosition) < 0f}");
+        }
+
         /// <summary>Logs where each palm (middle of the hand bone and the middle finger's root) sits in the crate's own frame.</summary>
         private void HandsOnCrate(PhysicalProp crate, string when)
         {
