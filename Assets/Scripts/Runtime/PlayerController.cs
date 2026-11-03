@@ -773,11 +773,32 @@ namespace HideNSeek
             ApplyHeight();
         }
 
+        /// <summary>Half the thickness of a body lying on the floor (m; chest to back of a lying adult is about 0.25-0.3, a stated value).</summary>
+        public const float LyingRadius = 0.14f;
+
         /// <summary>Sizes the capsule and camera to the current height. The pivot is at the feet, so they stay planted.</summary>
         private void ApplyHeight()
         {
             float height = CurrentHeight;
-            if (Capsule != null && Mathf.Abs(Capsule.height - Mathf.Max(height, 2f * Capsule.radius)) > 0.0001f)
+            if (Capsule != null && Grab != null && Grab.IsLying)
+            {
+                // Lying flat (thrown down, D-067): the body's collider lies along it, a body's length and a lying body's thickness, so
+                // whoever walks into it meets the whole body, not a stub at its hips.
+                if (Capsule.direction != 2)
+                {
+                    Capsule.direction = 2;
+                    Capsule.radius = LyingRadius;
+                    Capsule.height = Body.Height;
+                    Capsule.center = new Vector3(0f, LyingRadius, 0f);
+                }
+            }
+            else if (Capsule != null && Capsule.direction != 1)
+            {
+                Capsule.direction = 1;
+                Capsule.radius = Body.Radius;
+                RigidCharacter.SizeCapsule(Capsule, height, 0f);
+            }
+            else if (Capsule != null && Mathf.Abs(Capsule.height - Mathf.Max(height, 2f * Capsule.radius)) > 0.0001f)
             {
                 RigidCharacter.SizeCapsule(Capsule, height, 0f);
             }
@@ -832,6 +853,26 @@ namespace HideNSeek
         }
 
         /// <summary>Puts the body at <paramref name="position"/>, standing, with no speed (a spawn, a reset).</summary>
+        /// <summary>
+        /// Turns the body to face <paramref name="direction"/> (flat) and levels the look: a body thrown away from an oni is swung
+        /// round and goes down face first the way it was thrown (D-067). The rigidbody takes the facing in LateUpdate.
+        /// </summary>
+        public void FaceToward(Vector3 direction)
+        {
+            direction.y = 0f;
+            if (direction.sqrMagnitude < 1e-6f)
+            {
+                return;
+            }
+
+            transform.rotation = Quaternion.LookRotation(direction.normalized, Vector3.up);
+            pitch = 0f;
+            if (Cam != null)
+            {
+                Cam.transform.localEulerAngles = Vector3.zero;
+            }
+        }
+
         public void Teleport(Vector3 position)
         {
             if (Rigid != null)

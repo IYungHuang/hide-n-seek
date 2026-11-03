@@ -99,6 +99,20 @@ namespace HideNSeek
         private Animator animator;
         private Transform hips;
         private Transform head;
+
+        /// <summary>The face's forward and up in the head bone's frame (<see cref="FollowHeadWhileDown"/>).</summary>
+        private Vector3 headForwardLocal = Vector3.forward;
+        private Vector3 headUpLocal = Vector3.up;
+
+        /// <summary>How much the eyes follow the head (0 the controller's camera, 1 the head's): up while thrown down and rising.</summary>
+        public float HeadCameraWeight { get; private set; }
+
+        /// <summary>Seconds the eyes take to go over to the head, and back.</summary>
+        public const float HeadCameraFadeSeconds = 0.25f;
+
+        /// <summary>The eye against the head bone (m, in the face's up and forward): about where the survivor's eyes are.</summary>
+        public const float EyeAboveHead = 0.09f;
+        public const float EyeAheadOfHead = 0.11f;
         private Quaternion facing = Quaternion.identity;
         private SkinnedMeshRenderer selfRenderer;
         private SkinnedMeshRenderer headRenderer;
@@ -265,6 +279,16 @@ namespace HideNSeek
             hips = animator.GetBoneTransform(HumanBodyBones.Hips);
             head = animator.GetBoneTransform(HumanBodyBones.Head);
             facing = DetectFacing();
+            if (head != null)
+            {
+                // The face's forward and up against the head bone, in the pose the model stands in before the Animator first runs.
+                Quaternion was = transform.localRotation;
+                transform.localRotation = facing;
+                Vector3 bodyForward = transform.parent != null ? transform.parent.forward : transform.forward;
+                headForwardLocal = Quaternion.Inverse(head.rotation) * bodyForward;
+                headUpLocal = Quaternion.Inverse(head.rotation) * Vector3.up;
+                transform.localRotation = was;
+            }
             System.Collections.Generic.List<Transform> chain = new System.Collections.Generic.List<Transform>();
             System.Collections.Generic.List<HumanBodyBones> chainIds = new System.Collections.Generic.List<HumanBodyBones>();
             foreach (HumanBodyBones id in new[] { HumanBodyBones.Spine, HumanBodyBones.Chest, HumanBodyBones.UpperChest })
@@ -496,12 +520,15 @@ namespace HideNSeek
             PlayerGrab grab = rig != null ? rig.Grab : null;
             animator.SetBool("Held", grab != null && grab.IsHolding);
             bool down = grab != null && grab.IsKnockedDown;
+            bool thrown = grab != null && grab.IsThrownDown;
             if (down && !knockedDownBefore)
             {
-                animator.SetTrigger("KnockedDown");
+                animator.SetTrigger(thrown ? "Flung" : "KnockedDown");
             }
 
             knockedDownBefore = down;
+            animator.SetBool("Rising", grab != null && grab.IsRising);
+            animator.SetBool("Unsteady", grab != null && grab.IsUnsteady);
         }
 
         /// <summary>
@@ -614,6 +641,7 @@ namespace HideNSeek
             }
 
             FollowSprintHead(cam, dt);
+            FollowHeadWhileDown(cam, floor, dt);
             SwitchArmsLayer();
             clipBlock ??= new MaterialPropertyBlock();
             selfRenderer.GetPropertyBlock(clipBlock);
@@ -1356,6 +1384,30 @@ namespace HideNSeek
             float len2 = ab.sqrMagnitude;
             float t = len2 < 1e-10f ? 0f : Mathf.Clamp01(Vector3.Dot(p - a, ab) / len2);
             return Vector3.Distance(p, a + ab * t);
+        }
+
+        /// <summary>
+        /// Thrown down and getting up (D-067): the eyes are the head's, not the controller's. The body lies and rises on its own
+        /// spot (the capsule's, no head pinned to a lens height) and the camera goes over to the head's eye and the face's
+        /// direction, fading in and out over <see cref="HeadCameraFadeSeconds"/>. Look only: the rules never read the camera here
+        /// (the body is busy, it neither looks nor acts).
+        /// </summary>
+        private void FollowHeadWhileDown(Transform cam, Transform floor, float dt)
+        {
+            bool wanted = rig != null && rig.Grab != null && rig.Grab.IsThrownDown;
+            HeadCameraWeight = Mathf.MoveTowards(HeadCameraWeight, wanted ? 1f : 0f, dt / HeadCameraFadeSeconds);
+            if (HeadCameraWeight <= 0f || head == null)
+            {
+                return;
+            }
+
+            Vector3 spot = new Vector3(floor.position.x, Mathf.Min(transform.position.y, floor.position.y), floor.position.z);
+            transform.position = Vector3.Lerp(transform.position, spot, HeadCameraWeight);
+            Vector3 forward = head.rotation * headForwardLocal;
+            Vector3 up = head.rotation * headUpLocal;
+            Vector3 eye = head.position + up * EyeAboveHead + forward * EyeAheadOfHead;
+            Quaternion look = Quaternion.LookRotation(forward, up);
+            cam.SetPositionAndRotation(Vector3.Lerp(cam.position, eye, HeadCameraWeight), Quaternion.Slerp(cam.rotation, look, HeadCameraWeight));
         }
 
         /// <summary>The held item's axis (the torch, a cylinder item, a card, the penknife's reach) and radius, worked out like <see cref="UpdateHeld"/> places it; false when nothing is held.</summary>

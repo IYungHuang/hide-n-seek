@@ -18,6 +18,34 @@ namespace HideNSeek.Core
     /// </summary>
     public static class FlingRules
     {
+        /// <summary>The survivor's fall clip (Mixamo "Dying", the user's, 2026-11-03): it goes down face first and lies there.</summary>
+        public const string FallClip = "Dying";
+
+        /// <summary>The survivor's rise from lying face down (Mixamo "Getting Up", the user's second download, 2026-11-03).</summary>
+        public const string RiseClip = "GettingUp2";
+
+        /// <summary>When the fall clip has its head on the ground (s, at its own pace; <c>SurvivorDownMeasure</c>, pinned by a test).</summary>
+        public const float FallGroundSeconds = 1.967f;
+
+        /// <summary>When the rise clip stands (s, at its own pace; hips within 5 cm of the height they end at).</summary>
+        public const float RiseStandSeconds = 5.000f;
+
+        /// <summary>
+        /// Both clips are paced as a body shot down and a weak body rising; a thrown body falls in about a second, so the fall plays
+        /// twice as fast and the rise one and a half times (stated choices of the look, which set the rules' timing below).
+        /// </summary>
+        public const float FallPlayback = 2f;
+        public const float RisePlayback = 1.5f;
+
+        /// <summary>Seconds it lies still between landing and starting to get up.</summary>
+        public const float LieSeconds = 0.5f;
+
+        /// <summary>From the throw until it starts getting up: the fall to the ground and the lie.</summary>
+        public static float DownSeconds => FallGroundSeconds / FallPlayback + LieSeconds;
+
+        /// <summary>From starting to get up until it stands and can move.</summary>
+        public static float RiseSeconds => RiseStandSeconds / RisePlayback;
+
         /// <summary>Speed (m/s) the arms add to a body of <paramref name="mass"/> kg pushing with <paramref name="force"/> N through <paramref name="reach"/> m.</summary>
         public static float ArmPushSpeed(float force, float reach, float mass)
         {

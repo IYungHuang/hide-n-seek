@@ -19,8 +19,11 @@ namespace HideNSeek.EditorTools
         public const string MaterialP1Path = MaterialFolder + "/Mat_Survivor_P1.mat";
         public const string MaterialP2Path = MaterialFolder + "/Mat_Survivor_P2.mat";
 
-        public static readonly string[] LoopClips = { "Idle", "Walking", "Running", "FastRun", "CrouchedWalking", "CrouchIdle" };
-        public static readonly string[] OneShotClips = { "RunningSlide", "StumbleBackwards" };
+        public static readonly string[] LoopClips = { "Idle", "Walking", "Running", "FastRun", "CrouchedWalking", "CrouchIdle", "InjuredStumbleIdle", "InjuredWalk", "InjuredIdle" };
+        public static readonly string[] OneShotClips = { "RunningSlide", "StumbleBackwards", "Dying", "GettingUp", "GettingUp2" };
+
+        /// <summary>One-shot clips played in place (their travel left to the physics).</summary>
+        public static readonly string[] InPlaceOneShots = { HideNSeek.Core.FlingRules.FallClip, HideNSeek.Core.FlingRules.RiseClip };
 
         /// <summary>Walking speeds (m/s) the locomotion blend tree puts each clip at; the crouch tree uses 0 and the first.</summary>
         public static readonly float[] LocomotionSpeeds = { 0f, 1.4f, 3.5f, 6f };
@@ -142,7 +145,9 @@ namespace HideNSeek.EditorTools
             // The one-shot clips (slide, stumble) keep it baked: the slide carries the head over a metre ahead of its root.
             clip.lockRootRotation = true;
             clip.lockRootHeightY = true;
-            clip.lockRootPositionXZ = !loop;
+            // The thrown body's fall and rise do not carry their travel either: the throw and the floor move the body (the physics), and
+            // baked, the fall laid the body a metre ahead of its capsule, with the eyes following the head out there.
+            clip.lockRootPositionXZ = !loop && System.Array.IndexOf(InPlaceOneShots, name) < 0;
             clip.keepOriginalOrientation = true;
             clip.keepOriginalPositionY = true;
             clip.keepOriginalPositionXZ = false;
@@ -388,6 +393,9 @@ namespace HideNSeek.EditorTools
             controller.AddParameter("Sliding", AnimatorControllerParameterType.Bool);
             controller.AddParameter("KnockedDown", AnimatorControllerParameterType.Trigger);
             controller.AddParameter("Held", AnimatorControllerParameterType.Bool);
+            controller.AddParameter("Flung", AnimatorControllerParameterType.Trigger);
+            controller.AddParameter("Rising", AnimatorControllerParameterType.Bool);
+            controller.AddParameter("Unsteady", AnimatorControllerParameterType.Bool);
 
             AnimatorStateMachine machine = controller.layers[0].stateMachine;
 
@@ -450,6 +458,42 @@ namespace HideNSeek.EditorTools
             getUp.hasExitTime = true;
             getUp.exitTime = 0.4f;
             getUp.duration = 0.25f;
+
+            // Thrown (D-067): the fall (face first, it then holds the last frame lying), the rise from lying face down, and the
+            // unsteady stand and walk after it. The fall and rise play faster than authored (FlingRules.FallPlayback / RisePlayback);
+            // the rules' timing is the same clips' marks at that pace, so the look and the busy time agree.
+            AnimatorState fall = machine.AddState("Fall");
+            fall.motion = LoadClip(HideNSeek.Core.FlingRules.FallClip);
+            fall.speed = HideNSeek.Core.FlingRules.FallPlayback;
+            AnimatorState rise = machine.AddState("Rise");
+            AnimationClip riseClip = LoadClip(HideNSeek.Core.FlingRules.RiseClip);
+            rise.motion = riseClip;
+            rise.speed = HideNSeek.Core.FlingRules.RisePlayback;
+            BlendTree unsteadyTree;
+            AnimatorState unsteady = controller.CreateBlendTreeInController("Unsteady", out unsteadyTree);
+            unsteadyTree.blendType = BlendTreeType.Simple1D;
+            unsteadyTree.blendParameter = "Speed";
+            unsteadyTree.useAutomaticThresholds = false;
+            unsteadyTree.AddChild(LoadClip("InjuredStumbleIdle"), 0f);
+            unsteadyTree.AddChild(LoadClip("InjuredWalk"), 1.36f);
+
+            AnimatorStateTransition intoFall = machine.AddAnyStateTransition(fall);
+            intoFall.hasExitTime = false;
+            intoFall.duration = 0.08f;
+            intoFall.canTransitionToSelf = false;
+            intoFall.AddCondition(AnimatorConditionMode.If, 0, "Flung");
+            AnimatorStateTransition fallToRise = fall.AddTransition(rise);
+            fallToRise.hasExitTime = false;
+            fallToRise.duration = 0.2f;
+            fallToRise.AddCondition(AnimatorConditionMode.If, 0, "Rising");
+            AnimatorStateTransition riseToUnsteady = rise.AddTransition(unsteady);
+            riseToUnsteady.hasExitTime = true;
+            riseToUnsteady.exitTime = riseClip != null ? HideNSeek.Core.FlingRules.RiseStandSeconds / riseClip.length : 0.66f;
+            riseToUnsteady.duration = 0.3f;
+            AnimatorStateTransition unsteadyToLocomotion = unsteady.AddTransition(locomotion);
+            unsteadyToLocomotion.hasExitTime = false;
+            unsteadyToLocomotion.duration = 0.4f;
+            unsteadyToLocomotion.AddCondition(AnimatorConditionMode.IfNot, 0, "Unsteady");
 
             while (controller.layers.Length > 1)
             {

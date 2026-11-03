@@ -29,10 +29,24 @@ namespace HideNSeek
         public float FlingRecoverSeconds = 1.0f;
 
         /// <summary>
-        /// Seconds a thrown player lies before getting up: longer than a knockdown's (a body thrown down takes a moment to gather
-        /// itself). A stated placeholder until a get-up clip gives its own length (the user is looking for one, 2026-11-03).
+        /// A thrown player is down for the fall and the lie (<see cref="FlingRules.DownSeconds"/>) and then rising for
+        /// <see cref="FlingRules.RiseSeconds"/>, both from the survivor's own clips at their playback; busy all along.
         /// </summary>
-        public float FlungGetUpSeconds = 2.0f;
+        public bool IsRising { get; private set; }
+
+        /// <summary>Thrown and not yet back on its feet (falling, lying or rising): the look's cue for the fall and rise clips.</summary>
+        public bool IsThrownDown => IsKnockedDown && thrownDown;
+
+        /// <summary>Up from a throw and still unsteady (the look's cue for the injured stand and walk).</summary>
+        public bool IsUnsteady => Time.time < unsteadyUntil;
+
+        /// <summary>Thrown, on the ground and not yet rising: the body lies flat (its collider too, <see cref="PlayerController"/>).</summary>
+        public bool IsLying => IsKnockedDown && thrownDown && !IsRising && Time.time >= landAt;
+
+        private bool thrownDown;
+        private float landAt;
+        private float riseUntil;
+        private float unsteadyUntil = -999f;
 
         /// <summary>After getting up from a throw: seconds of unsteady legs, at this share of the speed, and the view swaying.</summary>
         public float FlungWobbleSeconds = 1.6f;
@@ -231,6 +245,8 @@ namespace HideNSeek
             GrabbedBy = null;
             Struggle = null;
             IsKnockedDown = false;
+            IsRising = false;
+            thrownDown = false;
             PullDirection = Vector3.zero;
             OniBraced = false;
             TooTired = false;
@@ -264,7 +280,13 @@ namespace HideNSeek
             {
                 player.Controller.EmitNoise(0.5f);
                 SetPull(Vector3.zero);
-                if (Time.time >= getUpAt)
+                if (thrownDown && !IsRising && Time.time >= getUpAt)
+                {
+                    // Lain long enough: the rise begins (the body is still busy until it stands).
+                    IsRising = true;
+                    riseUntil = Time.time + FlingRules.RiseSeconds;
+                }
+                else if ((!thrownDown && Time.time >= getUpAt) || (IsRising && Time.time >= riseUntil))
                 {
                     GetUp();
                 }
@@ -435,15 +457,17 @@ namespace HideNSeek
 
         /// <summary>
         /// The drag ends in a throw: a hit, and the body really thrown (<see cref="FlingRules.ThrowSpeed"/>, away from the oni on top
-        /// of the drag's speed), landing on the floor and lying there (<see cref="FlungGetUpSeconds"/>), then getting up unsteady
+        /// of the drag's speed), landing on the floor and lying there (<see cref="FlingRules.DownSeconds"/>), rising (<see cref="FlingRules.RiseSeconds"/>), then unsteady
         /// (the user's call, 2026-11-03). Still no dropped item, no injury, no knockdown judge, and the oni is not stunned.
         /// </summary>
         private void Fling(PlayerRig player)
         {
             OniController thrower = GrabbedBy;
             PlayerHealth health = player.Health;
-            // The throw costs the oni its footing: no touch at all (not even a graze) for a moment.
-            GrabbedBy.HoldOff(FlingRecoverSeconds);
+            // The throw costs the oni its footing: no touch at all (not even a graze) until the player has got up and had
+            // FlingRecoverSeconds on its feet (the same head start as before the body fell down; without it the oni standing by took
+            // the player again the moment it stood).
+            GrabbedBy.HoldOff(FlingRules.DownSeconds + FlingRules.RiseSeconds + FlingRecoverSeconds);
             DamageEvent blow = DamageEvent.FromContact(DamageTier.Hit, grabMomentum, "oni", GrabbedBy.DamageTuning);
             if (tutorialGrab)
             {
@@ -465,6 +489,9 @@ namespace HideNSeek
                 if (player.Controller.Rigid != null && away.sqrMagnitude > 1e-4f)
                 {
                     player.Controller.Rigid.AddForce(away.normalized * LastThrowSpeed, ForceMode.VelocityChange);
+                    // Swung round by the throw, it goes down face first the way it flies (the fall clip falls forward; there is no
+                    // fall backwards and rise from the back yet), so the face lands away from the oni.
+                    player.Controller.FaceToward(away);
                 }
 
                 player.Controller.Jolt(1f, 1.0f, 9f);
@@ -475,10 +502,13 @@ namespace HideNSeek
 
                 Pad()?.Rumble(0.8f, 0.6f, 0.35f);
                 IsKnockedDown = true;
-                getUpAt = Time.time + FlungGetUpSeconds;
+                getUpAt = Time.time + FlingRules.DownSeconds;
+                landAt = Time.time + FlingRules.FallGroundSeconds / FlingRules.FallPlayback;
                 wobbleAfterGetUp = true;
+                thrownDown = true;
+                IsRising = false;
                 player.Controller.PostureState.Set(Posture.Slide);
-                player.Controller.GetComponent<PlayerCameraBob>()?.Daze(FlungGetUpSeconds + FlungWobbleSeconds);
+                player.Controller.GetComponent<PlayerCameraBob>()?.Daze(FlingRules.DownSeconds + FlingRules.RiseSeconds + FlungWobbleSeconds);
             }
         }
 
@@ -657,6 +687,7 @@ namespace HideNSeek
             {
                 // Up from a throw: the legs are unsteady for a while.
                 Rig.Controller.Stagger(FlungWobbleSeconds, FlungWobbleSpeed);
+                unsteadyUntil = Time.time + FlungWobbleSeconds;
             }
 
             if (oni != null)

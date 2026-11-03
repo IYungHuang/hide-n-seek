@@ -97,7 +97,11 @@ namespace HideNSeek.Tests
             float most = FlingRules.SlideDistance(rig.Controller.Body, 2f + rig.Grab.LastThrowSpeed, -Physics.gravity.y) + 0.2f;
             Assert.LessOrEqual(slid.magnitude, most, "no further than the friction allows");
             Assert.IsTrue(rig.Grab.IsKnockedDown, "still down");
-            yield return Until(() => !rig.Grab.IsKnockedDown, 2f);
+            Assert.IsTrue(rig.Grab.IsLying, "on the ground, not yet rising");
+            CapsuleCollider body = rig.Controller.GetComponent<CapsuleCollider>();
+            Assert.AreEqual(2, body.direction, "its collider lies along the body");
+            Assert.AreEqual(rig.Controller.Body.Height, body.height, 1e-3f, "a body's length");
+            yield return Until(() => !rig.Grab.IsKnockedDown, FlingRules.DownSeconds + FlingRules.RiseSeconds);
             Assert.IsFalse(rig.Grab.IsBusy, "up again");
             Assert.IsTrue(rig.Controller.IsStaggered, "and unsteady on its legs for a while");
         }
