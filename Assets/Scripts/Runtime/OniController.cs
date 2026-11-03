@@ -71,8 +71,8 @@ namespace HideNSeek
         /// <summary>True once the oni stands at its exact ambush spot (the hold timer runs from then).</summary>
         public bool IsAtAmbushSpot { get; private set; }
 
-        /// <summary>The oni's wind: a long chase leaves it spent and slow.</summary>
-        public OniStamina Stamina { get; } = new OniStamina();
+        /// <summary>How this oni tires (its kind's, <see cref="OniArchetypeDefinition.Endurance"/>): the breathing kinds are left spent and slow by a long chase. Settable for tests.</summary>
+        public IEndurance Endurance { get; set; } = new OniStamina();
 
         /// <summary>The player this oni has in its hands (through the struggle and the knockdown); it stands still meanwhile.</summary>
         public PlayerRig Holding { get; private set; }
@@ -225,20 +225,10 @@ namespace HideNSeek
         public bool IsSpikeSlowed => SpikeSlowTimer > 0f;
         public bool IsStunned => StunTimer > 0f;
 
-        private float timeSinceChased;
         private float lastDoorBashTime = -999f;
 
-        /// <summary>How much the oni can still give: smoothly drops as stamina depletes, drops to 0 when exhausted.</summary>
-        public float CurrentEffort
-        {
-            get
-            {
-                if (Stamina.IsExhausted) return 0f;
-                float ratio = Stamina.Ratio;
-                if (ratio >= 0.5f) return 1f;
-                return Mathf.Lerp(0.2f, 1f, ratio / 0.5f);
-            }
-        }
+        /// <summary>How much the oni can still give now (its endurance's effort).</summary>
+        public float CurrentEffort => Endurance.Effort;
 
         /// <summary>Chase speed right now: a spent oni only manages a patrol walk.</summary>
         public float CurrentChaseSpeed => Effort.TopSpeed(PatrolSpeed, ChaseSpeed, CurrentEffort);
@@ -692,7 +682,7 @@ namespace HideNSeek
             PatrolSpeed = definition.PatrolSpeed;
             InvestigateSpeed = definition.InvestigateSpeed;
             ChaseSpeed = definition.ChaseSpeed;
-            Stamina.Configure(definition.Stamina?.Invoke());
+            Endurance = definition.Endurance?.Invoke() ?? new Tireless();
             posture = new PostureState(Body);
             appliedHeight = CurrentHeight;
             if (startingRoom != null && Rigid != null)
@@ -716,7 +706,7 @@ namespace HideNSeek
             canSeePlayer = false;
             PostureState.Snap(Posture.Stand);
             appliedHeight = CurrentHeight;
-            Stamina.Reset();
+            Endurance.Reset();
             System.Array.Clear(seen, 0, seen.Length);
             PassagePlay?.Clear();
             lastPerceived.Clear();
@@ -835,19 +825,8 @@ namespace HideNSeek
 
             LastIntent = intent;
 
-            if (intent.State == OniState.Chase)
-            {
-                timeSinceChased = 0f;
-                Stamina.Tick(Time.deltaTime, true);
-            }
-            else
-            {
-                timeSinceChased += Time.deltaTime;
-                if (timeSinceChased >= Stamina.RestDelaySeconds)
-                {
-                    Stamina.Tick(Time.deltaTime, false);
-                }
-            }
+            Endurance.Tick(Time.deltaTime, intent.State == OniState.Chase ? Exertion.Chase
+                : PlanarVelocity.sqrMagnitude > 0.01f ? Exertion.Walk : Exertion.Rest);
 
             if (SpikeSlowTimer > 0f)
             {
@@ -976,7 +955,7 @@ namespace HideNSeek
                     transform.rotation, Quaternion.LookRotation(toHeld.normalized), TurnSharpness * Time.deltaTime);
             }
 
-            Stamina.Tick(Time.deltaTime, true);
+            Endurance.Tick(Time.deltaTime, Exertion.Hold);
             pressing = Vector3.zero;
             legWanted = new Planar(HoldWanted.x, HoldWanted.z);
             SendPose();
@@ -1000,7 +979,7 @@ namespace HideNSeek
             Vector3 flat = new Vector3(Velocity.x, 0f, Velocity.z);
             Pose = new CharacterPose
             {
-                Mode = CharacterPoses.ForOni(State, Stamina.IsExhausted),
+                Mode = CharacterPoses.ForOni(State, Endurance.IsSpent),
                 Speed01 = CharacterPoses.Speed01(flat.magnitude, ChaseSpeed),
                 TurnRate = dt > 0f ? Mathf.DeltaAngle(lastYaw, yaw) / dt : 0f,
                 Posture = PostureState.Target,

@@ -102,8 +102,37 @@ namespace HideNSeek.Tests
 
             foreach (OniArchetypeDefinition kind in OniArchetypeCatalog.All)
             {
-                Assert.IsNotNull(kind.Stamina?.Invoke(), kind.Id + " has its numbers");
+                Assert.IsInstanceOf<OniStamina>(kind.Endurance?.Invoke(), kind.Id + " breathes (all three kinds today)");
             }
+        }
+
+        [Test]
+        public void ATirelessKindIsAlwaysAllOut()
+        {
+            IEndurance machine = new Tireless();
+            for (int i = 0; i < 600; i++)
+            {
+                machine.Tick(0.1f, Exertion.Chase);
+            }
+
+            Assert.AreEqual(1f, machine.Effort);
+            Assert.IsFalse(machine.IsSpent);
+        }
+
+        [Test]
+        public void TheEnduranceStepWaitsTheRestDelayBeforeRefilling()
+        {
+            IEndurance wind = new OniStamina();
+            wind.Tick(4f, Exertion.Chase);
+            Assert.AreEqual(0.5f, wind.Ratio, 1e-3f);
+            Assert.AreEqual(1f, wind.Effort, 1e-3f, "half a tank is still all out");
+            wind.Tick(1f, Exertion.Walk);
+            Assert.AreEqual(0.5f, wind.Ratio, 1e-3f, "within the rest delay nothing comes back");
+            wind.Tick(0.5f, Exertion.Walk);
+            wind.Tick(1f, Exertion.Rest);
+            Assert.Greater(wind.Ratio, 0.5f, "then it does");
+            wind.Tick(2f, Exertion.Hold);
+            Assert.Less(wind.Effort, 1f, "holding someone draws on it too");
         }
 
         [Test]

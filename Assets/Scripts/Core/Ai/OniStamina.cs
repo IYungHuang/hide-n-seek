@@ -21,6 +21,12 @@ namespace HideNSeek.Core
         /// <summary>Seconds after a chase ends before resting refill starts.</summary>
         public float RestDelaySeconds = 1.5f;
 
+        /// <summary>Above this share of the tank the body gives everything; below it the effort falls toward <see cref="LowEffort"/>.</summary>
+        public float FullEffortAbove = 0.5f;
+
+        /// <summary>The effort just before it runs dry (spent: 0).</summary>
+        public float LowEffort = 0.2f;
+
         /// <summary>The values every kind had before kinds carried their own (8 s, 1 / 1 per second, half, walking 0.5, 1.5 s).</summary>
         public static OniStaminaSpec Default() => new OniStaminaSpec();
     }
@@ -34,7 +40,7 @@ namespace HideNSeek.Core
     /// rate by default, a stated model. With the default numbers a chase runs in waves (8 s fast, 8 s walking, 4 s fast); each kind
     /// of oni carries its own numbers (<see cref="OniStaminaSpec"/>).
     /// </summary>
-    public sealed class OniStamina
+    public sealed class OniStamina : IEndurance
     {
         public float MaxSeconds = 8f;
         public float DrainPerSecond = 1f;
@@ -46,6 +52,19 @@ namespace HideNSeek.Core
 
         /// <summary>Seconds after a chase ends before resting refill starts (the runtime waits this long).</summary>
         public float RestDelaySeconds = 1.5f;
+
+        public float FullEffortAbove = 0.5f;
+        public float LowEffort = 0.2f;
+        private float sinceExertion = float.MaxValue;
+
+        public OniStamina()
+        {
+        }
+
+        public OniStamina(OniStaminaSpec spec)
+        {
+            Configure(spec);
+        }
 
         /// <summary>Takes one kind's numbers and starts full.</summary>
         public void Configure(OniStaminaSpec spec)
@@ -61,12 +80,49 @@ namespace HideNSeek.Core
             RecoverFraction = spec.RecoverFraction;
             WalkingRegenPerSecond = spec.WalkingRegenPerSecond;
             RestDelaySeconds = spec.RestDelaySeconds;
+            FullEffortAbove = spec.FullEffortAbove;
+            LowEffort = spec.LowEffort;
             Reset();
         }
 
         public float Current { get; private set; } = 8f;
         public bool IsExhausted { get; private set; }
         public float Ratio => MaxSeconds <= 0f ? 0f : Current / MaxSeconds;
+
+        public bool IsSpent => IsExhausted;
+
+        /// <summary>All out above <see cref="FullEffortAbove"/> of the tank, falling to <see cref="LowEffort"/> as it runs dry, 0 once spent.</summary>
+        public float Effort
+        {
+            get
+            {
+                if (IsExhausted) return 0f;
+                float ratio = Ratio;
+                if (ratio >= FullEffortAbove || FullEffortAbove <= 0f) return 1f;
+                return LowEffort + (1f - LowEffort) * (ratio / FullEffortAbove);
+            }
+        }
+
+        /// <summary>
+        /// The endurance step: a chase or a grab draws on the wind (and a spent body that keeps chasing gets it back at a walk);
+        /// walking or standing refills it once <see cref="RestDelaySeconds"/> have passed since the last effort.
+        /// </summary>
+        public void Tick(float dt, Exertion exertion)
+        {
+            bool effort = exertion == Exertion.Chase || exertion == Exertion.Hold;
+            if (effort)
+            {
+                sinceExertion = 0f;
+                Tick(dt, true);
+                return;
+            }
+
+            sinceExertion = sinceExertion >= float.MaxValue ? sinceExertion : sinceExertion + dt;
+            if (sinceExertion >= RestDelaySeconds)
+            {
+                Tick(dt, false);
+            }
+        }
 
         public void Tick(float dt, bool chasing)
         {
@@ -93,6 +149,7 @@ namespace HideNSeek.Core
         {
             Current = MaxSeconds;
             IsExhausted = false;
+            sinceExertion = float.MaxValue;
         }
     }
 }

@@ -84,7 +84,7 @@ namespace HideNSeek
             }
 
             vertices[0] = new Vector3(eye.x, FloorHeight, eye.z);
-            float strength = oni.Stamina.IsExhausted ? 0.4f : 1f;
+            float strength = oni.Endurance.IsSpent ? 0.4f : 1f;
             colors[0] = new Color(tint.r, tint.g, tint.b, 0.38f * strength);
 
             for (int i = 0; i <= RayCount; i++)

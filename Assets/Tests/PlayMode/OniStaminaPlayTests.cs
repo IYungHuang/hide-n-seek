@@ -61,10 +61,10 @@ namespace HideNSeek.Tests
             oni.transform.position = c - Vector3.right * 5f + Vector3.up;
             oni.transform.rotation = Quaternion.LookRotation(Vector3.right, Vector3.up);
             Physics.SyncTransforms();
-            oni.Stamina.Reset();
+            oni.Endurance.Reset();
             if (tired)
             {
-                oni.Stamina.Tick(9f, true);
+                oni.Endurance.Tick(9f, Exertion.Chase);
             }
 
             oni.enabled = true;
@@ -99,7 +99,21 @@ namespace HideNSeek.Tests
             float moved = 0f;
             yield return HalfSecondOfChase(true, d => moved = d);
             Assert.Less(moved, oni.PatrolSpeed * 0.5f * 1.15f, "no faster than a patrol walk");
-            Assert.IsTrue(oni.Stamina.IsExhausted);
+            Assert.IsTrue(oni.Endurance.IsSpent);
+        }
+
+        [UnityTest]
+        public IEnumerator ATirelessOniNeverSlowsNorPants()
+        {
+            // A kind with no stamina at all (a machine; the user's call, 2026-11-03): a chase as long as any never slows it.
+            yield return Setup();
+            oni.Endurance = new Tireless();
+            oni.Endurance.Tick(60f, Exertion.Chase);
+            float moved = 0f;
+            yield return HalfSecondOfChase(true, d => moved = d);
+            Assert.Greater(moved, oni.ChaseSpeed * 0.5f * 0.8f, "still at chase speed");
+            Assert.IsFalse(oni.Endurance.IsSpent);
+            Assert.IsFalse(oni.GetComponent<OniBreath>().IsBreathing, "and no heavy breathing");
         }
 
         [UnityTest]
@@ -113,7 +127,7 @@ namespace HideNSeek.Tests
             float restedAlpha = fan.Mesh.colors[0].a;
             Assert.IsFalse(breath.IsBreathing);
 
-            oni.Stamina.Tick(9f, true);
+            oni.Endurance.Tick(9f, Exertion.Chase);
             yield return null;
             yield return null;
             Assert.IsTrue(breath.IsBreathing, "you can hear that it is spent");
@@ -124,9 +138,9 @@ namespace HideNSeek.Tests
         public IEnumerator ResettingTheRoundRestsTheOni()
         {
             yield return Setup();
-            oni.Stamina.Tick(9f, true);
+            oni.Endurance.Tick(9f, Exertion.Chase);
             GrayboxGame.Instance.ResetRound();
-            Assert.IsFalse(oni.Stamina.IsExhausted);
+            Assert.IsFalse(oni.Endurance.IsSpent);
         }
     }
 }

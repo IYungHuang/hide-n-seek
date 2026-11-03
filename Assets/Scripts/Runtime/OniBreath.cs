@@ -39,7 +39,7 @@ namespace HideNSeek
         private void Update()
         {
             GrayboxAudio audio = GrayboxAudio.Instance;
-            bool lowStamina = oni != null && (oni.Stamina.IsExhausted || (oni.Stamina.Ratio < 0.35f && oni.State == OniState.Chase));
+            bool lowStamina = oni != null && (oni.Endurance.IsSpent || (oni.Endurance.Ratio < 0.35f && oni.State == OniState.Chase));
             IsBreathing = oni != null && (oni.State == OniState.Ambush || lowStamina) && audio != null && audio.BreathClip != null;
             Source.mute = audio != null && audio.Muted;
 

@@ -144,10 +144,10 @@ namespace HideNSeek.Tests
             oni.transform.position = c - Vector3.right * 4.5f + Vector3.up;
             oni.transform.rotation = Quaternion.LookRotation(Vector3.right, Vector3.up);
             Physics.SyncTransforms();
-            oni.Stamina.Reset();
+            oni.Endurance.Reset();
             if (tired)
             {
-                oni.Stamina.Tick(9f, true);
+                oni.Endurance.Tick(9f, Exertion.Chase);
             }
 
             oni.enabled = true;
