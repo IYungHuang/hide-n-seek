@@ -16,13 +16,13 @@ namespace HideNSeek
     public sealed class PlayerBodyView : MonoBehaviour, ICharacterView
     {
         /// <summary>What the hands are doing; every mode but None puts the right hand somewhere on purpose.</summary>
-        public enum HandMode { None, Hold, Flashlight, Aim, Push, Sprint }
+        public enum HandMode { None, Hold, Flashlight, Aim, Push, Sprint, Carry }
 
         /// <summary>
         /// The twelve authored arm poses (<c>ArmPoses.fbx</c>). Push, Aim and their variants pose both arms, the others only the right.
         /// PushFar / PushPulled / AimStart are blend ends of Push and Aim (never the <see cref="Pose"/> itself); AimRelease is the throw.
         /// </summary>
-        public enum ArmPose { None, Flashlight, Push, Syringe, Canister, Bar, Penknife, Card, Aim, PushFar, PushPulled, AimStart, AimRelease, Sprint, Sprint0, Sprint1, Sprint2, Sprint3, Sprint4, Sprint5, Sprint6, Sprint7 }
+        public enum ArmPose { None, Flashlight, Push, Syringe, Canister, Bar, Penknife, Card, Aim, PushFar, PushPulled, AimStart, AimRelease, Sprint, Sprint0, Sprint1, Sprint2, Sprint3, Sprint4, Sprint5, Sprint6, Sprint7, Carry }
 
         /// <summary>
         /// Sprint with empty hands pumps both fists up into the bottom of the view. The eight takes <c>sprint_0</c>..<c>sprint_7</c> are the
@@ -144,7 +144,7 @@ namespace HideNSeek
             public readonly Quaternion?[] Rotation = new Quaternion?[PoseCount];
         }
 
-        private const int PoseCount = 22;
+        private const int PoseCount = 23;
         private readonly System.Collections.Generic.List<ArmBone> armBones = new System.Collections.Generic.List<ArmBone>();
         private ArmPose previousPose;
         private float stridePhase;
@@ -687,6 +687,12 @@ namespace HideNSeek
                 return HandMode.Aim;
             }
 
+            // A lifted prop is held in both hands, so the item on the belt does not show (the user's pick of the carry pose, 2026-11-03).
+            if (rig.Grip.Mode == GripMode.Carry)
+            {
+                return HandMode.Carry;
+            }
+
             // Leaning on a prop or a door: the push lands where the hands are (D-061), so the arms show it, item or not.
             if (controller != null && controller.IsPushingWithHands)
             {
@@ -704,7 +710,7 @@ namespace HideNSeek
                 return HandMode.Hold;
             }
 
-            // Holding a prop: both hands out, the push pose (no struggle, so it stays at its start).
+            // Pushing or dragging a prop: both hands out, the push pose (no struggle, so it stays at its start).
             if (rig.Grip.Mode != GripMode.None)
             {
                 return HandMode.Push;
@@ -736,6 +742,7 @@ namespace HideNSeek
                 case HandMode.Aim: return thrown ? ArmPose.AimRelease : ArmPose.Aim;
                 case HandMode.Flashlight: return ArmPose.Flashlight;
                 case HandMode.Sprint: return ArmPose.Sprint;
+                case HandMode.Carry: return ArmPose.Carry;
                 case HandMode.Hold:
                     switch (grip)
                     {
@@ -842,7 +849,7 @@ namespace HideNSeek
             }
 
             bool active = wanted != ArmPose.None;
-            bool bothArms = wanted == ArmPose.Push || wanted == ArmPose.Aim || wanted == ArmPose.AimRelease || wanted == ArmPose.Sprint;
+            bool bothArms = wanted == ArmPose.Push || wanted == ArmPose.Aim || wanted == ArmPose.AimRelease || wanted == ArmPose.Sprint || wanted == ArmPose.Carry;
             float blend = dt > 0f ? dt / IkBlendSeconds : 1f;
             rightWeight = Mathf.MoveTowards(rightWeight, active && !bothArms ? 1f : 0f, blend);
             bothWeight = Mathf.MoveTowards(bothWeight, bothArms ? 1f : 0f, blend);
@@ -1068,8 +1075,24 @@ namespace HideNSeek
                 // animated torso, so the rest-torso head is not exactly there, but the hand's place against the head is.
                 pinPosition[arm] = new Vector3(0f, -HeadBelowEye, -PoseBackOffset) + Quaternion.Inverse(cam.rotation) * (hand.position - head.position);
                 pinRotation[arm] = Quaternion.Inverse(cam.rotation) * hand.rotation;
+
+                // The carry's hands against the crate the draft was posed on (CarryPoseCrate in the body's frame).
+                Quaternion body = transform.rotation;
+                Vector3 crate = transform.position + body * CarryPoseCrate;
+                carryPosition[arm] = Quaternion.Inverse(body) * (hand.position - crate);
+                carryRotation[arm] = Quaternion.Inverse(body) * hand.rotation;
             }
         }
+
+        /// <summary>
+        /// Where the carry pose's crate is against the body's root (m: across, up, ahead): the centre of the 0.5 x 0.4 x 0.4 m crate
+        /// the draft was authored on in FP_Body.blend (0.36 m ahead of the root at 1.05 m). The hands keep their place against it,
+        /// laid onto wherever the carried prop really is.
+        /// </summary>
+        public static readonly Vector3 CarryPoseCrate = new Vector3(0f, 1.05f, 0.36f);
+
+        private readonly Vector3[] carryPosition = new Vector3[2];
+        private readonly Quaternion[] carryRotation = { Quaternion.identity, Quaternion.identity };
 
         private bool pinsFound;
         private void EnsurePinBones()
@@ -1167,6 +1190,12 @@ namespace HideNSeek
                 return;
             }
 
+            if (Pose == ArmPose.Carry)
+            {
+                SolveCarryHands();
+                return;
+            }
+
             Transform cam = rig.Camera.transform;
             for (int arm = 0; arm < 2; arm++)
             {
@@ -1184,6 +1213,38 @@ namespace HideNSeek
                 Vector3 wantedCam = pinPosition[arm] + (1f - pin) * raw;
                 Vector3 target = Vector3.Lerp(hand.position, cam.TransformPoint(wantedCam), fade);
                 Quaternion targetRotation = Quaternion.Slerp(hand.rotation, cam.rotation * pinRotation[arm], pin * fade);
+                SolveTwoBone(upper, lower, hand, target);
+                hand.rotation = targetRotation;
+            }
+        }
+
+        /// <summary>
+        /// Carrying, the hands stay on the prop: each goes to its place against the draft's crate (<see cref="CarryPoseCrate"/>),
+        /// laid onto the held prop's centre of mass and turn, so the palms are on its sides however the body, the walk and the
+        /// spring's sag move the two apart. Not pinned to the view: looking about does not move a carried box.
+        /// </summary>
+        private void SolveCarryHands()
+        {
+            PhysicalProp held = rig.Grip != null ? rig.Grip.Held : null;
+            if (held == null || held.Body == null)
+            {
+                return;
+            }
+
+            Vector3 centre = held.Body.worldCenterOfMass;
+            Quaternion turn = held.transform.rotation;
+            for (int arm = 0; arm < 2; arm++)
+            {
+                Transform upper = pinBones[arm * 3];
+                Transform lower = pinBones[arm * 3 + 1];
+                Transform hand = pinBones[arm * 3 + 2];
+                if (bothWeight <= 0f || upper == null || lower == null || hand == null)
+                {
+                    continue;
+                }
+
+                Vector3 target = Vector3.Lerp(hand.position, centre + turn * carryPosition[arm], bothWeight);
+                Quaternion targetRotation = Quaternion.Slerp(hand.rotation, turn * carryRotation[arm], bothWeight);
                 SolveTwoBone(upper, lower, hand, target);
                 hand.rotation = targetRotation;
             }
@@ -1541,7 +1602,8 @@ namespace HideNSeek
                 pitch -= 360f;
             }
 
-            AimPitch = Mathf.Clamp(pitch, -MaxAimPitch, MaxAimPitch) * PoseWeight;
+            // A carried prop is held before the belly, not in the view: looking down at it does not bow the back.
+            AimPitch = Pose == ArmPose.Carry ? 0f : Mathf.Clamp(pitch, -MaxAimPitch, MaxAimPitch) * PoseWeight;
             if (spine.Length == 0 || Mathf.Abs(AimPitch) < 0.01f)
             {
                 return;

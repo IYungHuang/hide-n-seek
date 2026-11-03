@@ -616,9 +616,9 @@ namespace HideNSeek.Tests
         {
             ArmPoseSet set = Resources.Load<ArmPoseSet>(ArmPoseSet.ResourceName);
             Assert.IsNotNull(set, "SurvivorImport bakes the poses into Resources");
-            var bothArms = new System.Collections.Generic.HashSet<string> { "push", "aim", "push_far", "push_pulled", "aim_start", "aim_release" };
-            Assert.AreEqual(20, set.Poses.Length, "twelve item / push / aim takes and the eight sprint takes");
-            foreach (string name in new[] { "flashlight", "push", "syringe", "canister", "bar", "penknife", "card", "aim", "push_far", "push_pulled", "aim_start", "aim_release" })
+            var bothArms = new System.Collections.Generic.HashSet<string> { "push", "aim", "push_far", "push_pulled", "aim_start", "aim_release", "carry" };
+            Assert.AreEqual(21, set.Poses.Length, "twelve item / push / aim takes, the eight sprint takes and the carry");
+            foreach (string name in new[] { "flashlight", "push", "syringe", "canister", "bar", "penknife", "card", "aim", "push_far", "push_pulled", "aim_start", "aim_release", "carry" })
             {
                 ArmPoseSet.Pose pose = set.Find(name);
                 Assert.IsNotNull(pose, name);

@@ -36,7 +36,7 @@ namespace HideNSeek.Tests
 
             Assert.AreEqual(GripMode.Carry, rig.Grip.Mode);
             Assert.Greater(prop.transform.position.y, 0.5f, "off the floor");
-            Assert.Greater(prop.transform.position.z, rig.transform.position.z + 0.3f, "in front of the player");
+            Assert.Greater(prop.Body.worldCenterOfMass.z, rig.transform.position.z + PropGrip.CarryAhead * 0.5f, "in front of the player");
         }
 
         [UnityTest]
@@ -85,6 +85,40 @@ namespace HideNSeek.Tests
             Assert.AreEqual(GripMode.Carry, rig.Grip.Mode, "and the player still holds it");
         }
 
+        /// <summary>
+        /// The carry pose (the user's report, 2026-11-03: "the hands are neither under the object nor on its sides"): standing and
+        /// walking, each palm (between the wrist and the middle finger's root) is at the crate's side face, within its height and depth.
+        /// </summary>
+        [UnityTest]
+        public IEnumerator CarryingTheCrateKeepsBothPalmsOnItsSides()
+        {
+            yield return CrateInFront();
+            yield return Seconds(1.5f);
+            Assert.AreEqual(GripMode.Carry, rig.Grip.Mode);
+            Animator animator = rig.Controller.GetComponentInChildren<Animator>();
+            Assert.IsNotNull(animator, "the test needs the survivor's body");
+            yield return CheckPalms(animator, "standing");
+            input.Current.MoveY = 1f;
+            yield return Seconds(0.8f);
+            yield return CheckPalms(animator, "walking");
+            input.Current.MoveY = 0f;
+        }
+
+        private IEnumerator CheckPalms(Animator animator, string when)
+        {
+            // After yield null the bones still hold last frame's LateUpdate (the Animator has not run yet this frame).
+            yield return null;
+            foreach (var side in new[] { (HumanBodyBones.LeftHand, HumanBodyBones.LeftMiddleProximal, -1f), (HumanBodyBones.RightHand, HumanBodyBones.RightMiddleProximal, 1f) })
+            {
+                Vector3 palm = (animator.GetBoneTransform(side.Item1).position + animator.GetBoneTransform(side.Item2).position) * 0.5f;
+                Vector3 local = prop.transform.InverseTransformPoint(palm);
+                // The bone line runs through the middle of the hand, about 2 cm off the palm's skin.
+                Assert.AreEqual(side.Item3 * PropShapes.SmallCrateHalfX, local.x, 0.04f, $"{when}: the palm is at the side face");
+                Assert.That(local.y, Is.InRange(0f, PropShapes.SmallCrateHeight), $"{when}: within the crate's height");
+                Assert.That(local.z, Is.InRange(-PropShapes.SmallCrateHalfZ, PropShapes.SmallCrateHalfZ), $"{when}: within its depth");
+            }
+        }
+
         [UnityTest]
         public IEnumerator ACarriedCrateSagsByItsWeight()
         {
@@ -97,7 +131,7 @@ namespace HideNSeek.Tests
             float omega = 1f / GripSpring.Seconds;
             float expected = TipRules.Gravity / (omega * omega);
             float target = rig.Controller.PhysicalPosition.y + PropGrip.CarryHeight;
-            float sag = target - prop.Body.position.y;
+            float sag = target - prop.Body.worldCenterOfMass.y;
             Assert.AreEqual(expected, sag, 0.01f, "the crate hangs below the place the hands want it");
             Assert.AreEqual(prop.Body.mass * TipRules.Gravity, rig.Grip.LastForce, 1.5f, "and the hands give exactly its weight");
         }

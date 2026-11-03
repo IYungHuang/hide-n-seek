@@ -89,6 +89,116 @@ namespace HideNSeek.Tests
             Object.Destroy(overview.gameObject);
         }
 
+        /// <summary>
+        /// The carry pose in play (the user's request, 2026-11-03): a small crate picked up from the floor, carried, turned with and
+        /// set down; the player's eyes left, a camera that follows the player from its right side (right).
+        /// </summary>
+        [UnityTest, Explicit("records about 20 s of frames; run by name with graphics"), Timeout(600000)]
+        public IEnumerator RecordCarry()
+        {
+            folder = System.Environment.GetEnvironmentVariable("HIDENSEEK_SHOTS");
+            Assert.IsFalse(string.IsNullOrEmpty(folder), "set HIDENSEEK_SHOTS");
+            Directory.CreateDirectory(folder);
+            PlayerCameraBob.Enabled = true;
+            yield return PropArena(1);
+            rig.Pressure.SafeSeconds = 1000000f;
+            FindDoor();
+            SetUpCameras();
+            following = true;
+            Time.captureFramerate = Fps;
+            Vector3 start = InSpawnRoom(0f, -3f);
+            Teleport(rig.Controller, new Vector3(start.x, 0.05f, start.z));
+            rig.transform.rotation = Quaternion.LookRotation(Vector3.forward);
+            Physics.SyncTransforms();
+            PhysicalProp crate = SpawnProp(PropKind.SmallCrate, start + Vector3.forward * 1.6f);
+            Pitch(15f);
+            yield return Hold(1f);
+            yield return WalkToward(Vector3.forward, () => Flat(crate.ClosestPoint(rig.Controller.PhysicalPosition) - rig.Controller.PhysicalPosition).magnitude > 0.85f, 3f);
+            yield return PitchTo(45f, 0.6f);
+            input.Current.GripHeld = true;
+            yield return Hold(1.2f);
+            log.Append($"\n carry: grip {rig.Grip.Mode}, pose {rig.Controller.GetComponentInChildren<PlayerBodyView>()?.Pose}");
+            yield return Hold(0.5f);
+            HandsOnCrate(crate, "standing, looking down");
+            yield return PitchTo(65f, 0.8f);
+            yield return Hold(1.0f);
+            yield return PitchTo(15f, 0.6f);
+            yield return WalkToward(Vector3.forward, () => true, 2.0f);
+            HandsOnCrate(crate, "walking");
+            yield return Turn(-90f, 1.5f);
+            yield return WalkToward(Vector3.left, () => true, 1.6f);
+            yield return Hold(0.6f);
+            yield return PitchTo(50f, 0.8f);
+            yield return Hold(0.6f);
+            input.Current.GripHeld = false;
+            yield return Hold(1.0f);
+            input.Current.MoveY = -1f;
+            yield return Hold(0.8f);
+            input.Current.MoveY = 0f;
+            yield return PitchTo(20f, 0.6f);
+            yield return Hold(1f);
+            Time.captureFramerate = 0;
+            Debug.Log(log.ToString());
+            File.WriteAllText(Path.Combine(folder, "carry.txt"), log.ToString());
+            Object.Destroy(overview.gameObject);
+        }
+
+        private bool following;
+
+        /// <summary>Logs where each palm (middle of the hand bone and the middle finger's root) sits in the crate's own frame.</summary>
+        private void HandsOnCrate(PhysicalProp crate, string when)
+        {
+            Animator animator = rig.Controller.GetComponentInChildren<Animator>();
+            if (animator == null) return;
+            foreach (var side in new[] { (HumanBodyBones.LeftHand, HumanBodyBones.LeftMiddleProximal, "left"), (HumanBodyBones.RightHand, HumanBodyBones.RightMiddleProximal, "right") })
+            {
+                Transform wrist = animator.GetBoneTransform(side.Item1), knuckle = animator.GetBoneTransform(side.Item2);
+                Vector3 palm = (wrist.position + knuckle.position) * 0.5f;
+                Vector3 local = crate.transform.InverseTransformPoint(palm);
+                log.Append($"\n {when}: {side.Item3} palm in crate frame x {local.x:F3} y {local.y:F3} z {local.z:F3} (crate x +-{PropShapes.SmallCrateHalfX}, y 0..{PropShapes.SmallCrateHeight}, z +-{PropShapes.SmallCrateHalfZ})");
+            }
+        }
+
+        private IEnumerator WalkToward(Vector3 direction, System.Func<bool> keepGoing, float seconds)
+        {
+            rig.transform.rotation = Quaternion.LookRotation(direction);
+            float until = Time.time + seconds;
+            while (Time.time < until && keepGoing())
+            {
+                input.Current.MoveY = 1f;
+                yield return Frame();
+            }
+
+            input.Current.MoveY = 0f;
+        }
+
+        private IEnumerator Turn(float degrees, float seconds)
+        {
+            Quaternion from = rig.transform.rotation;
+            float t0 = Time.time;
+            while (Time.time - t0 < seconds)
+            {
+                rig.transform.rotation = from * Quaternion.Euler(0f, degrees * Mathf.SmoothStep(0f, 1f, (Time.time - t0) / seconds), 0f);
+                yield return Frame();
+            }
+
+            rig.transform.rotation = from * Quaternion.Euler(0f, degrees, 0f);
+        }
+
+        private IEnumerator PitchTo(float degrees, float seconds)
+        {
+            float from = rig.Camera.transform.localEulerAngles.x;
+            if (from > 180f) from -= 360f;
+            float t0 = Time.time;
+            while (Time.time - t0 < seconds)
+            {
+                Pitch(Mathf.Lerp(from, degrees, Mathf.SmoothStep(0f, 1f, (Time.time - t0) / seconds)));
+                yield return Frame();
+            }
+
+            Pitch(degrees);
+        }
+
         private IEnumerator Scene(string name, PropKind? kind)
         {
             foreach (Door each in map.Doors)
@@ -262,6 +372,15 @@ namespace HideNSeek.Tests
         private IEnumerator Frame()
         {
             yield return null;
+            if (following)
+            {
+                // From the front right of the player, at chest height, looking back at the chest and the hands.
+                Transform me = rig.Controller.transform;
+                Vector3 chest = rig.Controller.PhysicalPosition + Vector3.up * 1.15f;
+                overview.transform.position = chest + me.forward * 0.9f + me.right * 1.9f + Vector3.up * 0.25f;
+                overview.transform.LookAt(chest + me.forward * 0.2f - Vector3.up * 0.15f);
+            }
+
             Render(rig.Camera, left, 0);
             Render(overview, right, W);
             image.Apply();

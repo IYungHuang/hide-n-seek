@@ -23,10 +23,16 @@ namespace HideNSeek
         /// <summary>The prop must be inside this half-angle (degrees) of where the player looks.</summary>
         public const float ViewHalfAngle = 60f;
 
-        /// <summary>A carried prop hangs this far (m) ahead of the player and at <see cref="CarryHeight"/>.</summary>
-        public const float CarryAhead = 0.55f;
+        /// <summary>
+        /// A carried prop's centre of mass is held this far (m) ahead of the player's centre and <see cref="CarryHeight"/> above its
+        /// feet: where the authored carry pose (<c>ArmPose_carry</c>, FP_Body.blend; the user's pick, 2026-11-03) holds a 0.5 x 0.4 x 0.4 m
+        /// crate, elbows at the sides and forearms forward, palms on its sides (crate centre 0.36 m ahead of the rig's root, 0.14 m
+        /// of which is the eye's lead over it, at 1.05 m). It used to be 0.55 m ahead and 1.0 m up by the prop's nearest point,
+        /// 0.87 m from the shoulder, which the survivor's 0.49 m from shoulder to wrist could not reach.
+        /// </summary>
+        public const float CarryAhead = 0.22f;
 
-        public const float CarryHeight = 1.0f;
+        public const float CarryHeight = 1.05f;
 
         /// <summary>
         /// The carried prop is turned to face the way the player looks at this rate (degrees per second): the hands twist it,
@@ -173,6 +179,8 @@ namespace HideNSeek
             if (PushRules.CanLift(controller.Body, best.Spec))
             {
                 Mode = GripMode.Carry;
+                // Lifted, it is held between the palms by its centre of mass, not by the point the hand first touched.
+                gripLocal = best.transform.InverseTransformPoint(best.Body.worldCenterOfMass);
                 ignored.Clear();
                 foreach (Collider each in best.GetComponentsInChildren<Collider>())
                 {
@@ -272,7 +280,8 @@ namespace HideNSeek
             Quaternion upright = Quaternion.LookRotation(forward, Vector3.up);
             Vector3 handPivot = me.position + forward * CarryAhead;
             handPivot.y = me.position.y + CarryHeight;
-            Vector3 hand = handPivot + upright * gripLocal;
+            // The grip point is the prop's centre of mass (Acquire), and that is what goes to the place before the belly.
+            Vector3 hand = handPivot;
             Vector3 grip = GripWorld(body);
             Vector3 error = hand - grip;
             Vector3 relative = body.GetPointVelocity(grip) - me.linearVelocity;
