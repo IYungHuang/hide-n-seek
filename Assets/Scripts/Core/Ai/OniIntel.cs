@@ -120,8 +120,8 @@ namespace HideNSeek.Core
             Belief.Clear(room, rate * deltaTime, tuning.ClearToNeighborsShare);
         }
 
-        /// <summary>A weighted-random room worth going to: likely, close, not the current room, not another oni's claim.</summary>
-        public RoomId? PickRoom(int oniId, RoomId from, IRandom picker)
+        /// <summary>A weighted-random room worth going to: likely, close, not the current room, not another oni's claim, none <paramref name="skip"/> leaves out.</summary>
+        public RoomId? PickRoom(int oniId, RoomId from, IRandom picker, Func<RoomId, bool> skip = null)
         {
             knownOnis.Add(oniId);
             List<RoomId> candidates = new List<RoomId>();
@@ -129,7 +129,7 @@ namespace HideNSeek.Core
             double best = 0.0;
             foreach (RoomId room in layout.Rooms)
             {
-                if (room == from || IsClaimedByOther(oniId, room))
+                if (room == from || IsClaimedByOther(oniId, room) || (skip != null && skip(room)))
                 {
                     continue;
                 }

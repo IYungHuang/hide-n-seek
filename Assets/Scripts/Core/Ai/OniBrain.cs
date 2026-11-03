@@ -17,6 +17,12 @@ namespace HideNSeek.Core
 
         private RoomId currentRoom;
         private RoomId? goal;
+
+        /// <summary>Rooms this oni has seen an ally in or heading for, and until when (<see cref="SeeAlly"/>).</summary>
+        private readonly Dictionary<RoomId, float> allyRooms = new Dictionary<RoomId, float>();
+
+        /// <summary>How long a room an ally was seen in or heading for stays one to keep out of on patrol.</summary>
+        public const float AllyAvoidSeconds = 8f;
         private RoomId? lastKnownRoom;
         private RoomId? previousKnownRoom;
         private RoomId? searchCenter;
@@ -105,6 +111,7 @@ namespace HideNSeek.Core
             sensedLastTick.Clear();
             sensedThisTick.Clear();
 
+            allyRooms.Clear();
             dwellRoom = null;
             roomDwell = 0f;
             nextHeardReportAt = 0f;
@@ -117,6 +124,54 @@ namespace HideNSeek.Core
             {
                 intel.Reset();
             }
+        }
+
+        /// <summary>
+        /// This oni's own eyes saw an ally in <paramref name="room"/>, heading for <paramref name="heading"/> when it is walking
+        /// toward a door. On patrol it keeps out of those rooms for <see cref="AllyAvoidSeconds"/>: a patrol goal there, or one
+        /// whose way leads through there, is given up for another (two onis that met kept walking the same way, side by side).
+        /// Nothing here comes from the ally's own memory or plans; it is what this oni saw.
+        /// </summary>
+        public void SeeAlly(RoomId room, RoomId? heading)
+        {
+            allyRooms[room] = clock + AllyAvoidSeconds;
+            if (heading.HasValue)
+            {
+                allyRooms[heading.Value] = clock + AllyAvoidSeconds;
+            }
+
+            if (State == OniState.Patrol && goal.HasValue && LeadsThroughAlly(goal.Value))
+            {
+                goal = null;
+            }
+        }
+
+        private bool AllySeenIn(RoomId room) => allyRooms.TryGetValue(room, out float until) && until > clock;
+
+        /// <summary>The goal is a room an ally was seen in or heading for, or the first step toward it is.</summary>
+        private bool LeadsThroughAlly(RoomId target)
+        {
+            if (AllySeenIn(target))
+            {
+                return true;
+            }
+
+            return target != currentRoom &&
+                RoomPathing.TryNextStep(layout, currentRoom, target, out RoomId step, CanTraverseEdge) &&
+                AllySeenIn(step);
+        }
+
+        private bool AnyAllySeen()
+        {
+            foreach (KeyValuePair<RoomId, float> seen in allyRooms)
+            {
+                if (seen.Value > clock)
+                {
+                    return true;
+                }
+            }
+
+            return false;
         }
 
         /// <summary>True once after the oni switches to Chase (and the alert cooldown allows a cue).</summary>
@@ -762,9 +817,11 @@ namespace HideNSeek.Core
 
         private RoomId? ChoosePatrolRoom()
         {
+            bool avoiding = AnyAllySeen();
             if (tuning.UseBeliefMap)
             {
-                RoomId? likely = intel.PickRoom(oniId, currentRoom, random);
+                RoomId? likely = avoiding ? intel.PickRoom(oniId, currentRoom, random, LeadsThroughAlly) : null;
+                likely = likely ?? intel.PickRoom(oniId, currentRoom, random);
                 if (likely.HasValue)
                 {
                     return likely;
@@ -773,6 +830,11 @@ namespace HideNSeek.Core
 
             scratch.Clear();
             RoomPathing.CollectWithin(layout, currentRoom, tuning.PatrolMinRooms, tuning.PatrolMaxRooms, scratch, CanTraverseEdge);
+            if (avoiding && scratch.Exists(room => !LeadsThroughAlly(room)))
+            {
+                scratch.RemoveAll(LeadsThroughAlly);
+            }
+
             return scratch.Count == 0 ? RandomNeighbor() : scratch[random.NextInt(scratch.Count)];
         }
     }

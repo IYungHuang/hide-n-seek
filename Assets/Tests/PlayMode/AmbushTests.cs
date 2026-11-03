@@ -189,18 +189,39 @@ namespace HideNSeek.Tests
         }
 
         [UnityTest]
-        public IEnumerator OnisDoNotTreatEachOthersDoorPushesAsEvidenceOfThePlayer()
+        public IEnumerator AnOniHearsAnAllysDoorUnlessItSeesTheAllyPushIt()
         {
             yield return Setup();
             Assert.GreaterOrEqual(onis.Length, 2);
+            OniController listener = onis[0], ally = onis[1];
             System.Collections.Generic.List<DoorNoise> heard = new System.Collections.Generic.List<DoorNoise>();
+            Vector3 at = map.Get(new RoomId(1, 2)).Center;
+            at.y = 0f;
 
-            map.NoiseLog.Add(new RoomId(0, 0), new RoomId(1, 0), 1f, onis[1].transform.position, onis[0]);
-            map.NoiseLog.Collect(onis[1].transform.position, onis[1], heard);
-            Assert.AreEqual(0, heard.Count, "another oni's door is not the player");
+            void Place(OniController oni, Vector3 where, Vector3 facing)
+            {
+                oni.transform.rotation = Quaternion.LookRotation(facing);
+                oni.MoveTo(where + Vector3.up * (oni.CurrentHeight * 0.5f + 0.05f));
+                oni.Rigid.linearVelocity = Vector3.zero;
+            }
 
-            map.NoiseLog.Add(new RoomId(0, 0), new RoomId(1, 0), 1f, onis[1].transform.position, player);
-            map.NoiseLog.Collect(onis[1].transform.position, onis[1], heard);
+            // The ally 3 m straight ahead: the listener sees who pushed, so that door is not the player.
+            Place(listener, at, Vector3.forward);
+            Place(ally, at + Vector3.forward * 3f, Vector3.forward);
+            Physics.SyncTransforms();
+            map.NoiseLog.Add(new RoomId(1, 2), new RoomId(1, 3), 1f, ally.PhysicalPosition, ally);
+            map.NoiseLog.Collect(listener.PhysicalPosition, listener, heard, listener.RecognisesPusher);
+            Assert.AreEqual(0, heard.Count, "a door it sees the ally push is not the player");
+
+            // The same ally behind it: a door is heard being pushed, whoever pushed it.
+            Place(ally, at - Vector3.forward * 3f, Vector3.forward);
+            Physics.SyncTransforms();
+            map.NoiseLog.Collect(listener.PhysicalPosition, listener, heard, listener.RecognisesPusher);
+            Assert.AreEqual(1, heard.Count, "an ally's door it only hears is heard");
+
+            map.NoiseLog.Clear();
+            map.NoiseLog.Add(new RoomId(1, 2), new RoomId(1, 3), 1f, listener.PhysicalPosition, player);
+            map.NoiseLog.Collect(listener.PhysicalPosition, listener, heard, listener.RecognisesPusher);
             Assert.AreEqual(1, heard.Count, "the player's door still counts");
         }
     }

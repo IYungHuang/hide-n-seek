@@ -812,7 +812,8 @@ namespace HideNSeek
             }
 
             Observe();
-            map.NoiseLog.Collect(transform.position, this, doorNoises);
+            NoticeAllies();
+            map.NoiseLog.Collect(transform.position, this, doorNoises, RecognisesPusher);
             brain.AtAmbushSpot = IsAtAmbushSpot;
             OniIntent intent = brain.Tick(Time.deltaTime, RoomMap.ToId(CurrentRoom), observations, doorNoises);
 
@@ -1441,6 +1442,75 @@ namespace HideNSeek
             return atFarMouth;
         }
 
+        /// <summary>
+        /// A door pusher this oni knows is not the player: an ally it can see. An ally's door it only hears is a door being
+        /// pushed like any other (the user's call, 2026-11-03: filtering every ally's door out was knowing who pushed it).
+        /// </summary>
+        public bool RecognisesPusher(IDoorBody pusher) => pusher is OniController ally && ally != this && CanSeeAlly(ally);
+
+        /// <summary>Tells the brain where it sees its allies and which room a walking one heads for (<see cref="OniBrain.SeeAlly"/>).</summary>
+        private void NoticeAllies()
+        {
+            GrayboxGame game = GrayboxGame.Instance;
+            if (game == null || game.Onis == null || game.Onis.Count <= 1 || map == null)
+            {
+                return;
+            }
+
+            foreach (OniController ally in game.Onis)
+            {
+                if (ally == null || ally == this || !ally.isActiveAndEnabled || !CanSeeAlly(ally))
+                {
+                    continue;
+                }
+
+                Room room = map.Nearest(ally.PhysicalPosition);
+                if (room == null)
+                {
+                    continue;
+                }
+
+                brain.SeeAlly(RoomMap.ToId(room), HeadingRoom(ally, room));
+            }
+        }
+
+        /// <summary>The room next to <paramref name="room"/> whose door a walking ally is visibly heading for (within about 45 degrees), if any.</summary>
+        private RoomId? HeadingRoom(OniController ally, Room room)
+        {
+            Vector3 v = ally.Rigid != null ? ally.Rigid.linearVelocity : Vector3.zero;
+            v.y = 0f;
+            if (v.magnitude < AllyWalkingSpeed)
+            {
+                return null;
+            }
+
+            RoomId at = RoomMap.ToId(room);
+            Vector3 dir = v.normalized;
+            float best = 0.7f;
+            RoomId? heading = null;
+            foreach (Door door in map.Doors)
+            {
+                if (door == null || (door.RoomA != at && door.RoomB != at))
+                {
+                    continue;
+                }
+
+                Vector3 to = door.Midpoint - ally.PhysicalPosition;
+                to.y = 0f;
+                float d = to.magnitude > 0.01f ? Vector3.Dot(to / to.magnitude, dir) : 0f;
+                if (d > best)
+                {
+                    best = d;
+                    heading = door.RoomA == at ? door.RoomB : door.RoomA;
+                }
+            }
+
+            return heading;
+        }
+
+        /// <summary>An ally slower than this (planar m/s) is not read as heading anywhere.</summary>
+        private const float AllyWalkingSpeed = 0.5f;
+
         /// <summary>This oni's own sight of an ally: inside its cone and no wall in between.</summary>
         private bool CanSeeAlly(OniController ally)
         {
@@ -1783,7 +1853,7 @@ namespace HideNSeek
         /// </summary>
         private Vector3 WaitSpot(Vector3 door, Vector3 axis, float approach, OniController coming)
         {
-            if (coming != null && coming.GoingThrough(door, out Vector3 theirAxis, out _) && Vector3.Dot(theirAxis, axis) > 0.5f)
+            if (coming != null && SeenGoingThrough(coming, door, axis, out Vector3 theirAxis, out _) && Vector3.Dot(theirAxis, axis) > 0.5f)
             {
                 // Queueing behind one going the same way: wait where it is now, or as far back as its own half width and a hand clear
                 // of the doorway if it is closer than that.
@@ -1809,15 +1879,56 @@ namespace HideNSeek
             return FreeApproach(door, axis, approach, out Vector3 lineUp) ? lineUp : front;
         }
 
-        /// <summary>This oni is going through the door whose middle is <paramref name="mid"/>: along its axis of travel, how far past the middle (negative before it).</summary>
-        public bool GoingThrough(Vector3 mid, out Vector3 axis, out float progress)
+        /// <summary>
+        /// What this oni can tell of an ally at the door whose middle is <paramref name="mid"/>: the ally is seen
+        /// (<see cref="CanSeeAlly"/>) or close enough to feel (<see cref="AllyFeelDistance"/>), it stands in front of or in the
+        /// opening, within <see cref="DoorwayWatchDepth"/> of it and not wider of the axis than the opening, and it walks
+        /// (or, nearly still, faces) along the door's axis. Its way through is that direction; <paramref name="theirs"/> is how
+        /// far past the middle it is along it (negative before it). Only its body is read, never what it plans (the user's
+        /// call, 2026-11-03: knowing an ally was about to go through was knowing its mind).
+        /// </summary>
+        private bool SeenGoingThrough(OniController other, Vector3 mid, Vector3 axis, out Vector3 theirAxis, out float theirs)
         {
-            axis = doorwayAxis;
-            progress = Vector3.Dot(transform.position - doorwayMid, doorwayAxis);
-            Vector3 d = doorwayMid - mid;
-            d.y = 0f;
-            return inDoorwayTransit && d.sqrMagnitude < 0.01f && progress < 0.75f;
+            theirAxis = axis;
+            theirs = 0f;
+            Vector3 rel = other.PhysicalPosition - mid;
+            rel.y = 0f;
+            Vector3 across = Vector3.Cross(Vector3.up, axis).normalized;
+            if (Mathf.Abs(Vector3.Dot(rel, across)) > DoorwayWatchHalfWidth)
+            {
+                return false;
+            }
+
+            Vector3 mine = PhysicalPosition - other.PhysicalPosition;
+            mine.y = 0f;
+            if (mine.magnitude > AllyFeelDistance && !CanSeeAlly(other))
+            {
+                return false;
+            }
+
+            Vector3 v = other.Rigid != null ? other.Rigid.linearVelocity : Vector3.zero;
+            v.y = 0f;
+            Vector3 way = v.magnitude >= AllyWalkingSpeed ? v.normalized : other.transform.forward;
+            way.y = 0f;
+            float c = Vector3.Dot(way.normalized, axis);
+            if (Mathf.Abs(c) < 0.5f)
+            {
+                return false;
+            }
+
+            theirAxis = c > 0f ? axis : -axis;
+            theirs = Vector3.Dot(rel, theirAxis);
+            return theirs > -DoorwayWatchDepth && theirs < 0.75f;
         }
+
+        /// <summary>An ally this close (planar m) is felt without being seen, as <see cref="HasAllyBlocking"/> does.</summary>
+        private const float AllyFeelDistance = 1.8f;
+
+        /// <summary>How far in front of a door (m) an ally counts as about to go through it.</summary>
+        private const float DoorwayWatchDepth = 2.5f;
+
+        /// <summary>How far to the side of a door's axis (m) an ally counts as at that door: half the 1.8 m opening and a body radius.</summary>
+        private const float DoorwayWatchHalfWidth = 1.4f;
 
         /// <summary>Another oni is going through this door: the other way with the right of way (<see cref="DoorwayPriority"/>), or the same way further in.</summary>
         private bool GiveWay(Vector3 mid, Vector3 axis, float progress) => GiveWay(mid, axis, progress, out _);
@@ -1838,7 +1949,7 @@ namespace HideNSeek
                     continue;
                 }
 
-                if (!other.GoingThrough(mid, out Vector3 theirAxis, out float theirs))
+                if (!SeenGoingThrough(other, mid, axis, out Vector3 theirAxis, out float theirs))
                 {
                     continue;
                 }

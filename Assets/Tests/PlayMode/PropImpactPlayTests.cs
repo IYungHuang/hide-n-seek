@@ -143,7 +143,7 @@ namespace HideNSeek.Tests
         }
 
         [UnityTest]
-        public IEnumerator AnOniCausedFallIsNotHeardByOtherOnis()
+        public IEnumerator AnOniCausedFallIsHeardUnlessTheListenerSeesWhoDidIt()
         {
             yield return PropArena(1, true);
             Vector3 at = InSpawnRoom(3f, 0f);
@@ -162,9 +162,12 @@ namespace HideNSeek.Tests
             map.NoiseLog.Clear();
             prop.TakeImpulseAt(new Vector3(0f, 0f, 600f), at + Vector3.up * 1.5f, oni);
             yield return Seconds(0.4f);
-            map.NoiseLog.Collect(at, null, heard);
             Assert.Greater(map.NoiseLog.TotalAdded, 0);
-            Assert.AreEqual(0, heard.Count, "an oni's doing is not evidence of the player");
+            // A listener cannot tell who knocked it over by the sound (the user's call, 2026-11-03), only by seeing who did.
+            map.NoiseLog.Collect(at, null, heard, _ => false);
+            Assert.Greater(heard.Count, 0, "a fall an oni caused is heard like any other");
+            map.NoiseLog.Collect(at, null, heard, source => ReferenceEquals(source, oni));
+            Assert.AreEqual(0, heard.Count, "a listener that sees the oni do it knows it was not the player");
         }
     }
 }

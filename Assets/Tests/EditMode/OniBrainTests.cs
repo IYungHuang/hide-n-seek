@@ -74,6 +74,49 @@ namespace HideNSeek.Tests
         }
 
         [Test]
+        public void OnPatrolItKeepsOutOfTheRoomsItSawAnAllyInOrHeadingFor()
+        {
+            RoomId at = new RoomId(1, 1);
+            List<PlayerObservation> nobody = new List<PlayerObservation>();
+            int changed = 0;
+            for (ulong seed = 1; seed <= 20; seed++)
+            {
+                OniBrain brain = NewBrain(seed, at);
+                RoomId first = brain.Tick(Dt, at, nobody).NextRoom;
+                Assert.AreEqual(OniState.Patrol, brain.State);
+                IReadOnlyList<RoomId> neighbors = layout.Neighbors(at);
+                RoomId heading = neighbors[0] == first ? neighbors[1] : neighbors[0];
+
+                brain.SeeAlly(first, heading);
+                for (int i = 0; i * Dt < OniBrain.AllyAvoidSeconds - 0.5f; i++)
+                {
+                    RoomId next = brain.Tick(Dt, at, nobody).NextRoom;
+                    Assert.AreNotEqual(first, next, "seed " + seed + ": the room the ally was seen in");
+                    Assert.AreNotEqual(heading, next, "seed " + seed + ": the room the ally was heading for");
+                }
+
+                changed++;
+            }
+
+            Assert.AreEqual(20, changed);
+        }
+
+        [Test]
+        public void SeeingAnAllyDoesNotTurnAChaseAside()
+        {
+            OniBrain brain = NewBrain(5, new RoomId(1, 1));
+            PlayerObservation runner = Quiet(0, new RoomId(1, 2), 6f);
+            runner.Visible = true;
+            runner.Moving = true;
+            runner.MovingRecently = true;
+            brain.Tick(Dt, new RoomId(1, 1), One(runner));
+            brain.SeeAlly(new RoomId(1, 2), null);
+            OniIntent intent = brain.Tick(Dt, new RoomId(1, 1), One(runner));
+            Assert.AreEqual(OniState.Chase, brain.State);
+            Assert.IsTrue(intent.PursueDirect || intent.NextRoom == new RoomId(1, 2), "it still goes for the player it sees");
+        }
+
+        [Test]
         public void ReachingPredictedRoomPicksNewGoalInsteadOfIdling()
         {
             // Regression: the oni used to stand still in the predicted room until a 1.2 s cache expired.
