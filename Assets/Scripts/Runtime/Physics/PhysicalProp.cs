@@ -201,7 +201,18 @@ namespace HideNSeek
         {
             ContactPoint contact = collision.GetContact(0);
             float landed = collision.impulse.magnitude;
+            // An oni's shin or foot (OniFeet): the oni did it, so its own kick is never news to it.
+            OniController kicker = OniFeet.OwnerOf(collision.collider);
+            if (kicker != null)
+            {
+                LastTouchedBy = kicker;
+            }
+
             EmitNoise(contact.point, landed);
+            if (kicker != null)
+            {
+                return;
+            }
 
             IPhysicalBody other = collision.collider.GetComponentInParent<IPhysicalBody>();
             if (other == null)

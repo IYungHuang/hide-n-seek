@@ -249,7 +249,7 @@ namespace HideNSeek
             float accel = Mathf.Max(0f, Vector3.Dot(legForce, dir)) / rigid.mass;
             float reach = Mathf.Max(radius, Travel(closing, speed, accel, Mathf.Sqrt(2f * MaxStep / g) + dt)) + closing * dt + 0.05f;
             Vector3 origin = feet + Vector3.up * (MinStep + 0.01f);
-            int count = Physics.RaycastNonAlloc(origin, dir, stepHits, reach, ~0, QueryTriggerInteraction.Ignore);
+            int count = Physics.RaycastNonAlloc(origin, dir, stepHits, reach, GrayboxLayers.Queries, QueryTriggerInteraction.Ignore);
             float best = float.MaxValue;
             RaycastHit front = default;
             for (int i = 0; i < count; i++)
@@ -292,7 +292,7 @@ namespace HideNSeek
             float height = Mathf.Max(capsule.height, 2f * radius);
             Vector3 bottom = standAt + Vector3.up * (radius + 0.02f);
             Vector3 topSphere = standAt + Vector3.up * (height - radius);
-            int blockers = Physics.OverlapCapsuleNonAlloc(bottom, topSphere, radius * 0.95f, overlaps, ~0, QueryTriggerInteraction.Ignore);
+            int blockers = Physics.OverlapCapsuleNonAlloc(bottom, topSphere, radius * 0.95f, overlaps, GrayboxLayers.Queries, QueryTriggerInteraction.Ignore);
             for (int i = 0; i < blockers; i++)
             {
                 if (!overlaps[i].transform.IsChildOf(owner))
@@ -349,7 +349,7 @@ namespace HideNSeek
 
             Vector3 offset = rigid.rotation * box.center + rigid.position - feet;
             Vector3 half = Vector3.Scale(box.size, box.transform.lossyScale) * 0.5f;
-            int found = Physics.OverlapBoxNonAlloc(standAt + offset, half, overlapsArmour, rigid.rotation, ~0, QueryTriggerInteraction.Ignore);
+            int found = Physics.OverlapBoxNonAlloc(standAt + offset, half, overlapsArmour, rigid.rotation, GrayboxLayers.Queries, QueryTriggerInteraction.Ignore);
             for (int i = 0; i < found; i++)
             {
                 if (!overlapsArmour[i].transform.IsChildOf(owner))
@@ -385,7 +385,7 @@ namespace HideNSeek
             float probeRadius = radius * 0.9f;
             Vector3 origin = feet + Vector3.up * (probeRadius + 0.01f);
             int count = Physics.SphereCastNonAlloc(
-                origin, probeRadius, Vector3.down, groundHits, GroundProbe + 0.01f, ~0, QueryTriggerInteraction.Ignore);
+                origin, probeRadius, Vector3.down, groundHits, GroundProbe + 0.01f, GrayboxLayers.Queries, QueryTriggerInteraction.Ignore);
             for (int i = 0; i < count; i++)
             {
                 if (!groundHits[i].collider.transform.IsChildOf(owner))

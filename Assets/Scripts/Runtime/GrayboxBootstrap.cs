@@ -1558,6 +1558,8 @@ namespace HideNSeek
 
                 oni.AddComponent<OniBreath>();
                 oni.AddComponent<OniFootsteps>();
+                // Shins and feet that meet movable props (the clips swing the feet outside the body's colliders).
+                oni.AddComponent<OniFeet>();
                 oni.AddComponent<OniVisionFan>().Setup(controller, visionFanMaterial);
                 foreach (Transform part in oni.GetComponentsInChildren<Transform>())
                 {
@@ -1767,7 +1769,7 @@ namespace HideNSeek
                         continue;
                     }
 
-                    int hits = Physics.OverlapBoxNonAlloc(position + Vector3.up * halfExtents.y, halfExtents, towerOverlaps, turn, ~0, QueryTriggerInteraction.Ignore);
+                    int hits = Physics.OverlapBoxNonAlloc(position + Vector3.up * halfExtents.y, halfExtents, towerOverlaps, turn, GrayboxLayers.Queries, QueryTriggerInteraction.Ignore);
                     bool inProp = false;
                     for (int h = 0; h < hits; h++)
                     {

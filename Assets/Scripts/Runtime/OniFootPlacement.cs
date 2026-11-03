@@ -141,7 +141,7 @@ namespace HideNSeek
         {
             Vector3 from = new Vector3(foot.x, floor + MaxLift + 0.1f, foot.z);
             float reach = MaxLift + 0.1f + MaxDrop;
-            int count = Physics.RaycastNonAlloc(from, Vector3.down, hits, reach, ~0, QueryTriggerInteraction.Ignore);
+            int count = Physics.RaycastNonAlloc(from, Vector3.down, hits, reach, GrayboxLayers.Queries, QueryTriggerInteraction.Ignore);
             float best = float.NegativeInfinity;
             for (int i = 0; i < count; i++)
             {

@@ -1297,7 +1297,7 @@ namespace HideNSeek
 
             Vector3 direction = path / reach;
             float free = reach;
-            int count = Physics.SphereCastNonAlloc(shoulder, radius, direction, sweepHits, reach, ~0, QueryTriggerInteraction.Ignore);
+            int count = Physics.SphereCastNonAlloc(shoulder, radius, direction, sweepHits, reach, GrayboxLayers.Queries, QueryTriggerInteraction.Ignore);
             BodyParts self = Parts;
             for (int i = 0; i < count; i++)
             {

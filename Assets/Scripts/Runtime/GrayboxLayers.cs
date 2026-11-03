@@ -35,5 +35,11 @@ namespace HideNSeek
 
         /// <summary>First player's forearms and hands as everyone else (teammate, spectate, map) sees them; the next player uses the next layer.</summary>
         public const int OthersArms = 21;
+
+        /// <summary>
+        /// The mask for queries that mean "anything solid there": every layer but the onis' shin and foot bodies
+        /// (<see cref="OniFeet.Layer"/>), which only exist to meet movable props and are no surface to see, stand or step on.
+        /// </summary>
+        public const int Queries = ~(1 << OniFeet.Layer);
     }
 }

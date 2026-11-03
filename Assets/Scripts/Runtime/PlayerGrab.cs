@@ -813,7 +813,7 @@ namespace HideNSeek
         private float ClearDistance(Vector3 direction)
         {
             Vector3 origin = transform.position + Vector3.up * 1.0f;
-            int count = Physics.RaycastNonAlloc(origin, direction, behindHits, DropDistance, ~0, QueryTriggerInteraction.Ignore);
+            int count = Physics.RaycastNonAlloc(origin, direction, behindHits, DropDistance, GrayboxLayers.Queries, QueryTriggerInteraction.Ignore);
             float nearest = DropDistance + 0.3f;
             for (int i = 0; i < count; i++)
             {
@@ -893,7 +893,7 @@ namespace HideNSeek
 
             // Behind the oni is the side away from the player: cast from the oni toward its own back.
             Vector3 origin = new Vector3(oni.transform.position.x, transform.position.y + 1.0f, oni.transform.position.z);
-            int count = Physics.SphereCastNonAlloc(origin, 0.3f, -awayFromOni, behindHits, 0.6f, ~0, QueryTriggerInteraction.Ignore);
+            int count = Physics.SphereCastNonAlloc(origin, 0.3f, -awayFromOni, behindHits, 0.6f, GrayboxLayers.Queries, QueryTriggerInteraction.Ignore);
             for (int i = 0; i < count; i++)
             {
                 if (IsScenery(behindHits[i].collider))
@@ -909,7 +909,7 @@ namespace HideNSeek
         {
             Vector3 behind = -PullDirection;
             Vector3 origin = transform.position + Vector3.up * 1.0f;
-            int count = Physics.SphereCastNonAlloc(origin, 0.3f, behind, behindHits, 0.6f, ~0, QueryTriggerInteraction.Ignore);
+            int count = Physics.SphereCastNonAlloc(origin, 0.3f, behind, behindHits, 0.6f, GrayboxLayers.Queries, QueryTriggerInteraction.Ignore);
             for (int i = 0; i < count; i++)
             {
                 if (IsScenery(behindHits[i].collider))

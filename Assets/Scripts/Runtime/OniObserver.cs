@@ -395,7 +395,7 @@ namespace HideNSeek
         {
             float allowed = Distance;
             int count = Physics.SphereCastNonAlloc(
-                anchor, ClearRadius, back, castHits, Distance, ~0, QueryTriggerInteraction.Ignore);
+                anchor, ClearRadius, back, castHits, Distance, GrayboxLayers.Queries, QueryTriggerInteraction.Ignore);
             for (int i = 0; i < count; i++)
             {
                 RaycastHit hit = castHits[i];
@@ -408,7 +408,7 @@ namespace HideNSeek
                 allowed = Mathf.Min(allowed, Mathf.Max(0f, hit.distance - WallMargin));
             }
 
-            count = Physics.RaycastNonAlloc(anchor, back, castHits, Distance, ~0, QueryTriggerInteraction.Ignore);
+            count = Physics.RaycastNonAlloc(anchor, back, castHits, Distance, GrayboxLayers.Queries, QueryTriggerInteraction.Ignore);
             for (int i = 0; i < count; i++)
             {
                 RaycastHit hit = castHits[i];

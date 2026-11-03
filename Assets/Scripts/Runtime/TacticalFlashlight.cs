@@ -97,7 +97,7 @@ namespace HideNSeek
                     if (facingDot < 0.2f) continue;
 
                     // Unobstructed line of sight
-                    if (Physics.Linecast(camPos, oni.EyePosition, out RaycastHit hit, ~0, QueryTriggerInteraction.Ignore))
+                    if (Physics.Linecast(camPos, oni.EyePosition, out RaycastHit hit, GrayboxLayers.Queries, QueryTriggerInteraction.Ignore))
                     {
                         if (hit.collider.GetComponentInParent<OniController>() != oni)
                         {

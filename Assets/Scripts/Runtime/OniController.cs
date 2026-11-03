@@ -1088,7 +1088,7 @@ namespace HideNSeek
                 return false;
             }
 
-            int count = Physics.RaycastNonAlloc(from, along / length, sightHits, length, ~0, QueryTriggerInteraction.Ignore);
+            int count = Physics.RaycastNonAlloc(from, along / length, sightHits, length, GrayboxLayers.Queries, QueryTriggerInteraction.Ignore);
             float best = float.MaxValue;
             bool found = false;
             for (int i = 0; i < count; i++)

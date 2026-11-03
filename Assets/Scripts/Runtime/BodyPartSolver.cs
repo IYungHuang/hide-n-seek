@@ -200,7 +200,7 @@ namespace HideNSeek
             Vector3 middle = (start + end) * 0.5f;
             bool leg = limb >= 2;
             float floorTop = FloorTop(character);
-            int count = Physics.OverlapSphereNonAlloc(part.CachedCentre, part.CachedHalfSpan + QueryMargin, buffer, ~0, QueryTriggerInteraction.Ignore);
+            int count = Physics.OverlapSphereNonAlloc(part.CachedCentre, part.CachedHalfSpan + QueryMargin, buffer, GrayboxLayers.Queries, QueryTriggerInteraction.Ignore);
             for (int i = 0; i < count; i++)
             {
                 Collider collider = buffer[i];
@@ -298,7 +298,7 @@ namespace HideNSeek
 
             bool leg = limb >= 2;
             float floorTop = FloorTop(character);
-            int count = Physics.OverlapSphereNonAlloc(centre, reach, buffer, ~0, QueryTriggerInteraction.Ignore);
+            int count = Physics.OverlapSphereNonAlloc(centre, reach, buffer, GrayboxLayers.Queries, QueryTriggerInteraction.Ignore);
             for (int i = 0; i < count; i++)
             {
                 Collider collider = buffer[i];

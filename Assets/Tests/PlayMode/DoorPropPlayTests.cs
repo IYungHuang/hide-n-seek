@@ -108,6 +108,10 @@ namespace HideNSeek.Tests
             Debug.Log($"DOORNUM runner maxAngle={max} moved={moved} knock<={knock} peakSpeed={peakSpeed} allowedAngle={allowed}");
             Assert.LessOrEqual(moved, knock, "the array moves no further than the run's own work");
             Assert.LessOrEqual(max, allowed + 2f, "the door opens no wider than the array has made room for");
+            // Asked once the player has stopped: the frames fall on the physics steps as the machine's speed decides (no fixed frame
+            // rate), and with the player still running into the door the last step can be one where it knocks the array again.
+            input.Current.MoveY = 0f;
+            yield return Seconds(1f);
             Assert.Less(HorizontalSpeed(array), 0.05f, "the array lies still");
         }
 

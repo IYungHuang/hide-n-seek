@@ -179,7 +179,7 @@ namespace HideNSeek
             float front = DoorFront(spec);
             Vector3 centre = transform.parent.position + Vector3.down * (height * 0.5f) + Vector3.up * (spec.ShoulderHeight * spec.Scale(height));
             Vector3 half = new Vector3(spec.Radius, Thickness * 0.5f, front * 0.5f);
-            int count = Physics.OverlapBoxNonAlloc(centre + forward * (front * 0.5f), half, leafOverlaps, Quaternion.LookRotation(forward), ~0, QueryTriggerInteraction.Ignore);
+            int count = Physics.OverlapBoxNonAlloc(centre + forward * (front * 0.5f), half, leafOverlaps, Quaternion.LookRotation(forward), GrayboxLayers.Queries, QueryTriggerInteraction.Ignore);
             for (int i = 0; i < count; i++)
             {
                 if (leafOverlaps[i].name.StartsWith("Leaf") && leafOverlaps[i].GetComponentInParent<Door>() != null)
@@ -203,7 +203,7 @@ namespace HideNSeek
                 return false;
             }
 
-            int count = Physics.RaycastNonAlloc(from, line / length, leafHits, length, ~0, QueryTriggerInteraction.Ignore);
+            int count = Physics.RaycastNonAlloc(from, line / length, leafHits, length, GrayboxLayers.Queries, QueryTriggerInteraction.Ignore);
             for (int i = 0; i < count; i++)
             {
                 if (leafHits[i].collider.name.StartsWith("Leaf") && leafHits[i].collider.GetComponentInParent<Door>() != null)

@@ -940,7 +940,7 @@ namespace HideNSeek
             {
                 BoxCollider box = (BoxCollider)leaf.Collider;
                 Vector3 half = Vector3.Scale(box.size, box.transform.lossyScale) * 0.5f;
-                Collider[] hits = Physics.OverlapBox(box.transform.TransformPoint(box.center), half, box.transform.rotation, ~0, QueryTriggerInteraction.Ignore);
+                Collider[] hits = Physics.OverlapBox(box.transform.TransformPoint(box.center), half, box.transform.rotation, GrayboxLayers.Queries, QueryTriggerInteraction.Ignore);
                 foreach (Collider hit in hits)
                 {
                     bool fixedFrame = hit.attachedRigidbody == null || hit.attachedRigidbody.isKinematic;

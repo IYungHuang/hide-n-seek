@@ -40,7 +40,7 @@ namespace HideNSeek
 
             // Raycast down to verify whether standing on a prop vs floor
             Vector3 origin = transform.position + Vector3.up * 0.2f;
-            if (Physics.Raycast(origin, Vector3.down, out RaycastHit hit, 0.6f, ~0, QueryTriggerInteraction.Ignore))
+            if (Physics.Raycast(origin, Vector3.down, out RaycastHit hit, 0.6f, GrayboxLayers.Queries, QueryTriggerInteraction.Ignore))
             {
                 if (hit.collider.name.StartsWith("Prop") || hit.collider.gameObject.layer == GrayboxLayers.TallWall)
                 {

@@ -819,7 +819,7 @@ namespace HideNSeek
             Vector3 origin = transform.position + Vector3.up * start;
             float reach = Body.Height - start - radius;
             float free = Body.Height;
-            int count = Physics.SphereCastNonAlloc(origin, radius, Vector3.up, roofHits, Mathf.Max(0f, reach), ~0, QueryTriggerInteraction.Ignore);
+            int count = Physics.SphereCastNonAlloc(origin, radius, Vector3.up, roofHits, Mathf.Max(0f, reach), GrayboxLayers.Queries, QueryTriggerInteraction.Ignore);
             for (int i = 0; i < count; i++)
             {
                 RaycastHit hit = roofHits[i];
