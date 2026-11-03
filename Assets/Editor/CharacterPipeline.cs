@@ -299,7 +299,7 @@ namespace HideNSeek.EditorTools
         /// Walk 29 to 6, Run 48 to 30 degrees) but changes the leg poses so that thighs and shins end inside walls and door posts in
         /// <c>OniMeshClearancePlayTests</c> (6 of 16 fail), so it waits for the user's decision (D-062).
         /// </summary>
-        public static readonly string[] NeutralRestClips = { HideNSeek.Core.OniLocomotion.SideStepRightClip, PushDoorClip };
+        public static readonly string[] NeutralRestClips = { HideNSeek.Core.OniLocomotion.SideStepRightClip, PushDoorClip, PushDoorOneHandClip };
 
         /// <summary>
         /// Name of the relaxed door push pose (the user's pick, 2026-11-02): one static pose authored in Blender (upright torso with a
@@ -307,6 +307,14 @@ namespace HideNSeek.EditorTools
         /// frame is not a neutral rest, so it takes the neutral rest like the side step.
         /// </summary>
         public const string PushDoorClip = "HeavyOni_PushDoor";
+
+        /// <summary>
+        /// The heavy oni's one-handed barge (the user's pick, 2026-11-03: "單手推門然後用身體闖過去"; no such clip on Mixamo, so authored in
+        /// Blender on the survivor's rig, <c>~/Downloads/3d準備/oni/PushDoor_OneHand_draft.blend</c>): right hand about 0.45 m ahead of
+        /// and 0.2 m below its shoulder, palm up on the leaf, trunk leaning 24 degrees and twisted 30 so the right shoulder leads, left
+        /// arm bent at the side. The Stalker keeps the relaxed two-handed <see cref="PushDoorClip"/>.
+        /// </summary>
+        public const string PushDoorOneHandClip = "HeavyOni_PushDoorOneHand";
 
         /// <summary>
         /// Gives a clip's avatar the rest its file's shown pose gives, the way Unity builds it from a skin-less file: the rotations of the avatar a
@@ -536,7 +544,7 @@ namespace HideNSeek.EditorTools
                 }
 
                 BuildUpperBodyRoar(controller, roarClip);
-                BuildUpperBodyPush(controller, LoadFirstClip($"{AnimDir}/{PushDoorClip}.fbx"));
+                BuildUpperBodyPush(controller, LoadFirstClip($"{AnimDir}/{PushDoorOneHandClip}.fbx"));
                 EditorUtility.SetDirty(controller);
                 Debug.Log("[CharacterPipeline] Configured the direct Locomotion blend (idle, walk, run, side steps), Attack, and Roar states.");
             }

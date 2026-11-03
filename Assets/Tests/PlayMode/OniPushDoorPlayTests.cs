@@ -279,12 +279,13 @@ namespace HideNSeek.Tests
         }
 
         /// <summary>
-        /// The authored pose reaches the oni square: each hand ahead of its own shoulder at chest height. The first draft did not (its
-        /// file's hips bone was yawed 24 degrees against the hip joints, and the neutral rest keeps each file's own hips rest, so the arms
-        /// came out about 25 degrees to one side); the pose was moved onto the survivor's rig by joint directions and exported again.
+        /// The heavy oni's one-handed barge (the user's pick, 2026-11-03) reaches the oni as authored: the right hand ahead of its own
+        /// shoulder at chest height, the left arm down at the side, the trunk turned so the right shoulder leads. (The two-handed
+        /// draft once came out about 25 degrees to one side because its file's hips bone was yawed; poses are moved onto the
+        /// survivor's rig by joint directions since.)
         /// </summary>
         [UnityTest]
-        public IEnumerator ThePushPoseHasBothHandsAheadOfTheirShouldersAtChestHeight([ValueSource(nameof(Kinds))] OniArchetype kind)
+        public IEnumerator TheOneHandedPushHasTheRightHandAheadOfItsShoulderAndTheRightShoulderLeading([ValueSource(nameof(Kinds))] OniArchetype kind)
         {
             yield return DoorArena(kind);
             view.ForcePush = true;
@@ -293,16 +294,13 @@ namespace HideNSeek.Tests
             Vector3 Local(HumanBodyBones bone) => oni.transform.InverseTransformPoint(animator.GetBoneTransform(bone).position);
             Vector3 lh = Local(HumanBodyBones.LeftHand), rh = Local(HumanBodyBones.RightHand);
             Vector3 lu = Local(HumanBodyBones.LeftUpperArm), ru = Local(HumanBodyBones.RightUpperArm);
-            Debug.Log($"MEASURE pose {kind}: left hand {lh} right hand {rh} left shoulder {lu} right shoulder {ru} " +
-                      $"left hip {Local(HumanBodyBones.LeftUpperLeg)} right hip {Local(HumanBodyBones.RightUpperLeg)} " +
-                      $"left clavicle {Local(HumanBodyBones.LeftShoulder)} right clavicle {Local(HumanBodyBones.RightShoulder)} " +
-                      $"left elbow {Local(HumanBodyBones.LeftLowerArm)} right elbow {Local(HumanBodyBones.RightLowerArm)}");
-            // The draft has each hand almost straight ahead of its shoulder (0.04 m in of it on the 1.8 m skeleton, 0.06 m on the oni).
-            Assert.Less(Mathf.Abs(lh.x - lu.x), 0.15f, "the left hand is straight ahead of its shoulder");
-            Assert.Less(Mathf.Abs(rh.x - ru.x), 0.15f, "the right hand is straight ahead of its shoulder");
-            Assert.AreEqual(lh.z, rh.z, 0.1f, "and as far ahead");
-            Assert.Greater(lh.z - lu.z, 0.3f, "hands out in front of the shoulders");
-            Assert.Less(lu.y - lh.y, 0.4f, "at chest to shoulder height");
+            Debug.Log($"MEASURE one-hand pose {kind}: left hand {lh} right hand {rh} left shoulder {lu} right shoulder {ru}");
+            Assert.Greater(rh.z - ru.z, 0.3f, "the right hand is out in front of its shoulder");
+            Assert.Less(Mathf.Abs(rh.x - ru.x), 0.25f, "nearly straight ahead of it");
+            Assert.Less(ru.y - rh.y, 0.5f, "at chest to shoulder height");
+            Assert.Greater(lu.y - lh.y, 0.3f, "the left hand is down at the side");
+            Assert.Less(lh.z - lu.z, 0.3f, "not pushing");
+            Assert.Greater(ru.z, lu.z, "the right shoulder leads");
         }
 
         [UnityTest]
