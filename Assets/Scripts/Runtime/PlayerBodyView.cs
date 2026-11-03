@@ -16,13 +16,13 @@ namespace HideNSeek
     public sealed class PlayerBodyView : MonoBehaviour, ICharacterView
     {
         /// <summary>What the hands are doing; every mode but None puts the right hand somewhere on purpose.</summary>
-        public enum HandMode { None, Hold, Flashlight, Aim, Push, Sprint, Carry }
+        public enum HandMode { None, Hold, Flashlight, Aim, Push, Sprint, Carry, Lean, Drag }
 
         /// <summary>
         /// The twelve authored arm poses (<c>ArmPoses.fbx</c>). Push, Aim and their variants pose both arms, the others only the right.
         /// PushFar / PushPulled / AimStart are blend ends of Push and Aim (never the <see cref="Pose"/> itself); AimRelease is the throw.
         /// </summary>
-        public enum ArmPose { None, Flashlight, Push, Syringe, Canister, Bar, Penknife, Card, Aim, PushFar, PushPulled, AimStart, AimRelease, Sprint, Sprint0, Sprint1, Sprint2, Sprint3, Sprint4, Sprint5, Sprint6, Sprint7, Carry }
+        public enum ArmPose { None, Flashlight, Push, Syringe, Canister, Bar, Penknife, Card, Aim, PushFar, PushPulled, AimStart, AimRelease, Sprint, Sprint0, Sprint1, Sprint2, Sprint3, Sprint4, Sprint5, Sprint6, Sprint7, Carry, Lean }
 
         /// <summary>
         /// Sprint with empty hands pumps both fists up into the bottom of the view. The eight takes <c>sprint_0</c>..<c>sprint_7</c> are the
@@ -144,7 +144,7 @@ namespace HideNSeek
             public readonly Quaternion?[] Rotation = new Quaternion?[PoseCount];
         }
 
-        private const int PoseCount = 23;
+        private const int PoseCount = 24;
         private readonly System.Collections.Generic.List<ArmBone> armBones = new System.Collections.Generic.List<ArmBone>();
         private ArmPose previousPose;
         private float stridePhase;
@@ -529,6 +529,10 @@ namespace HideNSeek
             knockedDownBefore = down;
             animator.SetBool("Rising", grab != null && grab.IsRising);
             animator.SetBool("Unsteady", grab != null && grab.IsUnsteady);
+            bool dragging = rig != null && rig.Grip != null && rig.Grip.Mode == GripMode.Drag;
+            animator.SetBool("Dragging", dragging);
+            float back = controller != null && rig != null ? -Vector3.Dot(controller.PlanarVelocity, rig.transform.forward) : 0f;
+            animator.SetFloat("DragRate", dragging ? Mathf.Max(0f, back) / PullClipSpeed : 1f);
         }
 
         /// <summary>
@@ -644,6 +648,10 @@ namespace HideNSeek
 
             FollowSprintHead(cam, dt);
             FollowHeadWhileDown(cam, floor, dt);
+            if (Mode == HandMode.Drag)
+            {
+                SolveDragHands();
+            }
             SwitchArmsLayer();
             clipBlock ??= new MaterialPropertyBlock();
             selfRenderer.GetPropertyBlock(clipBlock);
@@ -695,10 +703,17 @@ namespace HideNSeek
                 return HandMode.Carry;
             }
 
-            // Leaning on a prop or a door: the push lands where the hands are (D-061), so the arms show it, item or not.
+            // Dragging a prop: the whole body pulls (the "Pull Heavy Object" clip), the hands on the grip.
+            if (rig.Grip.Mode == GripMode.Drag)
+            {
+                return HandMode.Drag;
+            }
+
+            // Leaning on a prop or a door: the push lands where the hands are (D-061), so the arms show it, item or not; the lean
+            // pose (palms flat on the face, trunk forward 20 degrees; the user's pick of the draft, 2026-11-04).
             if (controller != null && controller.IsPushingWithHands)
             {
-                return HandMode.Push;
+                return HandMode.Lean;
             }
 
             PickupType slot = rig.Inventory != null ? rig.Inventory.Slot : PickupType.None;
@@ -712,10 +727,10 @@ namespace HideNSeek
                 return HandMode.Hold;
             }
 
-            // Pushing or dragging a prop: both hands out, the push pose (no struggle, so it stays at its start).
+            // Holding a prop to push it: the lean pose.
             if (rig.Grip.Mode != GripMode.None)
             {
-                return HandMode.Push;
+                return HandMode.Lean;
             }
 
             return SprintShowing() ? HandMode.Sprint : HandMode.None;
@@ -745,6 +760,7 @@ namespace HideNSeek
                 case HandMode.Flashlight: return ArmPose.Flashlight;
                 case HandMode.Sprint: return ArmPose.Sprint;
                 case HandMode.Carry: return ArmPose.Carry;
+                case HandMode.Lean: return ArmPose.Lean;
                 case HandMode.Hold:
                     switch (grip)
                     {
@@ -828,7 +844,8 @@ namespace HideNSeek
 
             Mode = ReadMode();
             float planarSpeed = controller != null ? controller.PlanarVelocity.magnitude : 0f;
-            float leanWanted = Mode == HandMode.Push ? 0f : Mathf.Clamp01(planarSpeed / FullLeanSpeed);
+            // Pushing (grabbed or leaning) the trunk keeps the pose's own angle, walking or not.
+            float leanWanted = Mode == HandMode.Push || Mode == HandMode.Lean ? 0f : Mathf.Clamp01(planarSpeed / FullLeanSpeed);
             leanBlend = Mathf.MoveTowards(leanBlend, leanWanted, dt / LeanBlendSeconds);
             Grip = WantedGrip();
             ArmPose wanted = PoseFor(Mode, Grip, !aim.IsAiming);
@@ -851,7 +868,7 @@ namespace HideNSeek
             }
 
             bool active = wanted != ArmPose.None;
-            bool bothArms = wanted == ArmPose.Push || wanted == ArmPose.Aim || wanted == ArmPose.AimRelease || wanted == ArmPose.Sprint || wanted == ArmPose.Carry;
+            bool bothArms = wanted == ArmPose.Push || wanted == ArmPose.Aim || wanted == ArmPose.AimRelease || wanted == ArmPose.Sprint || wanted == ArmPose.Carry || wanted == ArmPose.Lean;
             float blend = dt > 0f ? dt / IkBlendSeconds : 1f;
             rightWeight = Mathf.MoveTowards(rightWeight, active && !bothArms ? 1f : 0f, blend);
             bothWeight = Mathf.MoveTowards(bothWeight, bothArms ? 1f : 0f, blend);
@@ -1198,6 +1215,12 @@ namespace HideNSeek
                 return;
             }
 
+            if (Pose == ArmPose.Lean)
+            {
+                SolveLeanHands();
+                return;
+            }
+
             Transform cam = rig.Camera.transform;
             for (int arm = 0; arm < 2; arm++)
             {
@@ -1249,6 +1272,100 @@ namespace HideNSeek
                 Quaternion targetRotation = Quaternion.Slerp(hand.rotation, turn * carryRotation[arm], bothWeight);
                 SolveTwoBone(upper, lower, hand, target);
                 hand.rotation = targetRotation;
+            }
+        }
+
+        /// <summary>How far the palm's skin is ahead of the hand bone in the lean draft (m): the bone sat 0.035 m off the wall.</summary>
+        public const float PalmDepth = 0.035f;
+
+        private static readonly RaycastHit[] leanHits = new RaycastHit[8];
+
+        /// <summary>
+        /// Leaning on something, each posed hand goes onto the face it pushes: from the hand's place in the pose a ray along the
+        /// way the body faces finds the nearest face of a prop or a door leaf within reach (0.3 m behind to 0.4 m ahead of it), and
+        /// the hand is laid there a palm's depth off it. Nothing there (a prop lower than the hands), the pose stays.
+        /// </summary>
+        private void SolveLeanHands()
+        {
+            Vector3 forward = rig.transform.forward;
+            forward.y = 0f;
+            forward.Normalize();
+            for (int arm = 0; arm < 2; arm++)
+            {
+                Transform upper = pinBones[arm * 3];
+                Transform lower = pinBones[arm * 3 + 1];
+                Transform hand = pinBones[arm * 3 + 2];
+                if (bothWeight <= 0f || upper == null || lower == null || hand == null)
+                {
+                    continue;
+                }
+
+                Vector3 from = hand.position - forward * 0.3f;
+                int count = Physics.RaycastNonAlloc(from, forward, leanHits, 0.7f, GrayboxLayers.Queries, QueryTriggerInteraction.Ignore);
+                float best = float.MaxValue;
+                RaycastHit face = default;
+                for (int i = 0; i < count; i++)
+                {
+                    Collider c = leanHits[i].collider;
+                    if (c == null || c.transform.IsChildOf(rig.transform) || c.GetComponentInParent<IPhysicalBody>() != null)
+                    {
+                        continue;
+                    }
+
+                    bool pushed = c.GetComponentInParent<PhysicalProp>() != null || c.name.StartsWith("Leaf");
+                    if (pushed && leanHits[i].distance < best)
+                    {
+                        best = leanHits[i].distance;
+                        face = leanHits[i];
+                    }
+                }
+
+                if (best == float.MaxValue)
+                {
+                    continue;
+                }
+
+                Quaternion rotation = hand.rotation;
+                Vector3 target = Vector3.Lerp(hand.position, face.point + face.normal * PalmDepth, bothWeight);
+                SolveTwoBone(upper, lower, hand, target);
+                hand.rotation = rotation;
+            }
+        }
+
+        /// <summary>
+        /// The clip's own speed (m/s back) of "Pull Heavy Object" (Unity's average root speed of the imported clip, logged by
+        /// SurvivorImport): the drag plays at the body's real backward speed over this.
+        /// </summary>
+        public const float PullClipSpeed = 0.22f;
+
+        /// <summary>
+        /// Dragging, the clip pulls with the whole body and the hands close on the grip point (the prop's point the hands took),
+        /// a hand's width either side of it across the body.
+        /// </summary>
+        private void SolveDragHands()
+        {
+            EnsurePinBones();
+            if (rig.Grip == null || rig.Grip.Held == null)
+            {
+                return;
+            }
+
+            Vector3 grip = rig.Grip.GripPoint;
+            Vector3 right = rig.transform.right;
+            for (int arm = 0; arm < 2; arm++)
+            {
+                Transform upper = pinBones[arm * 3];
+                Transform lower = pinBones[arm * 3 + 1];
+                Transform hand = pinBones[arm * 3 + 2];
+                if (upper == null || lower == null || hand == null)
+                {
+                    continue;
+                }
+
+                Quaternion rotation = hand.rotation;
+                Vector3 target = grip + right * (arm == 0 ? 0.08f : -0.08f);
+                SolveTwoBone(upper, lower, hand, target);
+                hand.rotation = rotation;
             }
         }
 
@@ -1605,7 +1722,8 @@ namespace HideNSeek
             }
 
             // A carried prop is held before the belly, not in the view: looking down at it does not bow the back.
-            AimPitch = Pose == ArmPose.Carry ? 0f : Mathf.Clamp(pitch, -MaxAimPitch, MaxAimPitch) * PoseWeight;
+            // Nor does looking about bow the back over a prop being pushed: the hands are on its face, not in the view.
+            AimPitch = Pose == ArmPose.Carry || Pose == ArmPose.Lean ? 0f : Mathf.Clamp(pitch, -MaxAimPitch, MaxAimPitch) * PoseWeight;
             if (spine.Length == 0 || Mathf.Abs(AimPitch) < 0.01f)
             {
                 return;

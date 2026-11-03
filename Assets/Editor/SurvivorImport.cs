@@ -19,7 +19,7 @@ namespace HideNSeek.EditorTools
         public const string MaterialP1Path = MaterialFolder + "/Mat_Survivor_P1.mat";
         public const string MaterialP2Path = MaterialFolder + "/Mat_Survivor_P2.mat";
 
-        public static readonly string[] LoopClips = { "Idle", "Walking", "Running", "FastRun", "CrouchedWalking", "CrouchIdle", "InjuredStumbleIdle", "InjuredWalk", "InjuredIdle" };
+        public static readonly string[] LoopClips = { "Idle", "Walking", "Running", "FastRun", "CrouchedWalking", "CrouchIdle", "InjuredStumbleIdle", "InjuredWalk", "InjuredIdle", "PullHeavy" };
         public static readonly string[] OneShotClips = { "RunningSlide", "StumbleBackwards", "Dying", "GettingUp", "GettingUp2" };
 
         /// <summary>One-shot clips played in place (their travel left to the physics).</summary>
@@ -33,7 +33,7 @@ namespace HideNSeek.EditorTools
         /// <summary>The authored arm poses: one static take each in <c>ArmPoses.fbx</c> (named ArmPose_&lt;pose&gt;), baked into the ArmPoseSet asset.</summary>
         public const string ArmPosesPath = Folder + "/Animations/ArmPoses.fbx";
         public static readonly string[] PoseNames = { "flashlight", "push", "syringe", "canister", "bar", "penknife", "card", "aim", "push_far", "push_pulled", "aim_start", "aim_release",
-        "sprint_0", "sprint_1", "sprint_2", "sprint_3", "sprint_4", "sprint_5", "sprint_6", "sprint_7", "carry" };
+        "sprint_0", "sprint_1", "sprint_2", "sprint_3", "sprint_4", "sprint_5", "sprint_6", "sprint_7", "carry", "lean" };
         public const string PoseSetPath = "Assets/Resources/" + ArmPoseSet.ResourceName + ".asset";
 
         [MenuItem("Hide-N-Seek/Configure Survivor Assets")]
@@ -396,6 +396,8 @@ namespace HideNSeek.EditorTools
             controller.AddParameter("Flung", AnimatorControllerParameterType.Trigger);
             controller.AddParameter("Rising", AnimatorControllerParameterType.Bool);
             controller.AddParameter("Unsteady", AnimatorControllerParameterType.Bool);
+            controller.AddParameter("Dragging", AnimatorControllerParameterType.Bool);
+            controller.AddParameter("DragRate", AnimatorControllerParameterType.Float);
 
             AnimatorStateMachine machine = controller.layers[0].stateMachine;
 
@@ -494,6 +496,27 @@ namespace HideNSeek.EditorTools
             unsteadyToLocomotion.hasExitTime = false;
             unsteadyToLocomotion.duration = 0.4f;
             unsteadyToLocomotion.AddCondition(AnimatorConditionMode.IfNot, 0, "Unsteady");
+
+            // Dragging a prop (the user's reference clip "Pull Heavy Object", 2026-11-03): bent over, walking back; its rate follows
+            // how fast the body really goes back (PlayerBodyView, DragRate = speed / the clip's own speed).
+            AnimatorState drag = machine.AddState("Drag");
+            AnimationClip pullClip = LoadClip("PullHeavy");
+            drag.motion = pullClip;
+            drag.speedParameterActive = true;
+            drag.speedParameter = "DragRate";
+            if (pullClip != null)
+            {
+                Debug.Log($"[SurvivorImport] PullHeavy: {pullClip.length:F3} s, average speed {pullClip.averageSpeed} (m/s, root)");
+            }
+
+            AnimatorStateTransition toDrag = locomotion.AddTransition(drag);
+            toDrag.hasExitTime = false;
+            toDrag.duration = 0.25f;
+            toDrag.AddCondition(AnimatorConditionMode.If, 0, "Dragging");
+            AnimatorStateTransition fromDrag = drag.AddTransition(locomotion);
+            fromDrag.hasExitTime = false;
+            fromDrag.duration = 0.25f;
+            fromDrag.AddCondition(AnimatorConditionMode.IfNot, 0, "Dragging");
 
             while (controller.layers.Length > 1)
             {
