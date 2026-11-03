@@ -177,6 +177,7 @@ namespace HideNSeek.Tests
             yield return IntoProp("sprint from 3 m, array wide side", PropKind.GasCylinder, 0f, 3f, false, true, false, 0f, 3f);
             yield return IntoProp("run, array narrow side", PropKind.GasCylinder, 90f, 6.5f, false, false, false, 0f, 4f);
             yield return IntoProp("walk, lean on array", PropKind.GasCylinder, 90f, 2.0f, true, false, false, 0f, 4f);
+            yield return IntoProp("walk, push small crate", PropKind.SmallCrate, 0f, 1.2f, true, false, false, 0f, 4f);
             yield return IntoProp("push single cylinder (grip)", PropKind.SingleCylinder, 0f, 1.2f, true, false, true, 0f, 5f);
             yield return IntoProp("drag single cylinder (grip, walk back)", PropKind.SingleCylinder, 0f, 0.9f, true, false, true, -1f, 5f);
             yield return IntoProp("carry crate", PropKind.SmallCrate, 0f, 1.2f, false, false, true, 0f, 5f);
@@ -196,6 +197,11 @@ namespace HideNSeek.Tests
         /// </summary>
         private IEnumerator IntoProp(string name, PropKind kind, float yaw, float runUp, bool walk, bool sprint, bool grip, float afterGrip, float seconds)
         {
+            if (!Wanted(name))
+            {
+                yield break;
+            }
+
             input.Current = default;
             // Each meeting starts rested: a sprint before it would leave the next one winded (walk speed at the most).
             rig.Stamina.ResetStamina();
@@ -251,8 +257,20 @@ namespace HideNSeek.Tests
             yield return Hold(0.3f);
         }
 
+        /// <summary>HIDENSEEK_SCENES (optional, '|'-separated): only the meetings whose name has one of these in it.</summary>
+        private static bool Wanted(string name)
+        {
+            string only = System.Environment.GetEnvironmentVariable("HIDENSEEK_SCENES");
+            return string.IsNullOrEmpty(only) || System.Array.Exists(only.Split('|'), part => name.Contains(part));
+        }
+
         private IEnumerator ThroughDoor(string name, bool sprint)
         {
+            if (!Wanted(name))
+            {
+                yield break;
+            }
+
             foreach (Door each in map.Doors)
             {
                 each.ForceClose();

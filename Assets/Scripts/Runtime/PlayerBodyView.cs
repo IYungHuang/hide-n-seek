@@ -544,6 +544,14 @@ namespace HideNSeek
             animator.SetBool("Dragging", dragging);
             float back = controller != null && rig != null ? -Vector3.Dot(controller.PlanarVelocity, rig.transform.forward) : 0f;
             animator.SetFloat("DragRate", dragging ? Mathf.Max(0f, back) / PullClipSpeed : 1f);
+            // Leaning on a prop to shove it (the arms box out for it, or gripped to push): the legs push too. Not a door: a leaf is
+            // light and the body walks on through it.
+            bool pushing = Mode == HandMode.Lean && rig != null && controller != null
+                && ((controller.Hands != null && controller.Hands.IsOut && !controller.Hands.IsOutForDoor) || (rig.Grip != null && rig.Grip.Mode == GripMode.Push));
+            // Faster than the push's steps can go at a walking cadence the body walks with its hands on it (a light crate shoved along).
+            pushing &= -back <= PushMaxSpeed;
+            animator.SetBool("Pushing", pushing);
+            animator.SetFloat("PushRate", pushing ? PushRate(-back) : 1f);
         }
 
         /// <summary>
@@ -1376,6 +1384,54 @@ namespace HideNSeek
         /// SurvivorImport): the drag plays at the body's real backward speed over this.
         /// </summary>
         public const float PullClipSpeed = 0.22f;
+
+        /// <summary>
+        /// The clip's own speed (m/s forward) of the Mixamo "Push" (<c>PushHeavy</c>): it is authored in place, so it is how fast a
+        /// planted foot slides back under the hips (left 0.37 m and right 0.40 m in 20 frames at 30 fps, measured on the file in Blender).
+        /// </summary>
+        public const float PushClipSpeed = 0.57f;
+
+        /// <summary>
+        /// The fastest push the legs show with the push clip (m/s): where its steps reach the walk's cadence (the Mixamo "Walking", two
+        /// steps in 31 frames, 1.94 steps/s; the push takes two in 51 frames, 1.18 steps/s at <see cref="PushClipSpeed"/>), about 0.94 m/s.
+        /// </summary>
+        /// <summary>
+        /// Where in the push clip both feet are down (normalized time; frames 13 and 37 of 51, measured on the file in Blender: both
+        /// ankles within 3 cm of their standing height). The state starts at the first, and a body all but stopped finishes its step
+        /// to the next one and stands braced there (frozen wherever it stopped it stood on one leg, the other knee up).
+        /// </summary>
+        public static readonly float[] PushBothFeetDown = { 12f / 51f, 36f / 51f };
+
+        /// <summary>Slower than this (m/s) the push's legs stand braced in a double stance.</summary>
+        public const float PushStillSpeed = 0.05f;
+
+        private float PushRate(float forward)
+        {
+            if (forward > PushStillSpeed)
+            {
+                return forward / PushClipSpeed;
+            }
+
+            AnimatorStateInfo state = animator.GetCurrentAnimatorStateInfo(0);
+            if (!state.IsName("Push") || animator.IsInTransition(0))
+            {
+                return 0f;
+            }
+
+            float phase = state.normalizedTime - Mathf.Floor(state.normalizedTime);
+            foreach (float down in PushBothFeetDown)
+            {
+                if (Mathf.Abs(phase - down) < 0.02f)
+                {
+                    return 0f;
+                }
+            }
+
+            // Finish the step at the clip's own pace.
+            return 1f;
+        }
+
+        public const float PushMaxSpeed = PushClipSpeed * (2f / (31f / 30f)) / (2f / (51f / 30f));
 
         /// <summary>
         /// Dragging, the clip pulls with the whole body and the hands close on the grip point (the prop's point the hands took),
