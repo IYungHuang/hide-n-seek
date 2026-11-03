@@ -5,7 +5,7 @@ using UnityEngine;
 namespace HideNSeek
 {
     /// <summary>Engine adapter for <see cref="OniBrain"/>: measures the world, executes the brain's intent, applies catch damage.</summary>
-    public class OniController : MonoBehaviour, IDoorBody, IPhysicalBody
+    public class OniController : MonoBehaviour, IPushSource, IDoorBody, IPhysicalBody
     {
         // Speeds are 10% under the original 2.8 / 3.6 / 5.1, so a player who keeps running (4.6 m/s) is not caught up with.
         public float PatrolSpeed = 2.52f;
@@ -44,7 +44,7 @@ namespace HideNSeek
 
         /// <summary>Where the oni looks from.</summary>
         public Vector3 EyePosition =>
-            transform.position + Vector3.up * (Body.EyeHeight * Body.Scale(CurrentHeight)) + transform.forward * Body.EyeForward;
+            PhysicalPosition + Vector3.up * (Body.EyeHeight * Body.Scale(CurrentHeight)) + transform.forward * Body.EyeForward;
 
         public Room CurrentRoom { get; private set; }
 
@@ -71,20 +71,23 @@ namespace HideNSeek
         /// <summary>True once the oni stands at its exact ambush spot (the hold timer runs from then).</summary>
         public bool IsAtAmbushSpot { get; private set; }
 
-        /// <summary>The oni's wind: a long chase leaves it spent and slow.</summary>
-        public OniStamina Stamina { get; } = new OniStamina();
+        /// <summary>How this oni tires (its kind's, <see cref="OniArchetypeDefinition.Endurance"/>): the breathing kinds are left spent and slow by a long chase. Settable for tests.</summary>
+        public IEndurance Endurance { get; set; } = new OniStamina();
 
         /// <summary>The player this oni has in its hands (through the struggle and the knockdown); it stands still meanwhile.</summary>
         public PlayerRig Holding { get; private set; }
 
         public bool IsGrabbing => Holding != null;
 
+        /// <summary>The velocity the oni walks with while it holds a player (a drag toward the next room); zero when it only holds.</summary>
+        public Vector3 HoldWanted { get; set; }
+
         /// <summary>Called by <see cref="PlayerGrab.Begin"/>: this oni now holds <paramref name="rig"/> and does nothing else.</summary>
         public void BeginHolding(PlayerRig rig)
         {
             Holding = rig;
             nextCatchAt = Time.time + CatchCooldown;
-            planar = default;
+            legWanted = default;
             pressing = Vector3.zero;
             // No attack swing here: the heavy model's attack sweeps an arm through the 1 m in front of it, straight through the
             // held player's view (measured 2026-10-31: mesh 1.17 m out at eye height against a 1.0 m hold).
@@ -106,7 +109,7 @@ namespace HideNSeek
         {
             PlayerRig shover = LastShover;
             LastShover = null;
-            if (shover == null || !shover.IsActive || brain == null || map == null ||
+            if (shover == null || !shover.IsInPlay || brain == null || map == null ||
                 Time.time - LastShoveAt > Shove.RetargetWindowSeconds)
             {
                 return;
@@ -127,17 +130,6 @@ namespace HideNSeek
             return next == null || next == CurrentRoom ? null : next;
         }
 
-        /// <summary>Moves the oni along while it drags (walls and props still stop it); returns what it really moved.</summary>
-        public Vector3 DragMove(Vector3 delta)
-        {
-            Vector3 before = transform.position;
-            transform.position += delta;
-            ResolveScenery();
-            Vector3 moved = transform.position - before;
-            moved.y = 0f;
-            return moved;
-        }
-
         /// <summary>Teammates running into the oni while it holds someone else shove it: it never frees by itself.</summary>
         private void DetectShoves()
         {
@@ -149,7 +141,7 @@ namespace HideNSeek
             for (int i = 0; i < players.Count; i++)
             {
                 PlayerRig rig = players[i];
-                if (rig == Holding || !rig.IsActive || (rig.Grab != null && rig.Grab.IsBusy) ||
+                if (rig == Holding || !rig.IsInPlay || (rig.Grab != null && rig.Grab.IsBusy) ||
                     (nextShoveAt.TryGetValue(rig.Id, out float readyAt) && Time.time < readyAt))
                 {
                     continue;
@@ -158,7 +150,7 @@ namespace HideNSeek
                 Vector3 toOni = transform.position - rig.transform.position;
                 toOni.y = 0f;
                 float distance = toOni.magnitude;
-                if (distance < 1e-4f || distance > Body.Radius + rig.Controller.Body.Radius + ShoveSlack)
+                if (distance < 1e-4f || distance > Mathf.Max(Body.Radius, Body.ArmourReach) + rig.Controller.Body.Radius + ShoveSlack)
                 {
                     continue;
                 }
@@ -201,7 +193,7 @@ namespace HideNSeek
             for (int i = 0; i < players.Count; i++)
             {
                 PlayerRig rig = players[i];
-                if (rig == null || !rig.IsActive || rig.Controller == null)
+                if (rig == null || !rig.IsInPlay || rig.Controller == null)
                 {
                     continue;
                 }
@@ -233,20 +225,10 @@ namespace HideNSeek
         public bool IsSpikeSlowed => SpikeSlowTimer > 0f;
         public bool IsStunned => StunTimer > 0f;
 
-        private float timeSinceChased;
         private float lastDoorBashTime = -999f;
 
-        /// <summary>How much the oni can still give: smoothly drops as stamina depletes, drops to 0 when exhausted.</summary>
-        public float CurrentEffort
-        {
-            get
-            {
-                if (Stamina.IsExhausted) return 0f;
-                float ratio = Stamina.Ratio;
-                if (ratio >= 0.5f) return 1f;
-                return Mathf.Lerp(0.2f, 1f, ratio / 0.5f);
-            }
-        }
+        /// <summary>How much the oni can still give now (its endurance's effort).</summary>
+        public float CurrentEffort => Endurance.Effort;
 
         /// <summary>Chase speed right now: a spent oni only manages a patrol walk.</summary>
         public float CurrentChaseSpeed => Effort.TopSpeed(PatrolSpeed, ChaseSpeed, CurrentEffort);
@@ -267,15 +249,144 @@ namespace HideNSeek
             GetComponentInChildren<HeavyOniCharacterView>()?.TriggerRoar();
         }
 
-        public Vector3 Velocity { get; private set; }
+        /// <summary>Where the body really is this physics step; the transform is the interpolated look, up to one step behind.</summary>
+        public Vector3 PhysicalPosition => Rigid != null ? Rigid.position : transform.position;
 
-        /// <summary>The horizontal speed the body is carrying (y is 0); inertia changes it a little each frame.</summary>
+        /// <summary>The body's real velocity, as the physics engine has it.</summary>
+        public Vector3 Velocity => Rigid != null ? Rigid.linearVelocity : Vector3.zero;
+
+        /// <summary>The horizontal speed the body is carrying (y is 0); the legs, the floor and every contact change it.</summary>
         public Vector3 PlanarVelocity => new Vector3(planar.X, 0f, planar.Z);
+
+        /// <summary>The body's planar velocity in its own frame: x to its right, z ahead (m/s). The locomotion blend and the sight rule read this one.</summary>
+        public Vector3 LocalPlanarVelocity => transform.InverseTransformDirection(PlanarVelocity);
+
+        /// <summary>Whether the oni moves more sideways than forward (<see cref="OniLocomotion.IsSideStepping"/>).</summary>
+        public bool IsSideStepping
+        {
+            get
+            {
+                Vector3 local = LocalPlanarVelocity;
+                return OniLocomotion.IsSideStepping(local.x, local.z);
+            }
+        }
+
+        /// <summary>
+        /// The way the oni looks (flat, unit): its facing, or while it side-steps the way it travels (the user's pick,
+        /// 2026-11-02), but only above <see cref="HeavyOniCharacterView.StandingSpeed"/> (0.08 m/s, the user's pick, 2026-11-02): a body
+        /// that is all but still has no travel to look along and looks along its facing. The cone of sight
+        /// (<see cref="EvaluateSight(PlayerRig)"/>) and the floor fan use it; the eye stays at the head.
+        /// </summary>
+        public Vector3 SightDirection
+        {
+            get
+            {
+                Vector3 velocity = PlanarVelocity;
+                Vector3 facing = transform.forward;
+                facing.y = 0f;
+                if (IsSideStepping && velocity.magnitude > HeavyOniCharacterView.StandingSpeed)
+                {
+                    return velocity.normalized;
+                }
+
+                return facing.sqrMagnitude > 0f ? facing.normalized : Vector3.forward;
+            }
+        }
+
+        /// <summary>The rigidbody (D-061): the body's mass, upright, moved by the legs' force and PhysX contacts.</summary>
+        public Rigidbody Rigid { get; private set; }
+
+        /// <summary>The solid capsule: its centre is the pivot, its height the current posture's.</summary>
+        public CapsuleCollider Capsule { get; private set; }
+
+        /// <summary>
+        /// The arms: out in front at shoulder height while the oni pushes toward a prop. Null for an oni with chest armour
+        /// (<see cref="Armour"/>): the armour is already the chest at the shoulders and meets the prop itself.
+        /// </summary>
+        public PushHands Hands { get; private set; }
+
+        /// <summary>Seconds the oni still counts as pushing a door after its hands leave the leaf: the player's (<c>PlayerController.IsPushingWithHands</c>), so a leaf swinging off the hands for a step does not make the pose flicker.</summary>
+        public const float DoorPushLinger = 0.15f;
+
+        /// <summary>Seconds an oni pushing a door may stand nearly still before it counts as blocked and backs off (see Update).</summary>
+        public const float DoorPushStuckSeconds = 1.5f;
+
+        /// <summary>
+        /// The oni is pushing a door with its hands: they came out toward a leaf within their reach (it wants to go forward into it)
+        /// in the last <see cref="DoorPushLinger"/> s. Rule state, not a bone (D-039): the look follows this.
+        /// </summary>
+        public bool IsPushingDoor => Hands != null && Hands.ForDoors && Time.time - Hands.LastOutForDoorTime < DoorPushLinger;
+
+        /// <summary>
+        /// The chest armour box (a child of this body, same rigid body, measured from the model): present only when the
+        /// model's chest block leaves the capsule (<see cref="BodySpec.HasArmour"/>).
+        /// </summary>
+        public BoxCollider Armour { get; private set; }
+
+        /// <summary>
+        /// The shoulder box (the pauldrons, a second child box on the same rigid body): present only when the model's shoulder block
+        /// leaves the capsule (<see cref="BodySpec.HasShoulders"/>). Unlike the chest armour it does not replace the arms box.
+        /// </summary>
+        public BoxCollider Shoulders { get; private set; }
+
+        /// <summary>
+        /// The lower-body box (the boots and greaves, a third child box on the same rigid body): present only when the model's
+        /// lower-body block leaves the capsule (<see cref="BodySpec.HasLegs"/>). It starts at the highest step height, not the floor.
+        /// </summary>
+        public BoxCollider Legs { get; private set; }
+
+        /// <summary>Changes whenever the set of this body's colliders does (armour or arms added or removed), so cached lists can be refreshed.</summary>
+        public int ColliderVersion { get; private set; }
+
+        /// <summary>Every collider that is this body: the capsule, the chest armour, the shoulder plates, the lower-body box and the arms.</summary>
+        public System.Collections.Generic.IEnumerable<Collider> BodyColliders
+        {
+            get
+            {
+                yield return Capsule;
+                if (Armour != null)
+                {
+                    yield return Armour;
+                }
+
+                if (Shoulders != null)
+                {
+                    yield return Shoulders;
+                }
+
+                if (Legs != null)
+                {
+                    yield return Legs;
+                }
+
+                if (Hands != null)
+                {
+                    yield return Hands.Collider;
+                }
+            }
+        }
+
+        /// <summary>The horizontal velocity, read from and written to the rigidbody (a direct write is a rule asking for it: a door, a crouch).</summary>
+        private Planar planar
+        {
+            get
+            {
+                if (Rigid == null) return default;
+                Vector3 v = Rigid.linearVelocity;
+                return new Planar(v.x, v.z);
+            }
+            set
+            {
+                if (Rigid == null || Rigid.isKinematic) return;
+                Vector3 v = Rigid.linearVelocity;
+                Rigid.linearVelocity = new Vector3(value.X, v.y, value.Z);
+            }
+        }
 
         /// <summary>What the views were last told this oni is doing.</summary>
         public CharacterPose Pose { get; private set; }
 
-        Vector3 IDoorBody.Position => this != null ? transform.position : Vector3.zero;
+        Vector3 IDoorBody.Position => this != null ? PhysicalPosition : Vector3.zero;
         Vector3 IDoorBody.Velocity => this != null ? Velocity : Vector3.zero;
 
         // A wedged oni that only presses must let the door relax (see D-040), so it counts by what it achieves.
@@ -283,8 +394,13 @@ namespace HideNSeek
         float IDoorBody.PushLoudness => this != null && Body != null ? DoorImpact.Loudness(Body.Mass * planar.Length) : 0f;
         float IDoorBody.Radius => this != null && Body != null ? Body.Radius : 0.3f;
 
-        Vector3 IPhysicalBody.Position => this != null ? transform.position : Vector3.zero;
+        Vector3 IPhysicalBody.Position => this != null ? PhysicalPosition : Vector3.zero;
         float IPhysicalBody.Radius => this != null && Body != null ? Body.Radius : 0.3f;
+
+        // The oni's pivot is its centre, so the shoulder is measured up from its feet.
+        Vector3 IPhysicalBody.ShoulderPoint => this != null && Body != null
+            ? transform.position + Vector3.up * (Body.ShoulderHeight * Body.Scale(CurrentHeight) - CurrentHeight * 0.5f)
+            : Vector3.zero;
         IPhysicalProperties IPhysicalBody.Physical => Body;
 
         /// <summary>Everything but an oni that has someone in its hands (it stands still, and breaking the grip is not a contact).</summary>
@@ -297,7 +413,10 @@ namespace HideNSeek
                 return;
             }
 
-            planar = new Planar(planar.X + newtonSeconds.x / Body.Mass, planar.Z + newtonSeconds.z / Body.Mass);
+            if (Rigid != null && !Rigid.isKinematic)
+            {
+                Rigid.AddForce(new Vector3(newtonSeconds.x, 0f, newtonSeconds.z), ForceMode.Impulse);
+            }
         }
 
         private void OnEnable() => PhysicalBodies.Register(this);
@@ -320,8 +439,7 @@ namespace HideNSeek
         private bool[] seen = new bool[0];
         private readonly List<DoorNoise> doorNoises = new List<DoorNoise>();
         private float scanBaseYaw;
-        private CapsuleCollider bodyShape;
-        private readonly Collider[] sceneryHits = new Collider[64];
+        private Planar legWanted;
         private float scanTime;
         private RoomMap map;
         private OniBrain brain;
@@ -329,11 +447,20 @@ namespace HideNSeek
         private float nextCatchAt;
         private float nextVisionAt;
         private bool canSeePlayer;
-        private Vector3 lastPosition;
         private ICharacterView[] views;
         private float lastYaw;
-        private Planar planar;
         private Vector3 pressing;
+        private float pushForce;
+
+        float IPushSource.PushForce => pushForce;
+
+        float IPushSource.HoldForce => Body.Strength.HoldForce;
+
+        /// <summary>For tests: when set, the oni presses this velocity every frame instead of what its brain wants (it still drives, pushes and catches).</summary>
+        public Vector3? ScriptedPress;
+
+        /// <summary>Test hook: with <see cref="ScriptedPress"/>, the facing to hold instead of the pressing direction (a sideways slide).</summary>
+        public Vector3? ScriptedFacing;
         private PostureState posture;
         private IRandom brainRandom;
         private readonly Dictionary<Room, RoomNavGrid> grids = new Dictionary<Room, RoomNavGrid>();
@@ -341,6 +468,8 @@ namespace HideNSeek
         private float gridRadius;
         private float gridStand;
         private float gridCrouch;
+        private float gridDrive;
+        private float gridSpeed;
         private Vector3 waypoint;
         private Vector3 waypointFor;
         private Room waypointRoom;
@@ -393,17 +522,143 @@ namespace HideNSeek
             startingRoom = startRoom;
             brainRandom = random;
             brain = new OniBrain(roomMap.Layout, random, Tuning, intel, oniId);
-            brain.CanTraverseEdge = (a, b) => map != null && map.CanOniPassBetween(a, b);
+            brain.CanTraverseEdge = (a, b) => map != null && map.CanOniPassBetween(a, b) && BodyFitsDoor(a, b);
             PassagePlay = new PassageGame(Passage);
             ulong passageSeed = (ulong)(uint)random.NextInt(int.MaxValue) * 0x9E3779B97F4A7C15UL ^ (ulong)(oniId + 1);
             passageRandom = new SeededRandom(passageSeed);
 
-            // A trigger shape used only to measure and undo overlap with walls; it never blocks the player or rays.
-            bodyShape = gameObject.AddComponent<CapsuleCollider>();
-            bodyShape.isTrigger = true;
-            bodyShape.radius = Body.Radius;
-            bodyShape.height = Body.Height;
+            Rigid = RigidCharacter.AddBody(gameObject, Body);
+            Capsule = RigidCharacter.AddCapsule(gameObject, Body);
+            RigidCharacter.SizeCapsule(Capsule, Body.Height, -Body.Height * 0.5f);
+            FitColliders(Body.Height);
             ResetOni();
+        }
+
+        /// <summary>Sizes the rigidbody and the capsule to <see cref="Body"/> again, after its numbers were changed.</summary>
+        public void ApplyBody()
+        {
+            if (Rigid == null)
+            {
+                return;
+            }
+
+            Rigid.mass = Body.Mass;
+            Capsule.radius = Body.Radius;
+            Capsule.sharedMaterial = RigidCharacter.MaterialFor(Body);
+            RigidCharacter.SizeCapsule(Capsule, CurrentHeight, -CurrentHeight * 0.5f);
+            FitColliders(CurrentHeight);
+        }
+
+        /// <summary>
+        /// Puts the colliders besides the capsule where this body's measurements say, for a body of <paramref name="height"/>.
+        /// A body whose chest armour leaves the capsule gets the armour box (the same rigid body, the capsule's physics material)
+        /// and keeps the capsule's centre of mass and inertia; it has no arms box then. Any other body has no armour, and its
+        /// chest and shoulders meet a prop at the measured torso front, as no oni has a push animation yet (B-025): an arms box
+        /// that is out only while a movable prop is within reach ahead and the legs push toward it.
+        /// </summary>
+        private void FitColliders(float height)
+        {
+            bool armoured = Body.HasArmour;
+            if (armoured && Armour == null)
+            {
+                Armour = RigidCharacter.AddArmour(gameObject, Body, Capsule);
+                ColliderVersion++;
+            }
+            else if (!armoured && Armour != null)
+            {
+                Armour.enabled = false;
+                Destroy(Armour.gameObject);
+                Armour = null;
+                Rigid.ResetCenterOfMass();
+                Rigid.ResetInertiaTensor();
+                ColliderVersion++;
+            }
+
+            // The arms box. An armoured oni's chest is its armour box, so it has no arms for props; but a body with a measured door push
+            // pose (BodySpec.PushesDoorsWithHands) has its hands for doors, whatever it wears.
+            bool wantsHands = !armoured || Body.PushesDoorsWithHands;
+            if (!wantsHands && Hands != null)
+            {
+                Hands.Collider.enabled = false;
+                Destroy(Hands.gameObject);
+                Hands = null;
+                ColliderVersion++;
+            }
+            else if (wantsHands && Hands == null)
+            {
+                Hands = PushHands.Attach(gameObject, Body, () => pressing);
+                Hands.UsesArms = false;
+                ColliderVersion++;
+            }
+
+            if (Hands != null)
+            {
+                Hands.SetBody(Body);
+                Hands.ForProps = !armoured;
+                Hands.ForDoors = Body.PushesDoorsWithHands;
+                Hands.SetHeight(height);
+            }
+
+            bool plated = Body.HasShoulders;
+            if (plated && Shoulders == null)
+            {
+                Shoulders = RigidCharacter.AddShoulders(gameObject, Body, Capsule);
+                ColliderVersion++;
+            }
+            else if (!plated && Shoulders != null)
+            {
+                Shoulders.enabled = false;
+                Destroy(Shoulders.gameObject);
+                Shoulders = null;
+                ColliderVersion++;
+                if (Armour == null)
+                {
+                    Rigid.ResetCenterOfMass();
+                    Rigid.ResetInertiaTensor();
+                }
+            }
+
+            bool booted = Body.HasLegs;
+            if (booted && Legs == null)
+            {
+                Legs = RigidCharacter.AddLegs(gameObject, Body, Capsule);
+                ColliderVersion++;
+            }
+            else if (!booted && Legs != null)
+            {
+                Legs.enabled = false;
+                Destroy(Legs.gameObject);
+                Legs = null;
+                ColliderVersion++;
+                if (Armour == null && Shoulders == null)
+                {
+                    Rigid.ResetCenterOfMass();
+                    Rigid.ResetInertiaTensor();
+                }
+            }
+
+            if (Armour != null)
+            {
+                Armour.sharedMaterial = Capsule.sharedMaterial;
+                RigidCharacter.SizeArmour(Armour, Body, height, -height * 0.5f);
+            }
+
+            if (Shoulders != null)
+            {
+                Shoulders.sharedMaterial = Capsule.sharedMaterial;
+                RigidCharacter.SizeShoulders(Shoulders, Body, height, -height * 0.5f);
+            }
+
+            if (Legs != null)
+            {
+                Legs.sharedMaterial = Capsule.sharedMaterial;
+                RigidCharacter.SizeLegs(Legs, Body, height, -height * 0.5f);
+            }
+
+            if (Armour != null || Shoulders != null || Legs != null)
+            {
+                RigidCharacter.KeepCapsuleMassProperties(Rigid, Capsule);
+            }
         }
 
         public void ApplyArchetype(OniArchetype archetype)
@@ -416,20 +671,29 @@ namespace HideNSeek
             {
                 brain.Tuning = Tuning;
             }
-            if (bodyShape != null)
+            if (Rigid != null)
             {
-                bodyShape.radius = Body.Radius;
-                bodyShape.height = Body.Height;
+                Rigid.mass = Body.Mass;
+                Capsule.radius = Body.Radius;
+                Capsule.sharedMaterial = RigidCharacter.MaterialFor(Body);
+                RigidCharacter.SizeCapsule(Capsule, Body.Height, -Body.Height * 0.5f);
+                FitColliders(Body.Height);
             }
             PatrolSpeed = definition.PatrolSpeed;
             InvestigateSpeed = definition.InvestigateSpeed;
             ChaseSpeed = definition.ChaseSpeed;
+            Endurance = definition.Endurance?.Invoke() ?? new Tireless();
             posture = new PostureState(Body);
             appliedHeight = CurrentHeight;
+            if (startingRoom != null && Rigid != null)
+            {
+                PlaceOnFloor();
+            }
         }
 
         public void ResetOni()
         {
+            allySeen.Clear();
             CurrentRoom = startingRoom;
             IsHolding = false;
             IsScanning = false;
@@ -443,22 +707,19 @@ namespace HideNSeek
             canSeePlayer = false;
             PostureState.Snap(Posture.Stand);
             appliedHeight = CurrentHeight;
-            Stamina.Reset();
+            Endurance.Reset();
             System.Array.Clear(seen, 0, seen.Length);
             PassagePlay?.Clear();
             lastPerceived.Clear();
-            currentGroundY = startingRoom != null ? startingRoom.Center.y : 0f;
             standingOnly = false;
 
             if (startingRoom != null)
             {
                 brain.Reset(RoomMap.ToId(startingRoom));
-                transform.position = startingRoom.Center + Vector3.up * 1f;
+                PlaceOnFloor();
             }
 
-            lastPosition = transform.position;
-            Velocity = Vector3.zero;
-            planar = default;
+            legWanted = default;
             pressing = Vector3.zero;
             stuckSeconds = 0f;
             unstickTimer = 0f;
@@ -470,6 +731,51 @@ namespace HideNSeek
             nextReplanAt = 0f;
         }
 
+        /// <summary>
+        /// The facing is written to the transform (the look, a turn toward a target). An interpolated rigidbody puts its own
+        /// rotation back on the transform in a frame without a physics step, which would undo that, so the rigidbody takes the
+        /// transform's facing at the end of every frame.
+        /// </summary>
+        private void LateUpdate()
+        {
+            RigidCharacter.TakeFacing(Rigid, transform);
+        }
+
+        /// <summary>Moves the body (its centre) to <paramref name="position"/> and stops it; the engine and the rules both see it at once.</summary>
+        public void MoveTo(Vector3 position)
+        {
+            if (Rigid != null)
+            {
+                if (!Rigid.isKinematic)
+                {
+                    Rigid.linearVelocity = Vector3.zero;
+                }
+
+                Rigid.position = position;
+            }
+
+            transform.position = position;
+            Physics.SyncTransforms();
+        }
+
+        /// <summary>Stands at the middle of the starting room with no speed. The pivot is the centre, so the feet are half the height below it.</summary>
+        private void PlaceOnFloor()
+        {
+            Vector3 spot = startingRoom.Center + Vector3.up * (CurrentHeight * 0.5f);
+            if (Rigid != null)
+            {
+                if (!Rigid.isKinematic)
+                {
+                    Rigid.linearVelocity = Vector3.zero;
+                }
+
+                Rigid.position = spot;
+            }
+
+            transform.position = spot;
+            Physics.SyncTransforms();
+        }
+
         private void Update()
         {
             if (brain == null || players == null || players.Count == 0)
@@ -479,6 +785,8 @@ namespace HideNSeek
 
             if (GrayboxGame.Instance != null && !GrayboxGame.Instance.IsSimulationRunning)
             {
+                // Nobody is running the maze: the legs brake to a stop (a paused game does not step the physics at all).
+                legWanted = default;
                 return;
             }
 
@@ -496,7 +804,9 @@ namespace HideNSeek
             }
 
             Observe();
-            map.NoiseLog.Collect(transform.position, this, doorNoises);
+            NoticeAllies();
+            map.NoiseLog.Collect(transform.position, this, doorNoises, RecognisesPusher);
+
             brain.AtAmbushSpot = IsAtAmbushSpot;
             OniIntent intent = brain.Tick(Time.deltaTime, RoomMap.ToId(CurrentRoom), observations, doorNoises);
 
@@ -517,19 +827,8 @@ namespace HideNSeek
 
             LastIntent = intent;
 
-            if (intent.State == OniState.Chase)
-            {
-                timeSinceChased = 0f;
-                Stamina.Tick(Time.deltaTime, true);
-            }
-            else
-            {
-                timeSinceChased += Time.deltaTime;
-                if (timeSinceChased >= 1.5f)
-                {
-                    Stamina.Tick(Time.deltaTime, false);
-                }
-            }
+            Endurance.Tick(Time.deltaTime, intent.State == OniState.Chase ? Exertion.Chase
+                : PlanarVelocity.sqrMagnitude > 0.01f ? Exertion.Walk : Exertion.Rest);
 
             if (SpikeSlowTimer > 0f)
             {
@@ -602,7 +901,10 @@ namespace HideNSeek
                 if (isTryingToMove && isBlocked && !IsHolding && !IsScanning && !passageDriving && (!canSeePlayer || HasAllyBlocking()))
                 {
                     stuckSeconds += Time.deltaTime;
-                    if (stuckSeconds > 0.35f)
+                    // Pushing a door, the body slows while the leaves give way (about a second to swing a leaf fully open): only a door
+                    // that stays shut that long is a block. At 0.35 s the oni backed off in the middle of every slow push and tried again,
+                    // edging through a door bit by bit (the 3-minute recording, 2026-11-03).
+                    if (stuckSeconds > (IsPushingDoor ? DoorPushStuckSeconds : 0.35f))
                     {
                         stuckSeconds = 0f;
                         unstickTimer = 0.5f;
@@ -619,22 +921,21 @@ namespace HideNSeek
                 }
             }
 
-            UpdatePosture(intent);
-            Drive();
-            Vector3 beforeScenery = transform.position;
-            ResolveScenery();
-            ResolveAllies();
-            ResolvePlayers();
-            ResolveGround();
-            KeepOnlyWhatMoved(beforeScenery);
-            TryCatch();
-
-            if (Time.deltaTime > 0f)
+            if (ScriptedPress.HasValue)
             {
-                Velocity = (transform.position - lastPosition) / Time.deltaTime;
+                pressing = ScriptedPress.Value;
+                if (pressing.sqrMagnitude > 0.01f)
+                {
+                    // It faces the way it presses, as it does on its own: the hands go out in front of it (or where a test holds it).
+                    Vector3 face = ScriptedFacing ?? pressing;
+                    transform.rotation = Quaternion.LookRotation(new Vector3(face.x, 0f, face.z), Vector3.up);
+                }
             }
 
-            lastPosition = transform.position;
+            UpdatePosture(intent);
+            pushForce = Effort.DriveForce(Body.DriveForce, CurrentEffort);
+            legWanted = new Planar(pressing.x, pressing.z);
+            TryCatch();
             SendPose();
         }
 
@@ -656,11 +957,9 @@ namespace HideNSeek
                     transform.rotation, Quaternion.LookRotation(toHeld.normalized), TurnSharpness * Time.deltaTime);
             }
 
-            Stamina.Tick(Time.deltaTime, true);
+            Endurance.Tick(Time.deltaTime, Exertion.Hold);
             pressing = Vector3.zero;
-            planar = default;
-            Velocity = Vector3.zero;
-            lastPosition = transform.position;
+            legWanted = new Planar(HoldWanted.x, HoldWanted.z);
             SendPose();
         }
 
@@ -682,7 +981,7 @@ namespace HideNSeek
             Vector3 flat = new Vector3(Velocity.x, 0f, Velocity.z);
             Pose = new CharacterPose
             {
-                Mode = CharacterPoses.ForOni(State, Stamina.IsExhausted),
+                Mode = CharacterPoses.ForOni(State, Endurance.IsSpent),
                 Speed01 = CharacterPoses.Speed01(flat.magnitude, ChaseSpeed),
                 TurnRate = dt > 0f ? Mathf.DeltaAngle(lastYaw, yaw) / dt : 0f,
                 Posture = PostureState.Target,
@@ -705,7 +1004,7 @@ namespace HideNSeek
                 canSeePlayer = false;
                 for (int i = 0; i < players.Count; i++)
                 {
-                    seen[i] = players[i].IsActive && EvaluateSight(players[i]);
+                    seen[i] = players[i].IsInPlay && EvaluateSight(players[i]);
                     canSeePlayer |= seen[i];
                 }
             }
@@ -715,7 +1014,7 @@ namespace HideNSeek
             for (int i = 0; i < players.Count; i++)
             {
                 PlayerRig rig = players[i];
-                if (!rig.IsActive)
+                if (!rig.IsInPlay)
                 {
                     continue;
                 }
@@ -773,12 +1072,46 @@ namespace HideNSeek
             return Mathf.Sqrt(dx * dx + dz * dz);
         }
 
+        private static readonly RaycastHit[] sightHits = new RaycastHit[16];
+
+        /// <summary>
+        /// A line from <paramref name="from"/> to <paramref name="to"/> for the first solid thing that is not part of <paramref name="self"/>:
+        /// an oni's own arms (out in front of its capsule, D-061) are never in its way.
+        /// </summary>
+        public static bool LinecastIgnoringSelf(Transform self, Vector3 from, Vector3 to, out RaycastHit nearest)
+        {
+            nearest = default;
+            Vector3 along = to - from;
+            float length = along.magnitude;
+            if (length < 1e-5f)
+            {
+                return false;
+            }
+
+            int count = Physics.RaycastNonAlloc(from, along / length, sightHits, length, GrayboxLayers.Queries, QueryTriggerInteraction.Ignore);
+            float best = float.MaxValue;
+            bool found = false;
+            for (int i = 0; i < count; i++)
+            {
+                if (sightHits[i].collider.transform.IsChildOf(self) || sightHits[i].distance >= best)
+                {
+                    continue;
+                }
+
+                best = sightHits[i].distance;
+                nearest = sightHits[i];
+                found = true;
+            }
+
+            return found;
+        }
+
         /// <summary>Something solid (a wall, a closed door leaf) lies between the oni's eyes and this player's chest.</summary>
         private bool IsWalledOff(PlayerRig target)
         {
             Vector3 eye = EyePosition;
             Vector3 chest = target.Controller.ChestPoint;
-            return Physics.Linecast(eye, chest, out RaycastHit hit, ~0, QueryTriggerInteraction.Ignore) &&
+            return LinecastIgnoringSelf(transform, eye, chest, out RaycastHit hit) &&
                    hit.collider.GetComponentInParent<PlayerRig>() != target;
         }
 
@@ -787,7 +1120,7 @@ namespace HideNSeek
         {
             foreach (PlayerRig rig in players)
             {
-                if (rig.IsActive)
+                if (rig.IsInPlay)
                 {
                     return EvaluateSight(rig);
                 }
@@ -801,7 +1134,7 @@ namespace HideNSeek
         {
             Vector3 eye = EyePosition;
             Vector3 head = target.Controller.SightPoint;
-            Vector3 facing = transform.forward;
+            Vector3 facing = SightDirection;
 
             if (SmokeCloud.IsObscured(eye, head))
             {
@@ -815,7 +1148,7 @@ namespace HideNSeek
                 return false;
             }
 
-            if (Physics.Linecast(eye, head, out RaycastHit hit, ~0, QueryTriggerInteraction.Ignore))
+            if (LinecastIgnoringSelf(transform, eye, head, out RaycastHit hit))
             {
                 return hit.collider.GetComponentInParent<PlayerRig>() == target;
             }
@@ -835,94 +1168,6 @@ namespace HideNSeek
             scanTime += Time.deltaTime;
             float yaw = scanBaseYaw + Mathf.Sin(scanTime * (2f * Mathf.PI / Tuning.ScanSeconds)) * 70f;
             transform.rotation = Quaternion.Euler(0f, yaw, 0f);
-        }
-
-        /// <summary>
-        /// The oni moves by transform, so a straight chase can cut corners through walls and door posts. Push it back out
-        /// along the shortest way; it then slides along the wall instead of sinking into it.
-        /// </summary>
-        private static bool OpenedWide(Collider leaf)
-        {
-            Door door = leaf.GetComponentInParent<Door>();
-            return door != null && Mathf.Abs(door.Angle) >= 65f;
-        }
-
-        private const float PropSceneryRadius = 0.46f;
-
-        private void ResolveScenery()
-        {
-            if (bodyShape == null)
-            {
-                return;
-            }
-
-            if (bodyShape.radius != Body.Radius || bodyShape.height != CurrentHeight)
-            {
-                bodyShape.radius = Body.Radius;
-                bodyShape.height = CurrentHeight;
-            }
-
-            float effectivePropRadius = Mathf.Max(PropSceneryRadius, Body.Radius);
-            for (int pass = 0; pass < 2; pass++)
-            {
-                Vector3 position = transform.position;
-                float half = Mathf.Max(0f, CurrentHeight * 0.5f - Body.Radius);
-                int count = Physics.OverlapCapsuleNonAlloc(
-                    position + Vector3.up * -half, position + Vector3.up * half, effectivePropRadius, sceneryHits, ~0, QueryTriggerInteraction.Ignore);
-                bool moved = false;
-                for (int i = 0; i < count; i++)
-                {
-                    Collider other = sceneryHits[i];
-                    if (other.name.StartsWith("FallenDoorFrame"))
-                    {
-                        continue;
-                    }
-
-                    if (other.transform.IsChildOf(transform) || other.transform == transform)
-                    {
-                        continue;
-                    }
-
-                    // Walls, doorposts and special door barriers (bulkhead, grate, turnstile) always stop the oni;
-                    // a swinging door leaf only does while it is solid (jammed by something behind it) or opened wide.
-                    bool solidLeaf = other.name.StartsWith("Leaf") &&
-                                     (other.gameObject.layer != Door.LeafLayer || OpenedWide(other));
-                    bool isWallObstacle = other.name.StartsWith("Wall") ||
-                                          other.name.StartsWith("DoorPost") ||
-                                          other.name.StartsWith("Bulkhead") ||
-                                          other.name.StartsWith("Grate") ||
-                                          other.name.StartsWith("Turnstile");
-                    if (!isWallObstacle && !other.name.StartsWith("Prop") && !solidLeaf)
-                    {
-                        continue;
-                    }
-
-                    // Props use a slightly wider capsule radius so broad shoulders never penetrate them.
-                    // Walls and doorposts keep Body.Radius to maintain doorway clearance and ambush spots.
-                    bool isProp = other.name.StartsWith("Prop");
-                    bodyShape.radius = isProp ? effectivePropRadius : Body.Radius;
-
-                    if (Physics.ComputePenetration(
-                            bodyShape, transform.position, transform.rotation,
-                            other, other.transform.position, other.transform.rotation,
-                            out Vector3 direction, out float distance))
-                    {
-                        direction.y = 0f;
-                        if (direction.sqrMagnitude > 0.0001f)
-                        {
-                            transform.position += direction.normalized * distance;
-                            moved = true;
-                        }
-                    }
-                }
-
-                bodyShape.radius = Body.Radius;
-
-                if (!moved)
-                {
-                    break;
-                }
-            }
         }
 
         private bool HasAllyBlocking()
@@ -990,110 +1235,11 @@ namespace HideNSeek
             return avoidance;
         }
 
-        private void ResolveAllies()
-        {
-            GrayboxGame game = GrayboxGame.Instance;
-            if (game == null || game.Onis == null || game.Onis.Count <= 1)
-            {
-                return;
-            }
-
-            Vector3 pos = transform.position;
-            for (int i = 0; i < game.Onis.Count; i++)
-            {
-                OniController ally = game.Onis[i];
-                if (ally == null || ally == this || !ally.isActiveAndEnabled)
-                {
-                    continue;
-                }
-
-                Vector3 diff = pos - ally.transform.position;
-                diff.y = 0f;
-                float dist = diff.magnitude;
-                float minDist = Body.Radius + ally.Body.Radius + 0.05f;
-                if (dist < minDist)
-                {
-                    Vector3 pushDir = dist > 0.05f ? (diff / dist) : ((OniId % 2 == 0) ? transform.right : -transform.right);
-                    float overlap = minDist - dist;
-                    transform.position += pushDir * (overlap * 0.5f);
-                }
-            }
-        }
-
-        private void ResolvePlayers()
-        {
-            if (players == null || players.Count == 0 || (PassagePlay != null && PassagePlay.Active))
-            {
-                return;
-            }
-
-            Vector3 pos = transform.position;
-            for (int i = 0; i < players.Count; i++)
-            {
-                PlayerRig rig = players[i];
-                if (rig == null || !rig.IsActive)
-                {
-                    continue;
-                }
-
-                Vector3 diff = pos - rig.transform.position;
-                diff.y = 0f;
-                float dist = diff.magnitude;
-                float minDist = Body.Radius + 0.35f; // Oni radius 0.45 + Player radius 0.35 = 0.80m
-                if (dist < minDist)
-                {
-                    Vector3 pushDir = dist > 0.001f ? (diff / dist) : transform.forward;
-                    float overlap = minDist - dist;
-                    CharacterController cc = rig.GetComponent<CharacterController>();
-                    if (cc != null)
-                    {
-                        cc.Move(-pushDir * (overlap * 0.7f));
-                    }
-                    transform.position += pushDir * (overlap * 0.3f);
-                }
-            }
-        }
-
-        private float currentGroundY = 0f;
-
-        /// <summary>
-        /// Keeps the oni physically grounded upon floors, props, or fallen door frames so it walks on top of scenery without clipping.
-        /// </summary>
-        private void ResolveGround()
-        {
-            float roomFloorY = startingRoom != null ? startingRoom.Center.y : 0f;
-            Vector3 pos = transform.position;
-            float feetY = pos.y - CurrentHeight * 0.5f;
-
-            // Probe ground/surface height right under the oni's feet
-            Vector3 origin = new Vector3(pos.x, feetY + 0.55f, pos.z);
-            int mask = (1 << 0) | (1 << GrayboxLayers.TallWall);
-
-            float targetGroundY = roomFloorY;
-            if (Physics.SphereCast(new Ray(origin, Vector3.down), 0.22f, out RaycastHit hit, 0.9f, mask, QueryTriggerInteraction.Ignore))
-            {
-                if (hit.normal.y >= 0.6f && hit.point.y >= roomFloorY - 0.1f && hit.point.y <= roomFloorY + 0.6f)
-                {
-                    targetGroundY = hit.point.y;
-                }
-            }
-
-            if (Time.deltaTime > 0f)
-            {
-                currentGroundY = Mathf.MoveTowards(currentGroundY, targetGroundY, 8f * Time.deltaTime);
-            }
-            else
-            {
-                currentGroundY = targetGroundY;
-            }
-
-            float targetCenterY = currentGroundY + CurrentHeight * 0.5f;
-            transform.position = new Vector3(pos.x, targetCenterY, pos.z);
-        }
-
         /// <summary>
         /// In the ambush room: walk to the spot just inside the door being watched, then stand still facing it.
-        /// The spot is 1.2 m inside the room from the door's midpoint and 1 m to one side of the doorway.
+        /// The spot is 1 m to one side of the doorway and 1.2 m inside the room, or farther in when the door's leaves swing:
+        /// a leaf is solid (D-061), so the spot sits out of a leaf's reach from its hinge, or the door opening or closing
+        /// would shove the oni off it.
         /// </summary>
         private void Ambush(OniIntent intent)
         {
@@ -1103,7 +1249,18 @@ namespace HideNSeek
             inward.y = 0f;
             inward.Normalize();
             Vector3 beside = Vector3.Cross(Vector3.up, inward).normalized;
-            Vector3 spot = doorMid + inward * 1.2f + beside * 1.0f;
+            float inside = 1.2f;
+            Door door = map.GetDoorBetween(intent.AmbushRoom, intent.AmbushWatch);
+            if (door != null && door.LeafLength > 0f)
+            {
+                // Clear of the leaf on this side: hinge half an opening to the side of the middle, leaf tip a leaf length out.
+                // The leaf swings through the height of the chest armour, so the armour's widest reach counts, not just the capsule.
+                float hingeToSpot = door.LeafLength + Mathf.Max(Body.Radius, Body.ArmourReach) + 0.05f;
+                float sideways = 1.0f - door.Definition.OpeningWidth * 0.5f;
+                inside = Mathf.Max(inside, Mathf.Sqrt(Mathf.Max(0f, hingeToSpot * hingeToSpot - sideways * sideways)));
+            }
+
+            Vector3 spot = doorMid + inward * inside + beside * 1.0f;
             spot.y = transform.position.y;
 
             Vector3 toSpot = spot - transform.position;
@@ -1111,7 +1268,7 @@ namespace HideNSeek
             if (toSpot.magnitude > 0.25f)
             {
                 IsAtAmbushSpot = false;
-                float arrive = BodyMotion.ApproachSpeed(PatrolSpeed * SpeedFactor(), toSpot.magnitude - 0.2f, 180f, Body.BrakeForce / Body.Mass);
+                float arrive = BodyMotion.ApproachSpeed(PatrolSpeed * SpeedFactor(), toSpot.magnitude - 0.2f, 180f, BodyMotion.BrakeAccel(Body));
                 MoveToward(spot, arrive);
                 return;
             }
@@ -1267,12 +1424,129 @@ namespace HideNSeek
             return atFarMouth;
         }
 
+        /// <summary>
+        /// The doorway a transit was started for is still the one on the way: the door between the room the body counts as in and the
+        /// next room. Short of the door's plane a transit for another door is dropped (the user's recording, 2026-11-03: the plan
+        /// changed while the oni walked to a door, it kept walking through it, then turned back through it again).
+        /// </summary>
+        private bool IsPlannedDoor(Vector3 mid, Room nextStepRoom)
+        {
+            if (CurrentRoom == null || nextStepRoom == null)
+            {
+                return false;
+            }
+
+            Vector3 planned = (CurrentRoom.Center + nextStepRoom.Center) * 0.5f - mid;
+            planned.y = 0f;
+            return planned.sqrMagnitude < 0.01f;
+        }
+
+        /// <summary>Where this oni last saw each ally, and when (for telling an ally's door from the player's).</summary>
+        private readonly Dictionary<OniController, (Vector3 At, float Time)> allySeen = new Dictionary<OniController, (Vector3, float)>();
+
+        /// <summary>Seconds a sighting of an ally lets this oni put a door noise down to it.</summary>
+        private const float AllyMemorySeconds = 4f;
+
+        /// <summary>
+        /// A door pusher this oni knows is not the player, for a noise heard at <paramref name="heardAt"/>: an ally it can see, or one
+        /// it saw within <see cref="AllyMemorySeconds"/> where it could have walked to the noise since. Any other ally's door is a
+        /// door being pushed like any other (the user's call, 2026-11-03: filtering every ally's door out was knowing who pushed it).
+        /// </summary>
+        public bool RecognisesPusher(IDoorBody pusher, Vector3 heardAt)
+        {
+            if (!(pusher is OniController ally) || ally == this)
+            {
+                return false;
+            }
+
+            if (CanSeeAlly(ally))
+            {
+                return true;
+            }
+
+            // Seen a moment ago, and the door is where it could have walked since: the oni puts the noise down to it (the user's
+            // recording, 2026-11-03: an ally it had just watched pushed a door behind it and the oni turned back to search there).
+            if (!allySeen.TryGetValue(ally, out var seen) || Time.time - seen.Time > AllyMemorySeconds)
+            {
+                return false;
+            }
+
+            Vector3 from = seen.At - heardAt;
+            from.y = 0f;
+            float reach = ally.ChaseSpeed * (Time.time - seen.Time) + 1.5f;
+            return from.magnitude <= reach;
+        }
+
+        /// <summary>Tells the brain where it sees its allies and which room a walking one heads for (<see cref="OniBrain.SeeAlly"/>).</summary>
+        private void NoticeAllies()
+        {
+            GrayboxGame game = GrayboxGame.Instance;
+            if (game == null || game.Onis == null || game.Onis.Count <= 1 || map == null)
+            {
+                return;
+            }
+
+            foreach (OniController ally in game.Onis)
+            {
+                if (ally == null || ally == this || !ally.isActiveAndEnabled || !CanSeeAlly(ally))
+                {
+                    continue;
+                }
+
+                allySeen[ally] = (ally.PhysicalPosition, Time.time);
+                Room room = map.Nearest(ally.PhysicalPosition);
+                if (room == null)
+                {
+                    continue;
+                }
+
+                brain.SeeAlly(RoomMap.ToId(room), HeadingRoom(ally, room));
+            }
+        }
+
+        /// <summary>The room next to <paramref name="room"/> whose door a walking ally is visibly heading for (within about 45 degrees), if any.</summary>
+        private RoomId? HeadingRoom(OniController ally, Room room)
+        {
+            Vector3 v = ally.Rigid != null ? ally.Rigid.linearVelocity : Vector3.zero;
+            v.y = 0f;
+            if (v.magnitude < AllyWalkingSpeed)
+            {
+                return null;
+            }
+
+            RoomId at = RoomMap.ToId(room);
+            Vector3 dir = v.normalized;
+            float best = 0.7f;
+            RoomId? heading = null;
+            foreach (Door door in map.Doors)
+            {
+                if (door == null || (door.RoomA != at && door.RoomB != at))
+                {
+                    continue;
+                }
+
+                Vector3 to = door.Midpoint - ally.PhysicalPosition;
+                to.y = 0f;
+                float d = to.magnitude > 0.01f ? Vector3.Dot(to / to.magnitude, dir) : 0f;
+                if (d > best)
+                {
+                    best = d;
+                    heading = door.RoomA == at ? door.RoomB : door.RoomA;
+                }
+            }
+
+            return heading;
+        }
+
+        /// <summary>An ally slower than this (planar m/s) is not read as heading anywhere.</summary>
+        private const float AllyWalkingSpeed = 0.5f;
+
         /// <summary>This oni's own sight of an ally: inside its cone and no wall in between.</summary>
         private bool CanSeeAlly(OniController ally)
         {
             Vector3 eye = EyePosition;
             Vector3 at = ally.transform.position;
-            Vector3 facing = transform.forward;
+            Vector3 facing = SightDirection;
             if (!VisionCone.Contains(
                     eye.x, eye.z, facing.x, facing.z, at.x, at.z,
                     Tuning.VisionHalfAngleDegrees, Tuning.VisionRange))
@@ -1283,7 +1557,7 @@ namespace HideNSeek
             // The crawl opening is low (1.2 m): a line to the ally's centre would graze the roof at the mouth, so aim
             // at the part of the body that would actually be seen through the opening.
             Vector3 seen = at - Vector3.up * (0.4f * ally.Body.Scale(ally.CurrentHeight));
-            if (Physics.Linecast(eye, seen, out RaycastHit hit, ~0, QueryTriggerInteraction.Ignore))
+            if (LinecastIgnoringSelf(transform, eye, seen, out RaycastHit hit))
             {
                 return hit.collider.GetComponentInParent<OniController>() == ally;
             }
@@ -1313,7 +1587,7 @@ namespace HideNSeek
                 {
                     // A 150 kg body needs metres to stop: come in no faster than it can brake into the waiting spot,
                     // or it circles the mouth instead of ever standing still there.
-                    float brake = Body.BrakeForce / Body.Mass;
+                    float brake = BodyMotion.BrakeAccel(Body);
                     float arrive = Mathf.Sqrt(2f * brake * Mathf.Max(0f, distance - 0.4f));
                     MoveToward(spot, Mathf.Clamp(arrive, 0.8f, speed));
                     return;
@@ -1476,17 +1750,59 @@ namespace HideNSeek
                 {
                     inDoorwayTransit = false;
                 }
+                else if (inDoorwayTransit && Vector3.Dot(transform.position - doorwayMid, doorwayAxis) < 0.75f &&
+                         (Vector3.Dot(transform.position - doorwayMid, doorwayAxis) >= 0f || IsPlannedDoor(doorwayMid, nextStepRoom)))
+                {
+                    // Still going through the last door: the room it counts as being in flips at the door's plane, and lining up
+                    // for the next door from there pulled it back through this one (it swung across the doorway, back and forth).
+                    // Not yet at the door's plane, it still gives way to an oni coming the other way further in.
+                    float progress = Vector3.Dot(transform.position - doorwayMid, doorwayAxis);
+                    if (progress < 0f && GiveWay(doorwayMid, doorwayAxis, progress, out OniController coming))
+                    {
+                        inDoorwayTransit = false;
+                        DoorLane(connectingDoor, out _, out float waitAt, out _);
+                        target = WaitSpot(doorwayMid, doorwayAxis, waitAt, coming);
+                        target.y = transform.position.y;
+                    }
+                }
                 else
                 {
                     Vector3 door = (CurrentRoom.Center + nextStepRoom.Center) * 0.5f;
                     Vector3 axis = (nextStepRoom.Center - CurrentRoom.Center).normalized;
+                    DoorLane(connectingDoor, out float lane, out float approach, out float half);
+                    Vector3 rel = transform.position - door;
+                    rel.y = 0f;
+                    float along = Vector3.Dot(rel, axis);
+                    float side = Mathf.Abs(Vector3.Dot(rel, Vector3.Cross(Vector3.up, axis).normalized));
 
-                    Vector3 toDoor = transform.position - door;
-                    float dot = Vector3.Dot(toDoor, axis);
-                    float distToDoor = (new Vector2(toDoor.x, toDoor.z)).magnitude;
-
-                    if (distToDoor < 2.0f && dot < 0.75f)
+                    // Straight through when the line to the far side (a metre past the door) crosses the door's plane inside the lane,
+                    // or the body is already in the opening; otherwise first to the point in front of the door on its axis, as a person
+                    // walks up to a doorway. Heading for the next room's centre ran the body into the wall beside the door, and it slid
+                    // along it facing the wall (the user's pick, 2026-11-02, "改成先對準門口").
+                    float crossing = along < 0.75f ? side / (1f - along) : 0f;
+                    bool inOpening = along > -0.3f && side < half;
+                    if (along < 0f && GiveWay(door, axis, along, out OniController coming))
                     {
+                        // Another oni has the doorway (coming the other way with the right of way, or ahead going the same way): wait (WaitSpot).
+                        inDoorwayTransit = false;
+                        target = WaitSpot(door, axis, approach, coming);
+                        target.y = transform.position.y;
+                    }
+                    else if (along < 0.75f && (crossing <= lane || inOpening))
+                    {
+                        inDoorwayTransit = true;
+                        doorwayMid = door;
+                        doorwayAxis = axis;
+                    }
+                    else if (along < 0.75f && FreeApproach(door, axis, approach, out Vector3 lineUp))
+                    {
+                        inDoorwayTransit = false;
+                        target = lineUp;
+                        target.y = transform.position.y;
+                    }
+                    else if (along < 0.75f)
+                    {
+                        // Nowhere on the axis to line up (a prop stands there): straight for the doorway as before.
                         inDoorwayTransit = true;
                         doorwayMid = door;
                         doorwayAxis = axis;
@@ -1498,7 +1814,7 @@ namespace HideNSeek
             {
                 Vector3 toDoor = transform.position - doorwayMid;
                 float dot = Vector3.Dot(toDoor, doorwayAxis);
-                if (dot >= 0.75f || dot < -2.2f)
+                if (dot >= 0.75f || dot < -6f)
                 {
                     inDoorwayTransit = false;
                 }
@@ -1519,11 +1835,230 @@ namespace HideNSeek
                 Vector3 onward = next.Center - target;
                 toDoor.y = 0f;
                 onward.y = 0f;
-                speed = BodyMotion.ApproachSpeed(speed, toDoor.magnitude, Vector3.Angle(toDoor, onward), Body.BrakeForce / Body.Mass);
+                speed = BodyMotion.ApproachSpeed(speed, toDoor.magnitude, Vector3.Angle(toDoor, onward), BodyMotion.BrakeAccel(Body));
             }
 
             MoveToward(target, speed);
         }
+
+        private readonly Dictionary<(RoomId, RoomId), bool> doorFits = new Dictionary<(RoomId, RoomId), bool>();
+        private int doorFitsVersion = -1;
+
+        /// <summary>
+        /// This body can walk up to the door between <paramref name="from"/> and <paramref name="to"/> on both sides: in each room the
+        /// line-up point (<see cref="FreeApproach"/>) lies in the room proper. A door a prop leaves no room for (a cooling tower standing
+        /// in front of it, inflated by a heavy oni's half width) counts as closed to this oni, as a turnstile does, so its brain routes
+        /// round instead of sending it to stand at the tower (the user's pick, 2026-11-02). Rooms without props always fit; the answer
+        /// is kept until the props change.
+        /// </summary>
+        public bool BodyFitsDoor(RoomId from, RoomId to)
+        {
+            if (map == null)
+            {
+                return true;
+            }
+
+            if (doorFitsVersion != map.PropVersion)
+            {
+                doorFits.Clear();
+                doorFitsVersion = map.PropVersion;
+            }
+
+            if (doorFits.TryGetValue((from, to), out bool fits))
+            {
+                return fits;
+            }
+
+            Room a = map.Get(from), b = map.Get(to);
+            fits = a == null || b == null || (SideFits(a, b) && SideFits(b, a));
+            doorFits[(from, to)] = fits;
+            return fits;
+        }
+
+        private bool SideFits(Room room, Room other) => NavBlocks.SideFits(map, GridFor(room), room, other, Body, !standingOnly);
+
+        /// <summary>
+        /// Where to wait for <paramref name="coming"/>. Coming the other way: beside the door's axis at the line-up distance, far enough to
+        /// the side that it walks past along the axis without touching (both bodies' widest half widths and 0.1 m), on whichever side the
+        /// floor is free; else the line-up point itself. Going the same way ahead: behind, out of the doorway (see the code).
+        /// </summary>
+        private Vector3 WaitSpot(Vector3 door, Vector3 axis, float approach, OniController coming)
+        {
+            if (coming != null && SeenGoingThrough(coming, door, axis, out Vector3 theirAxis, out _) && Vector3.Dot(theirAxis, axis) > 0.5f)
+            {
+                // Queueing behind one going the same way: wait where it is now, or as far back as its own half width and a hand clear
+                // of the doorway if it is closer than that.
+                float along = Vector3.Dot(transform.position - door, axis);
+                float back = Mathf.Max(-along, Body.ClearanceRadius(0f, float.MaxValue) + 0.3f);
+                Vector3 sideways = Vector3.Cross(Vector3.up, axis).normalized;
+                return door - axis * back + sideways * Vector3.Dot(transform.position - door, sideways);
+            }
+
+            float aside = Body.ClearanceRadius(0f, float.MaxValue) + (coming != null ? coming.Body.ClearanceRadius(0f, float.MaxValue) : Body.Radius) + 0.1f;
+            Vector3 across = Vector3.Cross(Vector3.up, axis).normalized;
+            RoomNavGrid grid = GridFor(CurrentRoom);
+            Vector3 front = door - axis * approach;
+            foreach (float sign in new[] { 1f, -1f })
+            {
+                Vector3 spot = front + across * (sign * aside);
+                if (grid == null || (!grid.IsBlocked(spot.x, spot.z, !standingOnly) && grid.InMainRegion(spot.x, spot.z, !standingOnly)))
+                {
+                    return spot;
+                }
+            }
+
+            return FreeApproach(door, axis, approach, out Vector3 lineUp) ? lineUp : front;
+        }
+
+        /// <summary>
+        /// What this oni can tell of an ally at the door whose middle is <paramref name="mid"/>: the ally is seen
+        /// (<see cref="CanSeeAlly"/>) or close enough to feel (<see cref="AllyFeelDistance"/>), it stands in front of or in the
+        /// opening, within <see cref="DoorwayWatchDepth"/> of it and not wider of the axis than the opening, and it walks
+        /// (or, nearly still, faces) along the door's axis. Its way through is that direction; <paramref name="theirs"/> is how
+        /// far past the middle it is along it (negative before it). Only its body is read, never what it plans (the user's
+        /// call, 2026-11-03: knowing an ally was about to go through was knowing its mind).
+        /// </summary>
+        private bool SeenGoingThrough(OniController other, Vector3 mid, Vector3 axis, out Vector3 theirAxis, out float theirs)
+        {
+            theirAxis = axis;
+            theirs = 0f;
+            Vector3 rel = other.PhysicalPosition - mid;
+            rel.y = 0f;
+            Vector3 across = Vector3.Cross(Vector3.up, axis).normalized;
+            if (Mathf.Abs(Vector3.Dot(rel, across)) > DoorwayWatchHalfWidth)
+            {
+                return false;
+            }
+
+            Vector3 mine = PhysicalPosition - other.PhysicalPosition;
+            mine.y = 0f;
+            if (mine.magnitude > AllyFeelDistance && !CanSeeAlly(other))
+            {
+                return false;
+            }
+
+            Vector3 v = other.Rigid != null ? other.Rigid.linearVelocity : Vector3.zero;
+            v.y = 0f;
+            Vector3 way = v.magnitude >= AllyWalkingSpeed ? v.normalized : other.transform.forward;
+            way.y = 0f;
+            float c = Vector3.Dot(way.normalized, axis);
+            if (Mathf.Abs(c) < 0.5f)
+            {
+                return false;
+            }
+
+            theirAxis = c > 0f ? axis : -axis;
+            theirs = Vector3.Dot(rel, theirAxis);
+            return theirs > -DoorwayWatchDepth && theirs < 0.75f;
+        }
+
+        /// <summary>An ally this close (planar m) is felt without being seen, as <see cref="HasAllyBlocking"/> does.</summary>
+        private const float AllyFeelDistance = 1.8f;
+
+        /// <summary>How far in front of a door (m) an ally counts as about to go through it.</summary>
+        private const float DoorwayWatchDepth = 2.5f;
+
+        /// <summary>How far to the side of a door's axis (m) an ally counts as at that door: half the 1.8 m opening and a body radius.</summary>
+        private const float DoorwayWatchHalfWidth = 1.4f;
+
+        /// <summary>Another oni is going through this door: the other way with the right of way (<see cref="DoorwayPriority"/>), or the same way further in.</summary>
+        private bool GiveWay(Vector3 mid, Vector3 axis, float progress) => GiveWay(mid, axis, progress, out _);
+
+        private bool GiveWay(Vector3 mid, Vector3 axis, float progress, out OniController coming)
+        {
+            coming = null;
+            GrayboxGame game = GrayboxGame.Instance;
+            if (game == null)
+            {
+                return false;
+            }
+
+            foreach (OniController other in game.Onis)
+            {
+                if (other == null || other == this || !other.isActiveAndEnabled)
+                {
+                    continue;
+                }
+
+                if (!SeenGoingThrough(other, mid, axis, out Vector3 theirAxis, out float theirs))
+                {
+                    continue;
+                }
+
+                float facing = Vector3.Dot(theirAxis, axis);
+                bool oncoming = facing < -0.5f && DoorwayPriority.Yields(progress, OniId, theirs, other.OniId);
+                // The same way and further in: a doorway takes one at a time, so this one queues behind (the two onis that walked
+                // together pushed into each other in the door, and the one knocked off the axis kept backing out to line up again).
+                bool ahead = facing > 0.5f && theirs > progress + DoorwayPriority.Tie;
+                if (oncoming || ahead)
+                {
+                    coming = other;
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        /// <summary>
+        /// Puts this oni's no-evidence clock at its share of the ambush period, the <paramref name="index"/>-th of
+        /// <paramref name="count"/> onis (<see cref="OniIntel.StaggeredStart"/>); kept across round resets.
+        /// </summary>
+        public void StaggerClock(int index, int count)
+        {
+            OniIntel own = Intel;
+            if (own == null)
+            {
+                return;
+            }
+
+            own.ClockStart = OniIntel.StaggeredStart(index, count, own.Tuning.AmbushAfterSeconds);
+            own.Reset();
+        }
+
+        /// <summary>Where this oni would line up to go from its current room into <paramref name="next"/> (see <see cref="FreeApproach"/>); false when the axis is taken or there is no such room.</summary>
+        public bool LineUpPoint(Room next, out Vector3 point)
+        {
+            point = Vector3.zero;
+            if (CurrentRoom == null || next == null || next == CurrentRoom)
+            {
+                return false;
+            }
+
+            Door connecting = map != null ? map.GetDoorBetween(RoomMap.ToId(CurrentRoom), RoomMap.ToId(next)) : null;
+            Vector3 door = (CurrentRoom.Center + next.Center) * 0.5f;
+            Vector3 axis = (next.Center - CurrentRoom.Center).normalized;
+            DoorLane(connecting, out _, out float approach, out _);
+            return FreeApproach(door, axis, approach, out point);
+        }
+
+        /// <summary>
+        /// The point on the door's axis where this body lines up: <paramref name="approach"/> in front of the door, or, when a prop
+        /// (inflated by the body's clearance) takes that spot, the free point on the axis nearest to it, closer to the door or further
+        /// back (every 0.25 m, from 0.25 m in front of the door to 2.5 m past the approach). Closer than a leaf length is still fine to
+        /// push from: a pushed leaf swings away from the pusher. An approach point inside a block made the route planner leave the body
+        /// where it stood (no way to a blocked cell, so the waypoint was its own position): the Breaker stood still in front of the spawn
+        /// room's door, whose axis the cooling tower takes from 1.0 m in (the user's recording, 2026-11-02). False when the whole axis
+        /// is taken. The point must also lie in the room proper (<see cref="RoomNavGrid.InMainRegion"/>), not in a pocket cut off from it.
+        /// </summary>
+        private bool FreeApproach(Vector3 door, Vector3 axis, float approach, out Vector3 point) =>
+            FreeApproach(GridFor(CurrentRoom), door, axis, approach, out point);
+
+        private bool FreeApproach(RoomNavGrid grid, Vector3 door, Vector3 axis, float approach, out Vector3 point)
+        {
+            bool free = DoorwayClearance.FreeApproach(grid, door.x, door.z, axis.x, axis.z, approach, !standingOnly, out float x, out float z);
+            point = new Vector3(x, door.y, z);
+            return free;
+        }
+
+        /// <summary>
+        /// The way through a doorway for this body: <paramref name="lane"/> = how far its centre may be off the door's axis and still pass
+        /// clear of the posts (half the opening less the body's widest half width, at least 5 cm); <paramref name="approach"/> = how far in
+        /// front of the door it lines up: a leaf length plus that half width, so a leaf swinging toward it clears it (the same distance as
+        /// the ambush spot); <paramref name="half"/> = half the opening.
+        /// </summary>
+        private void DoorLane(Door door, out float lane, out float approach, out float half) =>
+            NavBlocks.DoorLane(door, Body, out lane, out approach, out half);
 
         /// <summary>Wants to head for <paramref name="target"/> at <paramref name="speed"/>; <see cref="Drive"/> does the moving.</summary>
         private void MoveToward(Vector3 target, float speed) => MoveToward(target, speed, true);
@@ -1657,11 +2192,13 @@ namespace HideNSeek
                 waypointRoom = CurrentRoom;
                 waypointFor = flatTarget;
                 nextReplanAt = Time.time + ReplanInterval;
-                grid.NextWaypoint(
+                bool routed = grid.NextWaypoint(
                     transform.position.x, transform.position.z, target.x, target.z, !standingOnly,
                     out float wx, out float wz,
                     avoidX, avoidZ, avoidRadius);
-                waypoint = new Vector3(wx, 0f, wz);
+                // No way on in the grid (a pocket it shows closed, the body squeezed in by contact): head straight for the target
+                // and let the contacts and the unstick back-off sort it out, as an empty room does.
+                waypoint = routed ? new Vector3(wx, 0f, wz) : new Vector3(target.x, 0f, target.z);
             }
 
             // Passing the waypoint before the next replan: aim straight once the way is clear.
@@ -1761,9 +2298,14 @@ namespace HideNSeek
                 appliedHeight = height;
             }
 
-            if (Mathf.Abs(height - appliedHeight) > 0.0001f)
+            if (Capsule != null && Mathf.Abs(height - appliedHeight) > 0.0001f)
             {
-                transform.position += Vector3.up * ((height - appliedHeight) * 0.5f);
+                // The capsule grows or shrinks about its centre, so the centre moves half the change and the feet stay on the floor.
+                Vector3 lifted = PhysicalPosition + Vector3.up * ((height - appliedHeight) * 0.5f);
+                Rigid.position = lifted;
+                transform.position = lifted;
+                RigidCharacter.SizeCapsule(Capsule, height, -height * 0.5f);
+                FitColliders(height);
                 appliedHeight = height;
             }
         }
@@ -1776,13 +2318,15 @@ namespace HideNSeek
                 return null;
             }
 
-            if (gridVersion != map.PropVersion || gridRadius != Body.Radius || gridStand != Body.Height || gridCrouch != Body.CrouchHeight)
+            if (gridVersion != map.PropVersion || gridRadius != Body.Radius || gridStand != Body.Height || gridCrouch != Body.CrouchHeight || gridDrive != Body.DriveForce || gridSpeed != PatrolSpeed)
             {
                 grids.Clear();
                 gridVersion = map.PropVersion;
                 gridRadius = Body.Radius;
                 gridStand = Body.Height;
                 gridCrouch = Body.CrouchHeight;
+                gridDrive = Body.DriveForce;
+                gridSpeed = PatrolSpeed;
                 waypointRoom = null;
             }
 
@@ -1791,42 +2335,47 @@ namespace HideNSeek
                 return grid;
             }
 
-            IReadOnlyList<PropBox> props = map.PropsIn(RoomMap.ToId(room));
-            grid = props.Count == 0
-                ? null
-                : new RoomNavGrid(room.Center.x, room.Center.z, room.Size + 1f, props, Body.Radius, Body.Height, Body.CrouchHeight);
+            grid = NavBlocks.Grid(map, room, Body, PatrolSpeed);
             grids[room] = grid;
             return grid;
         }
 
-        /// <summary>Inertia: the carried speed chases what the oni wants, and the oni moves by what it carries.</summary>
-        private void Drive()
+        /// <summary>
+        /// The legs push the body (D-061): the force that takes the velocity toward what the oni wants, limited by the drive,
+        /// the brake and what the soles grip (<see cref="BodyMotion.LegForce"/>). Walls, props, doors and other characters
+        /// are the physics engine's to resolve.
+        /// </summary>
+        private void FixedUpdate()
         {
-            planar = BodyMotion.Step(
-                planar, new Planar(pressing.x, pressing.z), Body.Mass,
-                Effort.DriveForce(Body.DriveForce, CurrentEffort), Body.BrakeForce, Time.deltaTime);
-            transform.position += PlanarVelocity * Time.deltaTime;
-        }
-
-        /// <summary>A wall that pushed the oni back also took the speed it was carrying into it.</summary>
-        private void KeepOnlyWhatMoved(Vector3 beforeScenery)
-        {
-            if (Time.deltaTime <= 0f || (transform.position - beforeScenery).sqrMagnitude < 1e-8f)
+            if (Rigid == null || Rigid.isKinematic)
             {
                 return;
             }
 
-            Vector3 start = beforeScenery - PlanarVelocity * Time.deltaTime;
-            Vector3 moved = (transform.position - start) / Time.deltaTime;
-            Planar actual = new Planar(moved.x, moved.z);
-            float carried = planar.Length;
-            if (actual.Length > carried && actual.Length > 0f)
-            {
-                float scale = carried / actual.Length;
-                actual = new Planar(actual.X * scale, actual.Z * scale);
-            }
+            Planar force = BodyMotion.LegForce(planar, legWanted, Body, CurrentEffort, Time.fixedDeltaTime);
+            Vector3 push = new Vector3(force.X, 0f, force.Z);
+            Rigid.AddForce(push, ForceMode.Force);
+            RigidCharacter.StepUp(Rigid, Capsule, transform, legWanted, push, Time.fixedDeltaTime, Armour, Shoulders, Legs);
+        }
 
-            planar = actual;
+        /// <summary>A prop bolted down has no body of its own to report a hit; the character that ran into it does.</summary>
+        private void ReportAnchoredProp(Collision collision)
+        {
+            IPhysicalProp prop = collision.collider.GetComponentInParent<IPhysicalProp>();
+            if (prop != null && prop.Spec.Anchored)
+            {
+                CharacterContacts.ReportProp(this, prop, collision.impulse.magnitude, collision.GetContact(0).point);
+            }
+        }
+
+        private void OnCollisionEnter(Collision collision)
+        {
+            ReportAnchoredProp(collision);
+            IPhysicalBody other = collision.collider.GetComponentInParent<IPhysicalBody>();
+            if (other != null && !ReferenceEquals(other, this))
+            {
+                CharacterContacts.Report(this, other, collision.impulse.magnitude);
+            }
         }
 
         /// <summary>The brain's target if it is still in the maze, otherwise the nearest player that is.</summary>
@@ -1836,7 +2385,7 @@ namespace HideNSeek
             float nearestDistance = float.MaxValue;
             foreach (PlayerRig rig in players)
             {
-                if (!rig.IsActive)
+                if (!rig.IsInPlay)
                 {
                     continue;
                 }
@@ -1904,7 +2453,7 @@ namespace HideNSeek
             foreach (PlayerRig rig in players)
             {
                 // A held or knocked-down player is already someone's; nobody else can take them.
-                if (!rig.IsActive || (rig.Grab != null && rig.Grab.IsBusy))
+                if (!rig.IsInPlay || (rig.Grab != null && rig.Grab.IsBusy))
                 {
                     continue;
                 }

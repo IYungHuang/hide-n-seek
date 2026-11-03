@@ -48,7 +48,6 @@ namespace HideNSeek
         private CameraBob bob;
         private PlayerController controller;
         private PlayerStamina stamina;
-        private CharacterController character;
         private float lastYaw;
         private bool hasYaw;
         private Vector3 pullShown;
@@ -57,7 +56,6 @@ namespace HideNSeek
         {
             controller = GetComponent<PlayerController>();
             stamina = GetComponent<PlayerStamina>();
-            character = GetComponent<CharacterController>();
         }
 
         /// <summary>A short jolt of the view (a fright): <paramref name="strength"/> 0..1 over <paramref name="seconds"/>.</summary>
@@ -86,6 +84,25 @@ namespace HideNSeek
         /// </summary>
         public float HeldTremor;
 
+        /// <summary>
+        /// A slow sway of a dazed head (thrown down and getting up, the user's call 2026-11-03): roll and yaw drift of up to
+        /// <see cref="DazeDegrees"/>, fading out over <paramref name="seconds"/>. Look only.
+        /// </summary>
+        public void Daze(float seconds)
+        {
+            dazeSeconds = Mathf.Max(0.01f, seconds);
+            dazeStart = Time.time;
+        }
+
+        /// <summary>Peak sway (degrees) at the start of a daze.</summary>
+        public const float DazeDegrees = 4f;
+
+        private float dazeSeconds = 0.01f;
+        private float dazeStart = -999f;
+
+        /// <summary>How much daze is left, 1 at the start, 0 when over.</summary>
+        public float DazeLeft => Mathf.Clamp01(1f - (Time.time - dazeStart) / dazeSeconds);
+
         /// <summary>Peak tremor angle (degrees) and head jerk (metres) at full <see cref="HeldTremor"/>.</summary>
         public const float TremorDegrees = 2.2f;
         public const float TremorMetres = 0.035f;
@@ -109,6 +126,7 @@ namespace HideNSeek
         {
             shakeStrength = 0f;
             HeldTremor = 0f;
+            dazeStart = -999f;
             EyeDrop = 0f;
             Bob.Reset();
             hasYaw = false;
@@ -131,6 +149,7 @@ namespace HideNSeek
             {
                 Pivot.localPosition = Vector3.down * EyeDrop;
                 Pivot.localRotation = Quaternion.identity;
+                KeepLensOutOfThings();
                 return;
             }
 
@@ -155,7 +174,7 @@ namespace HideNSeek
                 Lateral = Vector3.Dot(velocity, transform.right),
                 YawRate = yawRate,
                 StaminaRatio = stamina != null && stamina.Pool != null ? stamina.Pool.Ratio : 1f,
-                Grounded = character == null || !character.enabled || character.isGrounded,
+                Grounded = controller == null || controller.Rigid == null || controller.Rigid.isKinematic || controller.IsGrounded,
                 Sliding = controller != null && controller.IsSliding,
                 Crouched = controller != null && controller.Posture == Posture.Crouch
             };
@@ -178,6 +197,9 @@ namespace HideNSeek
                 float t = Time.time;
                 pose.Pitch += shake * Noise(t * 22f, 0.1f) + tremor * Noise(t * 9f, 3.3f);
                 pose.Roll += shake * 0.8f * Noise(t * 19f, 7.7f) + tremor * 0.8f * Noise(t * 8f, 11.1f);
+                float daze = DazeDegrees * DazeLeft * scale;
+                pose.Roll += daze * Noise(t * 0.7f, 3.3f);
+                pose.Yaw += daze * 0.6f * Noise(t * 0.5f, 5.9f);
                 pose.Yaw += shake * 0.5f * Noise(t * 17f, 5.5f) + tremor * 0.5f * Noise(t * 7f, 13.3f);
                 pose.X += jerk * Noise(t * 20f, 17.7f);
                 pose.Y += jerk * Noise(t * 18f, 19.9f);
@@ -188,6 +210,82 @@ namespace HideNSeek
             Vector3 eyes = controller != null && controller.Cam != null ? controller.Cam.transform.localPosition : Vector3.zero;
             Pivot.localRotation = turn;
             Pivot.localPosition = new Vector3(pose.X, pose.Y - EyeDrop, pullShown.z) + eyes - turn * eyes;
+            KeepLensOutOfThings();
+        }
+
+        private static readonly RaycastHit[] lensHits = new RaycastHit[16];
+
+        /// <summary>
+        /// Looks only: the eyes sit ahead of the body's axis (<see cref="BodySpec.CameraAhead"/>, 0.09 m inside the capsule's front),
+        /// and a sprint carries the body up to a physics step (0.14 m) into a door leaf before the engine pushes it out, which
+        /// showed the inside of the leaf for a frame. The lens is drawn back along the line from the axis to the eyes until its
+        /// near plane is clear of anything solid (the body's own colliders aside); the rules never read the camera.
+        /// </summary>
+        private void KeepLensOutOfThings()
+        {
+            if (controller == null || controller.Cam == null)
+            {
+                return;
+            }
+
+            Camera lens = controller.Cam;
+            Vector3 eye = lens.transform.position;
+            Vector3 origin = new Vector3(transform.position.x, eye.y, transform.position.z);
+            Vector3 toEye = eye - origin;
+            float distance = toEye.magnitude;
+            if (distance < 1e-4f)
+            {
+                return;
+            }
+
+            Vector3 dir = toEye / distance;
+            float halfHeight = Mathf.Tan(lens.fieldOfView * 0.5f * Mathf.Deg2Rad);
+            float nearCorner = lens.nearClipPlane * Mathf.Sqrt(1f + halfHeight * halfHeight * (1f + lens.aspect * lens.aspect));
+            int count = Physics.SphereCastNonAlloc(origin, nearCorner, dir, lensHits, distance, GrayboxLayers.Queries, QueryTriggerInteraction.Ignore);
+            float free = distance;
+            for (int i = 0; i < count; i++)
+            {
+                RaycastHit hit = lensHits[i];
+                if (hit.collider == null || hit.collider.transform.IsChildOf(transform) || hit.distance <= 0f)
+                {
+                    continue;
+                }
+
+                free = Mathf.Min(free, hit.distance);
+            }
+
+            // A leaf the body is passing through (Door.UpdateLeafContacts) can be at the axis itself, where the cast starts inside it
+            // and sees nothing: then the first of these places whose near plane is clear, back to a little behind the axis.
+            float back = distance - free;
+            foreach (float along in new[] { free, 0f, -nearCorner * 1.5f })
+            {
+                if (!LensOverlaps(origin + dir * along, nearCorner))
+                {
+                    back = distance - along;
+                    break;
+                }
+            }
+
+            if (back > 0f)
+            {
+                Pivot.position -= dir * back;
+            }
+        }
+
+        private static readonly Collider[] lensOverlaps = new Collider[16];
+
+        private bool LensOverlaps(Vector3 at, float radius)
+        {
+            int count = Physics.OverlapSphereNonAlloc(at, radius, lensOverlaps, GrayboxLayers.Queries, QueryTriggerInteraction.Ignore);
+            for (int i = 0; i < count; i++)
+            {
+                if (lensOverlaps[i] != null && !lensOverlaps[i].transform.IsChildOf(transform))
+                {
+                    return true;
+                }
+            }
+
+            return false;
         }
     }
 }

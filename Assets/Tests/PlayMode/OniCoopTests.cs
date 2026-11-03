@@ -66,7 +66,8 @@ namespace HideNSeek.Tests
         private void PlaceOni(Vector3 position, Vector3 facing)
         {
             oni.ResetOni();
-            oni.transform.position = position + Vector3.up;
+            // The rigidbody is the body (D-061): placing only the transform loses to the interpolated pose.
+            oni.MoveTo(position + Vector3.up * (oni.CurrentHeight * 0.5f));
             oni.transform.rotation = Quaternion.LookRotation(new Vector3(facing.x, 0f, facing.z), Vector3.up);
             Physics.SyncTransforms();
         }
@@ -106,7 +107,9 @@ namespace HideNSeek.Tests
             yield return Setup();
             Freeze();
             Vector3 c = RoomCenter;
-            PlaceOni(c, Vector3.right);
+            // Half a metre in from the centre: the player behind is 5.5 m off, clear of QuietHearingRange (5 m) rather than on
+            // its edge, where a millimetre of where the rigidbody settles (D-061) decided whether it was heard.
+            PlaceOni(c + Vector3.right * 0.5f, Vector3.right);
             Place(b, c + Vector3.right * 4f, Vector3.left);
             Place(a, c - Vector3.right * 5f, Vector3.right);
 
@@ -121,7 +124,8 @@ namespace HideNSeek.Tests
             yield return Setup();
             Freeze();
             Vector3 c = RoomCenter;
-            PlaceOni(c, Vector3.right);
+            // Off the centre for the same reason as above: the player behind stays clear of QuietHearingRange.
+            PlaceOni(c + Vector3.right * 0.5f, Vector3.right);
             Place(a, c + Vector3.right * 4f, Vector3.left);
             Place(b, c - Vector3.right * 5f, Vector3.right);
             yield return Frames(40);

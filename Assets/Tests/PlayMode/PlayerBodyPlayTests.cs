@@ -616,9 +616,9 @@ namespace HideNSeek.Tests
         {
             ArmPoseSet set = Resources.Load<ArmPoseSet>(ArmPoseSet.ResourceName);
             Assert.IsNotNull(set, "SurvivorImport bakes the poses into Resources");
-            var bothArms = new System.Collections.Generic.HashSet<string> { "push", "aim", "push_far", "push_pulled", "aim_start", "aim_release" };
-            Assert.AreEqual(20, set.Poses.Length, "twelve item / push / aim takes and the eight sprint takes");
-            foreach (string name in new[] { "flashlight", "push", "syringe", "canister", "bar", "penknife", "card", "aim", "push_far", "push_pulled", "aim_start", "aim_release" })
+            var bothArms = new System.Collections.Generic.HashSet<string> { "push", "aim", "push_far", "push_pulled", "aim_start", "aim_release", "carry", "lean" };
+            Assert.AreEqual(22, set.Poses.Length, "twelve item / push / aim takes, the eight sprint takes, the carry and the lean");
+            foreach (string name in new[] { "flashlight", "push", "syringe", "canister", "bar", "penknife", "card", "aim", "push_far", "push_pulled", "aim_start", "aim_release", "carry", "lean" })
             {
                 ArmPoseSet.Pose pose = set.Find(name);
                 Assert.IsNotNull(pose, name);
@@ -728,6 +728,7 @@ namespace HideNSeek.Tests
         {
             yield return Load(1);
             yield return RunUp();
+            BodyPartSolver.ResetCost();
             input.Current.MoveY = 1f;
             input.Current.Sprint = true;
             yield return Seconds(1.0f);
@@ -753,6 +754,8 @@ namespace HideNSeek.Tests
 
                 Assert.GreaterOrEqual(visible, 1, "a boot is in view ahead while sliding, pitch " + pitch);
             }
+
+            Debug.Log($"SLIDETURN largest hip turn in one correction while sprinting and sliding: {BodyPartSolver.LargestUpperTurnDegrees:F1} degrees");
         }
 
         // ---- sprint fists ----

@@ -129,8 +129,10 @@ namespace HideNSeek.Tests
             OniController oni = Object.FindObjectOfType<OniController>();
             GrayboxGame.Instance.Run.MarkGrabbed();
             oni.enabled = true;
-            oni.transform.position = player.transform.position + Vector3.right * 1f + Vector3.up * 0.9f;
-            Physics.SyncTransforms();
+            // Facing the player as a grabbing oni does, a metre away at its own centre height: turned any other way, the
+            // heavy oni's chest armour reaches past a metre at its corners and would shove the player before the grab.
+            oni.transform.rotation = Quaternion.LookRotation(Vector3.left);
+            oni.MoveTo(player.transform.position + Vector3.right * 1f + Vector3.up * (oni.CurrentHeight * 0.5f));
             PlayerRig rig = player.GetComponent<PlayerRig>();
             Assert.IsTrue(rig.Grab.Begin(oni, 0f));
 

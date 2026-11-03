@@ -93,7 +93,7 @@ namespace HideNSeek.Tests
                     Assert.IsNull(renderer.GetComponent<Collider>(), "low map walls are only drawn");
                     Assert.Less(renderer.bounds.size.y, 1f);
                 }
-                else if (renderer.gameObject.layer == GrayboxLayers.TallWall)
+                else if (renderer.gameObject.layer == GrayboxLayers.TallWall && !IsDoorFrameModel(renderer.transform))
                 {
                     tall++;
                     Assert.IsNotNull(renderer.GetComponent<Collider>(), "tall walls still block");
@@ -102,6 +102,20 @@ namespace HideNSeek.Tests
 
             Assert.Greater(low, 10);
             Assert.Greater(tall, 10);
+        }
+
+        /// <summary>The door frame models are for the eye only (D-061): hidden post and beam boxes block in their place.</summary>
+        private static bool IsDoorFrameModel(Transform part)
+        {
+            for (Transform each = part; each != null; each = each.parent)
+            {
+                if (each.name == "BunkerDoorFrame" || each.name == "FallenDoorFrame")
+                {
+                    return true;
+                }
+            }
+
+            return false;
         }
 
         [UnityTest]

@@ -15,6 +15,12 @@ namespace HideNSeek.Core
 
         public float Top;
 
+        /// <summary>Kilograms of a movable prop's block; 0 for a block that is fixed (a wall to everyone).</summary>
+        public float Mass;
+
+        /// <summary>The movable prop's friction coefficient, with <see cref="Mass"/> what a body must overcome to shift it.</summary>
+        public float Friction;
+
         public PropBox(float centerX, float centerZ, float halfX, float halfZ, float bottom, float top)
         {
             CenterX = centerX;
@@ -23,10 +29,60 @@ namespace HideNSeek.Core
             HalfZ = halfZ;
             Bottom = bottom;
             Top = top;
+            Mass = 0f;
+            Friction = 0f;
         }
     }
 
-    public enum PropKind { Crate, Pillar, LowPassage, GasCylinder, RoboticArm }
+    /// <summary>
+    /// A fixed upright block turned about the vertical (a wall, a door post, a cooling tower, a breach's low corner): its centre, the unit
+    /// direction of its long side, its two half extents and the heights it fills. The nav grid keeps a body as far from it as the
+    /// widest of the body's colliders that reach those heights (<see cref="BodySpec.ClearanceRadius(float, float)"/>).
+    /// </summary>
+    public struct WallBlock
+    {
+        public float CenterX;
+        public float CenterZ;
+        public float AxisX;
+        public float AxisZ;
+        public float HalfLength;
+        public float HalfWidth;
+
+        /// <summary>Heights it fills above the floor (a wall: the floor to above any body).</summary>
+        public float Bottom;
+        public float Top;
+
+        public WallBlock(float centerX, float centerZ, float axisX, float axisZ, float halfLength, float halfWidth)
+            : this(centerX, centerZ, axisX, axisZ, halfLength, halfWidth, 0f, float.MaxValue)
+        {
+        }
+
+        public WallBlock(float centerX, float centerZ, float axisX, float axisZ, float halfLength, float halfWidth, float bottom, float top)
+        {
+            CenterX = centerX;
+            CenterZ = centerZ;
+            AxisX = axisX;
+            AxisZ = axisZ;
+            HalfLength = halfLength;
+            HalfWidth = halfWidth;
+            Bottom = bottom;
+            Top = top;
+        }
+
+        /// <summary>Flat distance from (x, z) to the block (0 inside it).</summary>
+        public float DistanceTo(float x, float z)
+        {
+            float dx = x - CenterX;
+            float dz = z - CenterZ;
+            float along = System.Math.Abs(dx * AxisX + dz * AxisZ) - HalfLength;
+            float across = System.Math.Abs(-dx * AxisZ + dz * AxisX) - HalfWidth;
+            float a = System.Math.Max(along, 0f);
+            float b = System.Math.Max(across, 0f);
+            return (float)System.Math.Sqrt(a * a + b * b);
+        }
+    }
+
+    public enum PropKind { Crate, Pillar, LowPassage, GasCylinder, RoboticArm, SingleCylinder, SmallCrate }
 
     /// <summary>The blocks each kind of prop is made of. Heights are what the rules care about, so they live here.</summary>
     public static class PropShapes
@@ -47,6 +103,13 @@ namespace HideNSeek.Core
         public const float RoboticArmHalfX = 0.75f;
         public const float RoboticArmHalfZ = 0.82f;
         public const float RoboticArmHeight = 2.08f;
+
+        public const float SingleCylinderRadius = 0.115f;
+        public const float SingleCylinderHeight = 1.45f;
+
+        public const float SmallCrateHalfX = 0.25f;
+        public const float SmallCrateHalfZ = 0.20f;
+        public const float SmallCrateHeight = 0.40f;
 
         // Doubled in size (scale 2.0: 3.72m x 3.68m footprint, 5.2m height)
         public const float CoolingTowerHalfX = 1.86f;
@@ -69,6 +132,10 @@ namespace HideNSeek.Core
                     return new[] { new PropBox(x, z, GasCylinderHalfX, GasCylinderHalfZ, 0f, GasCylinderHeight) };
                 case PropKind.RoboticArm:
                     return new[] { new PropBox(x, z, RoboticArmHalfX, RoboticArmHalfZ, 0f, RoboticArmHeight) };
+                case PropKind.SingleCylinder:
+                    return new[] { new PropBox(x, z, SingleCylinderRadius, SingleCylinderRadius, 0f, SingleCylinderHeight) };
+                case PropKind.SmallCrate:
+                    return new[] { new PropBox(x, z, SmallCrateHalfX, SmallCrateHalfZ, 0f, SmallCrateHeight) };
                 default:
                     float halfLength = PassageLength * 0.5f;
                     float halfWall = PassageWallThickness * 0.5f;

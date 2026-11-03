@@ -17,6 +17,12 @@ namespace HideNSeek.Core
 
         private RoomId currentRoom;
         private RoomId? goal;
+
+        /// <summary>Rooms this oni has seen an ally in or heading for, and until when (<see cref="SeeAlly"/>).</summary>
+        private readonly Dictionary<RoomId, float> allyRooms = new Dictionary<RoomId, float>();
+
+        /// <summary>How long a room an ally was seen in or heading for stays one to keep out of on patrol.</summary>
+        public const float AllyAvoidSeconds = 8f;
         private RoomId? lastKnownRoom;
         private RoomId? previousKnownRoom;
         private RoomId? searchCenter;
@@ -41,6 +47,10 @@ namespace HideNSeek.Core
         private readonly int oniId;
         private RoomId? dwellRoom;
         private float roomDwell;
+
+        /// <summary>The room it walked in from, and when (<see cref="Backtracks"/>).</summary>
+        private RoomId? cameFrom;
+        private float arrivedAt;
         private float nextHeardReportAt;
         private AmbushSpot? ambushSpot;
         private float ambushHoldUntil;
@@ -105,8 +115,11 @@ namespace HideNSeek.Core
             sensedLastTick.Clear();
             sensedThisTick.Clear();
 
+            allyRooms.Clear();
             dwellRoom = null;
             roomDwell = 0f;
+            cameFrom = null;
+            arrivedAt = 0f;
             nextHeardReportAt = 0f;
             ambushSpot = null;
             ambushHoldUntil = 0f;
@@ -117,6 +130,54 @@ namespace HideNSeek.Core
             {
                 intel.Reset();
             }
+        }
+
+        /// <summary>
+        /// This oni's own eyes saw an ally in <paramref name="room"/>, heading for <paramref name="heading"/> when it is walking
+        /// toward a door. On patrol it keeps out of those rooms for <see cref="AllyAvoidSeconds"/>: a patrol goal there, or one
+        /// whose way leads through there, is given up for another (two onis that met kept walking the same way, side by side).
+        /// Nothing here comes from the ally's own memory or plans; it is what this oni saw.
+        /// </summary>
+        public void SeeAlly(RoomId room, RoomId? heading)
+        {
+            allyRooms[room] = clock + AllyAvoidSeconds;
+            if (heading.HasValue)
+            {
+                allyRooms[heading.Value] = clock + AllyAvoidSeconds;
+            }
+
+            if (State == OniState.Patrol && goal.HasValue && LeadsThroughAlly(goal.Value))
+            {
+                goal = null;
+            }
+        }
+
+        private bool AllySeenIn(RoomId room) => allyRooms.TryGetValue(room, out float until) && until > clock;
+
+        /// <summary>The goal is a room an ally was seen in or heading for, or the first step toward it is.</summary>
+        private bool LeadsThroughAlly(RoomId target)
+        {
+            if (AllySeenIn(target))
+            {
+                return true;
+            }
+
+            return target != currentRoom &&
+                RoomPathing.TryNextStep(layout, currentRoom, target, out RoomId step, CanTraverseEdge) &&
+                AllySeenIn(step);
+        }
+
+        private bool AnyAllySeen()
+        {
+            foreach (KeyValuePair<RoomId, float> seen in allyRooms)
+            {
+                if (seen.Value > clock)
+                {
+                    return true;
+                }
+            }
+
+            return false;
         }
 
         /// <summary>True once after the oni switches to Chase (and the alert cooldown allows a cue).</summary>
@@ -157,6 +218,8 @@ namespace HideNSeek.Core
 
             if (dwellRoom != oniRoom)
             {
+                cameFrom = dwellRoom;
+                arrivedAt = clock;
                 dwellRoom = oniRoom;
                 roomDwell = 0f;
             }
@@ -333,7 +396,11 @@ namespace HideNSeek.Core
                 return;
             }
 
-            if (TryHearDoor(doorNoises, out RoomId doorRoom))
+            // A player it saw a moment ago outranks a door pushed somewhere else (the user's playtest, 2026-11-03: since the onis hear
+            // each other's doors, sight breaking for a moment let an ally's door take the oni off the chase). While the memory is
+            // fresh, only a door of the room the player was last in is heard: that is the player getting away through it.
+            bool chasingMemory = lastKnownRoom.HasValue && clock - lastKnownAt <= tuning.ChaseMemorySeconds;
+            if (TryHearDoor(doorNoises, out RoomId doorRoom, chasingMemory ? lastKnownRoom : null))
             {
                 if (State == OniState.Ambush)
                 {
@@ -562,8 +629,11 @@ namespace HideNSeek.Core
             return picked ?? currentRoom;
         }
 
-        /// <summary>Loudest heard door noise wins; the oni goes to the side of the door it is not on.</summary>
-        private bool TryHearDoor(IReadOnlyList<DoorNoise> doorNoises, out RoomId target)
+        /// <summary>
+        /// Loudest heard door noise wins; the oni goes to the side of the door it is not on. With <paramref name="onlyRoom"/>, only a
+        /// door of that room is heard (the rest are left for later: their ids are not marked handled).
+        /// </summary>
+        private bool TryHearDoor(IReadOnlyList<DoorNoise> doorNoises, out RoomId target, RoomId? onlyRoom = null)
         {
             target = default;
             bool found = false;
@@ -574,6 +644,11 @@ namespace HideNSeek.Core
             {
                 DoorNoise noise = doorNoises[i];
                 if (noise.Id <= handledNoiseId)
+                {
+                    continue;
+                }
+
+                if (onlyRoom.HasValue && noise.RoomA != onlyRoom.Value && noise.RoomB != onlyRoom.Value)
                 {
                     continue;
                 }
@@ -760,11 +835,46 @@ namespace HideNSeek.Core
             return scratch.Count == 0 ? (RoomId?)null : scratch[random.NextInt(scratch.Count)];
         }
 
+        /// <summary>Just in from <see cref="cameFrom"/> (within <see cref="OniTuning.NoBacktrackSeconds"/>) and the way to <paramref name="target"/> starts back into it.</summary>
+        private bool Backtracks(RoomId target)
+        {
+            if (!cameFrom.HasValue || clock - arrivedAt >= tuning.NoBacktrackSeconds || target == currentRoom)
+            {
+                return false;
+            }
+
+            if (target == cameFrom.Value)
+            {
+                return true;
+            }
+
+            return RoomPathing.TryNextStep(layout, currentRoom, target, out RoomId step, CanTraverseEdge) && step == cameFrom.Value;
+        }
+
         private RoomId? ChoosePatrolRoom()
         {
+            bool avoiding = AnyAllySeen();
+            bool backtrackWindow = cameFrom.HasValue && clock - arrivedAt < tuning.NoBacktrackSeconds;
+            // In order: neither back the way it came nor toward a seen ally; then not back (a U-turn through the door it just came
+            // through is what shows); then not toward the ally; then anything.
+            var skips = new System.Collections.Generic.List<System.Func<RoomId, bool>>();
+            if (avoiding && backtrackWindow) skips.Add(room => LeadsThroughAlly(room) || Backtracks(room));
+            if (backtrackWindow) skips.Add(Backtracks);
+            if (avoiding) skips.Add(LeadsThroughAlly);
+
             if (tuning.UseBeliefMap)
             {
-                RoomId? likely = intel.PickRoom(oniId, currentRoom, random);
+                RoomId? likely = null;
+                foreach (System.Func<RoomId, bool> skip in skips)
+                {
+                    likely = intel.PickRoom(oniId, currentRoom, random, skip);
+                    if (likely.HasValue)
+                    {
+                        break;
+                    }
+                }
+
+                likely = likely ?? intel.PickRoom(oniId, currentRoom, random);
                 if (likely.HasValue)
                 {
                     return likely;
@@ -773,6 +883,15 @@ namespace HideNSeek.Core
 
             scratch.Clear();
             RoomPathing.CollectWithin(layout, currentRoom, tuning.PatrolMinRooms, tuning.PatrolMaxRooms, scratch, CanTraverseEdge);
+            foreach (System.Func<RoomId, bool> skip in skips)
+            {
+                if (scratch.Exists(room => !skip(room)))
+                {
+                    scratch.RemoveAll(room => skip(room));
+                    break;
+                }
+            }
+
             return scratch.Count == 0 ? RandomNeighbor() : scratch[random.NextInt(scratch.Count)];
         }
     }

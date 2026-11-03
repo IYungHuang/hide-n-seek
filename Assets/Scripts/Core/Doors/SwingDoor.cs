@@ -14,8 +14,30 @@ namespace HideNSeek.Core
         public float PeekNoise = 0.05f;
         public float NoiseThresholdAngle = 25f;
 
-        /// <summary>Newton-seconds it takes to shoulder the door open: a 70 kg body loses 1 m/s, a 150 kg one under half that.</summary>
-        public float OpenImpulse = 70f;
+        private readonly DoorLeafSpec leaf = new DoorLeafSpec();
+
+        /// <summary>One leaf: 50 kg, half the opening wide. The door opens by its mass and hinge, not by a fixed kick (D-058).</summary>
+        public DoorLeafSpec Leaf
+        {
+            get
+            {
+                leaf.Width = OpeningWidth * 0.5f;
+                return leaf;
+            }
+        }
+
+        /// <summary>How fast the swing a kick started dies away (1/s) once the pusher stops pressing.</summary>
+        public float HingeDamping = 2.5f;
+
+        /// <summary>
+        /// Seconds the closer (a double-acting spring hinge, critically damped) takes to bring a leaf let go at rest at
+        /// <see cref="MaxAngle"/> to under <see cref="ClosedDegrees"/>. The spring's stiffness is worked out from it and the
+        /// leaf's inertia; 2 s is the user's pick (2026-11-01) for a door that does not stand open long.
+        /// </summary>
+        public float CloseSeconds = 2f;
+
+        /// <summary>Angle (degrees) under which a closing leaf counts as shut for <see cref="CloseSeconds"/>.</summary>
+        public float ClosedDegrees = 2f;
     }
 
     /// <summary>Someone pushing the door. <see cref="Side"/> is the side they stand on (-1, 1); 0 means nobody.</summary>
@@ -23,6 +45,9 @@ namespace HideNSeek.Core
     {
         public int Side;
         public float Loudness;
+
+        /// <summary>How fast the door swings open this tick, degrees per second; 0 = the definition's <see cref="DoorDefinition.OpenSpeed"/>.</summary>
+        public float OpenSpeed;
     }
 
     /// <summary>Two-way swinging door: opens away from the pusher, springs shut, holds a narrow crack for peeking.</summary>
@@ -40,8 +65,20 @@ namespace HideNSeek.Core
 
         public bool IsClosed => Math.Abs(Angle) < 0.5f;
 
-        /// <summary>The wanted opening was cut short by an obstacle.</summary>
-        public bool IsJammed { get; private set; }
+        /// <summary>The wanted opening was cut short by an obstacle (the rules see one) or the leaves cannot turn (the physics says so).</summary>
+        public bool IsJammed => rulesJam || physicalJam;
+
+        private bool rulesJam;
+        private bool physicalJam;
+
+        /// <summary>Where the rules want the door this tick, degrees (signed), after the obstacles' limit. Set by <see cref="Tick"/>.</summary>
+        public float TargetAngle { get; private set; }
+
+        /// <summary>The fastest (degrees per second) the rules let the door turn this tick toward <see cref="TargetAngle"/>.</summary>
+        public float DriveSpeed { get; private set; }
+
+        /// <summary>The physics reports that a leaf cannot turn the way it is driven (something in the way pushes back).</summary>
+        public void SetPhysicalJam(bool jammed) => physicalJam = jammed;
 
         /// <summary>Barricade hit points remaining (0 = normal door, >0 = locked shut by door jammer).</summary>
         public int BarricadeHealth { get; private set; }
@@ -81,7 +118,10 @@ namespace HideNSeek.Core
             noiseArmed = true;
             hasNoise = false;
             pendingNoise = 0f;
-            IsJammed = false;
+            rulesJam = false;
+            physicalJam = false;
+            TargetAngle = 0f;
+            DriveSpeed = 0f;
             BarricadeHealth = 0;
         }
 
@@ -98,10 +138,33 @@ namespace HideNSeek.Core
         /// <param name="blockClose">Someone is still standing in the doorway: the door may open further but must not swing back onto them.</param>
         public void Tick(float deltaTime, DoorPush push, int peekSide, float maxOpenAngle, bool blockClose = false)
         {
+            Step(deltaTime, push, peekSide, maxOpenAngle, blockClose, false, 0f);
+        }
+
+        /// <summary>
+        /// The same rules for a door whose leaves are real bodies: <paramref name="measuredAngle"/> is where they are, the angle
+        /// is not moved here, and <see cref="TargetAngle"/> / <see cref="DriveSpeed"/> say where and how fast the rules want
+        /// them to go (the hinge motor does the turning).
+        /// </summary>
+        public void Tick(float deltaTime, DoorPush push, int peekSide, float maxOpenAngle, bool blockClose, float measuredAngle)
+        {
+            Step(deltaTime, push, peekSide, maxOpenAngle, blockClose, true, measuredAngle);
+        }
+
+        private void Step(float deltaTime, DoorPush push, int peekSide, float maxOpenAngle, bool blockClose, bool measured, float measuredAngle)
+        {
+            float previousAbs = Math.Abs(Angle);
+            if (measured)
+            {
+                Angle = measuredAngle;
+            }
+
             if (IsBarricaded)
             {
                 Angle = 0f;
-                IsJammed = push.Side != 0;
+                TargetAngle = 0f;
+                DriveSpeed = def.CloseSpeed;
+                rulesJam = push.Side != 0;
                 return;
             }
 
@@ -122,17 +185,22 @@ namespace HideNSeek.Core
             }
 
             float limit = Math.Max(0f, maxOpenAngle);
-            IsJammed = Math.Abs(wanted) > limit + 0.01f;
+            rulesJam = Math.Abs(wanted) > limit + 0.01f;
             float target = Math.Sign(wanted) * Math.Min(Math.Abs(wanted), limit);
             if (blockClose && Math.Abs(target) < Math.Abs(Angle))
             {
                 target = Angle;
             }
 
-            float previousAbs = Math.Abs(Angle);
             bool opening = Math.Abs(target) > Math.Abs(Angle) && (Angle == 0f || Math.Sign(target) == Math.Sign(Angle));
-            float speed = opening ? def.OpenSpeed : def.CloseSpeed;
-            Angle = MoveToward(Angle, target, speed * deltaTime);
+            float speed = opening ? (side != 0 && push.OpenSpeed > 0f ? push.OpenSpeed : def.OpenSpeed) : def.CloseSpeed;
+            TargetAngle = target;
+            DriveSpeed = speed;
+            if (!measured)
+            {
+                previousAbs = Math.Abs(Angle);
+                Angle = MoveToward(Angle, target, speed * deltaTime);
+            }
 
             if (side == 0 && peekSide != 0 && previousPeekSide == 0)
             {

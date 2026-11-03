@@ -35,10 +35,7 @@ namespace HideNSeek.Tests
 
         protected static void Teleport(PlayerController player, Vector3 position)
         {
-            CharacterController cc = player.GetComponent<CharacterController>();
-            cc.enabled = false;
-            player.transform.position = position;
-            cc.enabled = true;
+            player.MoveTo(position);
         }
 
         protected static IEnumerator Seconds(float seconds)
@@ -71,7 +68,7 @@ namespace HideNSeek.Tests
             {
                 for (int i = 1; i < onis.Length; i++)
                 {
-                    onis[i].enabled = false;
+                    onis[i].gameObject.SetActive(false);
                 }
             }
 

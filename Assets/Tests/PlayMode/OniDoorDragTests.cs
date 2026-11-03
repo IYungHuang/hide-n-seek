@@ -31,7 +31,7 @@ namespace HideNSeek.Tests
             OniController oni = onis[0];
             for (int i = 1; i < onis.Length; i++)
             {
-                onis[i].enabled = false;
+                onis[i].gameObject.SetActive(false);
             }
 
             GrayboxGame game = GrayboxGame.Instance;
@@ -61,17 +61,20 @@ namespace HideNSeek.Tests
             Collider[] hits = new Collider[16];
             float free = 0f;
             float inDoor = float.MaxValue;
-            Vector3 last = oni.transform.position;
+            Vector3 last = oni.PhysicalPosition;
             for (int i = 0; i < 240; i++)
             {
                 yield return null;
-                Vector3 now = oni.transform.position;
+                // The physical body (the interpolated look trails it by up to a physics step, 9 cm at a chase).
+                Vector3 now = oni.PhysicalPosition;
                 float speed = Vector3.Distance(last, now) / Time.deltaTime;
                 Physics.SyncTransforms();
                 int n = Physics.OverlapCapsuleNonAlloc(now + Vector3.up * -0.65f, now + Vector3.up * 0.65f, 0.45f, hits, ~0, QueryTriggerInteraction.Ignore);
                 bool inside = false;
                 for (int h = 0; h < n; h++)
                 {
+                    // Only the physical body counts: a door opens by contact now, so the eyes bar of the graybox look (0.15 m past
+                    // the capsule, no collider) meets a leaf before the body does.
                     if (hits[h].name.StartsWith("Leaf") &&
                         Physics.ComputePenetration(shape, now, oni.transform.rotation, hits[h], hits[h].transform.position, hits[h].transform.rotation, out Vector3 dir, out float depth))
                     {
@@ -83,18 +86,6 @@ namespace HideNSeek.Tests
                         }
                     }
 
-                    if (hits[h].name.StartsWith("Leaf"))
-                    {
-                        // Eyes bar sticks out the front: probe the point 0.6 m ahead of the body centre at eye height.
-                        Vector3 eyes = now + oni.transform.forward * 0.6f;
-                        Vector3 closest = hits[h].ClosestPoint(new Vector3(eyes.x, now.y + 0.3f, eyes.z));
-                        float gap = Vector2.Distance(new Vector2(closest.x, closest.z), new Vector2(eyes.x, eyes.z));
-                        if (gap < 0.01f)
-                        {
-                            inside = true;
-                            worst = Mathf.Max(worst, 1f);
-                        }
-                    }
                 }
 
                 if (inside)

@@ -12,8 +12,34 @@ namespace HideNSeek.EditorTools
         public const string TexDir = "Assets/Art/Characters/Textures";
         public const string MatDir = "Assets/Materials/Characters";
         public const string AnimDir = "Assets/Art/Characters/Animations";
+        /// <summary>Name of the mirrored side step clip (the left step, Humanoid mirror of <c>HeavyOni_SideStep</c>).</summary>
+        public const string SideStepLeftClip = HideNSeek.Core.OniLocomotion.SideStepLeftClip;
         public const string PrefabPath = "Assets/Art/Characters/HeavyOni.prefab";
         public const string StalkerPrefabPath = "Assets/Art/Characters/StalkerOni.prefab";
+
+        /// <summary>Re-applies the import settings of every oni clip (humanoid, loops, root locks).</summary>
+        [MenuItem("Hide-N-Seek/Reimport Oni Clips")]
+        public static void ReimportOniClips()
+        {
+            ConfigureAnimations();
+            AssetDatabase.SaveAssets();
+        }
+
+        /// <summary>Rebuilds only the heavy oni's animator controller (locomotion, attack, the whole-body and the upper-body roar).</summary>
+        [MenuItem("Hide-N-Seek/Rebuild Heavy Oni Animator")]
+        public static void RebuildHeavyAnimator()
+        {
+            BuildAnimatorController();
+            AssetDatabase.SaveAssets();
+        }
+
+        /// <summary>Rebuilds only the Stalker's animator controller (direct locomotion blend, crawl, attack, door push).</summary>
+        [MenuItem("Hide-N-Seek/Rebuild Stalker Animator")]
+        public static void RebuildStalkerAnimator()
+        {
+            BuildStalkerAnimatorController();
+            AssetDatabase.SaveAssets();
+        }
 
         [MenuItem("Hide-N-Seek/Configure Heavy Oni Assets")]
         public static void ConfigureAll()
@@ -205,6 +231,15 @@ namespace HideNSeek.EditorTools
                     dirty = true;
                 }
 
+                if (Path.GetFileName(assetPath).StartsWith("HeavyOni_"))
+                {
+                    string clipFile = Path.GetFileNameWithoutExtension(assetPath);
+                    bool changedRest = System.Array.IndexOf(NeutralRestClips, clipFile) >= 0
+                        ? UseNeutralRestPose(importer)
+                        : UseShownPoseRest(importer);
+                    dirty |= changedRest;
+                }
+
                 ModelImporterClipAnimation[] clips = importer.defaultClipAnimations;
                 if (clips != null && clips.Length > 0)
                 {
@@ -214,10 +249,37 @@ namespace HideNSeek.EditorTools
                         clip.name = Path.GetFileNameWithoutExtension(assetPath);
                         clip.loopTime = isLooping;
                         clip.loopPose = isLooping;
+                        // The clips play in place (the views apply no root motion; the physics moves the body). A loop's
+                        // travel is not baked into the pose: baked, the walk swung the hips 0.33 m and a foot 0.86 m to the
+                        // side of the body's axis (travel times the stride's hip yaw), out of the capsule and into walls.
+                        // One-shot clips keep it baked, as for the survivor (SurvivorImport).
                         clip.lockRootRotation = true;
                         clip.lockRootHeightY = true;
-                        clip.lockRootPositionXZ = true;
+                        clip.lockRootPositionXZ = !isLooping;
+                        clip.keepOriginalPositionXZ = false;
                     }
+                    if (assetPath.EndsWith("HeavyOni_SideStep.fbx"))
+                    {
+                        // The authored side step goes to the character's right (head turned toward travel); the left step is the
+                        // same take through Humanoid's mirror, so the head turns toward travel on both sides.
+                        ModelImporterClipAnimation[] left = importer.defaultClipAnimations;
+                        var all = new System.Collections.Generic.List<ModelImporterClipAnimation>(clips);
+                        foreach (var clip in left)
+                        {
+                            clip.name = SideStepLeftClip;
+                            clip.mirror = true;
+                            clip.loopTime = true;
+                            clip.loopPose = true;
+                            clip.lockRootRotation = true;
+                            clip.lockRootHeightY = true;
+                            clip.lockRootPositionXZ = false;
+                            clip.keepOriginalPositionXZ = false;
+                            all.Add(clip);
+                        }
+
+                        clips = all.ToArray();
+                    }
+
                     importer.clipAnimations = clips;
                     dirty = true;
                 }
@@ -230,6 +292,152 @@ namespace HideNSeek.EditorTools
             }
         }
 
+        /// <summary>
+        /// The heavy oni clips whose avatar takes the neutral rest (<see cref="UseNeutralRestPose"/>); every other one keeps the rest its
+        /// file's shown pose gives (<see cref="UseShownPoseRest"/>, what Unity builds by itself). The side step needs it (its head turn is
+        /// the file's first frame). For the others the neutral rest follows their sources more closely (head against chest: Idle 21 to 2,
+        /// Walk 29 to 6, Run 48 to 30 degrees) but changes the leg poses so that thighs and shins end inside walls and door posts in
+        /// <c>OniMeshClearancePlayTests</c> (6 of 16 fail), so it waits for the user's decision (D-062).
+        /// </summary>
+        public static readonly string[] NeutralRestClips = { HideNSeek.Core.OniLocomotion.SideStepRightClip, PushDoorClip, PushDoorOneHandClip };
+
+        /// <summary>
+        /// Name of the relaxed door push pose (the user's pick, 2026-11-02): one static pose authored in Blender (upright torso with a
+        /// 4 degree spine lean, both hands about 0.48 m ahead of and 0.12 m below the shoulders on the 1.8 m Mixamo skeleton). Its first
+        /// frame is not a neutral rest, so it takes the neutral rest like the side step.
+        /// </summary>
+        public const string PushDoorClip = "HeavyOni_PushDoor";
+
+        /// <summary>
+        /// The heavy oni's one-handed barge (the user's pick, 2026-11-03: "單手推門然後用身體闖過去"; no such clip on Mixamo, so authored in
+        /// Blender on the survivor's rig, <c>~/Downloads/3d準備/oni/PushDoor_OneHand_draft.blend</c>): right hand about 0.45 m ahead of
+        /// and 0.2 m below its shoulder, palm up on the leaf, trunk leaning 24 degrees and twisted 30 so the right shoulder leads, left
+        /// arm bent at the side. The Stalker keeps the relaxed two-handed <see cref="PushDoorClip"/>.
+        /// </summary>
+        public const string PushDoorOneHandClip = "HeavyOni_PushDoorOneHand";
+
+        /// <summary>
+        /// Gives a clip's avatar the rest its file's shown pose gives, the way Unity builds it from a skin-less file: the rotations of the avatar a
+        /// fresh Humanoid import of a copy of the file alone makes (read and removed again; they are not the nodes' static transforms nor
+        /// the first frame), the hips left alone. Makes the result independent
+        /// of what an earlier run stored. Returns whether anything changed.
+        /// </summary>
+        public static bool UseShownPoseRest(ModelImporter importer)
+        {
+            if (importer.humanDescription.skeleton == null || importer.humanDescription.skeleton.Length == 0)
+            {
+                importer.SaveAndReimport();
+            }
+
+            const string temp = "Assets/TmpShownPose";
+            AssetDatabase.DeleteAsset(temp);
+            AssetDatabase.CreateFolder("Assets", "TmpShownPose");
+            string copy = temp + "/Shown.fbx";
+            File.Copy(importer.assetPath, copy, true);
+            AssetDatabase.ImportAsset(copy);
+            var fresh = (ModelImporter)AssetImporter.GetAtPath(copy);
+            fresh.animationType = ModelImporterAnimationType.Human;
+            fresh.SaveAndReimport();
+            fresh = (ModelImporter)AssetImporter.GetAtPath(copy);
+            var shown = new System.Collections.Generic.Dictionary<string, Quaternion>();
+            foreach (SkeletonBone bone in fresh.humanDescription.skeleton)
+            {
+                shown[bone.name] = bone.rotation;
+            }
+
+            AssetDatabase.DeleteAsset(temp);
+
+            HumanDescription description = importer.humanDescription;
+            SkeletonBone[] skeleton = description.skeleton;
+            bool changed = false;
+            for (int i = 0; i < skeleton.Length; i++)
+            {
+                if (skeleton[i].name != "mixamorig:Hips" && shown.TryGetValue(skeleton[i].name, out Quaternion rotation)
+                    && Quaternion.Angle(skeleton[i].rotation, rotation) > 0.01f)
+                {
+                    skeleton[i].rotation = rotation;
+                    changed = true;
+                }
+            }
+
+            if (changed)
+            {
+                description.skeleton = skeleton;
+                importer.humanDescription = description;
+            }
+
+            return changed;
+        }
+
+        /// <summary>
+        /// A skin-less clip file has no bind pose, so Unity builds the clip's avatar from whatever pose the file shows (its first
+        /// frame) and retargets every joint against that: the side step's head, turned about 70 degrees in its first frame, became
+        /// the avatar's "rest" and showed at 3 degrees in the game. The survivor met the same thing (<c>SurvivorImport.UseModelRestPose</c>).
+        /// The oni clips are Mixamo's skeleton (<c>mixamorig:</c> names, a Mixamo T-pose rest) and the survivor is a Mixamo character, so
+        /// every bone of each heavy oni clip's avatar except the hips gets the rotation the survivor model has for the same bone: one
+        /// neutral rest for all clips instead of each file's first frame. (The oni's own model is a different rig with other bone axes,
+        /// so its local rotations cannot be copied.) Returns whether anything changed.
+        /// </summary>
+        public static bool UseNeutralRestPose(ModelImporter importer)
+        {
+            if (importer.humanDescription.skeleton == null || importer.humanDescription.skeleton.Length == 0)
+            {
+                importer.SaveAndReimport();
+            }
+
+            Avatar neutral = null;
+            foreach (Object asset in AssetDatabase.LoadAllAssetsAtPath(SurvivorImport.ModelPath))
+            {
+                neutral ??= asset as Avatar;
+            }
+
+            if (neutral == null)
+            {
+                Debug.LogError("[CharacterPipeline] The survivor model has no avatar to take the neutral rest pose from.");
+                return false;
+            }
+
+            var rest = new System.Collections.Generic.Dictionary<string, Quaternion>();
+            foreach (SkeletonBone bone in neutral.humanDescription.skeleton)
+            {
+                rest[bone.name] = bone.rotation;
+            }
+
+            HumanDescription description = importer.humanDescription;
+            SkeletonBone[] skeleton = description.skeleton;
+            bool changed = false;
+            var moved = new System.Text.StringBuilder();
+            for (int i = 0; i < skeleton.Length; i++)
+            {
+                // The hips keep the clip's own: their rest is taken against each file's root node.
+                if (skeleton[i].name == "mixamorig:Hips" || !rest.TryGetValue(skeleton[i].name, out Quaternion rotation))
+                {
+                    continue;
+                }
+
+                float turned = Quaternion.Angle(skeleton[i].rotation, rotation);
+                if (turned > 0.01f)
+                {
+                    if (turned > 5f)
+                    {
+                        moved.Append($" {skeleton[i].name.Replace("mixamorig:", "")} {turned:F0}");
+                    }
+
+                    skeleton[i].rotation = rotation;
+                    changed = true;
+                }
+            }
+
+            if (changed)
+            {
+                description.skeleton = skeleton;
+                importer.humanDescription = description;
+                Debug.Log($"[CharacterPipeline] {importer.assetPath}: rest bones turned more than 5 degrees:{moved}");
+            }
+
+            return changed;
+        }
+
         private static void BuildAnimatorController()
         {
             string controllerPath = $"{AnimDir}/HeavyOni_Animator.controller";
@@ -239,24 +447,30 @@ namespace HideNSeek.EditorTools
                 controller = AnimatorController.CreateAnimatorControllerAtPath(controllerPath);
             }
 
-            EnsureParameter(controller, "Speed", AnimatorControllerParameterType.Float);
+            // The old 1D blend read a speed parameter; the locomotion blend now reads one weight per clip.
+            AnimatorControllerParameter[] oldParameters = controller.parameters;
+            for (int i = oldParameters.Length - 1; i >= 0; i--)
+            {
+                if (oldParameters[i].name == "Speed" || oldParameters[i].name == "VelRight" || oldParameters[i].name == "VelForward")
+                {
+                    controller.RemoveParameter(i);
+                }
+            }
+
             EnsureParameter(controller, "Attack", AnimatorControllerParameterType.Trigger);
             EnsureParameter(controller, "Alert", AnimatorControllerParameterType.Trigger);
             EnsureParameter(controller, "Roar", AnimatorControllerParameterType.Trigger);
+            EnsureParameter(controller, "RoarUpper", AnimatorControllerParameterType.Trigger);
+            EnsureFloatParameter(controller, "LocoRate", 1f);
 
-            string idleFbxPath = $"{AnimDir}/HeavyOni_Idle.fbx";
-            string walkFbxPath = $"{AnimDir}/HeavyOni_Walk.fbx";
-            string runFbxPath = $"{AnimDir}/HeavyOni_Run.fbx";
+            string sideStepFbxPath = $"{AnimDir}/HeavyOni_SideStep.fbx";
             string attackFbxPath = $"{AnimDir}/HeavyOni_Attack.fbx";
             string roarFbxPath = $"{AnimDir}/HeavyOni_Roar.fbx";
 
-            AnimationClip idleClip = LoadFirstClip(idleFbxPath);
-            AnimationClip walkClip = LoadFirstClip(walkFbxPath);
-            AnimationClip runClip = LoadFirstClip(runFbxPath);
             AnimationClip attackClip = LoadFirstClip(attackFbxPath);
             AnimationClip roarClip = LoadFirstClip(roarFbxPath);
 
-            if (controller.layers.Length > 0 && idleClip != null && walkClip != null)
+            if (controller.layers.Length > 0)
             {
                 var rootStateMachine = controller.layers[0].stateMachine;
 
@@ -269,19 +483,35 @@ namespace HideNSeek.EditorTools
 
                 BlendTree blendTree;
                 AnimatorState locomotionState = controller.CreateBlendTreeInController("Locomotion", out blendTree);
-                blendTree.blendType = BlendTreeType.Simple1D;
-                blendTree.blendParameter = "Speed";
+                // A direct blend: every clip has a weight parameter that the view computes in code from the body's velocity
+                // (OniLocomotion.Mix: forward gait cos^2 theta, side step sin^2 theta, amplitude = speed over the gait's measured
+                // natural speed), so no blend-space geometry decides anything. The weights add up to 1, no normalising.
+                blendTree.blendType = BlendTreeType.Direct;
                 blendTree.useAutomaticThresholds = false;
 
-                // 0.0 = Idle, 0.45 = Mutant Walk, 1.0 = Mutant Run
-                blendTree.AddChild(idleClip, 0.0f);
-                blendTree.AddChild(walkClip, 0.45f);
-                if (runClip != null)
+                foreach (HideNSeek.Core.OniLocomotion.ClipVelocity point in HideNSeek.Core.OniLocomotion.Clips)
                 {
-                    blendTree.AddChild(runClip, 1.0f);
+                    bool sideStep = point.Clip == HideNSeek.Core.OniLocomotion.SideStepRightClip || point.Clip == SideStepLeftClip;
+                    AnimationClip clip = sideStep ? LoadClipNamed(sideStepFbxPath, point.Clip) : LoadFirstClip($"{AnimDir}/{point.Clip}.fbx");
+                    if (clip == null)
+                    {
+                        Debug.LogError($"[CharacterPipeline] Locomotion clip {point.Clip} is missing (run Reimport Oni Clips).");
+                        continue;
+                    }
+
+                    EnsureFloatParameter(controller, point.Parameter, point.Clip == HideNSeek.Core.OniLocomotion.IdleClip ? 1f : 0f);
+                    blendTree.AddChild(clip);
+                    ChildMotion[] children = blendTree.children;
+                    children[children.Length - 1].directBlendParameter = point.Parameter;
+                    children[children.Length - 1].timeScale = 1f;
+                    blendTree.children = children;
                 }
 
                 rootStateMachine.defaultState = locomotionState;
+                // The stride cadence follows the body's speed through this multiplier, on the locomotion state only, so a
+                // roar or an attack keeps its own tempo (a whole-animator speed sped the roar up at a run).
+                locomotionState.speedParameterActive = true;
+                locomotionState.speedParameter = "LocoRate";
 
                 if (attackClip != null)
                 {
@@ -313,9 +543,139 @@ namespace HideNSeek.EditorTools
                     exitTrans.duration = 0.20f;
                 }
 
+                BuildUpperBodyRoar(controller, roarClip);
+                BuildUpperBodyPush(controller, LoadFirstClip($"{AnimDir}/{PushDoorOneHandClip}.fbx"));
+                EnableBaseIKPass(controller);
                 EditorUtility.SetDirty(controller);
-                Debug.Log("[CharacterPipeline] Configured 3-clip Locomotion BlendTree, Attack, and Roar states.");
+                Debug.Log("[CharacterPipeline] Configured the direct Locomotion blend (idle, walk, run, side steps), Attack, and Roar states.");
             }
+        }
+
+        /// <summary>
+        /// The roar is authored standing with planted feet; played whole on a moving body the feet slide. A second layer
+        /// (weight set by <c>HeavyOniCharacterView</c>) plays it on the spine, chest, head and arms only (mask without root,
+        /// legs and foot IK), so a walking or running oni roars while its legs keep the stride.
+        /// </summary>
+        private static void BuildUpperBodyRoar(AnimatorController controller, AnimationClip roarClip)
+        {
+            AnimatorControllerLayer[] layers = controller.layers;
+            for (int i = layers.Length - 1; i >= 1; i--)
+            {
+                controller.RemoveLayer(i);
+            }
+
+            if (roarClip == null)
+            {
+                return;
+            }
+
+            string maskPath = $"{AnimDir}/HeavyOni_UpperBody.mask";
+            AvatarMask mask = AssetDatabase.LoadAssetAtPath<AvatarMask>(maskPath);
+            if (mask == null)
+            {
+                mask = new AvatarMask();
+                AssetDatabase.CreateAsset(mask, maskPath);
+            }
+
+            for (AvatarMaskBodyPart part = 0; part < AvatarMaskBodyPart.LastBodyPart; part++)
+            {
+                bool upper = part == AvatarMaskBodyPart.Body || part == AvatarMaskBodyPart.Head
+                             || part == AvatarMaskBodyPart.LeftArm || part == AvatarMaskBodyPart.RightArm
+                             || part == AvatarMaskBodyPart.LeftFingers || part == AvatarMaskBodyPart.RightFingers;
+                mask.SetHumanoidBodyPartActive(part, upper);
+            }
+
+            EditorUtility.SetDirty(mask);
+
+            controller.AddLayer(UpperBodyLayer);
+            layers = controller.layers;
+            AnimatorControllerLayer layer = layers[1];
+            layer.avatarMask = mask;
+            layer.blendingMode = AnimatorLayerBlendingMode.Override;
+            layer.defaultWeight = 0f;
+            AnimatorStateMachine machine = layer.stateMachine;
+            AnimatorState empty = machine.AddState("Empty");
+            empty.writeDefaultValues = false;
+            machine.defaultState = empty;
+            AnimatorState roar = machine.AddState("Roar");
+            roar.motion = roarClip;
+            roar.writeDefaultValues = false;
+            AnimatorStateTransition into = machine.AddAnyStateTransition(roar);
+            into.AddCondition(AnimatorConditionMode.If, 0, "RoarUpper");
+            into.duration = 0.15f;
+            AnimatorStateTransition back = roar.AddTransition(empty);
+            back.hasExitTime = true;
+            back.exitTime = 0.85f;
+            back.duration = 0.20f;
+            controller.layers = layers;
+        }
+
+        /// <summary>Name of the heavy oni's upper-body layer (index 1).</summary>
+        public const string UpperBodyLayer = "UpperBody";
+
+        /// <summary>Name of the heavy oni's door-push layer (index 2, above the roar's so it can be faded out while the roar plays).</summary>
+        public const string PushLayer = "PushDoor";
+
+        /// <summary>
+        /// The relaxed push pose on the spine, chest, arms and fingers only (the mask has no head, so the head look keeps its neck
+        /// and head, and no legs or root). The layer plays the one static pose all the time; <c>HeavyOniCharacterView</c> sets its weight
+        /// (up while the hands are on a door, down after).
+        /// </summary>
+        private static void BuildUpperBodyPush(AnimatorController controller, AnimationClip pushClip)
+        {
+            if (pushClip == null || controller.layers.Length < 1)
+            {
+                Debug.LogError("[CharacterPipeline] The door push clip is missing (run Reimport Oni Clips).");
+                return;
+            }
+
+            string maskPath = $"{AnimDir}/HeavyOni_PushUpper.mask";
+            AvatarMask mask = AssetDatabase.LoadAssetAtPath<AvatarMask>(maskPath);
+            if (mask == null)
+            {
+                mask = new AvatarMask();
+                AssetDatabase.CreateAsset(mask, maskPath);
+            }
+
+            for (AvatarMaskBodyPart part = 0; part < AvatarMaskBodyPart.LastBodyPart; part++)
+            {
+                bool upper = part == AvatarMaskBodyPart.Body
+                             || part == AvatarMaskBodyPart.LeftArm || part == AvatarMaskBodyPart.RightArm
+                             || part == AvatarMaskBodyPart.LeftFingers || part == AvatarMaskBodyPart.RightFingers;
+                mask.SetHumanoidBodyPartActive(part, upper);
+            }
+
+            EditorUtility.SetDirty(mask);
+
+            controller.AddLayer(PushLayer);
+            AnimatorControllerLayer[] layers = controller.layers;
+            AnimatorControllerLayer layer = layers[layers.Length - 1];
+            layer.avatarMask = mask;
+            layer.blendingMode = AnimatorLayerBlendingMode.Override;
+            layer.defaultWeight = 0f;
+            AnimatorState push = layer.stateMachine.AddState("Push");
+            push.motion = pushClip;
+            push.writeDefaultValues = false;
+            layer.stateMachine.defaultState = push;
+            controller.layers = layers;
+        }
+
+        /// <summary>The base layer runs the IK pass, where <c>OniFootPlacement</c> puts the feet on the ground under them.</summary>
+        private static void EnableBaseIKPass(AnimatorController controller)
+        {
+            AnimatorControllerLayer[] layers = controller.layers;
+            layers[0].iKPass = true;
+            controller.layers = layers;
+        }
+
+        private static void EnsureFloatParameter(AnimatorController controller, string paramName, float value)
+        {
+            foreach (var p in controller.parameters)
+            {
+                if (p.name == paramName) return;
+            }
+
+            controller.AddParameter(new AnimatorControllerParameter { name = paramName, type = AnimatorControllerParameterType.Float, defaultFloat = value });
         }
 
         private static void EnsureParameter(AnimatorController controller, string paramName, AnimatorControllerParameterType type)
@@ -325,6 +685,18 @@ namespace HideNSeek.EditorTools
                 if (p.name == paramName) return;
             }
             controller.AddParameter(paramName, type);
+        }
+
+        private static AnimationClip LoadClipNamed(string fbxPath, string clipName)
+        {
+            foreach (var obj in AssetDatabase.LoadAllAssetsAtPath(fbxPath))
+            {
+                if (obj is AnimationClip clip && clip.name == clipName)
+                {
+                    return clip;
+                }
+            }
+            return null;
         }
 
         private static AnimationClip LoadFirstClip(string fbxPath)
@@ -467,6 +839,12 @@ namespace HideNSeek.EditorTools
             EditorUtility.SetDirty(mat);
         }
 
+        /// <summary>
+        /// The Stalker's controller: a direct locomotion blend like the heavy oni's (one weight per clip from Core
+        /// <c>OniLocomotion.Mix</c> with <c>OniLocomotion.Stalker</c>'s speeds), its own idle, walk and run, and the heavy oni's side
+        /// steps and backward walk and run (the user's pick, 2026-11-03: the Stalker uses the same side step and push); a crawl and an
+        /// attack state; and the door push layer with the heavy oni's push pose.
+        /// </summary>
         private static void BuildStalkerAnimatorController()
         {
             string controllerPath = $"{AnimDir}/StalkerOni_Animator.controller";
@@ -476,85 +854,105 @@ namespace HideNSeek.EditorTools
                 controller = AnimatorController.CreateAnimatorControllerAtPath(controllerPath);
             }
 
-            EnsureParameter(controller, "Speed", AnimatorControllerParameterType.Float);
+            AnimatorControllerParameter[] oldParameters = controller.parameters;
+            for (int i = oldParameters.Length - 1; i >= 0; i--)
+            {
+                if (oldParameters[i].name == "Speed")
+                {
+                    controller.RemoveParameter(i);
+                }
+            }
+
+            AnimatorControllerLayer[] oldLayers = controller.layers;
+            for (int i = oldLayers.Length - 1; i >= 1; i--)
+            {
+                controller.RemoveLayer(i);
+            }
+
             EnsureParameter(controller, "IsCrawling", AnimatorControllerParameterType.Bool);
             EnsureParameter(controller, "Attack", AnimatorControllerParameterType.Trigger);
+            EnsureFloatParameter(controller, "LocoRate", 1f);
 
-            string idleFbxPath = $"{AnimDir}/Stalker/Stalker_Idle.fbx";
-            string walkFbxPath = $"{AnimDir}/Stalker/Stalker_Walk.fbx";
-            string runFbxPath = $"{AnimDir}/Stalker/Stalker_Run.fbx";
             string crawlFbxPath = $"{AnimDir}/Stalker/Stalker_Crawl_Left.fbx";
             string attackFbxPath = $"{AnimDir}/HeavyOni_Attack.fbx";
-
-            // Fallback if Stalker subfolder clips not yet imported
-            if (!File.Exists(idleFbxPath)) idleFbxPath = $"{AnimDir}/HeavyOni_Idle.fbx";
-            if (!File.Exists(walkFbxPath)) walkFbxPath = $"{AnimDir}/HeavyOni_Walk.fbx";
-            if (!File.Exists(runFbxPath)) runFbxPath = $"{AnimDir}/HeavyOni_Run.fbx";
-
-            AnimationClip idleClip = LoadFirstClip(idleFbxPath);
-            AnimationClip walkClip = LoadFirstClip(walkFbxPath);
-            AnimationClip runClip = LoadFirstClip(runFbxPath);
+            string sideStepFbxPath = $"{AnimDir}/HeavyOni_SideStep.fbx";
             AnimationClip crawlClip = LoadFirstClip(crawlFbxPath);
             AnimationClip attackClip = LoadFirstClip(attackFbxPath);
 
-            if (controller.layers.Length > 0 && idleClip != null && walkClip != null)
+            var clips = new (string Parameter, AnimationClip Clip)[]
             {
-                var rootStateMachine = controller.layers[0].stateMachine;
+                (HideNSeek.Core.OniLocomotion.WeightIdle, LoadFirstClip($"{AnimDir}/Stalker/{HideNSeek.Core.OniLocomotion.StalkerIdleClip}.fbx")),
+                (HideNSeek.Core.OniLocomotion.WeightWalk, LoadFirstClip($"{AnimDir}/Stalker/{HideNSeek.Core.OniLocomotion.StalkerWalkClip}.fbx")),
+                (HideNSeek.Core.OniLocomotion.WeightRun, LoadFirstClip($"{AnimDir}/Stalker/{HideNSeek.Core.OniLocomotion.StalkerRunClip}.fbx")),
+                (HideNSeek.Core.OniLocomotion.WeightSideRight, LoadClipNamed(sideStepFbxPath, HideNSeek.Core.OniLocomotion.SideStepRightClip)),
+                (HideNSeek.Core.OniLocomotion.WeightSideLeft, LoadClipNamed(sideStepFbxPath, SideStepLeftClip)),
+                (HideNSeek.Core.OniLocomotion.WeightWalkBack, LoadFirstClip($"{AnimDir}/{HideNSeek.Core.OniLocomotion.WalkBackClip}.fbx")),
+                (HideNSeek.Core.OniLocomotion.WeightRunBack, LoadFirstClip($"{AnimDir}/{HideNSeek.Core.OniLocomotion.RunBackClip}.fbx")),
+            };
 
-                var existingStates = rootStateMachine.states;
-                for (int i = existingStates.Length - 1; i >= 0; i--)
-                {
-                    rootStateMachine.RemoveState(existingStates[i].state);
-                }
-
-                BlendTree blendTree;
-                AnimatorState locomotionState = controller.CreateBlendTreeInController("Locomotion", out blendTree);
-                blendTree.blendType = BlendTreeType.Simple1D;
-                blendTree.blendParameter = "Speed";
-                blendTree.useAutomaticThresholds = false;
-
-                // 0.0 = Idle, 0.40 = Stalker Walk, 1.0 = Stalker Sprint
-                blendTree.AddChild(idleClip, 0.0f);
-                blendTree.AddChild(walkClip, 0.40f);
-                if (runClip != null)
-                {
-                    blendTree.AddChild(runClip, 1.0f);
-                }
-
-                rootStateMachine.defaultState = locomotionState;
-
-                if (crawlClip != null)
-                {
-                    AnimatorState crawlState = rootStateMachine.AddState("Crawl");
-                    crawlState.motion = crawlClip;
-
-                    var toCrawl = locomotionState.AddTransition(crawlState);
-                    toCrawl.AddCondition(AnimatorConditionMode.If, 0, "IsCrawling");
-                    toCrawl.duration = 0.15f;
-
-                    var fromCrawl = crawlState.AddTransition(locomotionState);
-                    fromCrawl.AddCondition(AnimatorConditionMode.IfNot, 0, "IsCrawling");
-                    fromCrawl.duration = 0.18f;
-                }
-
-                if (attackClip != null)
-                {
-                    AnimatorState attackState = rootStateMachine.AddState("Attack");
-                    attackState.motion = attackClip;
-
-                    var anyTrans = rootStateMachine.AddAnyStateTransition(attackState);
-                    anyTrans.AddCondition(AnimatorConditionMode.If, 0, "Attack");
-                    anyTrans.duration = 0.10f;
-
-                    var exitTrans = attackState.AddTransition(locomotionState);
-                    exitTrans.hasExitTime = true;
-                    exitTrans.exitTime = 0.85f;
-                    exitTrans.duration = 0.15f;
-                }
-
-                EditorUtility.SetDirty(controller);
-                Debug.Log("[CharacterPipeline] Configured StalkerOni Locomotion, Crawl, and Attack states with dedicated Action Adventure Pack animations.");
+            var rootStateMachine = controller.layers[0].stateMachine;
+            var existingStates = rootStateMachine.states;
+            for (int i = existingStates.Length - 1; i >= 0; i--)
+            {
+                rootStateMachine.RemoveState(existingStates[i].state);
             }
+
+            AnimatorState locomotionState = controller.CreateBlendTreeInController("Locomotion", out BlendTree blendTree);
+            blendTree.blendType = BlendTreeType.Direct;
+            blendTree.useAutomaticThresholds = false;
+            foreach (var (parameter, clip) in clips)
+            {
+                if (clip == null)
+                {
+                    Debug.LogError($"[CharacterPipeline] Stalker locomotion clip for {parameter} is missing (run Reimport Oni Clips).");
+                    continue;
+                }
+
+                EnsureFloatParameter(controller, parameter, parameter == HideNSeek.Core.OniLocomotion.WeightIdle ? 1f : 0f);
+                blendTree.AddChild(clip);
+                ChildMotion[] children = blendTree.children;
+                children[children.Length - 1].directBlendParameter = parameter;
+                children[children.Length - 1].timeScale = 1f;
+                blendTree.children = children;
+            }
+
+            rootStateMachine.defaultState = locomotionState;
+            locomotionState.speedParameterActive = true;
+            locomotionState.speedParameter = "LocoRate";
+
+            if (crawlClip != null)
+            {
+                AnimatorState crawlState = rootStateMachine.AddState("Crawl");
+                crawlState.motion = crawlClip;
+
+                var toCrawl = locomotionState.AddTransition(crawlState);
+                toCrawl.AddCondition(AnimatorConditionMode.If, 0, "IsCrawling");
+                toCrawl.duration = 0.15f;
+
+                var fromCrawl = crawlState.AddTransition(locomotionState);
+                fromCrawl.AddCondition(AnimatorConditionMode.IfNot, 0, "IsCrawling");
+                fromCrawl.duration = 0.18f;
+            }
+
+            if (attackClip != null)
+            {
+                AnimatorState attackState = rootStateMachine.AddState("Attack");
+                attackState.motion = attackClip;
+
+                var anyTrans = rootStateMachine.AddAnyStateTransition(attackState);
+                anyTrans.AddCondition(AnimatorConditionMode.If, 0, "Attack");
+                anyTrans.duration = 0.10f;
+
+                var exitTrans = attackState.AddTransition(locomotionState);
+                exitTrans.hasExitTime = true;
+                exitTrans.exitTime = 0.85f;
+                exitTrans.duration = 0.15f;
+            }
+
+            BuildUpperBodyPush(controller, LoadFirstClip($"{AnimDir}/{PushDoorClip}.fbx"));
+            EnableBaseIKPass(controller);
+            EditorUtility.SetDirty(controller);
+            Debug.Log("[CharacterPipeline] Configured the Stalker's direct Locomotion blend (idle, walk, run, side steps, backward walk and run), Crawl, Attack and the door push layer.");
         }
 
         private static void BuildStalkerCharacterPrefab()

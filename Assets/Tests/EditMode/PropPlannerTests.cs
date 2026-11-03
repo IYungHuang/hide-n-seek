@@ -171,6 +171,72 @@ namespace HideNSeek.Tests
             }
         }
 
+        private static MazeTopology Maze(ulong seed) =>
+            new ProceduralHoneycombGenerator().Generate(MazeGenParams.Default(4, 4, seed));
+
+        [Test]
+        public void NoMovablePropInADeadEndRoom()
+        {
+            int deadEnds = 0;
+            for (ulong seed = 1; seed <= 20; seed++)
+            {
+                MazeTopology maze = Maze(seed);
+                foreach (RoomId room in maze.Rooms)
+                {
+                    if (PropPlanner.IsDeadEnd(maze, room))
+                    {
+                        deadEnds++;
+                    }
+                }
+
+                foreach (PlannedProp prop in PropPlanner.Plan(maze, new[] { maze.ExitCoord }, new SeededRandom(seed), PropPlanner.DefaultSpotRadius))
+                {
+                    if (PropPlanner.IsDeadEnd(maze, prop.Room))
+                    {
+                        // A piece a player can lift never seals the one door (plan 3); anything heavier stays out.
+                        PhysicalPropSpec spec = PropCatalog.For(prop.Kind);
+                        Assert.IsTrue(!spec.Movable || PushRules.CanLift(BodySpec.Player(), spec), $"seed {seed}: {prop.Kind} in dead end {prop.Room}");
+                    }
+                }
+            }
+
+            Assert.Greater(deadEnds, 0, "the seeds must produce dead ends or this test checks nothing");
+        }
+
+        [Test]
+        public void MovablePropsStillAppear()
+        {
+            for (ulong seed = 1; seed <= 20; seed++)
+            {
+                MazeTopology maze = Maze(seed);
+                List<PlannedProp> plan = PropPlanner.Plan(maze, new[] { maze.ExitCoord }, new SeededRandom(seed), PropPlanner.DefaultSpotRadius);
+                bool freeRoom = false;
+                foreach (RoomId room in maze.Rooms)
+                {
+                    freeRoom |= !room.Equals(maze.ExitCoord) && !PropPlanner.IsDeadEnd(maze, room);
+                }
+
+                if (freeRoom)
+                {
+                    Assert.IsTrue(plan.Exists(p => p.Kind == PropKind.GasCylinder), "seed " + seed);
+                }
+            }
+        }
+
+        [Test]
+        public void PropsKeepTheirCornerRadius()
+        {
+            for (ulong seed = 1; seed <= 20; seed++)
+            {
+                MazeTopology maze = Maze(seed);
+                foreach (PlannedProp prop in PropPlanner.Plan(maze, new RoomId[0], new SeededRandom(seed), PropPlanner.DefaultSpotRadius))
+                {
+                    float expected = prop.Kind == PropKind.LowPassage ? PropPlanner.PassageSpotRadius : PropPlanner.DefaultSpotRadius;
+                    Assert.AreEqual(expected, (float)Math.Sqrt(prop.OffsetX * prop.OffsetX + prop.OffsetZ * prop.OffsetZ), 1e-3f, $"seed {seed} {prop.Kind}");
+                }
+            }
+        }
+
         private static bool IsInsideHex(float x, float z, float radius)
         {
             double apothem = radius * Math.Sqrt(3.0) * 0.5;
@@ -241,6 +307,99 @@ namespace HideNSeek.Tests
             }
 
             return false;
+        }
+
+        private static bool IsLoose(PropKind kind) => kind == PropKind.SingleCylinder || kind == PropKind.SmallCrate;
+
+        [Test]
+        public void ExistingLayoutsAreUnchangedByLooseProps()
+        {
+            // Plan(7) before loose props existed (room q,r, kind, offsets).
+            (int Q, int R, PropKind Kind, float X, float Z)[] before =
+            {
+                (0, 1, PropKind.GasCylinder, -3.637f, -2.100f), (2, 1, PropKind.GasCylinder, 3.637f, -2.100f),
+                (2, 1, PropKind.Crate, 0f, 4.200f), (3, 1, PropKind.Crate, 3.637f, 2.100f),
+                (0, 2, PropKind.Crate, 3.637f, -2.100f), (1, 2, PropKind.RoboticArm, 0f, 4.200f),
+                (2, 2, PropKind.Crate, 0f, 4.200f), (2, 2, PropKind.Pillar, 3.637f, 2.100f),
+                (1, 3, PropKind.Crate, 0f, -4.200f), (1, 3, PropKind.GasCylinder, -3.637f, 2.100f),
+                (0, 0, PropKind.LowPassage, 0f, 4.400f)
+            };
+            List<PlannedProp> plan = Plan(7);
+            Assert.GreaterOrEqual(plan.Count, before.Length);
+            for (int i = 0; i < before.Length; i++)
+            {
+                Assert.AreEqual(before[i].Q, plan[i].Room.Q, "room q " + i);
+                Assert.AreEqual(before[i].R, plan[i].Room.R, "room r " + i);
+                Assert.AreEqual(before[i].Kind, plan[i].Kind, "kind " + i);
+                Assert.AreEqual(before[i].X, plan[i].OffsetX, 0.002f, "x " + i);
+                Assert.AreEqual(before[i].Z, plan[i].OffsetZ, 0.002f, "z " + i);
+            }
+        }
+
+        [Test]
+        public void DeadEndRoomsOnlyGetLiftableLooseProps()
+        {
+            BodySpec player = BodySpec.Player();
+            for (ulong seed = 1; seed <= 20; seed++)
+            {
+                foreach (PlannedProp prop in Plan(seed))
+                {
+                    if (!PropPlanner.IsDeadEnd(layout, prop.Room))
+                    {
+                        continue;
+                    }
+
+                    PhysicalPropSpec spec = PropCatalog.For(prop.Kind);
+                    Assert.IsTrue(!spec.Movable || PushRules.CanLift(player, spec), "seed " + seed + " " + prop.Kind);
+                }
+            }
+        }
+
+        [Test]
+        public void EveryRoomHasAtMostOneLooseProp()
+        {
+            bool sawLoose = false;
+            for (ulong seed = 1; seed <= 20; seed++)
+            {
+                Dictionary<RoomId, int> loose = new Dictionary<RoomId, int>();
+                foreach (PlannedProp prop in Plan(seed))
+                {
+                    if (!IsLoose(prop.Kind))
+                    {
+                        continue;
+                    }
+
+                    sawLoose = true;
+                    loose.TryGetValue(prop.Room, out int n);
+                    loose[prop.Room] = n + 1;
+                    Assert.LessOrEqual(n + 1, 1, "seed " + seed);
+                }
+            }
+
+            Assert.IsTrue(sawLoose);
+        }
+
+        [Test]
+        public void LoosePropsNeverShareASpotWithAnotherProp()
+        {
+            for (ulong seed = 1; seed <= 20; seed++)
+            {
+                List<PlannedProp> plan = Plan(seed);
+                for (int i = 0; i < plan.Count; i++)
+                {
+                    for (int j = i + 1; j < plan.Count; j++)
+                    {
+                        if (!plan[i].Room.Equals(plan[j].Room) || !(IsLoose(plan[i].Kind) || IsLoose(plan[j].Kind)))
+                        {
+                            continue;
+                        }
+
+                        float dx = plan[i].OffsetX - plan[j].OffsetX;
+                        float dz = plan[i].OffsetZ - plan[j].OffsetZ;
+                        Assert.Greater(dx * dx + dz * dz, 1f, "seed " + seed);
+                    }
+                }
+            }
         }
     }
 }

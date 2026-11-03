@@ -19,10 +19,7 @@ namespace HideNSeek.Tests
 
         private static void Teleport(PlayerController player, Vector3 position)
         {
-            CharacterController cc = player.GetComponent<CharacterController>();
-            cc.enabled = false;
-            player.transform.position = position;
-            cc.enabled = true;
+            player.MoveTo(position);
         }
 
         [UnityTest]

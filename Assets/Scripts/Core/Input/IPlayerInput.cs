@@ -48,6 +48,9 @@ namespace HideNSeek.Core
         /// <summary>The use button is held (level, not edge): a throwable is aimed while it is down and thrown on release.</summary>
         public bool UseItemHeld;
 
+        /// <summary>The grip button is held (level): grabs the prop in front, lets go when released (right mouse button / left trigger).</summary>
+        public bool GripHeld;
+
         /// <summary>Directly select quick slot 1..4 (0 means none).</summary>
         public int SelectSlot;
 

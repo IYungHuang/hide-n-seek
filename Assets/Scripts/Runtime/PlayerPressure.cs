@@ -22,15 +22,15 @@ namespace HideNSeek
 
         public bool IsTouchingFloorSpikes()
         {
-            CharacterController character = GetComponent<CharacterController>();
-            if (character != null && !character.isGrounded)
+            PlayerController controller = GetComponent<PlayerController>();
+            if (controller != null && controller.Rigid != null && !controller.Rigid.isKinematic && !controller.IsGrounded)
             {
                 // In air (jumped / airborne): feet left the ground, immune to floor spikes
                 return false;
             }
 
             float roomFloorY = CurrentRoom != null ? CurrentRoom.Center.y : 0f;
-            float feetY = character != null ? character.bounds.min.y : transform.position.y;
+            float feetY = controller != null && controller.Capsule != null ? controller.Capsule.bounds.min.y : transform.position.y;
 
             // If feet are elevated above floor level (standing on a prop / crate / obstacle)
             if (feetY > roomFloorY + 0.25f)
@@ -40,7 +40,7 @@ namespace HideNSeek
 
             // Raycast down to verify whether standing on a prop vs floor
             Vector3 origin = transform.position + Vector3.up * 0.2f;
-            if (Physics.Raycast(origin, Vector3.down, out RaycastHit hit, 0.6f, ~0, QueryTriggerInteraction.Ignore))
+            if (Physics.Raycast(origin, Vector3.down, out RaycastHit hit, 0.6f, GrayboxLayers.Queries, QueryTriggerInteraction.Ignore))
             {
                 if (hit.collider.name.StartsWith("Prop") || hit.collider.gameObject.layer == GrayboxLayers.TallWall)
                 {
@@ -177,6 +177,12 @@ namespace HideNSeek
 
             if (CurrentRoom == null ||
                 (GrayboxGame.Instance != null && !GrayboxGame.Instance.IsSimulationRunning))
+            {
+                return;
+            }
+
+            // Watching an oni through the observe camera: the stay clock and the spikes' damage wait where they are.
+            if (rig != null && rig.Observing)
             {
                 return;
             }

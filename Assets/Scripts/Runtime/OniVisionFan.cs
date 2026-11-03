@@ -63,9 +63,7 @@ namespace HideNSeek
             }
 
             Vector3 eye = oni.EyePosition;
-            Vector3 forward = transform.forward;
-            forward.y = 0f;
-            forward.Normalize();
+            Vector3 forward = oni.SightDirection;
             float half = oni.Tuning.VisionHalfAngleDegrees;
 
             Color tint;
@@ -86,7 +84,7 @@ namespace HideNSeek
             }
 
             vertices[0] = new Vector3(eye.x, FloorHeight, eye.z);
-            float strength = oni.Stamina.IsExhausted ? 0.4f : 1f;
+            float strength = oni.Endurance.IsSpent ? 0.4f : 1f;
             colors[0] = new Color(tint.r, tint.g, tint.b, 0.38f * strength);
 
             for (int i = 0; i <= RayCount; i++)
@@ -94,7 +92,7 @@ namespace HideNSeek
                 float angle = -half + 2f * half * i / RayCount;
                 Vector3 direction = Quaternion.AngleAxis(angle, Vector3.up) * forward;
                 float distance = VisualRange;
-                if (Physics.Raycast(eye, direction, out RaycastHit hit, VisualRange, ~0, QueryTriggerInteraction.Ignore))
+                if (OniController.LinecastIgnoringSelf(oni.transform, eye, eye + direction * VisualRange, out RaycastHit hit))
                 {
                     distance = hit.distance;
                 }

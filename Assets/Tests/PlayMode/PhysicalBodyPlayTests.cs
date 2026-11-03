@@ -54,7 +54,16 @@ namespace HideNSeek.Tests
             player.InputSource = new ScriptedPlayerInput();
             Assert.AreEqual(0f, player.PlanarVelocity.z, 1e-3f);
             player.TakeImpulse(new Vector3(0f, 0f, 140f), null);
-            Assert.AreEqual(2.0f, player.PlanarVelocity.z, 0.01f);
+            // An impulse is the engine's to integrate (D-061): the first speed the body shows is the one after the next physics
+            // step, 140 N*s / 70 kg = 2 m/s (the legs have not yet seen it, so they have not braked it).
+            float first = 0f;
+            for (int i = 0; i < 5 && first == 0f; i++)
+            {
+                yield return new WaitForFixedUpdate();
+                first = player.PlanarVelocity.z;
+            }
+
+            Assert.AreEqual(2.0f, first, 0.01f);
         }
 
         [UnityTest]

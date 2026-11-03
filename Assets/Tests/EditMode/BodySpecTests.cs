@@ -9,7 +9,7 @@ namespace HideNSeek.Tests
         public void ThePlayerStartsAsTodaysNumbers()
         {
             BodySpec body = BodySpec.Player();
-            Assert.AreEqual(0.35f, body.Radius);
+            Assert.AreEqual(0.25f, body.Radius);
             Assert.AreEqual(1.8f, body.Height);
             Assert.AreEqual(1.65f, body.CameraHeight);
             Assert.AreEqual(1.5f, body.SightTargetHeight);

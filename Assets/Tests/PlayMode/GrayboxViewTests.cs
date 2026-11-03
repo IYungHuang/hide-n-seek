@@ -55,7 +55,11 @@ namespace HideNSeek.Tests
                 foreach (Transform part in oni.GetComponentsInChildren<Transform>(true))
                 {
                     Assert.AreEqual(GrayboxLayers.Oni, part.gameObject.layer, part.name);
-                    Assert.IsNull(part.GetComponent<Rigidbody>(), part.name);
+                    // The root is the one rigid body (D-061); no look has a body of its own.
+                    if (part != oni.transform)
+                    {
+                        Assert.IsNull(part.GetComponent<Rigidbody>(), part.name);
+                    }
                 }
             }
         }
@@ -67,10 +71,10 @@ namespace HideNSeek.Tests
             OniController oni = Object.FindObjectOfType<OniController>();
             CapsuleCollider shape = oni.GetComponent<CapsuleCollider>();
             Assert.NotNull(shape);
-            Assert.IsTrue(shape.isTrigger);
+            Assert.IsFalse(shape.isTrigger, "the capsule is the oni's solid body (D-061)");
             Assert.AreEqual(0.45f, shape.radius * oni.transform.lossyScale.x, 0.001f);
             Assert.AreEqual(2.2f, shape.height * oni.transform.lossyScale.y, 0.001f);
-            Assert.AreEqual(1, oni.GetComponentsInChildren<Collider>(true).Length, "only the rules' own trigger");
+            Assert.AreEqual(5, oni.GetComponentsInChildren<Collider>(true).Length, "the capsule, the chest armour, the shoulder plates, the lower-body box and the arms box that comes out toward a door only (D-064)");
         }
 
         [UnityTest]
@@ -94,7 +98,7 @@ namespace HideNSeek.Tests
             OniController oni = onis[0];
             for (int i = 1; i < onis.Length; i++)
             {
-                onis[i].enabled = false;
+                onis[i].gameObject.SetActive(false);
             }
 
             GrayboxGame game = GrayboxGame.Instance;
@@ -149,7 +153,8 @@ namespace HideNSeek.Tests
                 Assert.IsNull(rig.Body.GetComponent<Collider>());
                 Assert.AreEqual(GrayboxLayers.FirstBody + i, rig.Body.layer);
                 Assert.AreEqual(new Vector3(0f, 0.9f, 0f), rig.Body.transform.localPosition);
-                Assert.That(Vector3.Distance(new Vector3(0.7f, 0.9f, 0.7f), rig.Body.transform.localScale), Is.LessThan(0.001f));
+                float width = 2f * rig.Controller.Body.Radius;
+                Assert.That(Vector3.Distance(new Vector3(width, 0.9f, width), rig.Body.transform.localScale), Is.LessThan(0.001f));
                 Assert.IsFalse(Sees(rig.Camera, rig.Body.layer), "you do not see your own body");
                 Assert.IsTrue(Sees(other.Camera, rig.Body.layer), "your teammate does");
             }

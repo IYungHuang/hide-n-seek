@@ -27,7 +27,7 @@ namespace HideNSeek.Tests
             OniController[] onis = Object.FindObjectsOfType<OniController>();
             for (int i = 1; i < onis.Length; i++)
             {
-                onis[i].enabled = false;
+                onis[i].gameObject.SetActive(false);
             }
 
             oni = onis[0];
@@ -177,6 +177,8 @@ namespace HideNSeek.Tests
         public IEnumerator CrouchedOniCreepsSlowerThanACrouchedPlayer()
         {
             yield return Setup();
+            // The 1.2 m passage is narrower than the standard oni's shoulder plates (1.34 m, D-061): the oni that crawls in is a Stalker body.
+            oni.ApplyArchetype(OniArchetype.Stalker);
             yield return Crouch();
             GrayboxProps.Spawn(PropKind.LowPassage, room.Center, false, map, null);
             player.Teleport(room.Center + new Vector3(0f, 0.1f, 0.9f));
@@ -207,6 +209,8 @@ namespace HideNSeek.Tests
         public IEnumerator OniCrouchesIntoPassageAndCatches()
         {
             yield return Setup();
+            // The 1.2 m passage is narrower than the standard oni's shoulder plates (1.34 m, D-061): the oni that crawls in is a Stalker body.
+            oni.ApplyArchetype(OniArchetype.Stalker);
             yield return Crouch();
             GrayboxProps.Spawn(PropKind.LowPassage, room.Center, false, map, null);
             PlaceOni(new Vector3(0f, 0f, -6f));
@@ -240,6 +244,7 @@ namespace HideNSeek.Tests
             yield return Crouch();
             GrayboxProps.Spawn(PropKind.LowPassage, room.Center, false, map, null);
             oni.Body.Radius = 0.7f;
+            oni.ApplyBody();
             PlaceOni(new Vector3(0f, 0f, -6f));
             int before = health.CurrentHealth;
 

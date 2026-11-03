@@ -15,7 +15,8 @@ namespace HideNSeek.Core
 
     /// <summary>
     /// Decides which rooms get which props for one run, from the run's random source. Props stand toward the room's
-    /// corners, so the straight lines from the centre to every door stay clear.
+    /// corners, so the straight lines from the centre to every door stay clear. Where a fallen prop could seal the only
+    /// door, in a dead-end room, nothing movable starts (physics decides where the rest end up).
     /// </summary>
     public static class PropPlanner
     {
@@ -46,6 +47,15 @@ namespace HideNSeek.Core
                 }
             }
 
+            HashSet<RoomId> deadEnds = new HashSet<RoomId>();
+            foreach (RoomId room in rooms)
+            {
+                if (IsDeadEnd(layout, room))
+                {
+                    deadEnds.Add(room);
+                }
+            }
+
             List<PlannedProp> plan = new List<PlannedProp>();
             List<int> corners = new List<int>(CornerCount);
             foreach (RoomId room in rooms)
@@ -71,16 +81,70 @@ namespace HideNSeek.Core
                         kind = PropKind.Crate;
                     }
 
+                    if (deadEnds.Contains(room) && PropCatalog.For(kind).Movable)
+                    {
+                        kind = PropKind.Crate;
+                    }
+
                     plan.Add(At(room, kind, corner, spotRadius));
                 }
             }
 
-            Ensure(plan, rooms, taken, PropKind.LowPassage, spotRadius, random);
-            Ensure(plan, rooms, taken, PropKind.Crate, spotRadius, random);
-            Ensure(plan, rooms, taken, PropKind.GasCylinder, spotRadius, random);
-            Ensure(plan, rooms, taken, PropKind.RoboticArm, spotRadius, random);
+            Ensure(plan, rooms, deadEnds, taken, PropKind.LowPassage, spotRadius, random);
+            Ensure(plan, rooms, deadEnds, taken, PropKind.Crate, spotRadius, random);
+            Ensure(plan, rooms, deadEnds, taken, PropKind.GasCylinder, spotRadius, random);
+            Ensure(plan, rooms, deadEnds, taken, PropKind.RoboticArm, spotRadius, random);
+            AddLooseProps(plan, rooms, deadEnds, taken, spotRadius, random);
             return plan;
         }
+
+        /// <summary>
+        /// After everything else: each room may get one loose piece (a single cylinder or a small crate) in a corner that is
+        /// still free, so the layout drawn before it is unchanged. A dead end only gets the crate, which a player can lift.
+        /// </summary>
+        private static void AddLooseProps(List<PlannedProp> plan, List<RoomId> rooms, HashSet<RoomId> deadEnds,
+            HashSet<(RoomId, int)> taken, float spotRadius, IRandom random)
+        {
+            List<int> free = new List<int>(CornerCount);
+            foreach (RoomId room in rooms)
+            {
+                bool has = random.NextInt(2) == 1;
+                PropKind kind = random.NextInt(2) == 0 ? PropKind.SingleCylinder : PropKind.SmallCrate;
+                if (!has)
+                {
+                    continue;
+                }
+
+                if (deadEnds.Contains(room))
+                {
+                    kind = PropKind.SmallCrate;
+                }
+
+                free.Clear();
+                for (int corner = 0; corner < CornerCount; corner++)
+                {
+                    if (!taken.Contains((room, corner)) && !plan.Exists(p => p.Room.Equals(room) && CornerOf(p) == corner))
+                    {
+                        free.Add(corner);
+                    }
+                }
+
+                if (free.Count > 0)
+                {
+                    plan.Add(At(room, kind, free[random.NextInt(free.Count)], spotRadius));
+                }
+            }
+        }
+
+        /// <summary>The corner a planned prop stands toward (from its offset angle).</summary>
+        private static int CornerOf(PlannedProp prop)
+        {
+            double degrees = Math.Atan2(prop.OffsetZ, prop.OffsetX) * 180.0 / Math.PI;
+            return ((int)Math.Round((degrees - 30.0) / 60.0) % CornerCount + CornerCount) % CornerCount;
+        }
+
+        /// <summary>A room with exactly one way in or out.</summary>
+        public static bool IsDeadEnd(IMapLayout layout, RoomId room) => layout.Neighbors(room).Count == 1;
 
         /// <summary>A passage is laid along X, so it only fits the two corners straight north and south of the centre.</summary>
         private static bool TakesPassage(int corner) => corner == 1 || corner == 4;
@@ -101,7 +165,7 @@ namespace HideNSeek.Core
         }
 
         /// <summary>Every run gets at least one of <paramref name="kind"/>, in a free corner of some room.</summary>
-        private static void Ensure(List<PlannedProp> plan, List<RoomId> rooms, HashSet<(RoomId, int)> taken, PropKind kind,
+        private static void Ensure(List<PlannedProp> plan, List<RoomId> rooms, HashSet<RoomId> deadEnds, HashSet<(RoomId, int)> taken, PropKind kind,
             float spotRadius, IRandom random)
         {
             if (rooms.Count == 0 || plan.Exists(p => p.Kind == kind))
@@ -109,10 +173,16 @@ namespace HideNSeek.Core
                 return;
             }
 
+            bool movable = PropCatalog.For(kind).Movable;
             int start = random.NextInt(rooms.Count);
             for (int i = 0; i < rooms.Count; i++)
             {
                 RoomId room = rooms[(start + i) % rooms.Count];
+                if (movable && deadEnds.Contains(room))
+                {
+                    continue;
+                }
+
                 for (int corner = 0; corner < CornerCount; corner++)
                 {
                     if (taken.Contains((room, corner)) || (kind == PropKind.LowPassage && !TakesPassage(corner)))

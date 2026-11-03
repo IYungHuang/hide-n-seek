@@ -33,7 +33,7 @@ namespace HideNSeek.Tests
             OniController[] onis = Object.FindObjectsOfType<OniController>();
             for (int i = 1; i < onis.Length; i++)
             {
-                onis[i].enabled = false;
+                onis[i].gameObject.SetActive(false);
             }
 
             oni = onis[0];
@@ -152,6 +152,8 @@ namespace HideNSeek.Tests
         public IEnumerator CrouchedOniScrapes()
         {
             yield return Setup();
+            // The 1.2 m passage is narrower than the standard oni's shoulder plates (1.34 m, D-061): the oni that crawls in is a Stalker body.
+            oni.ApplyArchetype(OniArchetype.Stalker);
             input.Current.Crouch = true;
             yield return Frames(30);
             GrayboxProps.Spawn(PropKind.LowPassage, room.Center, false, map, null);

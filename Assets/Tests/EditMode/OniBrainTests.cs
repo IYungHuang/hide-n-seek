@@ -74,6 +74,112 @@ namespace HideNSeek.Tests
         }
 
         [Test]
+        public void JustInThroughADoorItDoesNotPickAGoalBackThroughIt()
+        {
+            // The oni walks on its own route; each time it steps into a room, for the next couple of seconds its patrol does not start
+            // back into the room it came from (rooms with two ways or fewer are left out of the count).
+            List<PlayerObservation> nobody = new List<PlayerObservation>();
+            int back = 0, entries = 0;
+            for (ulong seed = 1; seed <= 20; seed++)
+            {
+                OniBrain brain = NewBrain(seed, new RoomId(1, 1));
+                RoomId at = new RoomId(1, 1), previous = at;
+                float inRoom = 0f;
+                for (int i = 0; i < 600; i++)
+                {
+                    OniIntent intent = brain.Tick(Dt, at, nobody);
+                    inRoom += Dt;
+                    // Patrol only: going back to start an ambush in the room it just left is a decision of its own (24 s with no
+                    // evidence), not a pick of the walk.
+                    if (brain.State == OniState.Patrol && inRoom < 2f && at != previous && intent.NextRoom == previous && layout.Neighbors(at).Count > 2)
+                    {
+                        back++;
+                    }
+
+                    if (inRoom >= 1f && intent.NextRoom != at)
+                    {
+                        previous = at;
+                        at = intent.NextRoom;
+                        inRoom = 0f;
+                        entries++;
+                    }
+                }
+            }
+
+            Assert.Greater(entries, 100);
+            Assert.AreEqual(0, back, "no way back through the door it just came in by while other ways exist");
+        }
+
+        [Test]
+        public void ADoorFarAwayDoesNotPullItOffAPlayerItJustSaw()
+        {
+            // The user's playtest, 2026-11-03: an oni that had seen the player gave the chase up. Sight breaks for a moment (a prop,
+            // a turn) and a door pushed somewhere else (an ally's, heard since onis hear each other) took it away from the chase.
+            RoomId at = new RoomId(1, 1), player = new RoomId(1, 2);
+            OniBrain brain = NewBrain(7, at);
+            PlayerObservation seen = Quiet(0, player, 6f);
+            seen.Visible = true;
+            seen.Moving = true;
+            seen.MovingRecently = true;
+            brain.Tick(Dt, at, One(seen));
+            Assert.AreEqual(OniState.Chase, brain.State);
+
+            PlayerObservation lost = Quiet(0, player, 6f);
+            var farDoor = new List<DoorNoise> { new DoorNoise { RoomA = new RoomId(3, 3), RoomB = new RoomId(3, 2), Loudness = 1f, Distance = 12f, Id = 1 } };
+            OniIntent intent = brain.Tick(Dt, at, One(lost), farDoor);
+            Assert.AreEqual(OniState.Chase, brain.State, "a moment out of sight it still chases the player it saw");
+            Assert.AreEqual(player, intent.NextRoom, "toward where it saw them");
+
+            // A door of the room the player was last in is them getting away: that one is followed.
+            var theirDoor = new List<DoorNoise> { new DoorNoise { RoomA = player, RoomB = new RoomId(1, 3), Loudness = 1f, Distance = 8f, Id = 2 } };
+            brain.Tick(Dt, at, One(lost), theirDoor);
+            Assert.AreEqual(OniState.Investigate, brain.State, "the door they went through is heard");
+        }
+
+        [Test]
+        public void OnPatrolItKeepsOutOfTheRoomsItSawAnAllyInOrHeadingFor()
+        {
+            RoomId at = new RoomId(1, 1);
+            List<PlayerObservation> nobody = new List<PlayerObservation>();
+            int changed = 0;
+            for (ulong seed = 1; seed <= 20; seed++)
+            {
+                OniBrain brain = NewBrain(seed, at);
+                RoomId first = brain.Tick(Dt, at, nobody).NextRoom;
+                Assert.AreEqual(OniState.Patrol, brain.State);
+                IReadOnlyList<RoomId> neighbors = layout.Neighbors(at);
+                RoomId heading = neighbors[0] == first ? neighbors[1] : neighbors[0];
+
+                brain.SeeAlly(first, heading);
+                for (int i = 0; i * Dt < OniBrain.AllyAvoidSeconds - 0.5f; i++)
+                {
+                    RoomId next = brain.Tick(Dt, at, nobody).NextRoom;
+                    Assert.AreNotEqual(first, next, "seed " + seed + ": the room the ally was seen in");
+                    Assert.AreNotEqual(heading, next, "seed " + seed + ": the room the ally was heading for");
+                }
+
+                changed++;
+            }
+
+            Assert.AreEqual(20, changed);
+        }
+
+        [Test]
+        public void SeeingAnAllyDoesNotTurnAChaseAside()
+        {
+            OniBrain brain = NewBrain(5, new RoomId(1, 1));
+            PlayerObservation runner = Quiet(0, new RoomId(1, 2), 6f);
+            runner.Visible = true;
+            runner.Moving = true;
+            runner.MovingRecently = true;
+            brain.Tick(Dt, new RoomId(1, 1), One(runner));
+            brain.SeeAlly(new RoomId(1, 2), null);
+            OniIntent intent = brain.Tick(Dt, new RoomId(1, 1), One(runner));
+            Assert.AreEqual(OniState.Chase, brain.State);
+            Assert.IsTrue(intent.PursueDirect || intent.NextRoom == new RoomId(1, 2), "it still goes for the player it sees");
+        }
+
+        [Test]
         public void ReachingPredictedRoomPicksNewGoalInsteadOfIdling()
         {
             // Regression: the oni used to stand still in the predicted room until a 1.2 s cache expired.

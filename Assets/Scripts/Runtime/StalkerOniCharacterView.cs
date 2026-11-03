@@ -4,18 +4,34 @@ using UnityEngine;
 namespace HideNSeek
 {
     /// <summary>
-    /// Visual presentation for the Stalker Oni (The Wasteland Biochemist).
-    /// Drives the Locomotion BlendTree (Idle -> Creep Walk -> Sprint) and Attack states from <see cref="ICharacterView.Apply(in CharacterPose, float)"/>.
+    /// Visual presentation for the Stalker Oni (The Wasteland Biochemist). The legs play what the body does, as the heavy oni's
+    /// (<see cref="HeavyOniCharacterView"/>): a direct blend whose weights come from Core <see cref="OniLocomotion.Mix(float, float, OniLocomotion.Speeds)"/>
+    /// with the Stalker's measured speeds (its own idle, walk and run; the heavy oni's side steps and backward walk and run, the
+    /// user's pick of 2026-11-03), one playback rate for the state (<c>LocoRate</c>), the crawl and attack states, and the heavy
+    /// oni's relaxed push pose on the upper body while its hands are on a door (<see cref="OniController.IsPushingDoor"/>).
     /// </summary>
     public sealed class StalkerOniCharacterView : MonoBehaviour, ICharacterView
     {
-        private static readonly int SpeedParamId = Animator.StringToHash("Speed");
         private static readonly int IsCrawlingParamId = Animator.StringToHash("IsCrawling");
         private static readonly int AttackTriggerId = Animator.StringToHash("Attack");
+        private static readonly int LocoRateId = Animator.StringToHash("LocoRate");
+
+        /// <summary>Index of the door push layer (<c>CharacterPipeline.BuildStalkerAnimatorController</c>); absent on an older controller.</summary>
+        public const int PushLayer = 1;
+
+        /// <summary>Seconds the push layer takes to come in and to go out (the heavy oni's).</summary>
+        private const float PushFadeInSeconds = 0.15f;
+        private const float PushFadeOutSeconds = 0.20f;
 
         [SerializeField] private Animator animator;
         private OniController oni;
         private PoseMode lastPoseMode = PoseMode.Patrol;
+
+        /// <summary>The weights set on the last frame; for tests and diagnostics.</summary>
+        public OniLocomotion.Weights LastMix { get; private set; }
+
+        /// <summary>The push layer's fade (0 to 1).</summary>
+        public float PushFade { get; private set; }
 
         public void Setup(OniController controller)
         {
@@ -27,6 +43,16 @@ namespace HideNSeek
             if (animator == null)
             {
                 animator = GetComponentInChildren<Animator>();
+            }
+
+            if (animator != null)
+            {
+                // The clips play in place; where the body goes is the physics' (the loops carry no baked travel, CharacterPipeline).
+                animator.applyRootMotion = false;
+                // The head follows where the rules say the oni looks (looks only, D-039).
+                // The feet stand on the ground under them (steps, the fallen door frame), looks only.
+                OniFootPlacement.Attach(animator, controller);
+                OniHeadLook.Attach(animator, controller, 1f, controller != null ? OniLooks.For(controller.Archetype).HeadRanges : HeadTurn.Human);
             }
         }
 
@@ -51,33 +77,27 @@ namespace HideNSeek
                               pose.Posture == Posture.Crouch;
             animator.SetBool(IsCrawlingParamId, isCrawling);
 
-            float currentSpeed = (oni != null) ? oni.PlanarVelocity.magnitude : (pose.Speed01 * 4.5f);
+            Vector3 local = oni != null ? oni.transform.InverseTransformDirection(oni.PlanarVelocity) : Vector3.zero;
+            OniLocomotion.Weights mix = OniLocomotion.Mix(local.x, local.z, OniLocomotion.Stalker);
+            HeavyOniCharacterView.SetWeights(animator, mix);
+            LastMix = mix;
+            animator.speed = 1f;
+            animator.SetFloat(LocoRateId, OniLocomotion.PlaybackRate(local.x, local.z, OniLocomotion.Stalker));
+            UpdatePushLayer(deltaTime);
+        }
 
-            // Map physical velocity to Locomotion BlendTree:
-            // 0.0 m/s = Idle (creepy breathing, twitching claws)
-            // ~1.5 m/s = Creeping stalker walk (0.40)
-            // >= 4.0 m/s = High-speed predatory sprint (1.0)
-            float speedParam;
-            if (currentSpeed < 0.08f)
+        private void UpdatePushLayer(float deltaTime)
+        {
+            if (animator.layerCount <= PushLayer)
             {
-                speedParam = 0.0f;
+                return;
             }
-            else
-            {
-                speedParam = Mathf.Clamp(Mathf.Lerp(0.35f, 1.0f, (currentSpeed - 1.0f) / 3.0f), 0.30f, 1.0f);
-            }
-            animator.SetFloat(SpeedParamId, speedParam);
 
-            if (currentSpeed > 0.08f)
-            {
-                // Synchronize animation cadence directly to physical velocity for grounded locomotion
-                float targetRate = Mathf.Lerp(currentSpeed / 1.6f, currentSpeed / 3.2f, (speedParam - 0.35f) / 0.65f);
-                animator.speed = Mathf.Clamp(targetRate, 0.7f, 2.2f);
-            }
-            else
-            {
-                animator.speed = 1.0f;
-            }
+            bool performing = oni != null && (oni.IsGrabbing || oni.IsStunned);
+            bool base0 = animator.IsInTransition(0) || !animator.GetCurrentAnimatorStateInfo(0).IsName("Locomotion");
+            bool wanted = oni != null && oni.IsPushingDoor && !performing && !base0;
+            PushFade = Mathf.MoveTowards(PushFade, wanted ? 1f : 0f, deltaTime / (wanted ? PushFadeInSeconds : PushFadeOutSeconds));
+            animator.SetLayerWeight(PushLayer, PushFade);
         }
     }
 }

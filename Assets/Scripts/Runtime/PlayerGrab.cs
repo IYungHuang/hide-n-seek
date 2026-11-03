@@ -28,6 +28,102 @@ namespace HideNSeek
         /// <summary>After throwing a player the oni steadies itself this long before it can touch anyone again.</summary>
         public float FlingRecoverSeconds = 1.0f;
 
+        /// <summary>
+        /// A thrown player is down for the fall and the lie (<see cref="FlingRules.DownSeconds"/>) and then rising for
+        /// <see cref="FlingRules.RiseSeconds"/>, both from the survivor's own clips at their playback; busy all along.
+        /// </summary>
+        public bool IsRising { get; private set; }
+
+        /// <summary>Thrown and not yet back on its feet (falling, lying or rising): the look's cue for the fall and rise clips.</summary>
+        public bool IsThrownDown => IsKnockedDown && thrownDown;
+
+        /// <summary>Up from a throw and still unsteady (the look's cue for the injured stand and walk).</summary>
+        public bool IsUnsteady => Time.time < unsteadyUntil;
+
+        /// <summary>Thrown, on the ground and not yet rising: the body lies flat (its collider too, <see cref="PlayerController"/>).</summary>
+        public bool IsLying => IsKnockedDown && thrownDown && !IsRising && Time.time >= landAt;
+
+        /// <summary>Half the width of a body lying face down, arms in (m; a stated value: shoulders about 0.25 a side and a hand's room).</summary>
+        public const float LyingHalfWidth = 0.3f;
+
+        /// <summary>Metres the lying body may be pushed before its block in the onis' nav grids is filed again.</summary>
+        private const float LyingBlockRefile = 0.2f;
+
+        private bool lyingBlockFiled;
+        private Vector3 lyingBlockAt;
+
+        /// <summary>
+        /// A body lying on the floor is in the onis' way like a prop (the user's call, 2026-11-03: an oni walked onto a thrown
+        /// player): filed as a block of its own mass and lying friction (<see cref="RoomMap.SetPropBlocks"/>), so the nav grid
+        /// makes it a costly cell an oni shoves only when there is no way round (<see cref="PushRules.ShoveSeconds"/>). Its footprint
+        /// is the lying body's (a body's length along its facing, <see cref="LyingHalfWidth"/> across), boxed square to the axes.
+        /// </summary>
+        private void UpdateLyingBlock()
+        {
+            RoomMap map = GrayboxGame.Instance != null ? GrayboxGame.Instance.Map : null;
+            if (map == null)
+            {
+                return;
+            }
+
+            if (!IsLying)
+            {
+                if (lyingBlockFiled)
+                {
+                    map.ClearPropBlocks(this);
+                    lyingBlockFiled = false;
+                }
+
+                return;
+            }
+
+            Vector3 at = Rig.Controller.PhysicalPosition;
+            if (lyingBlockFiled && (at - lyingBlockAt).sqrMagnitude < LyingBlockRefile * LyingBlockRefile)
+            {
+                return;
+            }
+
+            BodySpec body = Rig.Controller.Body;
+            Vector3 f = Rig.Controller.transform.forward;
+            float halfLength = body.Height * 0.5f;
+            var box = new PropBox(at.x, at.z,
+                Mathf.Abs(f.x) * halfLength + Mathf.Abs(f.z) * LyingHalfWidth,
+                Mathf.Abs(f.z) * halfLength + Mathf.Abs(f.x) * LyingHalfWidth,
+                0f, 2f * PlayerController.LyingRadius)
+            {
+                Mass = body.Mass,
+                Friction = body.LyingFriction
+            };
+            map.SetPropBlocks(this, new[] { box });
+            lyingBlockFiled = true;
+            lyingBlockAt = at;
+            LyingBlock = box;
+        }
+
+        /// <summary>The block last filed for the lying body (for tests).</summary>
+        public PropBox LyingBlock { get; private set; }
+
+        /// <summary>Whether the lying body is in the onis' nav grids now.</summary>
+        public bool LyingBlockFiled => lyingBlockFiled;
+
+        private bool thrownDown;
+        private float landAt;
+        private float riseUntil;
+        private float unsteadyUntil = -999f;
+
+        /// <summary>After getting up from a throw: seconds of unsteady legs, at this share of the speed, and the view swaying.</summary>
+        public float FlungWobbleSeconds = 1.6f;
+        public float FlungWobbleSpeed = 0.6f;
+
+        /// <summary>Metres of drag per stumbling step (the feet scuff about a stride apart at the drag's 2 m/s).</summary>
+        public const float DragStepMetres = 0.6f;
+
+        /// <summary>The throw speed this player last got (m/s, on top of the drag's), for tests.</summary>
+        public float LastThrowSpeed { get; private set; }
+
+        private bool wobbleAfterGetUp;
+        private float dragStepLeft = DragStepMetres;
+
         public float EscapeStunSeconds = 1.0f;
         public float GetUpStunSeconds = 1.2f;
 
@@ -79,11 +175,26 @@ namespace HideNSeek
         /// <summary>This frame the oni's back is against a wall, door, prop or spike floor, so its grip is halved.</summary>
         public bool OniBraced { get; private set; }
 
+        /// <summary>
+        /// The grip is a spring and damper between the two bodies (critically damped, this many seconds to settle), its force
+        /// limited by the oni's hand strength (<see cref="PushRules.GripLimit"/>). The time constant is the plan's, not the oni's.
+        /// </summary>
+        public const float GripSeconds = GripSpring.Seconds;
+
+        /// <summary>The horizontal force (N) the grip put on the player in the last physics step; tests read it.</summary>
+        public float LastGripForce { get; private set; }
+
         private PlayerRig rig;
         private float staminaAtGrab;
+        private Vector3 holdOffset;
+        private Vector3 oniLast;
+        private Vector3 playerLast;
 
         /// <summary>The body's effort when the hand landed: adrenaline, the push keeps it for the whole struggle.</summary>
         private float effortAtGrab;
+
+        /// <summary>The effort the body had when it was grabbed: the legs push with it for the whole struggle.</summary>
+        public float EffortAtGrab => effortAtGrab;
         private float grabMomentum;
         private float getUpAt;
         private bool tutorialGrab;
@@ -104,11 +215,12 @@ namespace HideNSeek
         public bool Begin(OniController oni, float momentum)
         {
             PlayerRig player = Rig;
-            if (IsBusy || oni == null || player == null || !player.IsActive || oni.IsGrabbing || !CanBeGrabbed)
+            if (IsBusy || oni == null || player == null || !player.IsInPlay || oni.IsGrabbing || !CanBeGrabbed)
             {
                 return false;
             }
 
+            player.Grip.Release();
             Stamina pool = player.Stamina.EnsurePool();
             staminaAtGrab = pool.Current;
             effortAtGrab = pool.Effort;
@@ -141,8 +253,16 @@ namespace HideNSeek
             dragTellCued = false;
             dragStarted = false;
             dragRoom = null;
+            DragSteps = 0;
+            dragStepLeft = DragStepMetres;
+            wobbleAfterGetUp = false;
             IsKnockedDown = false;
             PullDirection = FlatToward(oni);
+            // Where the oni's hand holds the player: HoldDistance away from the oni, the way the player stands now. The hand
+            // keeps that place whichever way the oni turns.
+            holdOffset = -PullDirection * HoldDistanceTo(oni, -PullDirection);
+            oniLast = oni.transform.position;
+            playerLast = transform.position;
             oni.BeginHolding(player);
             GrayboxGame.Instance?.Stats.AddGrab(Style);
             // The hand lands: the view is yanked and jarred.
@@ -179,12 +299,22 @@ namespace HideNSeek
             if (GrabbedBy != null)
             {
                 GrabbedBy.Hunched = false;
+                GrabbedBy.HoldWanted = Vector3.zero;
                 GrabbedBy.ReleaseHolding(Rig);
             }
+
+            LastGripForce = 0f;
 
             GrabbedBy = null;
             Struggle = null;
             IsKnockedDown = false;
+            IsRising = false;
+            thrownDown = false;
+            if (lyingBlockFiled)
+            {
+                GrayboxGame.Instance?.Map?.ClearPropBlocks(this);
+                lyingBlockFiled = false;
+            }
             PullDirection = Vector3.zero;
             OniBraced = false;
             TooTired = false;
@@ -218,7 +348,14 @@ namespace HideNSeek
             {
                 player.Controller.EmitNoise(0.5f);
                 SetPull(Vector3.zero);
-                if (Time.time >= getUpAt)
+                UpdateLyingBlock();
+                if (thrownDown && !IsRising && Time.time >= getUpAt)
+                {
+                    // Lain long enough: the rise begins (the body is still busy until it stands).
+                    IsRising = true;
+                    riseUntil = Time.time + FlingRules.RiseSeconds;
+                }
+                else if ((!thrownDown && Time.time >= getUpAt) || (IsRising && Time.time >= riseUntil))
                 {
                     GetUp();
                 }
@@ -276,7 +413,8 @@ namespace HideNSeek
             }
             else
             {
-                Pull(GrabbedBy);
+                GrabbedBy.HoldWanted = Vector3.zero;
+                PullDirection = FlatToward(GrabbedBy);
             }
 
             // As the player wins the view swings from the oni's pull to a lean away from it (spec 5.1: direction on the camera).
@@ -353,48 +491,52 @@ namespace HideNSeek
             if (dragRoom == null || remaining < 0.3f)
             {
                 dragRoom = null;
-                Pull(oni);
+                oni.HoldWanted = Vector3.zero;
                 return;
             }
 
+            // The oni walks toward its next room; the grip drags the player along. What the pair really covers (the slower of
+            // the two, since walls and the player's own legs hold them back) is what the struggle counts.
             Vector3 direction = toTarget / remaining;
-            Vector3 step = direction * Mathf.Min(remaining, Tuning.DragSpeed * Time.deltaTime);
-            Vector3 toPlayer = transform.position - oni.transform.position;
-            toPlayer.y = 0f;
-            bool playerLeads = Vector3.Dot(toPlayer, direction) > 0f;
-            CharacterController character = GetComponent<CharacterController>();
-            Vector3 leaderMoved;
-            Vector3 followerMoved;
-            if (playerLeads && character != null && character.enabled)
-            {
-                Vector3 before = transform.position;
-                character.Move(step);
-                leaderMoved = transform.position - before;
-                leaderMoved.y = 0f;
-                followerMoved = oni.DragMove(leaderMoved);
-            }
-            else
-            {
-                leaderMoved = oni.DragMove(step);
-                Vector3 before = transform.position;
-                if (character != null && character.enabled)
-                {
-                    character.Move(leaderMoved);
-                }
+            oni.HoldWanted = direction * Tuning.DragSpeed;
+            // Hauled along: the view is pulled the way the pair goes, not only toward the oni (the user's call, 2026-11-03).
+            PullDirection = direction;
+            Vector3 oniMoved = oni.transform.position - oniLast;
+            Vector3 playerMoved = transform.position - playerLast;
+            oniMoved.y = 0f;
+            playerMoved.y = 0f;
+            oniLast = oni.transform.position;
+            playerLast = transform.position;
+            Struggle.Travelled(Mathf.Min(oniMoved.magnitude, playerMoved.magnitude));
 
-                followerMoved = transform.position - before;
-                followerMoved.y = 0f;
+            // The feet scuff as the body is hauled: a jolt and a scrape at each stride of what the player really covered.
+            dragStepLeft -= playerMoved.magnitude;
+            if (dragStepLeft <= 0f)
+            {
+                dragStepLeft += DragStepMetres;
+                DragSteps++;
+                player.Controller.Jolt(0.45f, 0.22f, 3f);
+                GrayboxAudio.Instance?.PlayDragScrape(player.Id, PlayerCount());
+                Pad()?.Rumble(0.3f, 0.1f, 0.12f);
             }
-
-            Struggle.Travelled(Mathf.Min(leaderMoved.magnitude, followerMoved.magnitude));
         }
 
-        /// <summary>The drag ends in a throw: a hit, a stagger, no knockdown, no dropped item, and the oni is not stunned.</summary>
+        /// <summary>Stumbling steps of the current or last drag, for tests.</summary>
+        public int DragSteps { get; private set; }
+
+        /// <summary>
+        /// The drag ends in a throw: a hit, and the body really thrown (<see cref="FlingRules.ThrowSpeed"/>, away from the oni on top
+        /// of the drag's speed), landing on the floor and lying there (<see cref="FlingRules.DownSeconds"/>), rising (<see cref="FlingRules.RiseSeconds"/>), then unsteady
+        /// (the user's call, 2026-11-03). Still no dropped item, no injury, no knockdown judge, and the oni is not stunned.
+        /// </summary>
         private void Fling(PlayerRig player)
         {
+            OniController thrower = GrabbedBy;
             PlayerHealth health = player.Health;
-            // The throw costs the oni its footing: no touch at all (not even a graze) for a moment.
-            GrabbedBy.HoldOff(FlingRecoverSeconds);
+            // The throw costs the oni its footing: no touch at all (not even a graze) until the player has got up and had
+            // FlingRecoverSeconds on its feet (the same head start as before the body fell down; without it the oni standing by took
+            // the player again the moment it stood).
+            GrabbedBy.HoldOff(FlingRules.DownSeconds + FlingRules.RiseSeconds + FlingRecoverSeconds);
             DamageEvent blow = DamageEvent.FromContact(DamageTier.Hit, grabMomentum, "oni", GrabbedBy.DamageTuning);
             if (tutorialGrab)
             {
@@ -405,14 +547,37 @@ namespace HideNSeek
             GrayboxGame.Instance?.Stats.AddFling();
             LastFlung = true;
             bool alive = player.IsActive;
+            Vector3 away = thrower != null ? -FlatToward(thrower) : Vector3.zero;
             Clear();
             if (alive)
             {
                 grabImmuneUntil = Time.time + GrabImmuneSeconds;
-                player.Controller.Stagger(0.4f, 0.5f);
                 player.Controller.EmitNoise(0.5f);
-                // Thrown: the body loses its footing.
+                // Thrown: the arms push the body off through their reach; the engine carries it (walls and props take their share).
+                LastThrowSpeed = thrower != null ? FlingRules.ThrowSpeed(thrower.Body, player.Controller.Body) : 0f;
+                if (player.Controller.Rigid != null && away.sqrMagnitude > 1e-4f)
+                {
+                    player.Controller.Rigid.AddForce(away.normalized * LastThrowSpeed, ForceMode.VelocityChange);
+                    // Swung round by the throw, it goes down face first the way it flies (the fall clip falls forward; there is no
+                    // fall backwards and rise from the back yet), so the face lands away from the oni.
+                    player.Controller.FaceToward(away);
+                }
+
                 player.Controller.Jolt(1f, 1.0f, 9f);
+                if (GrayboxAudio.Instance != null)
+                {
+                    GrayboxAudio.Instance.PlayKnockdown(player.Id, PlayerCount());
+                }
+
+                Pad()?.Rumble(0.8f, 0.6f, 0.35f);
+                IsKnockedDown = true;
+                getUpAt = Time.time + FlingRules.DownSeconds;
+                landAt = Time.time + FlingRules.FallGroundSeconds / FlingRules.FallPlayback;
+                wobbleAfterGetUp = true;
+                thrownDown = true;
+                IsRising = false;
+                player.Controller.PostureState.Set(Posture.Slide);
+                player.Controller.GetComponent<PlayerCameraBob>()?.Daze(FlingRules.DownSeconds + FlingRules.RiseSeconds + FlungWobbleSeconds);
             }
         }
 
@@ -546,12 +711,54 @@ namespace HideNSeek
             player.Controller.PostureState.Set(Posture.Slide);
         }
 
+        /// <summary>
+        /// A heavy prop knocks the player flat: Tackle damage, down for <see cref="GetUpSeconds"/>. No oni is involved, so
+        /// nobody is stunned, no item is dropped, no injury is added and the knockdown judge does not run.
+        /// </summary>
+        public void KnockDownByImpact(DamageEvent blow, Vector3 direction)
+        {
+            PlayerRig player = Rig;
+            if (player == null || IsBusy || !player.IsActive)
+            {
+                return;
+            }
+
+            player.Health.Apply(blow);
+            if (!player.IsActive)
+            {
+                return;
+            }
+
+            if (GrayboxAudio.Instance != null)
+            {
+                GrayboxAudio.Instance.PlayKnockdown(player.Id, PlayerCount());
+            }
+
+            Pad()?.Rumble(0.9f, 0.5f, 0.4f);
+            player.Controller.Jolt(1f, 0.9f, 9f);
+            player.Grip.Release();
+            GrabbedBy = null;
+            Struggle = null;
+            IsKnockedDown = true;
+            getUpAt = Time.time + GetUpSeconds;
+            player.Controller.PostureState.Set(Posture.Slide);
+        }
+
         private void GetUp()
         {
             OniController oni = GrabbedBy;
+            bool wobble = wobbleAfterGetUp;
+            wobbleAfterGetUp = false;
             Clear();
             grabImmuneUntil = Time.time + GrabImmuneSeconds;
             Rig.Controller.PostureState.Set(Posture.Stand);
+            if (wobble)
+            {
+                // Up from a throw: the legs are unsteady for a while.
+                Rig.Controller.Stagger(FlungWobbleSeconds, FlungWobbleSpeed);
+                unsteadyUntil = Time.time + FlungWobbleSeconds;
+            }
+
             if (oni != null)
             {
                 oni.ApplyStun(GetUpStunSeconds);
@@ -606,7 +813,7 @@ namespace HideNSeek
         private float ClearDistance(Vector3 direction)
         {
             Vector3 origin = transform.position + Vector3.up * 1.0f;
-            int count = Physics.RaycastNonAlloc(origin, direction, behindHits, DropDistance, ~0, QueryTriggerInteraction.Ignore);
+            int count = Physics.RaycastNonAlloc(origin, direction, behindHits, DropDistance, GrayboxLayers.Queries, QueryTriggerInteraction.Ignore);
             float nearest = DropDistance + 0.3f;
             for (int i = 0; i < count; i++)
             {
@@ -622,29 +829,43 @@ namespace HideNSeek
         private const float DropDistance = 2.5f;
         private const float DropMinDistance = 2.0f;
 
-        private void Pull(OniController oni)
+        /// <summary>
+        /// The oni's hand on the player (D-061): a spring and damper between the two bodies that holds the player where the
+        /// hand grabbed, the force limited by the oni's grip strength. Equal and opposite on the oni. The player's legs (and
+        /// the oni's) push against it as they would against anything; when the legs win the player is pulled loose, which
+        /// the struggle rules (GrabStruggle) still judge separately.
+        /// </summary>
+        private void FixedUpdate()
         {
-            PullDirection = FlatToward(oni);
-            Vector3 toOni = oni.transform.position - transform.position;
-            toOni.y = 0f;
-            float gap = toOni.magnitude - HoldDistanceTo(oni);
-            if (Time.deltaTime <= 0f || Mathf.Abs(gap) < 1e-3f)
+            LastGripForce = 0f;
+            OniController oni = GrabbedBy;
+            PlayerController controller = Rig != null ? Rig.Controller : null;
+            if (!IsBusy || oni == null || !oni.isActiveAndEnabled || controller == null || oni.Rigid == null || controller.Rigid == null
+                || controller.Rigid.isKinematic || oni.Rigid.isKinematic)
             {
                 return;
             }
 
-            // Closer than the hold distance is pushed out the same way a far player is pulled in, so the oni's body is never in the view.
-            float step = gap > 0f
-                ? Mathf.Min(gap, PullSpeed * (1f - Struggle.Progress) * Time.deltaTime)
-                : -Mathf.Min(-gap, PullSpeed * Time.deltaTime);
-            CharacterController character = GetComponent<CharacterController>();
-            if (character != null && character.enabled)
-            {
-                character.Move(PullDirection * step);
-            }
+            Rigidbody playerBody = controller.Rigid;
+            Rigidbody oniBody = oni.Rigid;
+            Vector3 target = oniBody.position + holdOffset;
+            Vector3 error = target - playerBody.position;
+            error.y = 0f;
+            Vector3 relative = playerBody.linearVelocity - oniBody.linearVelocity;
+            relative.y = 0f;
+            Vector3 force = GripSpring.Force(error, relative, GripSpring.ReducedMass(oniBody.mass, playerBody.mass), GripSpring.Seconds,
+                PushRules.GripLimit(oni.Body.Strength));
+            playerBody.AddForce(force, ForceMode.Force);
+            oniBody.AddForce(-force, ForceMode.Force);
+            LastGripForce = force.magnitude;
         }
 
-        private float HoldDistanceTo(OniController oni) => GrabGeometry.HoldDistance(oni.Body, Rig.Controller.Body);
+        private float HoldDistanceTo(OniController oni, Vector3 awayFromOni)
+        {
+            // The way the player stands from the oni, in the oni's own frame: the armour box reaches further at its corners.
+            Vector3 local = oni.transform.InverseTransformDirection(awayFromOni);
+            return GrabGeometry.HoldDistance(oni.Body, Rig.Controller.Body, local.x, local.z);
+        }
 
         private const float LetGoDistance = 3.0f;
 
@@ -654,7 +875,6 @@ namespace HideNSeek
             d.y = 0f;
             return d.magnitude;
         }
-        private const float PullSpeed = 0.6f;
 
         private Vector3 FlatToward(OniController oni)
         {
@@ -673,7 +893,7 @@ namespace HideNSeek
 
             // Behind the oni is the side away from the player: cast from the oni toward its own back.
             Vector3 origin = new Vector3(oni.transform.position.x, transform.position.y + 1.0f, oni.transform.position.z);
-            int count = Physics.SphereCastNonAlloc(origin, 0.3f, -awayFromOni, behindHits, 0.6f, ~0, QueryTriggerInteraction.Ignore);
+            int count = Physics.SphereCastNonAlloc(origin, 0.3f, -awayFromOni, behindHits, 0.6f, GrayboxLayers.Queries, QueryTriggerInteraction.Ignore);
             for (int i = 0; i < count; i++)
             {
                 if (IsScenery(behindHits[i].collider))
@@ -689,7 +909,7 @@ namespace HideNSeek
         {
             Vector3 behind = -PullDirection;
             Vector3 origin = transform.position + Vector3.up * 1.0f;
-            int count = Physics.SphereCastNonAlloc(origin, 0.3f, behind, behindHits, 0.6f, ~0, QueryTriggerInteraction.Ignore);
+            int count = Physics.SphereCastNonAlloc(origin, 0.3f, behind, behindHits, 0.6f, GrayboxLayers.Queries, QueryTriggerInteraction.Ignore);
             for (int i = 0; i < count; i++)
             {
                 if (IsScenery(behindHits[i].collider))

@@ -19,8 +19,11 @@ namespace HideNSeek.EditorTools
         public const string MaterialP1Path = MaterialFolder + "/Mat_Survivor_P1.mat";
         public const string MaterialP2Path = MaterialFolder + "/Mat_Survivor_P2.mat";
 
-        public static readonly string[] LoopClips = { "Idle", "Walking", "Running", "FastRun", "CrouchedWalking", "CrouchIdle" };
-        public static readonly string[] OneShotClips = { "RunningSlide", "StumbleBackwards" };
+        public static readonly string[] LoopClips = { "Idle", "Walking", "Running", "FastRun", "CrouchedWalking", "CrouchIdle", "InjuredStumbleIdle", "InjuredWalk", "InjuredIdle", "PullHeavy" };
+        public static readonly string[] OneShotClips = { "RunningSlide", "StumbleBackwards", "Dying", "GettingUp", "GettingUp2", HideNSeek.Core.LiftRules.Clip };
+
+        /// <summary>One-shot clips played in place (their travel left to the physics).</summary>
+        public static readonly string[] InPlaceOneShots = { HideNSeek.Core.FlingRules.FallClip, HideNSeek.Core.FlingRules.RiseClip, HideNSeek.Core.LiftRules.Clip };
 
         /// <summary>Walking speeds (m/s) the locomotion blend tree puts each clip at; the crouch tree uses 0 and the first.</summary>
         public static readonly float[] LocomotionSpeeds = { 0f, 1.4f, 3.5f, 6f };
@@ -30,7 +33,7 @@ namespace HideNSeek.EditorTools
         /// <summary>The authored arm poses: one static take each in <c>ArmPoses.fbx</c> (named ArmPose_&lt;pose&gt;), baked into the ArmPoseSet asset.</summary>
         public const string ArmPosesPath = Folder + "/Animations/ArmPoses.fbx";
         public static readonly string[] PoseNames = { "flashlight", "push", "syringe", "canister", "bar", "penknife", "card", "aim", "push_far", "push_pulled", "aim_start", "aim_release",
-        "sprint_0", "sprint_1", "sprint_2", "sprint_3", "sprint_4", "sprint_5", "sprint_6", "sprint_7" };
+        "sprint_0", "sprint_1", "sprint_2", "sprint_3", "sprint_4", "sprint_5", "sprint_6", "sprint_7", "carry", "lean" };
         public const string PoseSetPath = "Assets/Resources/" + ArmPoseSet.ResourceName + ".asset";
 
         [MenuItem("Hide-N-Seek/Configure Survivor Assets")]
@@ -142,7 +145,9 @@ namespace HideNSeek.EditorTools
             // The one-shot clips (slide, stumble) keep it baked: the slide carries the head over a metre ahead of its root.
             clip.lockRootRotation = true;
             clip.lockRootHeightY = true;
-            clip.lockRootPositionXZ = !loop;
+            // The thrown body's fall and rise do not carry their travel either: the throw and the floor move the body (the physics), and
+            // baked, the fall laid the body a metre ahead of its capsule, with the eyes following the head out there.
+            clip.lockRootPositionXZ = !loop && System.Array.IndexOf(InPlaceOneShots, name) < 0;
             clip.keepOriginalOrientation = true;
             clip.keepOriginalPositionY = true;
             clip.keepOriginalPositionXZ = false;
@@ -388,6 +393,12 @@ namespace HideNSeek.EditorTools
             controller.AddParameter("Sliding", AnimatorControllerParameterType.Bool);
             controller.AddParameter("KnockedDown", AnimatorControllerParameterType.Trigger);
             controller.AddParameter("Held", AnimatorControllerParameterType.Bool);
+            controller.AddParameter("Flung", AnimatorControllerParameterType.Trigger);
+            controller.AddParameter("Rising", AnimatorControllerParameterType.Bool);
+            controller.AddParameter("Unsteady", AnimatorControllerParameterType.Bool);
+            controller.AddParameter("Dragging", AnimatorControllerParameterType.Bool);
+            controller.AddParameter("DragRate", AnimatorControllerParameterType.Float);
+            controller.AddParameter("PickUp", AnimatorControllerParameterType.Trigger);
 
             AnimatorStateMachine machine = controller.layers[0].stateMachine;
 
@@ -450,6 +461,78 @@ namespace HideNSeek.EditorTools
             getUp.hasExitTime = true;
             getUp.exitTime = 0.4f;
             getUp.duration = 0.25f;
+
+            // Thrown (D-067): the fall (face first, it then holds the last frame lying), the rise from lying face down, and the
+            // unsteady stand and walk after it. The fall and rise play faster than authored (FlingRules.FallPlayback / RisePlayback);
+            // the rules' timing is the same clips' marks at that pace, so the look and the busy time agree.
+            AnimatorState fall = machine.AddState("Fall");
+            fall.motion = LoadClip(HideNSeek.Core.FlingRules.FallClip);
+            fall.speed = HideNSeek.Core.FlingRules.FallPlayback;
+            AnimatorState rise = machine.AddState("Rise");
+            AnimationClip riseClip = LoadClip(HideNSeek.Core.FlingRules.RiseClip);
+            rise.motion = riseClip;
+            rise.speed = HideNSeek.Core.FlingRules.RisePlayback;
+            BlendTree unsteadyTree;
+            AnimatorState unsteady = controller.CreateBlendTreeInController("Unsteady", out unsteadyTree);
+            unsteadyTree.blendType = BlendTreeType.Simple1D;
+            unsteadyTree.blendParameter = "Speed";
+            unsteadyTree.useAutomaticThresholds = false;
+            unsteadyTree.AddChild(LoadClip("InjuredStumbleIdle"), 0f);
+            unsteadyTree.AddChild(LoadClip("InjuredWalk"), 1.36f);
+
+            AnimatorStateTransition intoFall = machine.AddAnyStateTransition(fall);
+            intoFall.hasExitTime = false;
+            intoFall.duration = 0.08f;
+            intoFall.canTransitionToSelf = false;
+            intoFall.AddCondition(AnimatorConditionMode.If, 0, "Flung");
+            AnimatorStateTransition fallToRise = fall.AddTransition(rise);
+            fallToRise.hasExitTime = false;
+            fallToRise.duration = 0.2f;
+            fallToRise.AddCondition(AnimatorConditionMode.If, 0, "Rising");
+            AnimatorStateTransition riseToUnsteady = rise.AddTransition(unsteady);
+            riseToUnsteady.hasExitTime = true;
+            riseToUnsteady.exitTime = riseClip != null ? HideNSeek.Core.FlingRules.RiseStandSeconds / riseClip.length : 0.66f;
+            riseToUnsteady.duration = 0.3f;
+            AnimatorStateTransition unsteadyToLocomotion = unsteady.AddTransition(locomotion);
+            unsteadyToLocomotion.hasExitTime = false;
+            unsteadyToLocomotion.duration = 0.4f;
+            unsteadyToLocomotion.AddCondition(AnimatorConditionMode.IfNot, 0, "Unsteady");
+
+            // Dragging a prop (the user's reference clip "Pull Heavy Object", 2026-11-03): bent over, walking back; its rate follows
+            // how fast the body really goes back (PlayerBodyView, DragRate = speed / the clip's own speed).
+            AnimatorState drag = machine.AddState("Drag");
+            AnimationClip pullClip = LoadClip("PullHeavy");
+            drag.motion = pullClip;
+            drag.speedParameterActive = true;
+            drag.speedParameter = "DragRate";
+            if (pullClip != null)
+            {
+                Debug.Log($"[SurvivorImport] PullHeavy: {pullClip.length:F3} s, average speed {pullClip.averageSpeed} (m/s, root)");
+            }
+
+            AnimatorStateTransition toDrag = locomotion.AddTransition(drag);
+            toDrag.hasExitTime = false;
+            toDrag.duration = 0.25f;
+            toDrag.AddCondition(AnimatorConditionMode.If, 0, "Dragging");
+            AnimatorStateTransition fromDrag = drag.AddTransition(locomotion);
+            fromDrag.hasExitTime = false;
+            fromDrag.duration = 0.25f;
+            fromDrag.AddCondition(AnimatorConditionMode.IfNot, 0, "Dragging");
+
+            // Picking a prop up off the floor (LiftRules): the squat and the rise, then back to walking once the body stands.
+            AnimatorState pick = machine.AddState("PickUp");
+            AnimationClip pickClip = LoadClip(HideNSeek.Core.LiftRules.Clip);
+            pick.motion = pickClip;
+            pick.speed = HideNSeek.Core.LiftRules.Playback;
+            AnimatorStateTransition intoPick = machine.AddAnyStateTransition(pick);
+            intoPick.hasExitTime = false;
+            intoPick.duration = 0.1f;
+            intoPick.canTransitionToSelf = false;
+            intoPick.AddCondition(AnimatorConditionMode.If, 0, "PickUp");
+            AnimatorStateTransition pickDone = pick.AddTransition(locomotion);
+            pickDone.hasExitTime = true;
+            pickDone.exitTime = pickClip != null ? HideNSeek.Core.LiftRules.StandSeconds * HideNSeek.Core.LiftRules.Playback / pickClip.length : 0.95f;
+            pickDone.duration = 0.15f;
 
             while (controller.layers.Length > 1)
             {

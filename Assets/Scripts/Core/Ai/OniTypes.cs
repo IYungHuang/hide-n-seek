@@ -102,6 +102,13 @@ namespace HideNSeek.Core
         /// <summary>False falls back to random patrol and search; used as the baseline when measuring the belief map.</summary>
         public bool UseBeliefMap = true;
 
+        /// <summary>
+        /// Seconds after it walks into a room during which a patrol pick leaves out the way back (a first step into the room it came
+        /// from), unless every way goes back (the user's recording, 2026-11-03: an oni that had just come through a door picked a goal
+        /// behind it and walked straight back through). Per kind, like the rest of the tuning.
+        /// </summary>
+        public float NoBacktrackSeconds = 3f;
+
         public int PatrolMinRooms = 2;
         public int PatrolMaxRooms = 6;
         public int SearchRadiusRooms = 2;

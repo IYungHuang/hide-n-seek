@@ -30,10 +30,7 @@ namespace HideNSeek.Tests
 
         private static void Teleport(PlayerController player, Vector3 position)
         {
-            CharacterController cc = player.GetComponent<CharacterController>();
-            cc.enabled = false;
-            player.transform.position = position;
-            cc.enabled = true;
+            player.MoveTo(position);
         }
 
         private static IEnumerator Seconds(float seconds)
@@ -148,7 +145,7 @@ namespace HideNSeek.Tests
         private ScriptedPlayerInput input;
 
         /// <summary>One player, one oni (the others off), the first-grab tutorial already spent, the player 1 m in front of the oni.</summary>
-        private IEnumerator Arena(bool spendTutorial = true)
+        private IEnumerator Arena(bool spendTutorial = true, bool keepOtherOnis = false)
         {
             yield return Load(1);
             game = GrayboxGame.Instance;
@@ -157,7 +154,14 @@ namespace HideNSeek.Tests
             oni = onis[0];
             for (int i = 1; i < onis.Length; i++)
             {
-                onis[i].enabled = false;
+                if (keepOtherOnis)
+                {
+                    onis[i].enabled = false;
+                }
+                else
+                {
+                    onis[i].gameObject.SetActive(false);
+                }
             }
 
             input = new ScriptedPlayerInput();
@@ -175,8 +179,10 @@ namespace HideNSeek.Tests
         private void Stand(PlayerRig who, float distance, float angle)
         {
             Vector3 dir = Quaternion.Euler(0f, angle, 0f) * oni.transform.forward;
-            Teleport(who.Controller, oni.transform.position + dir * distance + new Vector3(0f, -0.9f, 0f));
-            Vector3 toOni = oni.transform.position - who.transform.position;
+            // Measured from the physical bodies (the transforms are the interpolated look, up to a step behind, D-061).
+            Vector3 at = oni.PhysicalPosition + dir * distance + new Vector3(0f, -0.9f, 0f);
+            Teleport(who.Controller, at);
+            Vector3 toOni = oni.PhysicalPosition - at;
             toOni.y = 0f;
             who.transform.rotation = Quaternion.LookRotation(toOni.normalized);
             Physics.SyncTransforms();
@@ -206,7 +212,16 @@ namespace HideNSeek.Tests
             input.Current.MoveY = 1f;
             yield return Seconds(0.5f);
             Assert.IsTrue(rig.Grab.IsHolding);
-            Assert.Less(Vector3.Distance(where, rig.transform.position), 0.15f, "held, not walking");
+            // The legs push toward the oni (D-061) and the grip is a spring: the player closes in only until the spring pushes
+            // back as hard as the legs, F / k with k = reduced mass / GripSeconds^2, so the gap stays within that of the hold distance.
+            PlayerController player = rig.Controller;
+            float reduced = oni.Body.Mass * player.Body.Mass / (oni.Body.Mass + player.Body.Mass);
+            float stretch = player.Body.DriveForce / (reduced / (PlayerGrab.GripSeconds * PlayerGrab.GripSeconds));
+            float hold = GrabGeometry.HoldDistance(oni.Body, player.Body);
+            Vector3 apart = oni.Rigid.position - player.Rigid.position;
+            apart.y = 0f;
+            Assert.GreaterOrEqual(apart.magnitude, hold - stretch * 1.15f, "held, not walking: the legs only stretch the spring");
+            Assert.LessOrEqual(apart.magnitude, hold + 0.02f);
         }
 
         [UnityTest]
@@ -512,7 +527,7 @@ namespace HideNSeek.Tests
             oni = onis[0];
             for (int i = 1; i < onis.Length; i++)
             {
-                onis[i].enabled = false;
+                onis[i].gameObject.SetActive(false);
             }
 
             game.Run.MarkGrabbed();
@@ -535,7 +550,9 @@ namespace HideNSeek.Tests
             // A is out of the way; B stays where this oni's hands close (it may chase on) until it is taken. Farther than
             // the hold distance is only a graze.
             Teleport(a.Controller, a.transform.position + new Vector3(0f, 0f, 14f));
-            float hold = GrabGeometry.HoldDistance(oni.Body, b.Controller.Body);
+            // A few centimetres inside the hold distance: exactly on it, where the rigid oni has settled (D-061) decides
+            // between a grab and a graze.
+            float hold = GrabGeometry.HoldDistance(oni.Body, b.Controller.Body) - 0.05f;
             float until = Time.time + 6f;
             while (Time.time < until && !b.Grab.IsHolding)
             {
@@ -549,7 +566,7 @@ namespace HideNSeek.Tests
         [UnityTest]
         public IEnumerator ASecondOniCannotGrabABusyPlayer()
         {
-            yield return Arena();
+            yield return Arena(true, true);
             OniController[] onis = Object.FindObjectsOfType<OniController>();
             Assert.GreaterOrEqual(onis.Length, 2, "the maze spawns two onis");
             OniController other = onis[0] == oni ? onis[1] : onis[0];

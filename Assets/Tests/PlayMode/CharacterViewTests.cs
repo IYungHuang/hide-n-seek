@@ -48,7 +48,7 @@ namespace HideNSeek.Tests
             oni = onis[0];
             for (int i = 1; i < onis.Length; i++)
             {
-                onis[i].enabled = false;
+                onis[i].gameObject.SetActive(false);
             }
 
             game = GrayboxGame.Instance;
@@ -86,7 +86,7 @@ namespace HideNSeek.Tests
             player.Teleport(new Vector3(1000f, 0.1f, 1000f));
             yield return Frames(30);
             Assert.Greater(view.Count, 0, "the view is called every frame");
-            Assert.AreEqual(CharacterPoses.ForOni(oni.State, oni.Stamina.IsExhausted), view.Last.Mode);
+            Assert.AreEqual(CharacterPoses.ForOni(oni.State, oni.Endurance.IsSpent), view.Last.Mode);
             Assert.AreEqual(PoseMode.Patrol, view.Last.Mode);
             Assert.That(view.Last.Speed01, Is.InRange(0f, 1f));
 
@@ -105,7 +105,7 @@ namespace HideNSeek.Tests
             Assert.Greater(view.Last.Speed01, 0f, "it is running");
 
             // Out of wind mid-chase.
-            oni.Stamina.Tick(9f, true);
+            oni.Endurance.Tick(9f, Exertion.Chase);
             yield return Frames(2);
             Assert.AreEqual(PoseMode.Exhausted, view.Last.Mode);
 

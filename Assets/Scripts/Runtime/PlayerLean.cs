@@ -58,7 +58,7 @@ namespace HideNSeek
             }
 
             float free = distance;
-            int count = Physics.SphereCastNonAlloc(head, HeadRadius, direction, hits, distance + 0.05f, ~0, QueryTriggerInteraction.Ignore);
+            int count = Physics.SphereCastNonAlloc(head, HeadRadius, direction, hits, distance + 0.05f, GrayboxLayers.Queries, QueryTriggerInteraction.Ignore);
             for (int i = 0; i < count; i++)
             {
                 RaycastHit hit = hits[i];

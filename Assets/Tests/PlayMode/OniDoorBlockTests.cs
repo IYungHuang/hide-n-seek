@@ -28,7 +28,7 @@ namespace HideNSeek.Tests
             OniController oni = onis[0];
             for (int i = 1; i < onis.Length; i++)
             {
-                onis[i].enabled = false;
+                onis[i].gameObject.SetActive(false);
             }
 
             Door door = GrayboxGame.Instance.Map.Doors[0];
@@ -43,8 +43,12 @@ namespace HideNSeek.Tests
             oni.ResetOni();
             oni.transform.position = new Vector3(leaf.transform.position.x, 1f, leaf.transform.position.z);
             Physics.SyncTransforms();
-            yield return null;
-            yield return null;
+            // The engine pushes a body out of a solid leaf it overlaps at no more than its depenetration speed (10 m/s).
+            float until = Time.time + 0.3f;
+            while (Time.time < until)
+            {
+                yield return null;
+            }
 
             Vector3 flat = new Vector3(oni.transform.position.x, leaf.bounds.center.y, oni.transform.position.z);
             float distance = Vector3.Distance(leaf.ClosestPoint(flat), flat);

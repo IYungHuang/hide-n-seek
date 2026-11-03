@@ -1093,6 +1093,14 @@ namespace HideNSeek
                 return;
             }
 
+            if (rig.Observing)
+            {
+                // Development tool: one line, no crosshair, nothing about the player's own room or spikes.
+                OniObserver watcher = rig.Observer;
+                DrawPrompt(half, watcher.Label, "[" + OniObserver.KeyName + "] 下一隻 / 回到自己　滑鼠 轉向　滾輪 縮放", PromptKind.Notice);
+                return;
+            }
+
             if (pressure.IsOverstay)
             {
                 if (pressure.IsStandingOnSpikeFloor)
@@ -1138,6 +1146,37 @@ namespace HideNSeek
             if (grab.HasHint)
             {
                 DrawPrompt(half, grab.Hint, "", PromptKind.Notice);
+            }
+
+            DrawGripHint(rig, half);
+        }
+
+        /// <summary>One small line low in the view (one player): the grip button when a prop is within reach, then what the grip is doing.</summary>
+        private void DrawGripHint(PlayerRig rig, Rect half)
+        {
+            GrayboxGame game = GrayboxGame.Instance;
+            if (game == null || game.Players.Count != 1 || !rig.IsInPlay || (rig.Grab != null && rig.Grab.IsBusy) || rig.Grip == null)
+            {
+                return;
+            }
+
+            string key = rig.Controller.InputSource is KeyboardMouseInput ? "[右鍵/G]" : "[LT]";
+            switch (rig.Grip.Mode)
+            {
+                case Core.GripMode.Carry:
+                    DrawPrompt(half, key + " 搬起", "", PromptKind.Info);
+                    return;
+                case Core.GripMode.Push:
+                    DrawPrompt(half, key + " 推", "", PromptKind.Info);
+                    return;
+                case Core.GripMode.Drag:
+                    DrawPrompt(half, key + " 拖", "", PromptKind.Info);
+                    return;
+            }
+
+            if (rig.Grip.Candidate(out _) != null)
+            {
+                DrawPrompt(half, key + " 抓住", "", PromptKind.Info);
             }
         }
 

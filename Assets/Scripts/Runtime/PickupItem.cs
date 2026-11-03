@@ -39,7 +39,7 @@ namespace HideNSeek
                 visualRoot = null;
             }
 
-            // Ensure Kinematic Rigidbody exists so CharacterController reliably triggers PhysX events
+            // Ensure Kinematic Rigidbody exists so the trigger reliably sees PhysX events
             Rigidbody rb = GetComponent<Rigidbody>();
             if (rb == null)
             {
@@ -407,7 +407,7 @@ namespace HideNSeek
             }
 
             PlayerRig rig = other.GetComponentInParent<PlayerRig>();
-            if (rig == null || !rig.IsActive || rig.Inventory == null)
+            if (rig == null || !rig.IsInPlay || rig.Inventory == null)
             {
                 return;
             }

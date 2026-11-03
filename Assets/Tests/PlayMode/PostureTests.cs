@@ -71,7 +71,7 @@ namespace HideNSeek.Tests
         public IEnumerator CrouchToggleLowersAndRaisesBody()
         {
             yield return Setup();
-            CharacterController body = player.GetComponent<CharacterController>();
+            CapsuleCollider body = player.Capsule;
 
             yield return Crouch();
             Assert.AreEqual(1.1f, body.height, 0.02f);

@@ -188,5 +188,192 @@ namespace HideNSeek.Tests
             Assert.IsTrue(grid.NextWaypoint(-4f, 0f, 4f, 0f, true, out float wx2, out float wz2, 0f, 0f, 1.2f));
             Assert.Greater(Math.Abs(wz2), 0.1f, "diverts laterally away from Z=0 to route around avoid point");
         }
+
+        // ---- props the body can push (plan 3) ----
+
+        private static PropBox Crate(float x, float z, float halfX, float halfZ) =>
+            new PropBox(x, z, halfX, halfZ, 0f, 0.4f) { Mass = 15f, Friction = 0.5f };
+
+        /// <summary>The oni's patrol speed (m/s): how the grid turns seconds of shoving into metres of walking.</summary>
+        private const float OniWalk = 2.52f;
+
+        private static BodySpec OniDriving(float drive)
+        {
+            BodySpec body = BodySpec.Oni();
+            body.DriveForce = drive;
+            return body;
+        }
+
+        private static RoomNavGrid GridDriving(IReadOnlyList<PropBox> props, float drive) =>
+            new RoomNavGrid(0f, 0f, 4f, props, OniRadius, OniStand, OniCrouch, 0.25f, OniDriving(drive), OniWalk);
+
+        [Test]
+        public void ShoveTimeOfTheCrateForTheStandardOni()
+        {
+            BodySpec oni = OniDriving(525f);
+            PhysicalPropSpec crate = PropCatalog.For(PropKind.SmallCrate);
+            // The soles grip 0.8 * m * g, more than the 525 N drive, so the drive is the push.
+            float push = Math.Min(525f, 0.8f * oni.Mass * TipRules.Gravity);
+            float friction = crate.Friction * crate.Mass * TipRules.Gravity;
+            float acceleration = (push - friction) / (oni.Mass + crate.Mass);
+            float expected = (float)Math.Sqrt(2f * 0.6f / acceleration);
+            Assert.AreEqual(expected, PushRules.ShoveSeconds(oni, crate, 0.6f), 1e-4f);
+            Assert.Less(PushRules.ShoveSeconds(oni, crate, 0.6f), 1f, "a crate goes quickly");
+        }
+
+        [Test]
+        public void AnUnshiftablePropIsAWall()
+        {
+            // The array's static friction is 883 N: more than the oni's 525 N push.
+            Assert.IsTrue(float.IsPositiveInfinity(PushRules.ShoveSeconds(OniDriving(525f), PropCatalog.For(PropKind.GasCylinder), 1f)));
+            Assert.IsTrue(float.IsPositiveInfinity(PushRules.ShoveSeconds(OniDriving(525f), PropCatalog.For(PropKind.Crate), 1f)), "bolted down");
+            PropBox array = new PropBox(0f, 0f, 0.5f, 0.5f, 0f, 1.9f) { Mass = 200f, Friction = 0.45f };
+            RoomNavGrid grid = GridDriving(new List<PropBox> { array }, 525f);
+            Assert.IsFalse(grid.IsCostly(0f, 0f));
+            Assert.Less(grid.ClearanceAt(0f, 0f), 0.01f, "a wall");
+        }
+
+        [Test]
+        public void ACheapDetourBeatsShovingTheCylinder()
+        {
+            PropBox cylinder = new PropBox(0f, 0f, 0.115f, 0.115f, 0f, 1.45f) { Mass = 70f, Friction = 0.45f };
+            RoomNavGrid grid = GridDriving(new List<PropBox> { cylinder }, 525f);
+            Assert.IsTrue(grid.IsCostly(0f, 0f));
+            // Straight across costs the shove (0.23 m of width, a = (525 - 309) / 200 m/s2: 0.65 s, 1.6 m of walking at 2.52 m/s);
+            // round it adds about half a metre.
+            Assert.IsTrue(grid.NextWaypoint(-2f, 0f, 2f, 0f, true, out _, out float wz));
+            Assert.Greater(Math.Abs(wz), 0.1f, "the way round is used");
+        }
+
+        /// <summary>Walks waypoint to waypoint toward the goal; the furthest z it gets to.</summary>
+        private static float WalkNorth(RoomNavGrid grid, float fromZ, float toZ)
+        {
+            float x = 0f;
+            float z = fromZ;
+            for (int i = 0; i < 40; i++)
+            {
+                if (!grid.NextWaypoint(x, z, 0f, toZ, true, out float wx, out float wz))
+                {
+                    break;
+                }
+
+                x = wx;
+                z = wz;
+            }
+
+            return z;
+        }
+
+        [Test]
+        public void APushableBoxIsCostlyNotSolid()
+        {
+            List<PropBox> crate = new List<PropBox> { Crate(0f, 0f, 0.3f, 0.2f) };
+            RoomNavGrid strong = GridDriving(crate, 525f);
+            Assert.IsTrue(strong.IsCostly(0f, 0f));
+            Assert.AreEqual(float.MaxValue, strong.ClearanceAt(0f, 0f), "it does not wall the cell off");
+
+            // A free way round of nearly the same length: the body takes it.
+            Assert.IsTrue(strong.NextWaypoint(-2f, 0f, 2f, 0f, true, out _, out float wz));
+            Assert.Greater(Math.Abs(wz), 0.2f, "the way round is used");
+
+            // A body that cannot shift it sees a wall.
+            RoomNavGrid weak = GridDriving(crate, 50f);
+            Assert.IsFalse(weak.IsCostly(0f, 0f));
+            Assert.Less(weak.ClearanceAt(0f, 0f), 0.01f);
+        }
+
+        [Test]
+        public void TheOnlyWayThroughAPushableBoxIsTaken()
+        {
+            // A box right across the room, wall to wall.
+            List<PropBox> across = new List<PropBox> { Crate(0f, 0f, 5f, 0.2f) };
+            Assert.Greater(WalkNorth(GridDriving(across, 525f), -3f, 3f), 2.5f, "walks through it");
+            Assert.Less(WalkNorth(GridDriving(across, 50f), -3f, 3f), -0.5f, "stops short of a wall");
+        }
+
+        // A wall along z = 1 with a 1.2 m gap at x = 0 (two 3 m segments, 0.2 m thick); a pillar beside the gap keeps a grid.
+        private static List<WallBlock> WallWithGap() => new List<WallBlock>
+        {
+            new WallBlock(-2.1f, 1f, 1f, 0f, 1.5f, 0.1f),
+            new WallBlock(2.1f, 1f, 1f, 0f, 1.5f, 0.1f),
+        };
+
+        [Test]
+        public void AWallKeepsTheBodyItsHalfWidthAwayAndAGapNarrowerThanTheBodyIsClosed()
+        {
+            var props = Props(PropKind.Pillar, 5f, -5f);
+            var grid = new RoomNavGrid(0f, 0f, 8.5f, props, WallWithGap(), null, 0.45f, OniStand, OniCrouch);
+            Assert.IsTrue(grid.IsBlocked(-2f, 1.3f, true), "within the radius of the wall");
+            Assert.IsFalse(grid.IsBlocked(-2f, 2.2f, true), "further than the radius plus half the wall");
+            var wide = new RoomNavGrid(0f, 0f, 8.5f, props, WallWithGap(), null, 0.7f, OniStand, OniCrouch);
+            Assert.IsTrue(wide.IsBlocked(0f, 1f, true), "a 1.2 m gap is closed to a body 1.4 m wide");
+            Assert.IsFalse(wide.NextWaypoint(0f, -3f, 0f, 4f, true, out _, out _) && wide.StraightClear(0f, -3f, 0f, 4f),
+                "no way straight through the closed gap");
+        }
+
+        [Test]
+        public void ADoorLaneKeepsTheWayThroughOpenForABodyThatFitsOnlyCentred()
+        {
+            var props = Props(PropKind.Pillar, 5f, -5f);
+            var lane = new List<WallBlock> { new WallBlock(0f, 1f, 0f, 1f, 3f, 0.15f) };
+            var grid = new RoomNavGrid(0f, 0f, 8.5f, props, WallWithGap(), lane, 0.55f, OniStand, OniCrouch);
+            Assert.IsFalse(grid.IsBlocked(0.1f, 1f, true), "on the axis of the gap");
+            Assert.IsTrue(grid.IsBlocked(0.45f, 1f, true), "off the lane the wall still counts");
+            Assert.IsTrue(grid.StraightClear(0f, -1.5f, 0f, 3.5f), "the way through along the axis is clear");
+        }
+
+        [Test]
+        public void ABodyInAPocketTheGridShowsClosedIsToldThereIsNoWay()
+        {
+            // A ring of walls around the body with no gap.
+            var ring = new List<WallBlock>
+            {
+                new WallBlock(0f, 1.2f, 1f, 0f, 1.4f, 0.1f),
+                new WallBlock(0f, -1.2f, 1f, 0f, 1.4f, 0.1f),
+                new WallBlock(1.2f, 0f, 0f, 1f, 1.4f, 0.1f),
+                new WallBlock(-1.2f, 0f, 0f, 1f, 1.4f, 0.1f),
+            };
+            var grid = new RoomNavGrid(0f, 0f, 8.5f, Props(PropKind.Pillar, 5f, -5f), ring, null, 0.45f, OniStand, OniCrouch);
+            // It first walks to the corner of the pocket nearest the target, then is told there is no way.
+            float x = 0f, z = 0f;
+            bool routed = true;
+            for (int i = 0; i < 300 && routed; i++)
+            {
+                routed = grid.NextWaypoint(x, z, 5f, 5f, true, out float wx, out float wz);
+                float dx = wx - x, dz = wz - z, length = (float)Math.Sqrt(dx * dx + dz * dz);
+                if (length < 0.01f)
+                {
+                    break;
+                }
+
+                float step = Math.Min(0.1f, length);
+                x += dx / length * step;
+                z += dz / length * step;
+            }
+
+            Assert.IsFalse(routed, "no way out: the caller is told, not left standing");
+            Assert.Less(Math.Abs(x), 1.2f, "and it was still in the pocket");
+        }
+
+        [Test]
+        public void ALowBlockKeepsTheBodyOnlyAsFarAsTheCollidersThatReachIt()
+        {
+            // The Breaker: a 0.3 m block on the floor is under its lower-body block (from 0.35 m), so only its capsule (0.48) meets it;
+            // a wall meets the widest block (0.79). Cells are 0.25 m, so the two clearances are told apart a cell centre 0.575 m
+            // from the block's face (grid origin -8.5, centres at -8.375 + 0.25 k).
+            BodySpec breaker = BodySpec.ForArchetype(OniArchetype.Breaker);
+            float low3 = breaker.ClearanceRadius(0f, 0.3f);
+            float all = breaker.ClearanceRadius(0f, float.MaxValue);
+            Assert.Less(low3, 0.575f, "setup: the capsule alone is narrower than the gap");
+            Assert.Greater(all, 0.575f, "setup: the widest block is wider");
+            var low = new List<WallBlock> { new WallBlock(0f, 2f, 1f, 0f, 0.3f, 0.3f, 0f, 0.3f) };
+            var tall = new List<WallBlock> { new WallBlock(0f, 2f, 1f, 0f, 0.3f, 0.3f) };
+            var props = Props(PropKind.Pillar, 5f, -5f);
+            var lowGrid = new RoomNavGrid(0f, 0f, 8.5f, props, low, null, breaker.Radius, breaker.Height, breaker.CrouchHeight, 0.25f, breaker, 1f);
+            var tallGrid = new RoomNavGrid(0f, 0f, 8.5f, props, tall, null, breaker.Radius, breaker.Height, breaker.CrouchHeight, 0.25f, breaker, 1f);
+            float between = 1.125f;
+            Assert.IsFalse(lowGrid.IsBlocked(0f, between, true), "the low block keeps only the legs' width");
+            Assert.IsTrue(tallGrid.IsBlocked(0f, between, true), "a wall keeps the widest");
+        }
     }
 }

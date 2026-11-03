@@ -9,16 +9,6 @@ namespace HideNSeek.Tests
 {
     public class PeekTests
     {
-        private sealed class StubPusher : IDoorBody
-        {
-            public Vector3 Position { get; set; }
-            public Vector3 Velocity { get; set; }
-            public Vector3 Pressing => Velocity;
-            public float PushLoudness => 0.35f;
-            public float Radius => 0.3f;
-            public void TakeDoorImpulse(float newtonSeconds) { }
-        }
-
         private PlayerController player;
         private ScriptedPlayerInput input;
         private OniController oni;
@@ -37,7 +27,7 @@ namespace HideNSeek.Tests
             oni = onis[0];
             for (int i = 1; i < onis.Length; i++)
             {
-                onis[i].enabled = false;
+                onis[i].gameObject.SetActive(false);
             }
 
             oni.enabled = false;
@@ -80,10 +70,11 @@ namespace HideNSeek.Tests
 
             input.Current = new PlayerInputFrame { Peek = true };
             yield return Frames(60);
-            Assert.AreEqual(door.Definition.PeekAngle, Mathf.Abs(door.Angle), 1f);
+            Assert.AreEqual(door.HeldPeekAngle, Mathf.Abs(door.Angle), 1f);
 
+            // The closer is a critically damped spring hinge: down from the crack to under half a degree takes a derived time.
             input.Current = default;
-            yield return Frames(60);
+            yield return new WaitForSeconds(door.ClosingSeconds(door.Definition.PeekAngle, 0.5f) + 0.3f);
             Assert.IsTrue(door.Model.IsClosed);
         }
 
@@ -134,7 +125,7 @@ namespace HideNSeek.Tests
             Assert.IsFalse(oni.EvaluateSight(), "back turned");
 
             input.Current = default;
-            yield return Frames(60);
+            yield return new WaitForSeconds(door.ClosingSeconds(door.Definition.PeekAngle, 0.5f) + 0.3f);
             oni.transform.rotation = Quaternion.LookRotation(-door.Normal, Vector3.up);
             Assert.IsFalse(oni.EvaluateSight(), "released: the door is shut again");
         }
@@ -147,18 +138,26 @@ namespace HideNSeek.Tests
             input.Current = new PlayerInputFrame { Peek = true };
             yield return Frames(30);
 
-            StubPusher pusher = new StubPusher { Position = door.Midpoint + door.Normal * 0.6f, Velocity = -door.Normal * 3f };
-            door.Bodies.Add(pusher);
-            yield return Frames(30);
+            // Somebody else shoulders the door open from the far side: a real body, the oni, pushing with its legs.
+            oni.enabled = true;
+            oni.PatrolSpeed = 0f;
+            oni.InvestigateSpeed = 0f;
+            oni.ChaseSpeed = 0f;
+            oni.MoveTo(door.Midpoint + door.Normal * 2.5f);
+            oni.transform.rotation = Quaternion.LookRotation(-door.Normal, Vector3.up);
+            Physics.SyncTransforms();
+            oni.ScriptedPress = -door.Normal * 3f;
+            yield return new WaitForSeconds(1.5f);
             Assert.Greater(Mathf.Abs(door.Angle), 30f, "pushed wider than the crack");
 
-            pusher.Velocity = Vector3.zero;
-            pusher.Position = door.Midpoint + door.Normal * 6f;
-            yield return Frames(120);
-            Assert.AreEqual(door.Definition.PeekAngle, Mathf.Abs(door.Angle), 1.5f, "back to the held crack");
+            oni.ScriptedPress = Vector3.zero;
+            oni.MoveTo(door.Midpoint + door.Normal * 6f);
+            Physics.SyncTransforms();
+            yield return new WaitForSeconds(2f);
+            Assert.AreEqual(door.HeldPeekAngle, Mathf.Abs(door.Angle), 1.5f, "back to the held crack");
 
             input.Current = default;
-            yield return Frames(60);
+            yield return new WaitForSeconds(door.ClosingSeconds(door.Definition.PeekAngle, 0.5f) + 0.3f);
             Assert.IsTrue(door.Model.IsClosed, "and shut once the key is released");
         }
 

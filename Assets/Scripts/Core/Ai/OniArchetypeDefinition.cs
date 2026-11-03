@@ -26,6 +26,12 @@ namespace HideNSeek.Core
 
         /// <summary>Seconds between two bashes on a door.</summary>
         public float DoorBashCooldown = 1.35f;
+
+        /// <summary>
+        /// How this kind tires (a fresh one per oni): the breathing kinds have <see cref="OniStamina"/> with their numbers (all three still
+        /// the defaults); a kind that never tires gives <see cref="Tireless"/>, and null means the same.
+        /// </summary>
+        public Func<IEndurance> Endurance = () => new OniStamina(OniStaminaSpec.Default());
     }
 
     public static class OniArchetypeCatalog

@@ -13,6 +13,8 @@ namespace HideNSeek
         private const float WallHeight = 4f;
         private const float WallThickness = 0.5f;
         private const float DoorWidth = 1.8f;
+        /// <summary>Thickness of a door post along the wall. Its inner face is the clear opening's edge (D-061 draft: the opening between the posts is <see cref="DoorWidth"/>, the posts stand outside it).</summary>
+        private const float DoorPostWidth = 0.25f;
         private int oniCount = 2;
         private const int FirstBodyLayer = GrayboxLayers.FirstBody;
         private const float MapWallHeight = 0.4f;
@@ -198,6 +200,9 @@ namespace HideNSeek
         private Material oniEyeMaterial;
         private Material visionFanMaterial;
 
+        /// <summary>Test hook: build the maze from this seed instead of the clock (reproduces a run from its logged seed).</summary>
+        public static ulong? SeedOverride;
+
         private void Start()
         {
             Build();
@@ -206,7 +211,7 @@ namespace HideNSeek
         private void Build()
         {
             Application.targetFrameRate = 60;
-            runSeed = (ulong)System.DateTime.UtcNow.Ticks;
+            runSeed = SeedOverride ?? (ulong)System.DateTime.UtcNow.Ticks;
             Debug.Log("Run seed: " + runSeed);
             RenderSettings.ambientLight = new Color(0.22f, 0.24f, 0.3f);
             RenderSettings.fog = true;
@@ -282,8 +287,9 @@ namespace HideNSeek
             if (PropsEnabled)
             {
                 CreateProps();
-                CreateCoolingTowers();
+                // The spawn showcase first: the towers are placed around everything already standing (PlaceCoolingTower).
                 CreateSpawnGasCylinder();
+                CreateCoolingTowers();
             }
 
             GrayboxGame game = CreateGame();
@@ -1047,8 +1053,9 @@ namespace HideNSeek
             }
             else
             {
-                // Normal doorway with bunker doorway frame and door leaves
-                float gapHalf = DoorWidth * 0.5f;
+                // Normal doorway with bunker doorway frame and door leaves. The clear opening is DoorWidth between the post faces,
+                // so the wall stops at the posts' outer faces.
+                float gapHalf = DoorWidth * 0.5f + DoorPostWidth;
 
                 GameObject leftSeg = BuildHexWallSegment(a, midpoint - direction * gapHalf, normal);
                 if (leftSeg != null)
@@ -1115,7 +1122,8 @@ namespace HideNSeek
         private void BuildHexDoorFrame(Vector3 midpoint, Vector3 direction, Vector3 normal)
         {
             Quaternion rotation = Quaternion.LookRotation(normal, Vector3.up);
-            float gapHalf = DoorWidth * 0.5f;
+            // Post centres: the inner face is at DoorWidth / 2 from the midpoint, the outer face one post thickness further.
+            float gapHalf = DoorWidth * 0.5f + DoorPostWidth * 0.5f;
 
             if (BunkerDoorFrameModel != null)
             {
@@ -1132,17 +1140,19 @@ namespace HideNSeek
                     {
                         r.sharedMaterial = BunkerDoorFrameMaterial;
                     }
-                    if (r.GetComponent<Collider>() == null)
-                    {
-                        r.gameObject.AddComponent<MeshCollider>();
-                    }
+                }
+
+                // The frame mesh is for the eye only (D-061): the posts and the beam below are what stop bodies and rays.
+                foreach (Collider c in visualFrame.GetComponentsInChildren<Collider>(true))
+                {
+                    Destroy(c);
                 }
             }
 
             GameObject leftPost = CreateCube(
                 "DoorPost",
                 midpoint - direction * gapHalf + Vector3.up * (WallHeight * 0.5f),
-                new Vector3(0.25f, WallHeight, 0.75f),
+                new Vector3(DoorPostWidth, WallHeight, 0.75f),
                 doorMaterial,
                 mazeRoot
             );
@@ -1153,12 +1163,12 @@ namespace HideNSeek
                 Renderer r = leftPost.GetComponent<Renderer>();
                 if (r != null) r.enabled = false;
             }
-            CreateMapWall(midpoint - direction * gapHalf, new Vector3(0.25f, MapWallHeight, 0.75f), doorMaterial, rotation);
+            CreateMapWall(midpoint - direction * gapHalf, new Vector3(DoorPostWidth, MapWallHeight, 0.75f), doorMaterial, rotation);
 
             GameObject rightPost = CreateCube(
                 "DoorPost",
                 midpoint + direction * gapHalf + Vector3.up * (WallHeight * 0.5f),
-                new Vector3(0.25f, WallHeight, 0.75f),
+                new Vector3(DoorPostWidth, WallHeight, 0.75f),
                 doorMaterial,
                 mazeRoot
             );
@@ -1169,12 +1179,12 @@ namespace HideNSeek
                 Renderer r = rightPost.GetComponent<Renderer>();
                 if (r != null) r.enabled = false;
             }
-            CreateMapWall(midpoint + direction * gapHalf, new Vector3(0.25f, MapWallHeight, 0.75f), doorMaterial, rotation);
+            CreateMapWall(midpoint + direction * gapHalf, new Vector3(DoorPostWidth, MapWallHeight, 0.75f), doorMaterial, rotation);
 
             GameObject beam = CreateCube(
                 "DoorBeam",
                 midpoint + Vector3.up * (WallHeight - 0.15f),
-                new Vector3(DoorWidth + 0.5f, 0.3f, 0.75f),
+                new Vector3(DoorWidth + 2f * DoorPostWidth, 0.3f, 0.75f),
                 doorMaterial,
                 mazeRoot
             );
@@ -1265,17 +1275,18 @@ namespace HideNSeek
                 {
                     r.sharedMaterial = BunkerDoorFrameMaterial;
                 }
+            }
+
+            // The frame's own shape is what bodies stand and step on (D-061): a mesh collider (static, so it may be
+            // concave), so the hollow of the frame is floor and the bars are 0.33 m kerbs a stride steps onto. One box over
+            // the whole frame had people walk on air over the hollow.
+            foreach (Renderer r in fallen.GetComponentsInChildren<Renderer>(true))
+            {
                 if (r.GetComponent<Collider>() == null)
                 {
                     r.gameObject.AddComponent<MeshCollider>();
                 }
             }
-
-            // BoxCollider for player and oni: matches the scaled mesh thickness (0.336m)
-            // Top surface of collider and mesh is at Y ~ 0.33m (well above 0.25m floor spike threshold)
-            BoxCollider col = fallen.AddComponent<BoxCollider>();
-            col.center = new Vector3(0f, 2.0f, 0f);
-            col.size = new Vector3(3.6f, 4.0f, 0.8f);
         }
 
         private GrayboxGame CreateGame()
@@ -1347,8 +1358,6 @@ namespace HideNSeek
             GameObject player = new GameObject(index == 0 ? "Player" : "Player" + (index + 1));
             player.tag = "Player";
             player.transform.position = spawn;
-
-            player.AddComponent<CharacterController>();
 
             if (index == 0)
             {
@@ -1498,6 +1507,7 @@ namespace HideNSeek
                 controller.Setup(
                     game.Players, roomMap, startRoom, SeededRandom.Derive(runSeed, (ulong)i),
                     null, i);
+                controller.StaggerClock(i, count);
                 if (ArchetypesEnabled)
                 {
                     OniArchetype archetype = (i % 2 == 0) ? OniArchetype.Breaker : OniArchetype.Stalker;
@@ -1532,6 +1542,7 @@ namespace HideNSeek
                         visual.transform.localRotation = Quaternion.identity;
                         visual.transform.localScale = Vector3.one * look.Scale;
                         visual.AddComponent<StalkerOniCharacterView>().Setup(controller);
+                        BodyParts.Attach(visual, BodyParts.RadiiFor(look.Prefab));
                     }
                     else
                     {
@@ -1540,12 +1551,15 @@ namespace HideNSeek
                         visual.transform.localPosition = new Vector3(0f, -controller.Body.Height * 0.5f, 0f);
                         visual.transform.localRotation = Quaternion.identity;
                         visual.AddComponent<HeavyOniCharacterView>().Setup(controller);
+                        BodyParts.Attach(visual, BodyParts.RadiiFor(look.Prefab));
                     }
                     controller.RefreshViews();
                 }
 
                 oni.AddComponent<OniBreath>();
                 oni.AddComponent<OniFootsteps>();
+                // Shins and feet that meet movable props (the clips swing the feet outside the body's colliders).
+                oni.AddComponent<OniFeet>();
                 oni.AddComponent<OniVisionFan>().Setup(controller, visionFanMaterial);
                 foreach (Transform part in oni.GetComponentsInChildren<Transform>())
                 {
@@ -1562,7 +1576,7 @@ namespace HideNSeek
             }
         }
 
-        private readonly List<(Vector2Int Room, int Corner, float Yaw)> plannedCoolingTowers = new List<(Vector2Int, int, float)>();
+        private readonly List<(Vector2Int Room, int Corner, float Yaw, float Distance)> plannedCoolingTowers = new List<(Vector2Int, int, float, float)>();
 
         private void PlanCoolingTowers()
         {
@@ -1573,7 +1587,7 @@ namespace HideNSeek
             }
 
             // Spawn room tower straight ahead
-            plannedCoolingTowers.Add((SpawnCoord, CoolingTowerCorner, 180f));
+            plannedCoolingTowers.Add((SpawnCoord, CoolingTowerCorner, 180f, CoolingTowerDistance));
 
             // Seeded random cooling towers in other rooms as heavy industrial props
             IRandom random = SeededRandom.Derive(runSeed, 99UL);
@@ -1610,7 +1624,7 @@ namespace HideNSeek
                 candidates.RemoveAt(pick);
                 int corner = random.NextInt(6);
                 float yaw = corner * 60f + 180f;
-                plannedCoolingTowers.Add((coord, corner, yaw));
+                plannedCoolingTowers.Add((coord, corner, yaw, CoolingTowerDistance));
             }
         }
 
@@ -1647,6 +1661,16 @@ namespace HideNSeek
             {
                 Room room = rooms[new Vector2Int(prop.Room.Q, prop.Room.R)];
                 Vector3 position = room.Center + new Vector3(prop.OffsetX, 0f, prop.OffsetZ);
+                PhysicalPropSpec spec = PropCatalog.For(prop.Kind);
+                // Turned any way: its corner reaches the half diagonal.
+                float reach = Mathf.Sqrt(spec.HalfX * spec.HalfX + spec.HalfZ * spec.HalfZ);
+                if (!ClearOfFallenFrames(position, reach))
+                {
+                    // Beside a fallen door frame a prop leaves a body nowhere to land stepping off its bars (the user's recording,
+                    // 2026-11-03: a Breaker penned in the frame's hollow by a gas cylinder array): it is not set down.
+                    continue;
+                }
+
                 GrayboxProps.Spawn(prop.Kind, position, prop.AlongX, roomMap, propMaterial, GasCylinderArrayModel, RoboticArmModel).transform.SetParent(propRoot, true);
             }
         }
@@ -1662,11 +1686,15 @@ namespace HideNSeek
                 return;
             }
 
-            foreach (var towerInfo in plannedCoolingTowers)
+            foreach (var planned in plannedCoolingTowers)
             {
-                float angleRad = (30f + 60f * towerInfo.Corner) * Mathf.Deg2Rad;
-                Vector3 offset = new Vector3(Mathf.Cos(angleRad), 0f, Mathf.Sin(angleRad)) * CoolingTowerDistance;
-                Vector3 position = rooms[towerInfo.Room].Center + offset;
+                if (!PlaceCoolingTower(planned.Room, planned.Corner, planned.Yaw, out Vector3 position))
+                {
+                    Debug.LogWarning($"No place for the cooling tower in room {planned.Room} that leaves every door usable; left out.");
+                    continue;
+                }
+
+                var towerInfo = planned;
 
                 GameObject tower = Instantiate(CoolingTowerModel, position, Quaternion.Euler(0f, towerInfo.Yaw, 0f), mazeRoot);
                 tower.transform.localScale = new Vector3(2f, 2f, 2f); // Doubled in size as requested
@@ -1680,19 +1708,107 @@ namespace HideNSeek
                 BoxCollider collider = tower.AddComponent<BoxCollider>();
                 collider.center = new Vector3(0f, 2.6f * 0.5f, 0f);
                 collider.size = new Vector3(0.93f * 2f, 2.6f, 0.92f * 2f);
-                roomMap.AddProp(ToRoomId(towerInfo.Room),
-                    new PropBox(position.x, position.z, CoolingTowerHalfX, CoolingTowerHalfZ, 0f, CoolingTowerHeight));
+                // The tower stands turned by its corner (multiples of 60 degrees). The nav grid takes its collider as turned (a wall
+                // block, NavBlocks.WallsAround); the axis-aligned block registered here is the largest one inside the turned
+                // footprint, so it never claims floor the tower does not stand on (the unturned box missed the turned corners and a
+                // heavy oni was wedged there; its world bounds closed the way past the tower; the user's recording, 2026-11-02).
+                roomMap.AddProp(ToRoomId(towerInfo.Room), InscribedTowerBox(position, towerInfo.Yaw));
+                AnchoredProp.Attach(tower, PropCatalog.CoolingTower);
 
                 // The map camera does not draw tall walls; a knee-high copy shows the footprint from above.
                 GameObject low = CreateCube("MapProp",
                     new Vector3(position.x, position.y + MapWallHeight * 0.5f, position.z),
                     new Vector3(CoolingTowerHalfX * 2f, MapWallHeight, CoolingTowerHalfZ * 2f),
                     propMaterial, mazeRoot);
+                low.transform.rotation = Quaternion.Euler(0f, towerInfo.Yaw, 0f);
                 Destroy(low.GetComponent<Collider>());
                 low.layer = GrayboxLayers.MapWall;
             }
 
             Physics.SyncTransforms();
+        }
+
+        /// <summary>Metres a cooling tower keeps clear of the spawn point: a player standing there and a step to move off.</summary>
+        private const float TowerSpawnClearance = 1.0f;
+
+        private static readonly Collider[] towerOverlaps = new Collider[32];
+
+        /// <summary>
+        /// Where a cooling tower stands in <paramref name="coord"/> so that every door of the room stays usable by every oni (the user's
+        /// pick, 2026-11-02): toward its planned corner first, from <see cref="CoolingTowerDistance"/> in toward the room's middle 0.25 m
+        /// at a time, then toward the other corners the same way. A place counts when the widest oni can walk up to every door of the
+        /// room by the same rule its brain routes by (<see cref="NavBlocks.SideFits"/> on the room's grid with the tower in it), the tower
+        /// stands in no other prop, and in the spawn room it keeps <see cref="TowerSpawnClearance"/> off the spawn point. A tower toward
+        /// a corner stood in front of the doors beside it and the Breaker could not reach them (the user's recording). False when no
+        /// place counts: the tower is left out.
+        /// </summary>
+        private bool PlaceCoolingTower(Vector2Int coord, int plannedCorner, float yaw, out Vector3 position)
+        {
+            Room room = rooms[coord];
+            BodySpec widest = DoorwayClearance.WidestOni();
+            Quaternion turn = Quaternion.Euler(0f, yaw, 0f);
+            Vector3 axis = turn * Vector3.right;
+            var halfExtents = new Vector3(CoolingTowerHalfX, CoolingTowerHeight * 0.5f, CoolingTowerHalfZ);
+            List<WallBlock> walls = NavBlocks.WallsAround(room);
+            for (int c = 0; c < 6; c++)
+            {
+                int corner = (plannedCorner + c) % 6;
+                float angleRad = (30f + 60f * corner) * Mathf.Deg2Rad;
+                Vector3 toward = new Vector3(Mathf.Cos(angleRad), 0f, Mathf.Sin(angleRad));
+                for (float distance = CoolingTowerDistance; distance >= 1f - 1e-4f; distance -= 0.25f)
+                {
+                    position = room.Center + toward * distance;
+                    var footprint = new WallBlock(position.x, position.z, axis.x, axis.z, CoolingTowerHalfX, CoolingTowerHalfZ);
+                    if (coord == SpawnCoord && footprint.DistanceTo(room.Center.x, room.Center.z) < TowerSpawnClearance)
+                    {
+                        continue;
+                    }
+
+                    if (!ClearOfFallenFrames(position, Mathf.Sqrt(CoolingTowerHalfX * CoolingTowerHalfX + CoolingTowerHalfZ * CoolingTowerHalfZ)))
+                    {
+                        continue;
+                    }
+
+                    int hits = Physics.OverlapBoxNonAlloc(position + Vector3.up * halfExtents.y, halfExtents, towerOverlaps, turn, GrayboxLayers.Queries, QueryTriggerInteraction.Ignore);
+                    bool inProp = false;
+                    for (int h = 0; h < hits; h++)
+                    {
+                        inProp |= towerOverlaps[h].GetComponentInParent<PhysicalProp>() != null || towerOverlaps[h].GetComponentInParent<AnchoredProp>() != null
+                                  || towerOverlaps[h].name.StartsWith("Prop_");
+                    }
+
+                    if (inProp)
+                    {
+                        continue;
+                    }
+
+                    var props = new List<PropBox>(roomMap.PropsIn(ToRoomId(coord))) { InscribedTowerBox(position, yaw) };
+                    var withTower = new List<WallBlock>(walls) { footprint };
+                    RoomNavGrid grid = NavBlocks.Grid(roomMap, room, widest, 1f, props, withTower);
+                    bool fits = true;
+                    foreach (Room other in room.Neighbors)
+                    {
+                        fits &= NavBlocks.SideFits(roomMap, grid, room, other, widest, true);
+                    }
+
+                    if (fits)
+                    {
+                        return true;
+                    }
+                }
+            }
+
+            position = room.Center;
+            return false;
+        }
+
+        /// <summary>The largest axis-aligned block inside the tower's turned footprint (see <see cref="CreateCoolingTowers"/>).</summary>
+        private static PropBox InscribedTowerBox(Vector3 position, float yaw)
+        {
+            float turn = Mathf.Abs(Mathf.Repeat(yaw, 90f));
+            float fit = Mathf.Cos(turn * Mathf.Deg2Rad) + Mathf.Sin(turn * Mathf.Deg2Rad);
+            float half = Mathf.Min(CoolingTowerHalfX, CoolingTowerHalfZ) / fit;
+            return new PropBox(position.x, position.z, half, half, 0f, CoolingTowerHeight);
         }
 
         /// <summary>
@@ -1701,7 +1817,7 @@ namespace HideNSeek
         /// </summary>
         private void CreateSpawnGasCylinder()
         {
-            if (GasCylinderArrayModel == null)
+            if (GasCylinderArrayModel == null || PropPlanner.IsDeadEnd(layout, ToRoomId(SpawnCoord)))
             {
                 return;
             }
@@ -1709,38 +1825,51 @@ namespace HideNSeek
             float angleRad = (30f + 60f * SpawnGasCylinderCorner) * Mathf.Deg2Rad;
             Vector3 offset = new Vector3(Mathf.Cos(angleRad), 0f, Mathf.Sin(angleRad)) * (PropPlanner.DefaultSpotRadius + 0.35f);
             Vector3 position = rooms[SpawnCoord].Center + offset;
+            PhysicalPropSpec spec = PropCatalog.For(PropKind.GasCylinder);
+            if (!ClearOfFallenFrames(position, Mathf.Sqrt(spec.HalfX * spec.HalfX + spec.HalfZ * spec.HalfZ)))
+            {
+                return;
+            }
 
             // Turn valves and gauges towards the center of the spawn room
             float yaw = SpawnGasCylinderCorner * 60f + 30f + 180f;
-            GameObject prop = new GameObject("Prop_GasCylinder");
-            prop.transform.SetParent(mazeRoot, false);
-            prop.transform.position = position;
-            prop.transform.rotation = Quaternion.Euler(0f, yaw, 0f);
+            GrayboxProps.Spawn(PropKind.GasCylinder, position, false, yaw, roomMap, propMaterial, GasCylinderArrayModel, null)
+                .transform.SetParent(mazeRoot, true);
+        }
 
-            GameObject modelInstance = Instantiate(GasCylinderArrayModel, prop.transform);
-            modelInstance.transform.localPosition = Vector3.zero;
-            modelInstance.transform.localRotation = GasCylinderArrayModel.transform.localRotation;
-
-            foreach (Transform part in prop.GetComponentsInChildren<Transform>())
+        /// <summary>
+        /// Nothing <paramref name="reach"/> m round <paramref name="center"/> stands within the widest oni's clearance of a fallen door
+        /// frame: a body stepping off the frame's 0.33 m bars needs room for itself on the far side (<see cref="RigidCharacter.StepUp"/>),
+        /// or it is penned in the hollow.
+        /// </summary>
+        private bool ClearOfFallenFrames(Vector3 center, float reach)
+        {
+            if (mazeRoot == null)
             {
-                part.gameObject.layer = GrayboxLayers.TallWall;
+                return true;
             }
 
-            BoxCollider collider = prop.AddComponent<BoxCollider>();
-            collider.center = new Vector3(0f, PropShapes.GasCylinderHeight * 0.5f, 0f);
-            collider.size = new Vector3(PropShapes.GasCylinderHalfX * 2f, PropShapes.GasCylinderHeight, PropShapes.GasCylinderHalfZ * 2f);
+            float margin = DoorwayClearance.WidestOni().ClearanceRadius(0f, float.MaxValue) + 0.1f + reach;
+            foreach (Transform t in mazeRoot.GetComponentsInChildren<Transform>())
+            {
+                if (t.name != "FallenDoorFrame")
+                {
+                    continue;
+                }
 
-            roomMap.AddProp(ToRoomId(SpawnCoord),
-                new PropBox(position.x, position.z, PropShapes.GasCylinderHalfX, PropShapes.GasCylinderHalfZ, 0f, PropShapes.GasCylinderHeight));
+                Bounds frame = new Bounds(t.position, Vector3.zero);
+                foreach (Renderer r in t.GetComponentsInChildren<Renderer>())
+                {
+                    frame.Encapsulate(r.bounds);
+                }
 
-            GameObject low = CreateCube("MapProp",
-                new Vector3(position.x, position.y + MapWallHeight * 0.5f, position.z),
-                new Vector3(PropShapes.GasCylinderHalfX * 2f, MapWallHeight, PropShapes.GasCylinderHalfZ * 2f),
-                propMaterial, mazeRoot);
-            Destroy(low.GetComponent<Collider>());
-            low.layer = GrayboxLayers.MapWall;
+                if (Mathf.Abs(center.x - frame.center.x) < frame.extents.x + margin && Mathf.Abs(center.z - frame.center.z) < frame.extents.z + margin)
+                {
+                    return false;
+                }
+            }
 
-            Physics.SyncTransforms();
+            return true;
         }
 
         private static RoomId ToRoomId(Vector2Int coord) => new RoomId(coord.x, coord.y);
@@ -2189,8 +2318,9 @@ namespace HideNSeek
             if (PropsEnabled)
             {
                 CreateProps();
-                CreateCoolingTowers();
+                // The spawn showcase first: the towers are placed around everything already standing (PlaceCoolingTower).
                 CreateSpawnGasCylinder();
+                CreateCoolingTowers();
             }
 
             CreateExit();

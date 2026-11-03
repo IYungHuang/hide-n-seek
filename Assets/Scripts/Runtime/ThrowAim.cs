@@ -135,7 +135,7 @@ namespace HideNSeek
             Transform cam = Rig.Camera != null ? Rig.Camera.transform : transform;
             Vector3 velocity = CurrentVelocity(HeldSeconds);
             Vector3 position = cam.position + velocity.normalized * 0.4f;
-            int mask = ~((1 << GrayboxLayers.FirstViewmodel) | (1 << (GrayboxLayers.FirstViewmodel + 1)));
+            int mask = GrayboxLayers.Queries & ~((1 << GrayboxLayers.FirstViewmodel) | (1 << (GrayboxLayers.FirstViewmodel + 1)));
 
             arc.Clear();
             arcHit = false;

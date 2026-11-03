@@ -75,9 +75,23 @@ namespace HideNSeek.Tests
         }
 
         [Test]
-        public void HeaderHasTwentySixColumns()
+        public void HeaderHasTwentySevenColumns()
         {
-            Assert.AreEqual(26, FloorMetricsCsv.Header.Split(',').Length);
+            Assert.AreEqual(27, FloorMetricsCsv.Header.Split(',').Length);
+        }
+
+        [Test]
+        public void ObservedSecondsAreCountedApartFromPlaySeconds()
+        {
+            FloorStats stats = new FloorStats();
+            stats.Tick(10f);
+            stats.TickObserved(4.5f);
+            string[] header = FloorMetricsCsv.Header.Split(',');
+            string[] row = FloorMetricsCsv.Row(stats, Context()).Split(',');
+            Assert.AreEqual("10.0", row[System.Array.IndexOf(header, "seconds")]);
+            Assert.AreEqual("4.5", row[System.Array.IndexOf(header, "observed_seconds")]);
+            stats.Reset();
+            Assert.AreEqual(0f, stats.ObservedSeconds);
         }
 
         [Test]

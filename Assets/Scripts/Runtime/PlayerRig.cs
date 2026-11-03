@@ -6,7 +6,7 @@ namespace HideNSeek
     public enum PlayerView { FirstPerson, God, Spectate }
 
     /// <summary>One player's body, state and camera. Out and escaped players stop affecting the world.</summary>
-    public class PlayerRig : MonoBehaviour
+    public class PlayerRig : MonoBehaviour, IImpactReceiver
     {
         public int Id;
         public PlayerController Controller;
@@ -55,6 +55,9 @@ namespace HideNSeek
                 Flashlight = gameObject.AddComponent<TacticalFlashlight>();
                 Flashlight.Setup(this, Camera);
             }
+
+            // The observer listens for F3 in its own Update, so it has to exist before the first press (its camera is made on first use).
+            _ = Observer;
         }
 
         public PlayerView View { get; private set; }
@@ -62,10 +65,97 @@ namespace HideNSeek
         public PlayerStatus Status { get; private set; }
         public bool IsActive => Status == PlayerStatus.Alive;
 
-        private CharacterController character;
-        private PlayerRig spectating;
+        /// <summary>
+        /// Watching an oni through the observe camera (development tool, one player). The player is still in the round but out of play:
+        /// frozen, off the doors, no collider, not a target for any oni, no room pressure or damage (see <see cref="OniObserver"/>).
+        /// </summary>
+        public bool Observing { get; private set; }
 
-        private CharacterController Character => character != null ? character : (character = GetComponent<CharacterController>());
+        /// <summary>Alive and in the maze: what the onis, pickups, exits and doors react to. False while out, escaped or observing.</summary>
+        public bool IsInPlay => IsActive && !Observing;
+
+        private OniObserver observer;
+
+        /// <summary>The observe camera of this player (the component is added in Start; its camera is made on first use).</summary>
+        public OniObserver Observer => observer != null ? observer : (observer = GetComponent<OniObserver>() ?? gameObject.AddComponent<OniObserver>());
+
+        /// <summary>Takes the player out of play for the observe camera, or puts them back exactly where and how they were.</summary>
+        internal void SetObserving(bool on)
+        {
+            if (on == Observing || (on && !IsActive))
+            {
+                return;
+            }
+
+            Observing = on;
+            if (on)
+            {
+                ThrowAim.Cancel();
+                Grip.Release();
+                if (Peek != null)
+                {
+                    Peek.Tick(false);
+                }
+
+                Controller.Frozen = true;
+                Controller.SetBodyActive(false);
+                if (Map != null)
+                {
+                    Map.RemoveDoorBody(Controller);
+                }
+            }
+            else if (IsActive)
+            {
+                Controller.Frozen = false;
+                Controller.SetBodyActive(true);
+                if (Map != null)
+                {
+                    Map.AddDoorBody(Controller);
+                }
+            }
+        }
+
+        private static readonly ImpactTuning PropImpact = new ImpactTuning();
+        private static readonly DamageTuning PropDamage = new DamageTuning();
+
+        /// <summary>
+        /// A moving prop hits this player (momentum = its mass times its own speed toward them). Graze and Hit hurt and
+        /// stagger; a hard one knocks the player down. Ignored while held, down or out.
+        /// </summary>
+        public void TakeImpact(float momentum, Vector3 direction, string source)
+        {
+            if (!IsInPlay || (Grab != null && Grab.IsBusy))
+            {
+                return;
+            }
+
+            ImpactGrade grade = ImpactRules.Grade(momentum, PropImpact);
+            if (grade == ImpactGrade.None)
+            {
+                return;
+            }
+
+            DamageEvent blow = DamageEvent.FromContact(ImpactRules.TierFor(grade), momentum, source, PropDamage);
+            if (grade == ImpactGrade.Knockdown && Grab != null)
+            {
+                Grab.KnockDownByImpact(blow, direction);
+                return;
+            }
+
+            Health.Apply(blow);
+            if (!IsActive)
+            {
+                return;
+            }
+
+            Controller.Stagger(0.4f, 0.5f);
+            if (grade == ImpactGrade.Hit)
+            {
+                Controller.Jolt(0.8f, 0.6f);
+            }
+        }
+
+        private PlayerRig spectating;
 
         public void SetOut() => Retire(PlayerStatus.Out);
 
@@ -78,8 +168,14 @@ namespace HideNSeek
                 return;
             }
 
+            if (Observing)
+            {
+                Observer.Stop();
+            }
+
             Status = status;
             ThrowAim.Cancel();
+            Grip.Release();
             Grab?.Clear();
             if (Peek != null)
             {
@@ -89,7 +185,7 @@ namespace HideNSeek
             Pressure.ResetAll();
             Pressure.enabled = false;
             Controller.Frozen = true;
-            Character.enabled = false;
+            Controller.SetBodyActive(false);
             if (Body != null)
             {
                 Body.SetActive(false);
@@ -239,10 +335,16 @@ namespace HideNSeek
 
         public void ResetForRound()
         {
+            if (Observing)
+            {
+                Observer.Stop();
+            }
+
             Status = PlayerStatus.Alive;
             ThrowAim.Cancel();
+            Grip.Release();
             Controller.Frozen = false;
-            Character.enabled = true;
+            Controller.SetBodyActive(true);
             Pressure.enabled = true;
             Pressure.ResetAll();
             Grab?.Clear();
@@ -278,6 +380,10 @@ namespace HideNSeek
         }
 
         private ThrowAim throwAim;
+        private PropGrip grip;
+
+        /// <summary>The prop this player holds on to (push, drag or carry).</summary>
+        public PropGrip Grip => grip != null ? grip : (grip = GetComponent<PropGrip>() ?? gameObject.AddComponent<PropGrip>());
 
         public ThrowAim ThrowAim => throwAim != null ? throwAim : (throwAim = GetComponent<ThrowAim>() ?? gameObject.AddComponent<ThrowAim>());
 

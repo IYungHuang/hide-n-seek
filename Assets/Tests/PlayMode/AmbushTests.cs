@@ -15,6 +15,21 @@ namespace HideNSeek.Tests
         private GrayboxGame game;
         private RoomMap map;
 
+        /// <summary>
+        /// The world with no evidence at all for <paramref name="lone"/> oni: the player far outside the maze, and the other onis switched
+        /// off, because an ally's door is heard like any door (the user's pick, 2026-11-03) and would restart the clock.
+        /// </summary>
+        private IEnumerator LoneSetup()
+        {
+            yield return Setup();
+            for (int i = 1; i < onis.Length; i++)
+            {
+                onis[i].gameObject.SetActive(false);
+            }
+
+            onis = new[] { onis[0] };
+        }
+
         private IEnumerator Setup()
         {
             GrayboxBootstrap.SkipMenu = true;
@@ -69,13 +84,15 @@ namespace HideNSeek.Tests
         [Timeout(300000)]
         public IEnumerator AfterTwentyFourSecondsWithNoEvidenceOneOniStandsAtADoor()
         {
-            yield return Setup();
+            yield return LoneSetup();
             float begun = Time.time;
             yield return WaitForHold(60f);
 
             OniController holder = Holder();
             Assert.NotNull(holder, "an oni should have settled into an ambush");
-            Assert.GreaterOrEqual(Time.time - begun, 23f, "not before about 24 s of finding nothing");
+            // Each oni's clock starts at its share of the period (OniIntel.StaggeredStart), so the first ambush comes after the rest of it.
+            float after = holder.Intel.Tuning.AmbushAfterSeconds - holder.Intel.ClockStart;
+            Assert.GreaterOrEqual(Time.time - begun, after - 1f, "not before its own clock has run the 24 s of finding nothing");
 
             // Entering the room starts it; the oni may still have to walk to the spot beside the door.
             float walking = Time.time;
@@ -104,7 +121,7 @@ namespace HideNSeek.Tests
         [Timeout(300000)]
         public IEnumerator TheAmbushEndsAndTheOniGoesBackToSearching()
         {
-            yield return Setup();
+            yield return LoneSetup();
             yield return WaitForHold(60f);
             OniController holder = Holder();
             Assert.NotNull(holder);
@@ -132,7 +149,7 @@ namespace HideNSeek.Tests
         [Timeout(300000)]
         public IEnumerator AnAmbushIsBrokenWhenThePlayerAppearsInFrontOfTheOni()
         {
-            yield return Setup();
+            yield return LoneSetup();
             yield return WaitForHold(60f);
             OniController holder = Holder();
             Assert.NotNull(holder);
@@ -147,10 +164,21 @@ namespace HideNSeek.Tests
         }
 
         [UnityTest]
+        public IEnumerator TheOnisClocksAreSpreadOverTheAmbushPeriod()
+        {
+            yield return Setup();
+            Assert.AreEqual(2, onis.Length, "setup: two onis");
+            var starts = onis.Select(o => o.Intel.ClockStart).OrderBy(x => x).ToArray();
+            float period = onis[0].Intel.Tuning.AmbushAfterSeconds;
+            Assert.AreEqual(0f, starts[0], 1e-3f);
+            Assert.AreEqual(period * 0.5f, starts[1], 1e-3f, "half a period apart (the user's pick, 2026-11-03, 計時錯開)");
+        }
+
+        [UnityTest]
         [Timeout(300000)]
         public IEnumerator ResetRoundClearsBeliefHabitsAndAmbush()
         {
-            yield return Setup();
+            yield return LoneSetup();
             yield return WaitForHold(60f);
             Assert.NotNull(Holder());
 
@@ -167,7 +195,7 @@ namespace HideNSeek.Tests
             }
 
             Assert.AreEqual(0f, intel.Habits.Frequency(new RoomId(2, 2), new RoomId(2, 1)));
-            Assert.AreEqual(0f, intel.SecondsSinceEvidence, 0.05f);
+            Assert.AreEqual(intel.ClockStart, intel.SecondsSinceEvidence, 0.05f, "the clock is back at this oni's start");
             foreach (OniController oni in onis)
             {
                 Assert.AreNotEqual(OniState.Ambush, oni.State);
@@ -176,18 +204,39 @@ namespace HideNSeek.Tests
         }
 
         [UnityTest]
-        public IEnumerator OnisDoNotTreatEachOthersDoorPushesAsEvidenceOfThePlayer()
+        public IEnumerator AnOniHearsAnAllysDoorUnlessItSeesTheAllyPushIt()
         {
             yield return Setup();
             Assert.GreaterOrEqual(onis.Length, 2);
+            OniController listener = onis[0], ally = onis[1];
             System.Collections.Generic.List<DoorNoise> heard = new System.Collections.Generic.List<DoorNoise>();
+            Vector3 at = map.Get(new RoomId(1, 2)).Center;
+            at.y = 0f;
 
-            map.NoiseLog.Add(new RoomId(0, 0), new RoomId(1, 0), 1f, onis[1].transform.position, onis[0]);
-            map.NoiseLog.Collect(onis[1].transform.position, onis[1], heard);
-            Assert.AreEqual(0, heard.Count, "another oni's door is not the player");
+            void Place(OniController oni, Vector3 where, Vector3 facing)
+            {
+                oni.transform.rotation = Quaternion.LookRotation(facing);
+                oni.MoveTo(where + Vector3.up * (oni.CurrentHeight * 0.5f + 0.05f));
+                oni.Rigid.linearVelocity = Vector3.zero;
+            }
 
-            map.NoiseLog.Add(new RoomId(0, 0), new RoomId(1, 0), 1f, onis[1].transform.position, player);
-            map.NoiseLog.Collect(onis[1].transform.position, onis[1], heard);
+            // The ally 3 m straight ahead: the listener sees who pushed, so that door is not the player.
+            Place(listener, at, Vector3.forward);
+            Place(ally, at + Vector3.forward * 3f, Vector3.forward);
+            Physics.SyncTransforms();
+            map.NoiseLog.Add(new RoomId(1, 2), new RoomId(1, 3), 1f, ally.PhysicalPosition, ally);
+            map.NoiseLog.Collect(listener.PhysicalPosition, listener, heard, listener.RecognisesPusher);
+            Assert.AreEqual(0, heard.Count, "a door it sees the ally push is not the player");
+
+            // The same ally behind it: a door is heard being pushed, whoever pushed it.
+            Place(ally, at - Vector3.forward * 3f, Vector3.forward);
+            Physics.SyncTransforms();
+            map.NoiseLog.Collect(listener.PhysicalPosition, listener, heard, listener.RecognisesPusher);
+            Assert.AreEqual(1, heard.Count, "an ally's door it only hears is heard");
+
+            map.NoiseLog.Clear();
+            map.NoiseLog.Add(new RoomId(1, 2), new RoomId(1, 3), 1f, listener.PhysicalPosition, player);
+            map.NoiseLog.Collect(listener.PhysicalPosition, listener, heard, listener.RecognisesPusher);
             Assert.AreEqual(1, heard.Count, "the player's door still counts");
         }
     }

@@ -3,16 +3,14 @@ using UnityEngine;
 
 namespace HideNSeek
 {
-    [RequireComponent(typeof(CharacterController))]
     [RequireComponent(typeof(PlayerStamina))]
-    public class PlayerController : MonoBehaviour, IDoorBody, IPhysicalBody
+    public class PlayerController : MonoBehaviour, IPushSource, IDoorBody, IPhysicalBody
     {
         public float WalkSpeed = 2.8f;
         public float RunSpeed = 4.6f;
         public float SprintSpeed = 7.2f;
         public float CrouchSpeed = 1.4f;
         public float MouseSensitivity = 2f;
-        public float Gravity = -20f;
         public float JumpHeight = 0.9f;
         public float LandingNoiseSeconds = 0.45f;
         public SlideTuning Slide = new SlideTuning();
@@ -46,10 +44,10 @@ namespace HideNSeek
 
         /// <summary>The point others aim at to see this player: it drops with the body.</summary>
         public Vector3 SightPoint =>
-            transform.position + Vector3.up * (Body.SightTargetHeight * Body.Scale(CurrentHeight)) + (lean != null ? lean.HeadOffset : Vector3.zero);
+            PhysicalPosition + Vector3.up * (Body.SightTargetHeight * Body.Scale(CurrentHeight)) + (lean != null ? lean.HeadOffset : Vector3.zero);
 
         /// <summary>The point used to check whether a wall stands between someone and this player's body.</summary>
-        public Vector3 ChestPoint => transform.position + Vector3.up * (Body.ChestHeight * Body.Scale(CurrentHeight));
+        public Vector3 ChestPoint => PhysicalPosition + Vector3.up * (Body.ChestHeight * Body.Scale(CurrentHeight));
 
         public bool IsSprinting { get; private set; }
         public Gait CurrentGait { get; private set; }
@@ -75,7 +73,8 @@ namespace HideNSeek
                     return 1f;
                 }
 
-                if (controller != null && !controller.isGrounded)
+                // Off the ground after a jump, or falling faster than a step down: a drop no deeper than a step is quiet.
+                if (Rigid != null && !Rigid.isKinematic && !IsGrounded && (jumpedIntoAir || fallSpeed > StepDownSpeed))
                 {
                     return 0.65f;
                 }
@@ -163,19 +162,74 @@ namespace HideNSeek
             noiseUntil = Mathf.Max(noiseUntil, Time.time + seconds);
         }
 
-        public Vector3 Velocity { get; private set; }
+        /// <summary>Where the body really is this physics step; the transform is the interpolated look, up to one step behind.</summary>
+        public Vector3 PhysicalPosition => Rigid != null ? Rigid.position : transform.position;
 
-        /// <summary>The horizontal speed the body is carrying (y is 0); inertia changes it a little each frame.</summary>
+        /// <summary>The body's real velocity, as the physics engine has it.</summary>
+        public Vector3 Velocity => Rigid != null ? Rigid.linearVelocity : Vector3.zero;
+
+        /// <summary>The horizontal speed the body is carrying (y is 0); the legs, the floor and every contact change it.</summary>
         public Vector3 PlanarVelocity => new Vector3(planar.X, 0f, planar.Z);
 
-        Vector3 IDoorBody.Position => this != null ? transform.position : Vector3.zero;
+        /// <summary>The rigidbody (D-061): the body's mass, upright, moved by the legs' force and PhysX contacts.</summary>
+        public Rigidbody Rigid { get; private set; }
+
+        /// <summary>The solid capsule, sized to the body and the current posture; its bottom is at the feet.</summary>
+        public CapsuleCollider Capsule { get; private set; }
+
+        /// <summary>The arms: out in front at shoulder height while the player pushes toward a prop.</summary>
+        public PushHands Hands { get; private set; }
+
+        /// <summary>When a door last took this body's push (its rules' pusher); the body shows the push pose meanwhile. A look, no rule reads it.</summary>
+        public float LastDoorPushTime { get; set; } = -10f;
+
+        /// <summary>The hands are on something: the arms box is out against a prop, or a door is taking this body's push.</summary>
+        public bool IsPushingWithHands => (Hands != null && Hands.IsOut) || Time.time - LastDoorPushTime < 0.15f;
+
+        /// <summary>Every collider that is this body: what a turnstile, a carried prop or a door frame lets pass together.</summary>
+        public System.Collections.Generic.IEnumerable<Collider> BodyColliders
+        {
+            get
+            {
+                yield return Capsule;
+                if (Hands != null)
+                {
+                    yield return Hands.Collider;
+                }
+            }
+        }
+
+        /// <summary>Feet on something: a sphere (0.9 of the radius) cast <see cref="RigidCharacter.GroundProbe"/> down from the feet finds it.</summary>
+        public bool IsGrounded => Rigid != null && RigidCharacter.IsGrounded(transform, Rigid.position, Body.Radius);
+
+        /// <summary>The horizontal velocity, read from and written to the rigidbody (a direct write is an impulse the rules ask for: a stagger, a door).</summary>
+        private Planar planar
+        {
+            get
+            {
+                if (Rigid == null) return default;
+                Vector3 v = Rigid.linearVelocity;
+                return new Planar(v.x, v.z);
+            }
+            set
+            {
+                if (Rigid == null || Rigid.isKinematic) return;
+                Vector3 v = Rigid.linearVelocity;
+                Rigid.linearVelocity = new Vector3(value.X, v.y, value.Z);
+            }
+        }
+
+        Vector3 IDoorBody.Position => this != null ? PhysicalPosition : Vector3.zero;
         Vector3 IDoorBody.Velocity => this != null ? PlanarVelocity : Vector3.zero;
         Vector3 IDoorBody.Pressing => this != null ? pressing : Vector3.zero;
         float IDoorBody.PushLoudness => this != null && Body != null ? DoorImpact.Loudness(Body.Mass * planar.Length) : 0f;
         float IDoorBody.Radius => this != null && Body != null ? Body.Radius : 0.3f;
 
-        Vector3 IPhysicalBody.Position => this != null ? transform.position : Vector3.zero;
+        Vector3 IPhysicalBody.Position => this != null ? PhysicalPosition : Vector3.zero;
         float IPhysicalBody.Radius => this != null && Body != null ? Body.Radius : 0.3f;
+        Vector3 IPhysicalBody.ShoulderPoint => this != null && Body != null
+            ? transform.position + Vector3.up * (Body.ShoulderHeight * Body.Scale(CurrentHeight))
+            : Vector3.zero;
         IPhysicalProperties IPhysicalBody.Physical => Body;
 
         /// <summary>An active player who is not held or knocked down; out, escaped and held bodies are not targets.</summary>
@@ -184,7 +238,7 @@ namespace HideNSeek
             get
             {
                 PlayerRig owner = Rig;
-                return this != null && !Frozen && owner != null && owner.IsActive && (Grab == null || !Grab.IsBusy);
+                return this != null && !Frozen && owner != null && owner.IsInPlay && (Grab == null || !Grab.IsBusy);
             }
         }
 
@@ -195,10 +249,13 @@ namespace HideNSeek
                 return;
             }
 
-            planar = new Planar(planar.X + newtonSeconds.x / Body.Mass, planar.Z + newtonSeconds.z / Body.Mass);
+            if (Rigid != null && !Rigid.isKinematic)
+            {
+                Rigid.AddForce(new Vector3(newtonSeconds.x, 0f, newtonSeconds.z), ForceMode.Impulse);
+            }
         }
 
-        private PlayerRig Rig => rig != null ? rig : (rig = GetComponent<PlayerRig>());
+        public PlayerRig Rig => rig != null ? rig : (rig = GetComponent<PlayerRig>());
 
         private void OnEnable() => PhysicalBodies.Register(this);
 
@@ -215,22 +272,27 @@ namespace HideNSeek
             }
         }
 
-        private CharacterController controller;
         private PlayerStamina stamina;
         private PlayerPeek peek;
         private PlayerLean lean;
-        private Vector3 lastPosition;
         private GrayboxAudio audio;
         private float pitch;
-        private float verticalVelocity;
         private float lastLandingTime = -10f;
+
+        /// <summary>Fastest downward speed (m/s) since the feet left the ground.</summary>
+        private float fallSpeed;
+
+        /// <summary>In the air because of a jump (until the feet are down again).</summary>
+        private bool jumpedIntoAir;
+
+        /// <summary>The speed a body hits the floor at after dropping one step, sqrt(2 g MaxStep).</summary>
+        private static float StepDownSpeed => Mathf.Sqrt(2f * Mathf.Abs(Physics.gravity.y) * RigidCharacter.MaxStep);
         private float lastMoveTime = -10f;
         private bool wasGrounded = true;
         private ICharacterView[] views;
         private PlayerRig rig;
         private PlayerHealth health;
         private float lastYaw;
-        private Planar planar;
         private Vector3 pressing;
         private PostureState posture;
         private float lastSlideTime = -10f;
@@ -247,7 +309,10 @@ namespace HideNSeek
                 InputSource = new KeyboardMouseInput();
             }
 
-            controller = GetComponent<CharacterController>();
+            Rigid = RigidCharacter.AddBody(gameObject, Body);
+            Capsule = RigidCharacter.AddCapsule(gameObject, Body);
+            RigidCharacter.SizeCapsule(Capsule, Body.Height, 0f);
+            Hands = PushHands.Attach(gameObject, Body, () => pressing);
             stamina = GetComponent<PlayerStamina>();
             peek = GetComponent<PlayerPeek>();
             lean = GetComponent<PlayerLean>();
@@ -265,6 +330,23 @@ namespace HideNSeek
             wasGrounded = true;
         }
 
+        /// <summary>
+        /// The facing is written to the transform (the look, a turn toward a target). An interpolated rigidbody puts its own
+        /// rotation back on the transform in a frame without a physics step, which would undo that, so the rigidbody takes the
+        /// transform's facing at the end of every frame.
+        /// </summary>
+        private void LateUpdate()
+        {
+            RigidCharacter.TakeFacing(Rigid, transform);
+        }
+
+        /// <summary>What the legs do in the next physics step (set in Update, applied in FixedUpdate).</summary>
+        private enum LegMode { Free, Slide, Limp }
+
+        private LegMode legMode = LegMode.Free;
+        private Planar legWanted;
+        private float legEffort = 1f;
+
         private void Update()
         {
             if (Frozen || (GrayboxGame.Instance != null && !GrayboxGame.Instance.IsSimulationRunning))
@@ -273,10 +355,11 @@ namespace HideNSeek
                 IsSprinting = false;
                 CurrentGait = Gait.Idle;
                 StopSlide();
-                Velocity = Vector3.zero;
-                planar = default;
+                // Nobody is running: the legs brake to a stop (a paused game does not step the physics at all).
+                legMode = LegMode.Free;
+                legWanted = default;
+                legEffort = 1f;
                 pressing = Vector3.zero;
-                lastPosition = transform.position;
                 SendPose(0f);
                 return;
             }
@@ -290,7 +373,9 @@ namespace HideNSeek
             PlayerInputFrame frame = InputSource.Read();
             CurrentFrame = frame;
             HandleLook(frame);
-            if (Grab != null && Grab.IsBusy)
+            Grip?.Tick(frame);
+            // Held by an oni, or picking a prop up off the floor (the body squats and stands with it): the legs do not walk.
+            if ((Grab != null && Grab.IsBusy) || (Grip != null && Grip.IsLifting))
             {
                 HoldStill();
             }
@@ -318,13 +403,72 @@ namespace HideNSeek
             rig?.TickUseItem(frame.UseItem || Input.GetKeyDown(KeyCode.F), frame.UseItemHeld);
         }
 
+        /// <summary>
+        /// The legs push the body (D-061): the force that takes the velocity toward what the player wants, limited by the
+        /// drive, the brake and what the soles grip (<see cref="BodyMotion.LegForce"/>). Everything else — gravity, walls,
+        /// props, other characters — is the physics engine's.
+        /// </summary>
+        private void FixedUpdate()
+        {
+            if (Rigid == null || Rigid.isKinematic)
+            {
+                return;
+            }
+
+            float dt = Time.fixedDeltaTime;
+            Vector3 push = Vector3.zero;
+            if (legMode == LegMode.Slide)
+            {
+                // A slide has no drive and no steering: it only loses speed, at the slide's friction (SlideRules).
+                Planar now = planar;
+                Planar next = SlideRules.Step(now, dt, Slide);
+                push = new Vector3((next.X - now.X) * Body.Mass / dt, 0f, (next.Z - now.Z) * Body.Mass / dt);
+            }
+            else if (legMode == LegMode.Free)
+            {
+                Planar force = BodyMotion.LegForce(planar, legWanted, Body, legEffort, dt);
+                push = new Vector3(force.X, 0f, force.Z);
+            }
+
+            else if (legMode == LegMode.Limp && Grab != null && Grab.IsKnockedDown && IsGrounded)
+            {
+                // Lying on the floor (thrown or knocked down): no legs, only the floor's friction on the body (FlingRules).
+                Vector3 v = Rigid.linearVelocity;
+                v.y = 0f;
+                float speed = v.magnitude;
+                float friction = FlingRules.LyingFrictionForce(Body, speed, -Physics.gravity.y, dt);
+                if (speed > 1e-4f)
+                {
+                    push = -v / speed * friction;
+                }
+            }
+
+            if (legMode == LegMode.Free)
+            {
+                RigidCharacter.StepUp(Rigid, Capsule, transform, legWanted, push, dt);
+            }
+
+            Rigid.AddForce(push, ForceMode.Force);
+        }
+
+        private float pushForce;
+
+        /// <summary>Newtons the legs are pushing with this frame (the drive at the body's effort).</summary>
+        float IPushSource.PushForce => pushForce;
+
+        float IPushSource.HoldForce => Body.Strength.HoldForce;
+
+        private PropGrip grip;
+
+        private PropGrip Grip => grip != null ? grip : (grip = GetComponent<PropGrip>());
+
         private PlayerGrab grab;
 
         private PlayerGrab Grab => grab != null ? grab : (grab = GetComponent<PlayerGrab>());
 
         /// <summary>
-        /// Held by an oni or lying knocked down: no steering and no speed of its own (<see cref="PlayerGrab"/> pulls the
-        /// body), but the height still follows the posture and gravity still holds the feet down.
+        /// Held by an oni or lying knocked down: no steering of its own (<see cref="PlayerGrab"/> holds the body), but the
+        /// height still follows the posture. While the struggle lasts the legs push away with what the player steers.
         /// </summary>
         private void HoldStill()
         {
@@ -333,43 +477,50 @@ namespace HideNSeek
             IsSprinting = false;
             CurrentGait = Gait.Idle;
             StopSlide();
-            planar = default;
+            legMode = LegMode.Free;
+            legWanted = default;
+            legEffort = 1f;
             pressing = Vector3.zero;
+            if (Grab != null && Grab.IsKnockedDown)
+            {
+                // Down on the floor: the legs do nothing; the body slides to a stop on the floor's friction (FixedUpdate).
+                legMode = LegMode.Limp;
+            }
+            else if (Grip != null && Grip.StepIn(out Vector3 place, out float secondsLeft))
+            {
+                // Squatting to pick a prop up: the legs take the body the step to stand over it, arriving as the hands get there.
+                Vector3 to = place - PhysicalPosition;
+                to.y = 0f;
+                float speed = Mathf.Min(GaitTopSpeed(Gait.Walk), to.magnitude / Mathf.Max(secondsLeft, Time.deltaTime));
+                Vector3 wanted = to.sqrMagnitude > 1e-6f ? to.normalized * speed : Vector3.zero;
+                legWanted = new Planar(wanted.x, wanted.z);
+            }
+            else if (Grab != null && Grab.IsHolding)
+            {
+                // The struggle: the legs push away with what the player steers (at a run, or a sprint), on the body's effort
+                // when it was grabbed. Without a push the legs hang loose: the grip alone holds the body.
+                PlayerInputFrame frame = CurrentFrame;
+                Vector3 push = transform.right * frame.MoveX + transform.forward * frame.MoveY;
+                if (push.sqrMagnitude > 1f)
+                {
+                    push.Normalize();
+                }
+
+                if (push.sqrMagnitude > 0.0001f)
+                {
+                    Vector3 wanted = push * (frame.Sprint ? SprintSpeed : RunSpeed);
+                    legWanted = new Planar(wanted.x, wanted.z);
+                    legEffort = Grab.EffortAtGrab;
+                    pressing = wanted;
+                }
+                else
+                {
+                    legMode = LegMode.Limp;
+                }
+            }
+
             UpdatePosture();
-            if (controller.isGrounded && verticalVelocity < 0f)
-            {
-                verticalVelocity = -2f;
-            }
-
-            verticalVelocity += Gravity * Time.deltaTime;
-            controller.Move(Vector3.up * (verticalVelocity * Time.deltaTime));
-            wasGrounded = controller.isGrounded;
-            if (Time.deltaTime > 0f)
-            {
-                Velocity = (transform.position - lastPosition) / Time.deltaTime;
-            }
-
-            lastPosition = transform.position;
-        }
-
-        /// <summary>A wall or post that stopped the body also took the speed it was carrying into it.</summary>
-        private void KeepOnlyWhatMoved(Vector3 before)
-        {
-            if (Time.deltaTime <= 0f)
-            {
-                return;
-            }
-
-            Vector3 moved = (transform.position - before) / Time.deltaTime;
-            Planar actual = new Planar(moved.x, moved.z);
-            float carried = planar.Length;
-            if (actual.Length > carried && actual.Length > 0f)
-            {
-                float scale = carried / actual.Length;
-                actual = new Planar(actual.X * scale, actual.Z * scale);
-            }
-
-            planar = actual;
+            wasGrounded = IsGrounded;
         }
 
         /// <summary>Finds the views under this player again, e.g. after one was added or removed.</summary>
@@ -472,7 +623,7 @@ namespace HideNSeek
             if (frame.Crouch && !IsSliding)
             {
                 // Only feet on the ground can drop into a slide; a mid-air slide would also skip the landing.
-                if (Posture == Posture.Stand && controller.isGrounded && SlideRules.CanStart(planar.Length, CurrentGait, Slide) && pool.TrySpendSlide())
+                if (Posture == Posture.Stand && IsGrounded && SlideRules.CanStart(planar.Length, CurrentGait, Slide) && pool.TrySpendSlide())
                 {
                     StartSlide();
                 }
@@ -483,9 +634,10 @@ namespace HideNSeek
             }
 
             UpdatePosture();
+            bool grounded = IsGrounded;
             if (IsSliding)
             {
-                SlideMove(pool);
+                SlideMove(pool, grounded);
                 return;
             }
 
@@ -499,9 +651,16 @@ namespace HideNSeek
 
             pool.Tick(Time.deltaTime, CurrentGait, stamina.Modifiers);
 
-            if (frame.Jump && controller.isGrounded && pool.TrySpendJump())
+            float takeoff = Mathf.Sqrt(2f * Mathf.Abs(Physics.gravity.y) * JumpHeight);
+            if (frame.Jump && grounded && Rigid.linearVelocity.y < takeoff * 0.5f && pool.TrySpendJump())
             {
-                verticalVelocity = Mathf.Sqrt(2f * Mathf.Abs(Gravity) * JumpHeight);
+                // The legs push the body up to the speed that takes it JumpHeight up against gravity, sqrt(2 g h). It is a
+                // speed to reach, not an impulse to add: frames between two physics steps still see the body on the ground,
+                // and a second press there must not stack a second push (or spend a second jump). Written straight to the
+                // rigidbody, so the next frame already reads the body as leaving.
+                Vector3 v = Rigid.linearVelocity;
+                Rigid.linearVelocity = new Vector3(v.x, takeoff, v.z);
+                jumpedIntoAir = true;
                 if (audio != null)
                 {
                     audio.PlayJump();
@@ -519,26 +678,26 @@ namespace HideNSeek
 
             Vector3 wanted = (transform.right * input.x + transform.forward * input.z) * speed;
             pressing = wanted;
-            planar = BodyMotion.Step(
-                planar, new Planar(wanted.x, wanted.z), Body.Mass,
-                Effort.DriveForce(Body.DriveForce, effort), Body.BrakeForce, Time.deltaTime);
+            pushForce = Effort.DriveForce(Body.DriveForce, effort);
+            legMode = LegMode.Free;
+            legWanted = new Planar(wanted.x, wanted.z);
+            legEffort = effort;
 
-            Vector3 beforeMove = transform.position;
-            controller.Move(PlanarVelocity * Time.deltaTime);
-            KeepOnlyWhatMoved(beforeMove);
-            ResolveOniCollisions();
-
-            if (controller.isGrounded && verticalVelocity < 0f)
+            if (!grounded)
             {
-                verticalVelocity = -2f;
+                fallSpeed = Mathf.Max(fallSpeed, -Rigid.linearVelocity.y);
             }
 
-            verticalVelocity += Gravity * Time.deltaTime;
-            controller.Move(Vector3.up * (verticalVelocity * Time.deltaTime));
+            bool justLanded = !wasGrounded && grounded && Rigid.linearVelocity.y <= 0f;
+            float landedAt = fallSpeed;
+            if (grounded && Rigid.linearVelocity.y <= 0f)
+            {
+                fallSpeed = 0f;
+                jumpedIntoAir = false;
+            }
 
-            bool groundedAfterMove = controller.isGrounded;
-            bool justLanded = !wasGrounded && groundedAfterMove && verticalVelocity <= 0f;
-            if (justLanded)
+            // A drop no deeper than a step (RigidCharacter.MaxStep) is a step down, not a landing: only a faster fall bangs.
+            if (justLanded && landedAt > StepDownSpeed)
             {
                 lastLandingTime = Time.time;
                 if (audio != null)
@@ -546,19 +705,12 @@ namespace HideNSeek
                     audio.PlayLand();
                 }
             }
-            else if (groundedAfterMove && IsMoving && audio != null)
+            else if (grounded && IsMoving && audio != null)
             {
                 audio.PlayFootstep(IsSprinting);
             }
 
-            wasGrounded = groundedAfterMove;
-
-            if (Time.deltaTime > 0f)
-            {
-                Velocity = (transform.position - lastPosition) / Time.deltaTime;
-            }
-
-            lastPosition = transform.position;
+            wasGrounded = grounded;
         }
 
         private void StartSlide()
@@ -586,8 +738,8 @@ namespace HideNSeek
             PostureState.Set(Posture.Crouch);
         }
 
-        /// <summary>A slide only carries and loses the speed it started with: no drive, no steering. Walls still take it.</summary>
-        private void SlideMove(Stamina pool)
+        /// <summary>A slide only carries and loses the speed it started with: no drive, no steering. Walls and props still take it.</summary>
+        private void SlideMove(Stamina pool, bool grounded)
         {
             IsMoving = true;
             IsSprinting = false;
@@ -596,69 +748,75 @@ namespace HideNSeek
             // High-speed slide momentum freezes stamina recovery (prevents infinite slide-hop loop)
 
             slideElapsed += Time.deltaTime;
-            planar = SlideRules.Step(planar, Time.deltaTime, Slide);
+            legMode = LegMode.Slide;
             pressing = PlanarVelocity;
-            Vector3 beforeMove = transform.position;
-            controller.Move(PlanarVelocity * Time.deltaTime);
-            KeepOnlyWhatMoved(beforeMove);
-            ResolveOniCollisions();
             if (SlideRules.Ended(planar, slideElapsed, Slide))
             {
                 StopSlide();
+                legMode = LegMode.Free;
+                legWanted = default;
+                legEffort = 1f;
             }
 
-            if (controller.isGrounded && verticalVelocity < 0f)
-            {
-                verticalVelocity = -2f;
-            }
-
-            verticalVelocity += Gravity * Time.deltaTime;
-            controller.Move(Vector3.up * (verticalVelocity * Time.deltaTime));
-            wasGrounded = controller.isGrounded;
-
-            if (Time.deltaTime > 0f)
-            {
-                Velocity = (transform.position - lastPosition) / Time.deltaTime;
-            }
-
-            lastPosition = transform.position;
+            wasGrounded = grounded;
         }
 
-        /// <summary>Applies <see cref="Body"/> to the character controller and the camera.</summary>
+        /// <summary>Applies <see cref="Body"/> to the rigidbody, the capsule and the camera.</summary>
         public void ApplyBody()
         {
             posture = new PostureState(Body);
-            CharacterController character = GetComponent<CharacterController>();
-            character.radius = Body.Radius;
-            // Inertia starts from a crawl: a tired body's first frame moves under a millimetre, which the default
-            // minimum would throw away (and with it all the speed it had built up).
-            character.minMoveDistance = 0f;
-            ApplyHeight(character);
+            if (Rigid == null)
+            {
+                return;
+            }
+
+            Rigid.mass = Body.Mass;
+            Capsule.radius = Body.Radius;
+            Capsule.sharedMaterial = RigidCharacter.MaterialFor(Body);
+            ApplyHeight();
         }
 
         /// <summary>Moves the height toward the posture, held down by whatever is overhead, and resizes body and camera.</summary>
         private void UpdatePosture()
         {
             PostureState.Tick(Time.deltaTime, Headroom());
-            ApplyHeight(controller);
+            ApplyHeight();
         }
 
+        /// <summary>Half the thickness of a body lying on the floor (m; chest to back of a lying adult is about 0.25-0.3, a stated value).</summary>
+        public const float LyingRadius = 0.14f;
+
         /// <summary>Sizes the capsule and camera to the current height. The pivot is at the feet, so they stay planted.</summary>
-        private void ApplyHeight(CharacterController character)
+        private void ApplyHeight()
         {
             float height = CurrentHeight;
-            if (character != null && Mathf.Abs(character.height - height) > 0.0001f)
+            if (Capsule != null && Grab != null && Grab.IsLying)
             {
-                character.height = height;
-                character.center = new Vector3(0f, height * 0.5f, 0f);
-                character.stepOffset = Mathf.Min(0.3f, height * 0.15f);
+                // Lying flat (thrown down, D-067): the body's collider lies along it, a body's length and a lying body's thickness, so
+                // whoever walks into it meets the whole body, not a stub at its hips.
+                if (Capsule.direction != 2)
+                {
+                    Capsule.direction = 2;
+                    Capsule.radius = LyingRadius;
+                    Capsule.height = Body.Height;
+                    Capsule.center = new Vector3(0f, LyingRadius, 0f);
+                }
+            }
+            else if (Capsule != null && Capsule.direction != 1)
+            {
+                Capsule.direction = 1;
+                Capsule.radius = Body.Radius;
+                RigidCharacter.SizeCapsule(Capsule, height, 0f);
+            }
+            else if (Capsule != null && Mathf.Abs(Capsule.height - Mathf.Max(height, 2f * Capsule.radius)) > 0.0001f)
+            {
+                RigidCharacter.SizeCapsule(Capsule, height, 0f);
             }
 
             if (Cam != null)
             {
-                Vector3 local = Cam.transform.localPosition;
                 float sideways = lean != null ? lean.Sideways : 0f;
-                Cam.transform.localPosition = new Vector3(sideways, Body.CameraHeight * Body.Scale(height), local.z);
+                Cam.transform.localPosition = new Vector3(sideways, Body.CameraHeight * Body.Scale(height), Body.CameraAhead);
             }
         }
 
@@ -670,7 +828,7 @@ namespace HideNSeek
             Vector3 origin = transform.position + Vector3.up * start;
             float reach = Body.Height - start - radius;
             float free = Body.Height;
-            int count = Physics.SphereCastNonAlloc(origin, radius, Vector3.up, roofHits, Mathf.Max(0f, reach), ~0, QueryTriggerInteraction.Ignore);
+            int count = Physics.SphereCastNonAlloc(origin, radius, Vector3.up, roofHits, Mathf.Max(0f, reach), GrayboxLayers.Queries, QueryTriggerInteraction.Ignore);
             for (int i = 0; i < count; i++)
             {
                 RaycastHit hit = roofHits[i];
@@ -686,96 +844,138 @@ namespace HideNSeek
             return free;
         }
 
-        public void Teleport(Vector3 position)
+        /// <summary>Moves the body to <paramref name="position"/> and stops it; posture, look and everything else stay as they are.</summary>
+        public void MoveTo(Vector3 position)
         {
-            controller.enabled = false;
-            transform.position = position;
-            controller.enabled = true;
-            verticalVelocity = 0f;
-            planar = default;
-            lastMoveTime = -10f;
-            wasGrounded = true;
-            lastPosition = position;
-            Velocity = Vector3.zero;
-            pitch = 0f;
-            IsSliding = false;
-            lastSlideTime = -10f;
-            if (lean != null)
+            if (Rigid != null)
             {
-                lean.ResetLean();
+                if (!Rigid.isKinematic)
+                {
+                    Rigid.linearVelocity = Vector3.zero;
+                }
+
+                Rigid.position = position;
             }
 
-            PostureState.Snap(Posture.Stand);
-            ApplyHeight(controller);
+            transform.position = position;
+            Physics.SyncTransforms();
+        }
+
+        /// <summary>Puts the body at <paramref name="position"/>, standing, with no speed (a spawn, a reset).</summary>
+        /// <summary>
+        /// Turns the body to face <paramref name="direction"/> (flat) and levels the look: a body thrown away from an oni is swung
+        /// round and goes down face first the way it was thrown (D-067). The rigidbody takes the facing in LateUpdate.
+        /// </summary>
+        public void FaceToward(Vector3 direction)
+        {
+            direction.y = 0f;
+            if (direction.sqrMagnitude < 1e-6f)
+            {
+                return;
+            }
+
+            transform.rotation = Quaternion.LookRotation(direction.normalized, Vector3.up);
+            pitch = 0f;
             if (Cam != null)
             {
                 Cam.transform.localEulerAngles = Vector3.zero;
             }
         }
 
-        private void ResolveOniCollisions()
+        public void Teleport(Vector3 position)
         {
-            GrayboxGame game = GrayboxGame.Instance;
-            if (game == null)
+            if (Rigid != null)
+            {
+                if (!Rigid.isKinematic)
+                {
+                    Rigid.linearVelocity = Vector3.zero;
+                    Rigid.angularVelocity = Vector3.zero;
+                }
+
+                Rigid.position = position;
+            }
+
+            transform.position = position;
+            Physics.SyncTransforms();
+            lastMoveTime = -10f;
+            wasGrounded = true;
+            pitch = 0f;
+            IsSliding = false;
+            lastSlideTime = -10f;
+            legMode = LegMode.Free;
+            legWanted = default;
+            if (lean != null)
+            {
+                lean.ResetLean();
+            }
+
+            PostureState.Snap(Posture.Stand);
+            ApplyHeight();
+            if (Cam != null)
+            {
+                Cam.transform.localEulerAngles = Vector3.zero;
+            }
+        }
+
+        /// <summary>
+        /// Out or escaped bodies are not in the maze any more: no collider (nobody bumps into them), no gravity, no motion.
+        /// Back in play they are an ordinary rigidbody again.
+        /// </summary>
+        public void SetBodyActive(bool active)
+        {
+            if (Rigid == null)
             {
                 return;
             }
 
-            var onis = game.Onis;
-            if (onis != null && onis.Count > 0)
+            if (active)
             {
-                for (int i = 0; i < onis.Count; i++)
-                {
-                    OniController oni = onis[i];
-                    if (oni != null && oni.isActiveAndEnabled)
-                    {
-                        ResolveWithOni(oni);
-                    }
-                }
+                Capsule.enabled = true;
+                Rigid.isKinematic = false;
             }
-            else if (game.Oni != null && game.Oni.isActiveAndEnabled)
+            else
             {
-                ResolveWithOni(game.Oni);
+                Rigid.linearVelocity = Vector3.zero;
+                Capsule.enabled = false;
+                Rigid.isKinematic = true;
             }
         }
 
-        /// <summary>The oni this body last ran into, the speed it carried into it (before the contact cancelled it) and when.</summary>
+        /// <summary>The oni this body last ran into, how fast the two closed on each other (before the contact was solved) and when.</summary>
         public OniController LastOniImpact { get; private set; }
 
         public float LastOniImpactSpeed { get; private set; }
 
         public float LastOniImpactAt { get; private set; } = -999f;
 
-        private void ResolveWithOni(OniController oni)
+        /// <summary>A prop bolted down has no body of its own to report a hit; the character that ran into it does.</summary>
+        private void ReportAnchoredProp(Collision collision)
         {
-            if (IsSliding || Posture == Posture.Crouch)
+            IPhysicalProp prop = collision.collider.GetComponentInParent<IPhysicalProp>();
+            if (prop != null && prop.Spec.Anchored)
+            {
+                CharacterContacts.ReportProp(this, prop, collision.impulse.magnitude, collision.GetContact(0).point);
+            }
+        }
+
+        private void OnCollisionEnter(Collision collision)
+        {
+            ReportAnchoredProp(collision);
+            IPhysicalBody other = collision.collider.GetComponentInParent<IPhysicalBody>();
+            if (other == null || ReferenceEquals(other, this))
             {
                 return;
             }
 
-            Vector3 diff = transform.position - oni.transform.position;
-            diff.y = 0f;
-            float dist = diff.magnitude;
-            float minDist = Body.Radius + oni.Body.Radius; // 0.35 + 0.45 = 0.80m
-            if (dist < minDist)
+            CharacterContacts.Report(this, other, collision.impulse.magnitude);
+            OniController oni = other as OniController;
+            if (oni != null)
             {
-                Vector3 pushDir = dist > 0.001f ? (diff / dist) : transform.forward;
-                float overlap = minDist - dist;
-                controller.Move(pushDir * overlap);
-
-                // Momentum moving directly into the oni. Two bodies in play have already traded it in CharacterContacts; only an
-                // oni that holds someone (not a contact target) still stops this body dead here.
-                float dot = planar.X * -pushDir.x + planar.Z * -pushDir.z;
-                if (dot > 0f)
-                {
-                    LastOniImpact = oni;
-                    LastOniImpactSpeed = dot;
-                    LastOniImpactAt = Time.time;
-                    if (!(TakesContacts && oni.TakesContacts))
-                    {
-                        planar = new Planar(planar.X + pushDir.x * dot, planar.Z + pushDir.z * dot);
-                    }
-                }
+                Vector3 normal = collision.GetContact(0).normal;
+                normal.y = 0f;
+                LastOniImpact = oni;
+                LastOniImpactSpeed = normal.sqrMagnitude > 1e-6f ? Mathf.Abs(Vector3.Dot(collision.relativeVelocity, normal.normalized)) : 0f;
+                LastOniImpactAt = Time.time;
             }
         }
     }

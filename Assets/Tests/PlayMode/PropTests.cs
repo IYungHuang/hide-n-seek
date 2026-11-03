@@ -54,7 +54,7 @@ namespace HideNSeek.Tests
             yield return Load();
 
             int colliders = 0;
-            foreach (BoxCollider box in Object.FindObjectsOfType<BoxCollider>())
+            foreach (Collider box in Object.FindObjectsOfType<Collider>())
             {
                 if (box.name.StartsWith("Prop_"))
                 {
@@ -75,7 +75,7 @@ namespace HideNSeek.Tests
 
             BoxCollider tower = GameObject.Find("Prop_CoolingTower").GetComponent<BoxCollider>();
             Bounds towerBounds = tower.bounds;
-            foreach (BoxCollider box in Object.FindObjectsOfType<BoxCollider>())
+            foreach (Collider box in Object.FindObjectsOfType<Collider>())
             {
                 if (box != tower && box.name.StartsWith("Prop_"))
                 {
@@ -126,8 +126,13 @@ namespace HideNSeek.Tests
             GameObject crate = GrayboxProps.Spawn(PropKind.Crate, spot, false, map, null);
             oni.transform.position = spot + new Vector3(0.7f, oni.Body.Height * 0.5f, 0f);
             Physics.SyncTransforms();
-            yield return null;
-            yield return null;
+            // The engine pushes a body out of a prop it overlaps at no more than its depenetration speed (10 m/s).
+            float until = Time.time + 0.3f;
+            while (Time.time < until)
+            {
+                yield return null;
+            }
+
             Physics.SyncTransforms();
 
             Collider block = crate.GetComponentInChildren<BoxCollider>();

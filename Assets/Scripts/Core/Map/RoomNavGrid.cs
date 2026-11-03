@@ -7,7 +7,10 @@ namespace HideNSeek.Core
     /// Where one body can go inside one room, around its props. Each cell knows the clearance overhead: a solid block
     /// leaves none, a roof leaves the gap under it. A cell is blocked when the body cannot fit even crouched, and needs
     /// a crouch when it cannot stand. Blocks are inflated by the body's radius, so a body that is too wide for a gap
-    /// finds it closed. Points outside the grid count as free (walls and doors are handled elsewhere).
+    /// finds it closed (a body with chest armour or shoulder plates is as wide as the widest collider block a prop meets, standing where there is headroom and crouched where a low ceiling forces the crouch, <see cref="BodySpec.ClearanceRadius"/>). Points outside the grid count as free (walls and doors are handled elsewhere). A movable prop the
+    /// body is strong enough to shift (<see cref="PushRules.ShoveSeconds"/> finite) is not a wall but a costly cell: shoving
+    /// it along its own width takes that many seconds, which the route pays at the body's walking speed, so it goes round
+    /// when the detour costs less time and through when it does not. A prop it cannot shift is a wall.
     /// </summary>
     public sealed class RoomNavGrid
     {
@@ -24,6 +27,15 @@ namespace HideNSeek.Core
         private readonly float standHeight;
         private readonly float crouchHeight;
         private readonly float[] clearance;
+        private readonly bool[] costly;
+
+        // The prop standing in a costly cell: what shoving it takes.
+        private readonly float[] propMass;
+        private readonly float[] propFriction;
+        private readonly float[] propHalfX;
+        private readonly float[] propHalfZ;
+        private readonly BodySpec body;
+        private readonly float walkSpeed;
 
         // A* scratch, reused between searches.
         private readonly float[] cost;
@@ -34,8 +46,25 @@ namespace HideNSeek.Core
 
         public RoomNavGrid(
             float centerX, float centerZ, float halfExtent, IReadOnlyList<PropBox> props,
-            float bodyRadius, float standHeight, float crouchHeight, float cellSize = 0.25f)
+            float bodyRadius, float standHeight, float crouchHeight, float cellSize = 0.25f, BodySpec body = null, float walkSpeed = 0f)
+            : this(centerX, centerZ, halfExtent, props, null, null, bodyRadius, standHeight, crouchHeight, cellSize, body, walkSpeed)
         {
+        }
+
+        /// <summary>
+        /// As above, with the room's <paramref name="walls"/> (walls and door posts) kept a body's widest half width away, except inside
+        /// the <paramref name="lanes"/>: each a strip along a door's axis (a <see cref="WallBlock"/> whose long side is the axis) where
+        /// a body centred on the axis fits between the posts. The lanes are kept open because the free width a heavy body has there
+        /// (the opening less twice its half width, 0.22 m for the Breaker) can fall between cell centres; props still block them.
+        /// Without the walls the grid planned through the gap between a prop and a wall that the body did not fit, and a heavy oni
+        /// stood wedged there (the user's recording, 2026-11-02).
+        /// </summary>
+        public RoomNavGrid(
+            float centerX, float centerZ, float halfExtent, IReadOnlyList<PropBox> props, IReadOnlyList<WallBlock> walls, IReadOnlyList<WallBlock> lanes,
+            float bodyRadius, float standHeight, float crouchHeight, float cellSize = 0.25f, BodySpec body = null, float walkSpeed = 0f)
+        {
+            this.body = body;
+            this.walkSpeed = walkSpeed;
             cell = cellSize;
             size = Math.Max(1, (int)Math.Ceiling(halfExtent * 2f / cellSize));
             originX = centerX - size * cellSize * 0.5f;
@@ -45,6 +74,11 @@ namespace HideNSeek.Core
 
             int count = size * size;
             clearance = new float[count];
+            costly = new bool[count];
+            propMass = new float[count];
+            propFriction = new float[count];
+            propHalfX = new float[count];
+            propHalfZ = new float[count];
             cost = new float[count];
             parent = new int[count];
             closed = new bool[count];
@@ -53,28 +87,241 @@ namespace HideNSeek.Core
                 clearance[i] = float.MaxValue;
             }
 
-            foreach (PropBox box in props)
+            // A block is as wide to this body as the widest collider it meets (BodySpec.ClearanceRadius), in the posture the body has
+            // at the cell: standing wherever it has headroom, crouched only where a low ceiling forces the crouch. The posture comes
+            // from the clearance, which the blocks' widths in turn set, so the grid is laid again until no cell changes (a
+            // crouched body only ever meets more, so the clearance only shrinks and this ends).
+            bool[] crouched = new bool[count];
+            for (int pass = 0; pass < count + 1; pass++)
             {
-                float overhead = box.Bottom <= SolidBelow ? 0f : box.Bottom;
-                int minX = Math.Max(0, (int)Math.Floor((box.CenterX - box.HalfX - bodyRadius - originX) / cell));
-                int maxX = Math.Min(size - 1, (int)Math.Floor((box.CenterX + box.HalfX + bodyRadius - originX) / cell));
-                int minZ = Math.Max(0, (int)Math.Floor((box.CenterZ - box.HalfZ - bodyRadius - originZ) / cell));
-                int maxZ = Math.Min(size - 1, (int)Math.Floor((box.CenterZ + box.HalfZ + bodyRadius - originZ) / cell));
-                for (int z = minZ; z <= maxZ; z++)
+                for (int i = 0; i < count; i++)
                 {
-                    for (int x = minX; x <= maxX; x++)
+                    clearance[i] = float.MaxValue;
+                    costly[i] = false;
+                }
+
+                foreach (PropBox box in props)
+                {
+                    PlaceBox(box, bodyRadius, crouched);
+                }
+
+                if (walls != null)
+                {
+                    PlaceWalls(walls, lanes, bodyRadius);
+                }
+
+                bool changed = false;
+                for (int i = 0; i < count; i++)
+                {
+                    bool forced = clearance[i] < standHeight;
+                    if (forced != crouched[i])
                     {
-                        float cx = CenterX(x);
-                        float cz = CenterZ(z);
-                        if (Math.Abs(cx - box.CenterX) <= box.HalfX + bodyRadius &&
-                            Math.Abs(cz - box.CenterZ) <= box.HalfZ + bodyRadius)
+                        crouched[i] = forced;
+                        changed = true;
+                    }
+                }
+
+                if (!changed)
+                {
+                    break;
+                }
+            }
+        }
+
+        private void PlaceWalls(IReadOnlyList<WallBlock> walls, IReadOnlyList<WallBlock> lanes, float bodyRadius)
+        {
+            // Each block keeps the body as far as the widest of its colliders that reach the block's heights (a wall: all of them).
+            var inflates = new float[walls.Count];
+            for (int w = 0; w < walls.Count; w++)
+            {
+                inflates[w] = body != null ? Math.Max(bodyRadius, body.ClearanceRadius(walls[w].Bottom, walls[w].Top, false)) : bodyRadius;
+            }
+
+            for (int z = 0; z < size; z++)
+            {
+                for (int x = 0; x < size; x++)
+                {
+                    float cx = CenterX(x);
+                    float cz = CenterZ(z);
+                    bool inLane = false;
+                    if (lanes != null)
+                    {
+                        foreach (WallBlock lane in lanes)
+                        {
+                            if (lane.DistanceTo(cx, cz) <= 0f)
+                            {
+                                inLane = true;
+                                break;
+                            }
+                        }
+                    }
+
+                    if (inLane)
+                    {
+                        continue;
+                    }
+
+                    for (int w = 0; w < walls.Count; w++)
+                    {
+                        if (walls[w].DistanceTo(cx, cz) <= inflates[w])
                         {
                             int index = z * size + x;
-                            clearance[index] = Math.Min(clearance[index], overhead);
+                            clearance[index] = 0f;
+                            costly[index] = false;
+                            break;
                         }
                     }
                 }
             }
+        }
+
+        private void PlaceBox(PropBox box, float bodyRadius, bool[] crouched)
+        {
+            float overhead = box.Bottom <= SolidBelow ? 0f : box.Bottom;
+            bool pushable = overhead <= 0f && body != null && walkSpeed > 0f && box.Mass > 0f
+                            && !float.IsInfinity(PushRules.ShoveSeconds(body, box.Mass, box.Friction, 1f));
+            float widest = body != null
+                ? Math.Max(bodyRadius, Math.Max(body.ClearanceRadius(box.Bottom, box.Top, false), body.ClearanceRadius(box.Bottom, box.Top, true)))
+                : bodyRadius;
+            int minX = Math.Max(0, (int)Math.Floor((box.CenterX - box.HalfX - widest - originX) / cell));
+            int maxX = Math.Min(size - 1, (int)Math.Floor((box.CenterX + box.HalfX + widest - originX) / cell));
+            int minZ = Math.Max(0, (int)Math.Floor((box.CenterZ - box.HalfZ - widest - originZ) / cell));
+            int maxZ = Math.Min(size - 1, (int)Math.Floor((box.CenterZ + box.HalfZ + widest - originZ) / cell));
+            for (int z = minZ; z <= maxZ; z++)
+            {
+                for (int x = minX; x <= maxX; x++)
+                {
+                    int index = z * size + x;
+                    float inflate = body != null ? Math.Max(bodyRadius, body.ClearanceRadius(box.Bottom, box.Top, crouched[index])) : bodyRadius;
+                    float cx = CenterX(x);
+                    float cz = CenterZ(z);
+                    if (Math.Abs(cx - box.CenterX) <= box.HalfX + inflate &&
+                        Math.Abs(cz - box.CenterZ) <= box.HalfZ + inflate)
+                    {
+                        if (pushable)
+                        {
+                            costly[index] = true;
+                            propMass[index] = box.Mass;
+                            propFriction[index] = box.Friction;
+                            propHalfX[index] = box.HalfX;
+                            propHalfZ[index] = box.HalfZ;
+                            continue;
+                        }
+
+                        clearance[index] = Math.Min(clearance[index], overhead);
+                    }
+                }
+            }
+        }
+
+        /// <summary>
+        /// What one step through a costly cell adds, in cell lengths of walking: the seconds to shove the prop along its width
+        /// in the direction of the step (<see cref="PushRules.ShoveSeconds"/>), shared out over the cells of that width, at
+        /// the body's walking speed.
+        /// </summary>
+        private float ShoveCost(int index, int dx, int dz, float stepCells)
+        {
+            float length = (float)Math.Sqrt(dx * dx + dz * dz);
+            float ux = Math.Abs(dx) / length;
+            float uz = Math.Abs(dz) / length;
+            float width = 2f * (ux * propHalfX[index] + uz * propHalfZ[index]);
+            float seconds = PushRules.ShoveSeconds(body, propMass[index], propFriction[index], width);
+            float share = Math.Min(1f, stepCells * cell / width);
+            return seconds * share * walkSpeed / cell;
+        }
+
+        /// <summary>A prop this body can shove stands here: walkable, but dear.</summary>
+        public bool IsCostly(float x, float z)
+        {
+            int index = IndexOf(x, z);
+            return index >= 0 && costly[index];
+        }
+
+        /// <summary>This body cannot stand here (a block, inflated by its clearance, is in the way; crouching allowed or not). Outside the grid is not blocked.</summary>
+        public bool IsBlocked(float x, float z, bool allowCrouch)
+        {
+            int index = IndexOf(x, z);
+            return index >= 0 && BlockedAt(index, allowCrouch);
+        }
+
+        // The connected free areas (4-neighbour), labelled once per posture rule: [0] standing only, [1] crouching allowed.
+        private readonly int[][] regionOf = new int[2][];
+        private readonly int[] mainRegion = new int[2];
+
+        /// <summary>
+        /// (x, z) is free and in the largest connected free area of the grid: the room proper, not a pocket the inflated blocks close
+        /// off (where a body that got in by contact is the only way in). Outside the grid counts as in it.
+        /// </summary>
+        public bool InMainRegion(float x, float z, bool allowCrouch)
+        {
+            int index = IndexOf(x, z);
+            if (index < 0)
+            {
+                return true;
+            }
+
+            int k = allowCrouch ? 1 : 0;
+            if (regionOf[k] == null)
+            {
+                LabelRegions(k, allowCrouch);
+            }
+
+            return regionOf[k][index] == mainRegion[k] && mainRegion[k] > 0;
+        }
+
+        private void LabelRegions(int k, bool allowCrouch)
+        {
+            int[] label = new int[clearance.Length];
+            var sizes = new List<int> { 0 };
+            var stack = new Stack<int>();
+            for (int i = 0; i < label.Length; i++)
+            {
+                if (label[i] != 0 || BlockedAt(i, allowCrouch))
+                {
+                    continue;
+                }
+
+                int id = sizes.Count;
+                int count = 0;
+                label[i] = id;
+                stack.Push(i);
+                while (stack.Count > 0)
+                {
+                    int at = stack.Pop();
+                    count++;
+                    int ax = at % size, az = at / size;
+                    for (int d = 0; d < 4; d++)
+                    {
+                        int nx = ax + (d == 0 ? 1 : d == 1 ? -1 : 0);
+                        int nz = az + (d == 2 ? 1 : d == 3 ? -1 : 0);
+                        if (nx < 0 || nz < 0 || nx >= size || nz >= size)
+                        {
+                            continue;
+                        }
+
+                        int n = nz * size + nx;
+                        if (label[n] == 0 && !BlockedAt(n, allowCrouch))
+                        {
+                            label[n] = id;
+                            stack.Push(n);
+                        }
+                    }
+                }
+
+                sizes.Add(count);
+            }
+
+            int best = 0;
+            for (int id = 1; id < sizes.Count; id++)
+            {
+                if (sizes[id] > sizes[best])
+                {
+                    best = id;
+                }
+            }
+
+            regionOf[k] = label;
+            mainRegion[k] = best;
         }
 
         /// <summary>Free height over this point (positive infinity-like when nothing is overhead).</summary>
@@ -84,7 +331,7 @@ namespace HideNSeek.Core
             return index < 0 ? float.MaxValue : clearance[index];
         }
 
-        /// <summary>Nothing on the segment stops this body (a low roof it can crouch under does not).</summary>
+        /// <summary>Nothing on the segment stops this body or costs it a shove (a low roof it can crouch under does not).</summary>
         public bool StraightClear(float ax, float az, float bx, float bz) =>
             StraightClear(ax, az, bx, bz, true);
 
@@ -129,7 +376,7 @@ namespace HideNSeek.Core
             {
                 float t = i / (float)steps;
                 int index = IndexOf(ax + dx * t, az + dz * t);
-                if (index >= 0 && BlockedAt(index, allowCrouch))
+                if (index >= 0 && (BlockedAt(index, allowCrouch) || costly[index]))
                 {
                     return false;
                 }
@@ -245,9 +492,13 @@ namespace HideNSeek.Core
             }
             else
             {
-                // Already as close as this body gets.
+                // Already as close as this body gets. When the target is what is closed off (inside a passage too low for it) that is
+                // where it waits. When the body itself is: it can reach less than half of the room's free cells, a pocket that the
+                // grid's widest-block inflation closes but that the body got into by contact; standing still there for good is never
+                // right (an oni stood 50 s in one), so the caller is told there is no way and decides.
                 waypointX = fromX;
                 waypointZ = fromZ;
+                return reached * 2 >= FreeCells(allowCrouch);
             }
 
             return true;
@@ -303,6 +554,23 @@ namespace HideNSeek.Core
         }
 
         /// <summary>A* from start toward goal. Returns the goal, or the reached cell nearest to it when it cannot be reached.</summary>
+        // Cells the last search closed (could reach).
+        private int reached;
+
+        private int FreeCells(bool allowCrouch)
+        {
+            int free = 0;
+            for (int i = 0; i < clearance.Length; i++)
+            {
+                if (!BlockedAt(i, allowCrouch))
+                {
+                    free++;
+                }
+            }
+
+            return free;
+        }
+
         private int Search(int start, int goal, bool allowCrouch, float avoidX = float.NaN, float avoidZ = float.NaN, float avoidRadius = 0f)
         {
             bool hasAvoid = avoidRadius > 0f && !float.IsNaN(avoidX) && !float.IsNaN(avoidZ);
@@ -316,6 +584,7 @@ namespace HideNSeek.Core
             }
 
             heap.Clear();
+            reached = 0;
             cost[start] = 0f;
             Push(start, goal);
             int nearest = start;
@@ -329,6 +598,7 @@ namespace HideNSeek.Core
                 }
 
                 closed[current] = true;
+                reached++;
                 float distance = Heuristic(current, goal);
                 if (distance < nearestDistance)
                 {
@@ -376,6 +646,11 @@ namespace HideNSeek.Core
                         if (allowCrouch && clearance[next] < standHeight)
                         {
                             step *= CrouchCost;
+                        }
+
+                        if (costly[next])
+                        {
+                            step += ShoveCost(next, dx, dz, step);
                         }
 
                         if (hasAvoid)

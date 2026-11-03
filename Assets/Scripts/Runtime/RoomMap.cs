@@ -9,6 +9,8 @@ namespace HideNSeek
     {
         private readonly Dictionary<RoomId, Room> byId = new Dictionary<RoomId, Room>();
         private readonly Dictionary<RoomId, List<PropBox>> props = new Dictionary<RoomId, List<PropBox>>();
+        private readonly Dictionary<object, List<(RoomId Room, PropBox Box)>> ownedBlocks =
+            new Dictionary<object, List<(RoomId Room, PropBox Box)>>();
         private readonly List<PassageInfo> passages = new List<PassageInfo>();
         private static readonly List<PropBox> NoProps = new List<PropBox>();
 
@@ -85,6 +87,66 @@ namespace HideNSeek
             list.Add(box);
             PropVersion++;
         }
+
+        /// <summary>
+        /// Replaces every block <paramref name="owner"/> registered before with <paramref name="boxes"/>, each filed under
+        /// the room nearest to it. A prop that moves calls this again with its new blocks, never twice for the same pose.
+        /// </summary>
+        public void SetPropBlocks(object owner, IReadOnlyList<PropBox> boxes)
+        {
+            RemoveOwnedBlocks(owner);
+            List<(RoomId Room, PropBox Box)> mine = new List<(RoomId Room, PropBox Box)>(boxes.Count);
+            foreach (PropBox box in boxes)
+            {
+                Room nearest = Nearest(new Vector3(box.CenterX, 0f, box.CenterZ));
+                if (nearest == null)
+                {
+                    continue;
+                }
+
+                RoomId room = ToId(nearest);
+                AddProp(room, box);
+                mine.Add((room, box));
+            }
+
+            ownedBlocks[owner] = mine;
+        }
+
+        public void ClearPropBlocks(object owner)
+        {
+            if (RemoveOwnedBlocks(owner))
+            {
+                PropVersion++;
+            }
+        }
+
+        private bool RemoveOwnedBlocks(object owner)
+        {
+            if (!ownedBlocks.TryGetValue(owner, out List<(RoomId Room, PropBox Box)> mine))
+            {
+                return false;
+            }
+
+            ownedBlocks.Remove(owner);
+            foreach ((RoomId room, PropBox box) in mine)
+            {
+                if (props.TryGetValue(room, out List<PropBox> list))
+                {
+                    int at = list.FindIndex(b => SameBox(b, box));
+                    if (at >= 0)
+                    {
+                        list.RemoveAt(at);
+                    }
+                }
+            }
+
+            PropVersion++;
+            return true;
+        }
+
+        private static bool SameBox(PropBox a, PropBox b) =>
+            a.CenterX == b.CenterX && a.CenterZ == b.CenterZ && a.HalfX == b.HalfX && a.HalfZ == b.HalfZ &&
+            a.Bottom == b.Bottom && a.Top == b.Top;
 
         public void AddPassage(PassageInfo info)
         {

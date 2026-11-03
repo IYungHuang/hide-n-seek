@@ -43,8 +43,12 @@ namespace HideNSeek
             entries.Add(new Entry(TotalAdded, a, b, loudness, position, Time.time, source));
         }
 
-        /// <summary>Appends recent door noises the player made, with distances measured from the listener (the listener's own and other onis' are skipped).</summary>
-        public void Collect(Vector3 listener, IDoorBody self, List<DoorNoise> into)
+        /// <summary>
+        /// Appends recent door noises with distances measured from the listener. The listener's own are skipped, and so are those
+        /// whose pusher the listener <paramref name="recognises"/> (an oni that sees the ally at the door knows it is not the
+        /// player; a door it hears but does not see being pushed is a door, whoever pushed it).
+        /// </summary>
+        public void Collect(Vector3 listener, IDoorBody self, List<DoorNoise> into, System.Func<IDoorBody, Vector3, bool> recognises = null)
         {
             entries.RemoveAll(e => Time.time - e.Time > LifetimeSeconds);
             into.Clear();
@@ -55,8 +59,13 @@ namespace HideNSeek
                     continue;
                 }
 
-                // Onis opening doors is not evidence of the player; only the player's doors are worth investigating.
-                if (entry.Source is OniController)
+                // A player watching through the observe camera is out of play: a door they pushed just before is not evidence either.
+                if (entry.Source is PlayerController watcher && watcher.Rig != null && watcher.Rig.Observing)
+                {
+                    continue;
+                }
+
+                if (entry.Source != null && recognises != null && recognises(entry.Source, entry.Position))
                 {
                     continue;
                 }

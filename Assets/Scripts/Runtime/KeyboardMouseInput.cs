@@ -36,6 +36,7 @@ namespace HideNSeek
                 ViewStatus = Input.GetKey(KeyCode.Tab),
                 UseItem = Input.GetKeyDown(KeyCode.F),
                 UseItemHeld = Input.GetKey(KeyCode.F),
+                GripHeld = Input.GetMouseButton(1) || Input.GetKey(KeyCode.G),
                 SelectSlot = select,
                 CycleSlot = cycle
             };
