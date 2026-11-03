@@ -119,7 +119,7 @@ namespace HideNSeek.Tests
         public IEnumerator CarryingTheCrateKeepsBothPalmsOnItsSides()
         {
             yield return CrateInFront();
-            yield return Seconds(1.5f);
+            yield return PickedUp(0.5f);
             Assert.AreEqual(GripMode.Carry, rig.Grip.Mode);
             Animator animator = rig.Controller.GetComponentInChildren<Animator>();
             Assert.IsNotNull(animator, "the test needs the survivor's body");

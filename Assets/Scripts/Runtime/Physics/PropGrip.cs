@@ -184,6 +184,7 @@ namespace HideNSeek
                 // Lower than a standing body's hands reach: picked up (LiftRules), the body squats to it and stands up with it.
                 lifting = LiftRules.NeedsPickUp(controller.Body, bestPoint.y - controller.PhysicalPosition.y);
                 liftSeconds = 0f;
+                hadLiftHand = false;
                 liftFrom = best.Body.worldCenterOfMass;
                 ignored.Clear();
                 foreach (Collider each in best.GetComponentsInChildren<Collider>())
@@ -207,6 +208,8 @@ namespace HideNSeek
 
         private bool lifting;
         private float liftSeconds;
+        private bool hadLiftHand;
+        private Vector3 lastLiftHand;
         private Vector3 liftFrom;
 
         /// <summary>Picking the held prop up off the floor (<see cref="LiftRules"/>): the body squats and stands with it and does not walk meanwhile.</summary>
@@ -214,6 +217,29 @@ namespace HideNSeek
 
         /// <summary>Seconds into the pick-up.</summary>
         public float LiftSeconds => liftSeconds;
+
+        /// <summary>
+        /// Before the hands have it the body steps in over the prop, to stand with its centre of mass <see cref="CarryAhead"/> ahead
+        /// (where the squat's hands are and where it will be carried; the clip's own first step, which the body takes with its legs):
+        /// the place to go and the seconds left to get there. False once the hands have it.
+        /// </summary>
+        public bool StepIn(out Vector3 place, out float secondsLeft)
+        {
+            place = Vector3.zero;
+            secondsLeft = 0f;
+            if (!IsLifting || liftSeconds >= LiftRules.GraspSeconds || controller == null)
+            {
+                return false;
+            }
+
+            Vector3 forward = transform.forward;
+            forward.y = 0f;
+            forward.Normalize();
+            place = liftFrom - forward * CarryAhead;
+            place.y = controller.PhysicalPosition.y;
+            secondsLeft = LiftRules.GraspSeconds - liftSeconds;
+            return true;
+        }
 
         /// <summary>Lets go. The prop keeps the speed it has.</summary>
         public void Release()
@@ -306,8 +332,12 @@ namespace HideNSeek
                     return;
                 }
 
+                // Held where the carry holds it against the shoulders as they rise (the clip's shoulders, LiftRules.ShoulderOffset),
+                // eased in from where it lay.
                 float raised = LiftRules.Raised(liftSeconds);
-                hand = Vector3.Lerp(liftFrom, handPivot, raised);
+                LiftRules.ShoulderOffset(liftSeconds, out float up, out float ahead);
+                Vector3 withShoulders = handPivot + Vector3.up * up + forward * ahead;
+                hand = Vector3.Lerp(liftFrom, withShoulders, raised);
                 if (raised >= 1f)
                 {
                     lifting = false;
@@ -316,7 +346,17 @@ namespace HideNSeek
 
             Vector3 grip = GripWorld(body);
             Vector3 error = hand - grip;
-            Vector3 relative = body.GetPointVelocity(grip) - me.linearVelocity;
+            // The hands' own rise while picking up is part of where they are going: without it a spring tracking a point rising at about
+            // 1 m/s lagged it by 2 v / w = 0.2 m and the crate stayed on the floor while the body stood up.
+            Vector3 handVelocity = me.linearVelocity;
+            if (lifting && liftSeconds >= LiftRules.GraspSeconds && hadLiftHand)
+            {
+                handVelocity += (hand - lastLiftHand) / Time.fixedDeltaTime - me.linearVelocity;
+            }
+
+            hadLiftHand = lifting && liftSeconds >= LiftRules.GraspSeconds;
+            lastLiftHand = hand;
+            Vector3 relative = body.GetPointVelocity(grip) - handVelocity;
             float limit = controller.Body.Strength.HoldForce;
 
             // Across the floor both bodies move (reduced mass); up and down the player stands on the floor (the prop's mass).

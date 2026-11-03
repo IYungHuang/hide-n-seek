@@ -486,6 +486,15 @@ namespace HideNSeek
                 // Down on the floor: the legs do nothing; the body slides to a stop on the floor's friction (FixedUpdate).
                 legMode = LegMode.Limp;
             }
+            else if (Grip != null && Grip.StepIn(out Vector3 place, out float secondsLeft))
+            {
+                // Squatting to pick a prop up: the legs take the body the step to stand over it, arriving as the hands get there.
+                Vector3 to = place - PhysicalPosition;
+                to.y = 0f;
+                float speed = Mathf.Min(GaitTopSpeed(Gait.Walk), to.magnitude / Mathf.Max(secondsLeft, Time.deltaTime));
+                Vector3 wanted = to.sqrMagnitude > 1e-6f ? to.normalized * speed : Vector3.zero;
+                legWanted = new Planar(wanted.x, wanted.z);
+            }
             else if (Grab != null && Grab.IsHolding)
             {
                 // The struggle: the legs push away with what the player steers (at a run, or a sprint), on the body's effort

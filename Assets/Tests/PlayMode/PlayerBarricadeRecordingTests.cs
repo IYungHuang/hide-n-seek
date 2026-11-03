@@ -116,10 +116,14 @@ namespace HideNSeek.Tests
             yield return WalkToward(Vector3.forward, () => Flat(crate.ClosestPoint(rig.Controller.PhysicalPosition) - rig.Controller.PhysicalPosition).magnitude > 0.85f, 3f);
             yield return PitchTo(45f, 0.6f);
             input.Current.GripHeld = true;
-            yield return Hold(1.2f);
+            float pressed = Time.time;
+            yield return Hold(LiftRules.GraspSeconds + 0.05f);
+            HandsOnCrate(crate, $"picking up, {Time.time - pressed:F2} s (hands should have it)");
+            yield return Hold((LiftRules.StandSeconds - LiftRules.GraspSeconds) * 0.5f);
+            HandsOnCrate(crate, $"picking up, {Time.time - pressed:F2} s (half way up)");
+            yield return Hold(LiftRules.StandSeconds - (Time.time - pressed) + 0.3f);
             log.Append($"\n carry: grip {rig.Grip.Mode}, pose {rig.Controller.GetComponentInChildren<PlayerBodyView>()?.Pose}");
-            yield return Hold(0.5f);
-            HandsOnCrate(crate, "standing, looking down");
+            HandsOnCrate(crate, "stood up, looking down");
             yield return PitchTo(65f, 0.8f);
             yield return Hold(1.0f);
             yield return PitchTo(15f, 0.6f);
@@ -292,6 +296,48 @@ namespace HideNSeek.Tests
                 Vector3 palm = (wrist.position + knuckle.position) * 0.5f;
                 Vector3 local = crate.transform.InverseTransformPoint(palm);
                 log.Append($"\n {when}: {side.Item3} palm in crate frame x {local.x:F3} y {local.y:F3} z {local.z:F3} (crate x +-{PropShapes.SmallCrateHalfX}, y 0..{PropShapes.SmallCrateHeight}, z +-{PropShapes.SmallCrateHalfZ})");
+                foreach (var tip in new[] { HumanBodyBones.LeftIndexDistal, HumanBodyBones.LeftMiddleDistal, HumanBodyBones.LeftLittleDistal, HumanBodyBones.LeftThumbDistal,
+                    HumanBodyBones.RightIndexDistal, HumanBodyBones.RightMiddleDistal, HumanBodyBones.RightLittleDistal, HumanBodyBones.RightThumbDistal })
+                {
+                    if (tip.ToString().StartsWith("Left") != (side.Item3 == "left")) continue;
+                    Transform t = animator.GetBoneTransform(tip);
+                    if (t == null) continue;
+                    Vector3 l = crate.transform.InverseTransformPoint(t.position);
+                    log.Append($"\n    {tip} x {l.x:F3} y {l.y:F3} z {l.z:F3}");
+                }
+            }
+
+            PlayerBodyView view = rig.Controller.GetComponentInChildren<PlayerBodyView>();
+            Animator anim = rig.Controller.GetComponentInChildren<Animator>();
+            if (anim != null)
+            {
+                Vector3 sh = (anim.GetBoneTransform(HumanBodyBones.LeftUpperArm).position + anim.GetBoneTransform(HumanBodyBones.RightUpperArm).position) * 0.5f;
+                AnimatorStateInfo st = anim.GetCurrentAnimatorStateInfo(0);
+                log.Append($"\n  lift {rig.Grip.LiftSeconds:F2} s (lifting {rig.Grip.IsLifting}), crate centre {crate.Body.worldCenterOfMass.y:F3} m up, shoulders {sh.y:F3} m up and {Vector3.Dot(sh - rig.Controller.PhysicalPosition, rig.transform.forward):F3} ahead, state PickUp {st.IsName("PickUp")} at {st.normalizedTime:F2}");
+            }
+
+            if (view != null) log.Append($"\n  frame {frame} beyond reach: right {view.CarryShort[0]:F3} m, left {view.CarryShort[1]:F3} m; crate yaw against the body {Mathf.DeltaAngle(rig.transform.eulerAngles.y, crate.transform.eulerAngles.y):F1} deg, crate tilt {Vector3.Angle(crate.transform.up, Vector3.up):F1} deg, crate centre across {Vector3.Dot(crate.Body.worldCenterOfMass - rig.Controller.PhysicalPosition, rig.transform.right):F3} m");
+            // How much of the drawn arms' skin is inside the crate's box, and how deep.
+            Bounds box = new Bounds(new Vector3(0f, PropShapes.SmallCrateHeight * 0.5f, 0f), new Vector3(PropShapes.SmallCrateHalfX * 2f, PropShapes.SmallCrateHeight, PropShapes.SmallCrateHalfZ * 2f));
+            foreach (SkinnedMeshRenderer skin in rig.Controller.GetComponentsInChildren<SkinnedMeshRenderer>())
+            {
+                if (!skin.name.StartsWith("Body_Arms")) continue;
+                var baked = new Mesh();
+                skin.BakeMesh(baked, true);
+                Vector3[] verts = baked.vertices;
+                int inside = 0;
+                float deepest = 0f;
+                foreach (Vector3 v in verts)
+                {
+                    Vector3 l = crate.transform.InverseTransformPoint(skin.transform.TransformPoint(v));
+                    if (!box.Contains(l)) continue;
+                    inside++;
+                    float d = Mathf.Min(box.max.x - l.x, l.x - box.min.x, box.max.y - l.y, l.y - box.min.y, Mathf.Min(box.max.z - l.z, l.z - box.min.z));
+                    deepest = Mathf.Max(deepest, d);
+                }
+
+                log.Append($"\n  {skin.name}: {inside} of {verts.Length} skin vertices inside the crate, {deepest:F3} m deep at most");
+                Object.Destroy(baked);
             }
         }
 
@@ -558,7 +604,19 @@ namespace HideNSeek.Tests
         {
             RenderTexture before = camera.targetTexture;
             camera.targetTexture = target;
+            // The frame is 16:9 whatever the batch window is: the overlays (throw arc, hands) take the same aspect, or the hands are
+            // drawn stretched against the world (ViewmodelCamera sets theirs from the window's).
+            float aspect = (float)target.width / target.height;
+            camera.aspect = aspect;
+            RetroIndustrialCameraEffect effect = camera.GetComponent<RetroIndustrialCameraEffect>();
+            if (effect != null)
+            {
+                if (effect.Overlay != null) effect.Overlay.aspect = aspect;
+                if (effect.HandsOverlay != null) effect.HandsOverlay.aspect = aspect;
+            }
+
             camera.Render();
+            camera.ResetAspect();
             camera.targetTexture = before;
             RenderTexture.active = target;
             image.ReadPixels(new Rect(0, 0, W, H), x, 0);

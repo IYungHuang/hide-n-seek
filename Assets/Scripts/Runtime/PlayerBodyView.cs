@@ -594,7 +594,10 @@ namespace HideNSeek
             Vector3 posed = cam.position + Vector3.up * eyeDrop + cam.rotation * new Vector3(0f, -HeadBelowEye, -PoseBackOffset);
             // Squatting to pick something up the body is the clip's, under the standing eye: not hung from the lens (the eyes come
             // down to the head instead, FollowHeadWhileDown).
-            desired = Vector3.Lerp(desired, posed, Picking ? 0f : PoseWeight);
+            // Carrying or leaning the hands are on the prop, not in the view: the body stays on its capsule (hung from the lens it moved
+            // back as the player looked down, and a hand fell 4 cm inside the crate it could no longer reach the side of).
+            bool onProp = Picking || Pose == ArmPose.Carry || Pose == ArmPose.Lean;
+            desired = Vector3.Lerp(desired, posed, onProp ? 0f : PoseWeight);
 
             // Where the animation holds the head against the body root, in the body's own frame.
             Vector3 headLocal = Quaternion.Inverse(transform.rotation) * (head.position - transform.position);
@@ -619,7 +622,7 @@ namespace HideNSeek
             Vector3 offset = transform.rotation * headFromRoot;
             // Never lifted, except a little while a pose is up: tilting the torso with a steep look would otherwise pull the head off the lens.
             // Only standing still: on the move a lift leaves the feet treading air (the hands are pinned to the view anyway).
-            float y = Mathf.Clamp(desired.y - offset.y, floor.position.y - MaxDrop, floor.position.y + (Picking ? 0f : PoseMaxLift * PoseWeight * (1f - leanBlend)));
+            float y = Mathf.Clamp(desired.y - offset.y, floor.position.y - MaxDrop, floor.position.y + (onProp ? 0f : PoseMaxLift * PoseWeight * (1f - leanBlend)));
             transform.position = new Vector3(desired.x - offset.x, y, desired.z - offset.z);
 
             if (PoseActive)
@@ -1076,7 +1079,8 @@ namespace HideNSeek
             }
 
             // The torso keeps the authored upright pose (pass one) on average, with the sway of the animation about its own average on top.
-            float weight = Mathf.Clamp01(rightWeight + bothWeight);
+            // Carrying, not even the sway: both hands on a box hold the trunk still (the idle's twist took a shoulder 6.5 cm out of reach of the crate's side).
+            float weight = Pose == ArmPose.Carry && !Picking ? 0f : Mathf.Clamp01(rightWeight + bothWeight);
             foreach (ArmBone arm in armBones)
             {
                 if (arm.Torso)
@@ -1122,6 +1126,12 @@ namespace HideNSeek
         /// laid onto wherever the carried prop really is.
         /// </summary>
         public static readonly Vector3 CarryPoseCrate = new Vector3(0f, 1.05f, 0.36f);
+
+        /// <summary>For tests: how far each hand's place on the carried prop is beyond what the arm (shoulder to wrist) reaches, m (negative: in reach).</summary>
+        public readonly float[] CarryShort = new float[2];
+
+        /// <summary>How far below a prop's top the hands take it when picking it up (m): at its top edges, the deepest the squat's hands reach (0.08 m down was 8-9 cm out of reach).</summary>
+        public const float GraspBelowTop = 0.02f;
 
         private readonly Vector3[] carryPosition = new Vector3[2];
         private readonly Quaternion[] carryRotation = { Quaternion.identity, Quaternion.identity };
@@ -1271,6 +1281,18 @@ namespace HideNSeek
 
             Vector3 centre = held.Body.worldCenterOfMass;
             Quaternion turn = held.transform.rotation;
+            // Picking it up off the floor the squat's hands take it by its sides' upper edges (the clip has them at about 0.44 m, a
+            // crate's top) and slide down to the carry's place as it comes up; before they have it they reach for it.
+            float reach = 1f, raised = 1f;
+            if (rig.Grip.IsLifting)
+            {
+                reach = Mathf.Clamp01(rig.Grip.LiftSeconds / LiftRules.GraspSeconds);
+                reach = reach * reach * (3f - 2f * reach);
+                raised = LiftRules.Raised(rig.Grip.LiftSeconds);
+            }
+
+            float topEdge = held.transform.InverseTransformPoint(held.Body.worldCenterOfMass).y;
+            topEdge = held.Spec.Height - topEdge - GraspBelowTop;
             for (int arm = 0; arm < 2; arm++)
             {
                 Transform upper = pinBones[arm * 3];
@@ -1281,7 +1303,11 @@ namespace HideNSeek
                     continue;
                 }
 
-                Vector3 target = Vector3.Lerp(hand.position, centre + turn * carryPosition[arm], bothWeight);
+                Vector3 local = carryPosition[arm];
+                Vector3 grasp = new Vector3(local.x, topEdge, local.z);
+                Vector3 onProp = centre + turn * Vector3.Lerp(grasp, local, raised);
+                Vector3 target = Vector3.Lerp(hand.position, onProp, bothWeight * reach);
+                CarryShort[arm] = (target - upper.position).magnitude - (Vector3.Distance(upper.position, lower.position) + Vector3.Distance(lower.position, hand.position));
                 Quaternion targetRotation = Quaternion.Slerp(hand.rotation, turn * carryRotation[arm], bothWeight);
                 SolveTwoBone(upper, lower, hand, target);
                 hand.rotation = targetRotation;
@@ -1801,8 +1827,70 @@ namespace HideNSeek
         /// While an arm pose is active (any layer weight above zero) the forearms are drawn by the hands camera; otherwise they hang
         /// on the self body layer and the main camera draws them, so the arms meet the shoulders when looking down.
         /// </summary>
+        private PhysicalProp proxied;
+        private GameObject heldProxy;
+
+        /// <summary>
+        /// Looks only (the user's report, 2026-11-04: the fingers sat on the crate's face in first person and on its side from
+        /// outside): the owner's hands are drawn by the hands camera over the frame, in front of everything, so a palm on a carried
+        /// crate's side covered the crate's face. While carrying, a copy of the prop's meshes is drawn on the owner's hands layer too,
+        /// the same place and the same projection, so hands and prop meet with depth there; the prop itself stays on its own layer
+        /// for every other camera.
+        /// </summary>
+        private void UpdateHeldProxy()
+        {
+            PhysicalProp held = rig != null && rig.Grip != null && rig.Grip.Mode == GripMode.Carry ? rig.Grip.Held : null;
+            if (held == proxied)
+            {
+                return;
+            }
+
+            if (heldProxy != null)
+            {
+                Destroy(heldProxy);
+                heldProxy = null;
+            }
+
+            proxied = held;
+            if (held == null)
+            {
+                return;
+            }
+
+            heldProxy = new GameObject("HeldProxy");
+            heldProxy.transform.SetParent(held.transform, false);
+            int layer = ViewmodelCamera.HandsLayerFor(rig.Id);
+            foreach (MeshRenderer source in held.GetComponentsInChildren<MeshRenderer>())
+            {
+                MeshFilter filter = source.GetComponent<MeshFilter>();
+                if (filter == null || filter.sharedMesh == null || source.gameObject.layer == GrayboxLayers.MapWall || source.transform.IsChildOf(heldProxy.transform))
+                {
+                    continue;
+                }
+
+                var copy = new GameObject(source.name + "_Hands");
+                copy.layer = layer;
+                copy.transform.SetParent(source.transform, false);
+                copy.AddComponent<MeshFilter>().sharedMesh = filter.sharedMesh;
+                MeshRenderer renderer = copy.AddComponent<MeshRenderer>();
+                renderer.sharedMaterials = source.sharedMaterials;
+                renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                renderer.receiveShadows = source.receiveShadows;
+                copy.transform.SetParent(heldProxy.transform, true);
+            }
+        }
+
+        private void OnDestroy()
+        {
+            if (heldProxy != null)
+            {
+                Destroy(heldProxy);
+            }
+        }
+
         private void SwitchArmsLayer()
         {
+            UpdateHeldProxy();
             bool handMode = rightWeight > 0f || bothWeight > 0f;
             int layer = handMode ? ViewmodelCamera.HandsLayerFor(rig.Id) : GrayboxLayers.SelfBody + rig.Id;
             if (armsRenderer.gameObject.layer != layer)
