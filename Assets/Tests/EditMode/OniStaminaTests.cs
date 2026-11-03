@@ -30,7 +30,8 @@ namespace HideNSeek.Tests
             }
 
             Assert.IsTrue(stamina.IsExhausted);
-            Assert.AreEqual(0f, stamina.Ratio, 0.001f);
+            // Spent at 8 s (a tick later with float sums); after that it walks and gets a little breath back.
+            Assert.Less(stamina.Ratio, 0.1f / 8f + 0.001f);
         }
 
         [Test]
@@ -53,6 +54,38 @@ namespace HideNSeek.Tests
             }
 
             Assert.IsFalse(stamina.IsExhausted, "half back after about 4 s");
+        }
+
+        [Test]
+        public void ASpentOniThatKeepsChasingGetsItsBreathBackAtAWalk()
+        {
+            OniStamina stamina = new OniStamina();
+            stamina.Tick(9f, true);
+            Assert.IsTrue(stamina.IsExhausted);
+            for (int i = 0; i < 79; i++)
+            {
+                stamina.Tick(0.1f, true);
+            }
+
+            Assert.IsTrue(stamina.IsExhausted, "7.9 s walking after the player: not yet");
+            for (int i = 0; i < 2; i++)
+            {
+                stamina.Tick(0.1f, true);
+            }
+
+            Assert.IsFalse(stamina.IsExhausted, "half back after about 8 s at a walk, half the resting rate");
+            for (int i = 0; i < 39; i++)
+            {
+                stamina.Tick(0.1f, true);
+            }
+
+            Assert.IsFalse(stamina.IsExhausted, "then it runs again for about 4 s");
+            for (int i = 0; i < 3; i++)
+            {
+                stamina.Tick(0.1f, true);
+            }
+
+            Assert.IsTrue(stamina.IsExhausted, "and is spent again");
         }
 
         [Test]
