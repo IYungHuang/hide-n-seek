@@ -33,7 +33,8 @@ namespace HideNSeek.Tests.EditMode
             Assert.Greater(standard, stalker);
             Assert.AreEqual(0.97f * 0.85f + 0.16f, standard, 1e-4f);
             Assert.AreEqual(1.15f * 0.85f + 0.16f, breaker, 1e-4f);
-            Assert.AreEqual(0.32f + 0.35f, stalker, 1e-4f, "the Stalker's reach is shorter than its capsules, so the capsules decide");
+            // With the survivor's 0.25 m capsule (2026-11-03) the Stalker's reach decides too (with 0.35 its capsule did: 0.67).
+            Assert.AreEqual(BodySpec.Stalker().ArmReach * 0.85f + 0.16f, stalker, 1e-4f);
         }
 
         [Test]
@@ -41,7 +42,7 @@ namespace HideNSeek.Tests.EditMode
         {
             BodySpec player = BodySpec.Player();
             BodySpec oni = BodySpec.Oni();
-            // Straight ahead the plate (front 0.54) + the player's radius 0.35 is under the reach term, which decides.
+            // Straight ahead the plate (front 0.54) + the player's radius is under the reach term, which decides.
             Assert.AreEqual(0.97f * 0.85f + 0.16f, GrabGeometry.HoldDistance(oni, player), 1e-4f);
             Assert.AreEqual(oni.ArmourFront + player.Radius, GrabGeometry.ArmourClearance(oni, player.Radius, 0f, 1f), 1e-4f);
             // To the side: half width + radius.
@@ -51,7 +52,11 @@ namespace HideNSeek.Tests.EditMode
             // Through the front corner a circle clears the box when it is a radius past the corner.
             float corner = (float)System.Math.Sqrt(oni.ArmourHalfWidth * oni.ArmourHalfWidth + oni.ArmourFront * oni.ArmourFront);
             Assert.AreEqual(corner + player.Radius, GrabGeometry.ArmourClearance(oni, player.Radius, oni.ArmourHalfWidth, oni.ArmourFront), 1e-4f);
-            Assert.Greater(GrabGeometry.HoldDistance(oni, player, oni.ArmourHalfWidth, oni.ArmourFront), GrabGeometry.HoldDistance(oni, player), "held at the corner is further out than held ahead");
+            // A target as wide as the survivor's old capsule clears the corner further out than the reach; the 0.25 m survivor does not.
+            BodySpec fat = BodySpec.Player();
+            fat.Radius = 0.35f;
+            Assert.Greater(GrabGeometry.HoldDistance(oni, fat, oni.ArmourHalfWidth, oni.ArmourFront), GrabGeometry.HoldDistance(oni, fat), "held at the corner is further out than held ahead");
+            Assert.AreEqual(GrabGeometry.HoldDistance(oni, player), GrabGeometry.HoldDistance(oni, player, oni.ArmourHalfWidth, oni.ArmourFront), 1e-4f);
             // A body without armour is not changed by any direction.
             BodySpec stalker = BodySpec.Stalker();
             Assert.AreEqual(GrabGeometry.HoldDistance(stalker, player), GrabGeometry.HoldDistance(stalker, player, 1f, 1f), 1e-6f);
@@ -107,8 +112,11 @@ namespace HideNSeek.Tests.EditMode
         [Test]
         public void TheMeasuredLowerBodyBlocksChangeTheHoldOnlyAtTheFrontCorners()
         {
-            // Measured holds of a survivor, every 15 degrees from straight ahead to straight behind: what the lower body changes.
+            // The lower body's holds at the front corners, for a target of the survivor's old 0.35 m capsule (the geometry; the
+            // survivor itself is 0.25 m since 2026-11-03, and for it the reach decides at every angle: below).
             BodySpec player = BodySpec.Player();
+            BodySpec fat = BodySpec.Player();
+            fat.Radius = 0.35f;
             foreach ((BodySpec oni, int angle, float expected) in new[]
             {
                 (BodySpec.Oni(), 45, 1.043f), (BodySpec.Oni(), 60, 1.048f), (BodySpec.Breaker(), 45, 1.160f), (BodySpec.Breaker(), 60, 1.176f)
@@ -116,7 +124,9 @@ namespace HideNSeek.Tests.EditMode
             {
                 float sideways = (float)System.Math.Sin(angle * System.Math.PI / 180.0);
                 float ahead = (float)System.Math.Cos(angle * System.Math.PI / 180.0);
-                Assert.AreEqual(expected, GrabGeometry.HoldDistance(oni, player, sideways, ahead), 1e-3f, oni.Radius + " m oni at " + angle + " degrees");
+                Assert.AreEqual(expected, GrabGeometry.HoldDistance(oni, fat, sideways, ahead), 1e-3f, oni.Radius + " m oni at " + angle + " degrees");
+                Assert.AreEqual(oni.ArmReach * GrabGeometry.ReachBend + player.TorsoHalfDepth, GrabGeometry.HoldDistance(oni, player, sideways, ahead), 1e-4f,
+                    "a 0.25 m survivor is held at the oni's reach");
             }
 
             // Straight ahead, to the side and straight behind the holds stay as they were (the existing hold tests cover those).

@@ -22,7 +22,7 @@ namespace HideNSeek.Tests
         [TearDown]
         public void HeadTearDown()
         {
-            GrayboxBootstrap.ArchetypesEnabled = true;
+            GrayboxBootstrap.ArchetypesEnabled = false; // the fixture's default (it was left on, and every later test met a Breaker and a Stalker)
         }
 
         private IEnumerator OniArena(OniArchetype kind)

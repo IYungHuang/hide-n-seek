@@ -70,10 +70,10 @@ namespace HideNSeek.Tests
             yield return Setup();
             CapsuleCollider body = player.Capsule;
             Assert.AreEqual(1.8f, body.height, 0.001f);
-            Assert.AreEqual(0.35f, body.radius, 0.001f);
+            Assert.AreEqual(0.25f, body.radius, 0.001f);
             Assert.AreEqual(0.9f, body.center.y, 0.001f);
             Assert.AreEqual(1.65f, player.Cam.transform.localPosition.y, 0.001f);
-            Assert.AreEqual(0.35f, ((IDoorBody)player).Radius);
+            Assert.AreEqual(0.25f, ((IDoorBody)player).Radius);
             Assert.AreEqual(0.45f, ((IDoorBody)oni).Radius);
         }
 

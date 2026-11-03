@@ -805,9 +805,8 @@ namespace HideNSeek
 
             if (Cam != null)
             {
-                Vector3 local = Cam.transform.localPosition;
                 float sideways = lean != null ? lean.Sideways : 0f;
-                Cam.transform.localPosition = new Vector3(sideways, Body.CameraHeight * Body.Scale(height), local.z);
+                Cam.transform.localPosition = new Vector3(sideways, Body.CameraHeight * Body.Scale(height), Body.CameraAhead);
             }
         }
 

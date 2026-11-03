@@ -61,7 +61,12 @@ namespace HideNSeek.Tests
                 most = Mathf.Max(most, moved.magnitude);
             }
 
-            Assert.Greater(most, 0.05f, "a foot that went into one moved it");
+            OniFeet feet = oni.GetComponent<OniFeet>();
+            string state = feet == null ? "no OniFeet" : $"{feet.Segments.Count} segments, enabled {feet.isActiveAndEnabled}, "
+                + $"active {(feet.Segments.Count > 0 && feet.Segments[0].Body != null && feet.Segments[0].Body.gameObject.activeInHierarchy)}, "
+                + $"23-0 ignored {Physics.GetIgnoreLayerCollision(OniFeet.Layer, 0)}, 23-10 ignored {Physics.GetIgnoreLayerCollision(OniFeet.Layer, GrayboxLayers.TallWall)}, "
+                + $"body parts {(oni.GetComponentInChildren<BodyParts>() != null)}, frame rate {Time.captureFramerate}";
+            Assert.Greater(most, 0.05f, "a foot that went into one moved it (" + state + ")");
             Assert.Less(Mathf.Abs(kicked - alone), 0.1f, $"and 15 kg crates hardly turn a 220 kg body aside (drift {alone:F3} alone, {kicked:F3} past the crates)");
         }
 

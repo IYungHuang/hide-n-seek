@@ -570,7 +570,9 @@ namespace HideNSeek
             back = Mathf.MoveTowards(back, controller != null && controller.IsSliding ? SlideBackOffset : Mathf.Lerp(BackOffset, PoseBackOffset, PoseWeight), dt * 3f);
             float eyeHeight = rig.Camera.transform.localPosition.y;
             Transform cam = rig.Camera.transform;
-            Vector3 desired = floor.position + Vector3.up * (eyeHeight - HeadBelowEye) - floor.forward * back;
+            // Behind the eyes, which sit ahead of the body's axis (BodySpec.CameraAhead), so the torso is on the axis.
+            float eyeAhead = rig.Camera.transform.localPosition.z;
+            Vector3 desired = floor.position + Vector3.up * (eyeHeight - HeadBelowEye) + floor.forward * (eyeAhead - back);
             // With a pose up the head hangs where the approved drafts had it from the eye: 0.10 m below and 0.17 m behind it,
             // measured in the camera's own frame so the torso tilting with the pitch keeps the hands where they are in the view.
             // Measured from the lens before the sprint's eye drop (which follows this very head; see FollowSprintHead).

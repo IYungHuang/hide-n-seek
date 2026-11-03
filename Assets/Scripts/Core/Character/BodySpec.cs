@@ -33,6 +33,23 @@ namespace HideNSeek.Core
         /// <summary>Where a first-person camera sits, above the pivot.</summary>
         public float CameraHeight = 1.65f;
 
+        /// <summary>
+        /// How far ahead of the body's axis a first-person camera sits (m): the eyes are ahead of the torso. The capsule is the
+        /// torso (the user's pick, 2026-11-03, "身體對齊膠囊"); with the camera on the axis the drawn body hung 0.2 m behind it, so a
+        /// chest stopped 0.31 m short of a wall and the hands 0.38 m short of what they pushed.
+        /// </summary>
+        public float CameraAhead = 0f;
+
+        /// <summary>
+        /// Where the arms start, ahead of the body's axis (m; NaN = at the torso's front, <see cref="TorsoHalfDepth"/>, the rule the
+        /// onis' measured reach was set with). With <see cref="ArmReach"/> bent by <see cref="GrabGeometry.ReachBend"/> it is how far
+        /// the hands reach (<see cref="ArmsFront"/>): a push lands there and a drag holds there.
+        /// </summary>
+        public float ArmsRootAhead = float.NaN;
+
+        /// <summary>How far ahead of the body's axis the bent arms put the hands (m).</summary>
+        public float ArmsFront => (float.IsNaN(ArmsRootAhead) ? TorsoHalfDepth : ArmsRootAhead) + ArmReach * GrabGeometry.ReachBend;
+
         /// <summary>Kilograms. Heavier bodies start, stop and turn more slowly for the same force.</summary>
         public float Mass = 70f;
 
@@ -267,12 +284,18 @@ namespace HideNSeek.Core
             LegBack = 0.12f,
             LegBottom = 0.35f,
             LegTop = 0.75f,
-            Radius = 0.35f,
+            // The measured shoulders' half width (0.24) and a hair (the user's pick, 2026-11-03, "縮成 0.25 m"): with 0.35 the chest
+            // stopped 0.23 m short of a wall and the bent arms reached only 0.15 m past the capsule.
+            Radius = 0.25f,
             Height = 1.8f,
             EyeHeight = 1.65f,
             SightTargetHeight = 1.5f,
             ChestHeight = 1.0f,
             CameraHeight = 1.65f,
+            // From the survivor's rig in FP_Body.blend: the first-person eye (FP_ViewCam, 0.14 m ahead of the root) is 0.16 m ahead of the
+            // torso's middle (hips and upper chest, 0.02 m behind the root), and the shoulder joints are 0.05 m behind it.
+            CameraAhead = 0.16f,
+            ArmsRootAhead = -0.05f,
             Mass = 70f,
             DriveForce = 420f,
             BrakeForce = 630f,

@@ -309,8 +309,12 @@ namespace HideNSeek
 
             // The take-off speed whose coast tops out at the edge under the engine's step (velocity takes gravity, then moves
             // the body: the climb is dt * sum(v0 - k g dt), about v0^2 / 2g - v0 dt / 2), and the time it takes to top out.
+            // It tops out the capsule's contact offset above the edge: topping out level with it, the round bottom grazed the corner
+            // as it passed over, the engine solved that as a hit and threw a sprinting body 4.7 cm higher (a 0.25 m capsule; 0.35 m
+            // rounded the corner off).
             float gdt = g * dt;
-            float lift = 0.5f * (gdt + Mathf.Sqrt(gdt * gdt + 8f * g * rise));
+            float clear = rise + capsule.contactOffset;
+            float lift = 0.5f * (gdt + Mathf.Sqrt(gdt * gdt + 8f * g * clear));
             float rising = lift / g;
 
             // Not yet: the body would top out short of the edge. Pressed still or slow (under sqrt(g r)), it steps at once.

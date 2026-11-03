@@ -131,7 +131,7 @@ namespace HideNSeek
             }
             else if (ForProps && going && NearestAhead(forward, out IPhysicalProp prop, out _))
             {
-                float front = UsesArms ? spec.TorsoHalfDepth + spec.ArmReach * GrabGeometry.ReachBend : spec.TorsoHalfDepth;
+                float front = UsesArms ? spec.ArmsFront : spec.TorsoHalfDepth;
                 // A door in the way is pushed by the door's own logic (the body leans on the leaf), not by the arms.
                 bool doorAhead = LeafBetween(body.ShoulderPoint, body.ShoulderPoint + forward * (front + Depth));
                 if (front > spec.Radius && !doorAhead)
@@ -154,7 +154,7 @@ namespace HideNSeek
         private static readonly Collider[] leafOverlaps = new Collider[16];
 
         /// <summary>How far ahead of the body's axis the hands' front face is toward a door: the player's arms rule (a torso half depth and a bent arm, <see cref="GrabGeometry.ReachBend"/>), from the measured body.</summary>
-        public static float DoorFront(BodySpec spec) => spec.TorsoHalfDepth + spec.ArmReach * GrabGeometry.ReachBend;
+        public static float DoorFront(BodySpec spec) => spec.ArmsFront;
 
         /// <summary>
         /// The hands' size toward a door: the arms box of a prop push (the capsule's width, <see cref="Thickness"/> thick, its front face
@@ -223,7 +223,7 @@ namespace HideNSeek
             var props = PhysicalProps.All;
             Vector3 position = body.Position;
             Vector3 shoulder = body.ShoulderPoint;
-            float reach = Mathf.Max(Reach, spec.TorsoHalfDepth + spec.ArmReach * GrabGeometry.ReachBend + Depth);
+            float reach = Mathf.Max(Reach, spec.ArmsFront + Depth);
             for (int i = 0; i < props.Count; i++)
             {
                 IPhysicalProp prop = props[i];

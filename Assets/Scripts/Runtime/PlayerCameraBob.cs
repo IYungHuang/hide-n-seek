@@ -149,6 +149,7 @@ namespace HideNSeek
             {
                 Pivot.localPosition = Vector3.down * EyeDrop;
                 Pivot.localRotation = Quaternion.identity;
+                KeepLensOutOfThings();
                 return;
             }
 
@@ -209,6 +210,82 @@ namespace HideNSeek
             Vector3 eyes = controller != null && controller.Cam != null ? controller.Cam.transform.localPosition : Vector3.zero;
             Pivot.localRotation = turn;
             Pivot.localPosition = new Vector3(pose.X, pose.Y - EyeDrop, pullShown.z) + eyes - turn * eyes;
+            KeepLensOutOfThings();
+        }
+
+        private static readonly RaycastHit[] lensHits = new RaycastHit[16];
+
+        /// <summary>
+        /// Looks only: the eyes sit ahead of the body's axis (<see cref="BodySpec.CameraAhead"/>, 0.09 m inside the capsule's front),
+        /// and a sprint carries the body up to a physics step (0.14 m) into a door leaf before the engine pushes it out, which
+        /// showed the inside of the leaf for a frame. The lens is drawn back along the line from the axis to the eyes until its
+        /// near plane is clear of anything solid (the body's own colliders aside); the rules never read the camera.
+        /// </summary>
+        private void KeepLensOutOfThings()
+        {
+            if (controller == null || controller.Cam == null)
+            {
+                return;
+            }
+
+            Camera lens = controller.Cam;
+            Vector3 eye = lens.transform.position;
+            Vector3 origin = new Vector3(transform.position.x, eye.y, transform.position.z);
+            Vector3 toEye = eye - origin;
+            float distance = toEye.magnitude;
+            if (distance < 1e-4f)
+            {
+                return;
+            }
+
+            Vector3 dir = toEye / distance;
+            float halfHeight = Mathf.Tan(lens.fieldOfView * 0.5f * Mathf.Deg2Rad);
+            float nearCorner = lens.nearClipPlane * Mathf.Sqrt(1f + halfHeight * halfHeight * (1f + lens.aspect * lens.aspect));
+            int count = Physics.SphereCastNonAlloc(origin, nearCorner, dir, lensHits, distance, GrayboxLayers.Queries, QueryTriggerInteraction.Ignore);
+            float free = distance;
+            for (int i = 0; i < count; i++)
+            {
+                RaycastHit hit = lensHits[i];
+                if (hit.collider == null || hit.collider.transform.IsChildOf(transform) || hit.distance <= 0f)
+                {
+                    continue;
+                }
+
+                free = Mathf.Min(free, hit.distance);
+            }
+
+            // A leaf the body is passing through (Door.UpdateLeafContacts) can be at the axis itself, where the cast starts inside it
+            // and sees nothing: then the first of these places whose near plane is clear, back to a little behind the axis.
+            float back = distance - free;
+            foreach (float along in new[] { free, 0f, -nearCorner * 1.5f })
+            {
+                if (!LensOverlaps(origin + dir * along, nearCorner))
+                {
+                    back = distance - along;
+                    break;
+                }
+            }
+
+            if (back > 0f)
+            {
+                Pivot.position -= dir * back;
+            }
+        }
+
+        private static readonly Collider[] lensOverlaps = new Collider[16];
+
+        private bool LensOverlaps(Vector3 at, float radius)
+        {
+            int count = Physics.OverlapSphereNonAlloc(at, radius, lensOverlaps, GrayboxLayers.Queries, QueryTriggerInteraction.Ignore);
+            for (int i = 0; i < count; i++)
+            {
+                if (lensOverlaps[i] != null && !lensOverlaps[i].transform.IsChildOf(transform))
+                {
+                    return true;
+                }
+            }
+
+            return false;
         }
     }
 }

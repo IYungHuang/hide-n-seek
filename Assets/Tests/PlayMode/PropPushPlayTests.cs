@@ -32,15 +32,23 @@ namespace HideNSeek.Tests
             prop = SpawnProp(PropKind.GasCylinder, InSpawnRoom(3f, 0f));
             yield return Seconds(1f);
             Vector3 start = prop.transform.position;
-            Lean(rig, input, Behind(prop, PropShapes.GasCylinderHalfZ, rig.Controller.Body.Radius));
+            // The hands on the face (the bent arms reach BodySpec.ArmsFront ahead of the body's axis), as a leaning body stands.
+            Lean(rig, input, Behind(prop, PropShapes.GasCylinderHalfZ, rig.Controller.Body.ArmsFront));
             yield return Seconds(3f);
 
             Assert.Less(Vector3.Distance(prop.transform.position, start), 0.05f);
             Assert.IsFalse(prop.IsToppled);
         }
 
+        /// <summary>
+        /// Two players lean on the array with their hands at the shoulder: 840 N at 1.4 m beats its weight over the edge
+        /// (1176 against 863 N m), so it tips, but it has to go 24.8 degrees before it falls, and by about 13 degrees its near face
+        /// overhangs the pushers' legs (the body is a 0.25 m column to the floor; a real knee, 0.1 m ahead, meets it before 24.8 too).
+        /// Pushed at the shoulder alone it only rocks far over; a run at it knocks it down (PropContactPlayTests). With the old
+        /// 0.71 m arms (0.2 m longer than the survivor's) it used to go over.
+        /// </summary>
         [UnityTest]
-        public IEnumerator TwoPlayersPushTheArrayOver()
+        public IEnumerator TwoPlayersTipTheArrayUntilItsFaceMeetsTheirLegs()
         {
             yield return PropArena(2);
             PlayerRig mate = game.Players[1];
@@ -48,12 +56,18 @@ namespace HideNSeek.Tests
             mate.Controller.InputSource = mateInput;
             prop = SpawnProp(PropKind.GasCylinder, InSpawnRoom(3f, 0f));
             yield return Seconds(1f);
-            float radius = rig.Controller.Body.Radius;
-            Lean(rig, input, Behind(prop, PropShapes.GasCylinderHalfZ, radius, -0.36f));
-            Lean(mate, mateInput, Behind(prop, PropShapes.GasCylinderHalfZ, radius, 0.36f));
-            yield return Seconds(5f);
+            float reach = rig.Controller.Body.ArmsFront;
+            Lean(rig, input, Behind(prop, PropShapes.GasCylinderHalfZ, reach, -0.36f));
+            Lean(mate, mateInput, Behind(prop, PropShapes.GasCylinderHalfZ, reach, 0.36f));
+            float tilt = 0f;
+            float until = Time.time + 5f;
+            while (Time.time < until)
+            {
+                yield return null;
+                tilt = Mathf.Max(tilt, Vector3.Angle(prop.transform.up, Vector3.up));
+            }
 
-            Assert.IsTrue(prop.IsToppled, "840 N at shoulder height beats the array's weight over its edge");
+            Assert.Greater(tilt, 10f, "two pushes at the shoulder tip it well over");
         }
 
         [UnityTest]
@@ -63,7 +77,7 @@ namespace HideNSeek.Tests
             prop = SpawnProp(PropKind.SmallCrate, InSpawnRoom(-2f, -2f));
             yield return Seconds(1f);
             Vector3 start = prop.transform.position;
-            Vector3 playerStart = Behind(prop, PropShapes.SmallCrateHalfZ, rig.Controller.Body.Radius);
+            Vector3 playerStart = Behind(prop, PropShapes.SmallCrateHalfZ, rig.Controller.Body.ArmsFront);
             Lean(rig, input, playerStart);
             yield return Seconds(3f);
             float crateMoved = prop.transform.position.z - start.z;

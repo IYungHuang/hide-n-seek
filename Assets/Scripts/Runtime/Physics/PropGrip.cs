@@ -26,11 +26,11 @@ namespace HideNSeek
         /// <summary>
         /// A carried prop's centre of mass is held this far (m) ahead of the player's centre and <see cref="CarryHeight"/> above its
         /// feet: where the authored carry pose (<c>ArmPose_carry</c>, FP_Body.blend; the user's pick, 2026-11-03) holds a 0.5 x 0.4 x 0.4 m
-        /// crate, elbows at the sides and forearms forward, palms on its sides (crate centre 0.36 m ahead of the rig's root, 0.14 m
-        /// of which is the eye's lead over it, at 1.05 m). It used to be 0.55 m ahead and 1.0 m up by the prop's nearest point,
+        /// crate, elbows at the sides and forearms forward, palms on its sides (crate centre 0.36 m ahead of the rig's root at 1.05 m;
+        /// the root is 0.137 m behind the eye, which is <see cref="BodySpec.CameraAhead"/> 0.16 m ahead of the axis: 0.38 m). It used to be 0.55 m ahead and 1.0 m up by the prop's nearest point,
         /// 0.87 m from the shoulder, which the survivor's 0.49 m from shoulder to wrist could not reach.
         /// </summary>
-        public const float CarryAhead = 0.22f;
+        public const float CarryAhead = 0.38f;
 
         public const float CarryHeight = 1.05f;
 
@@ -341,7 +341,7 @@ namespace HideNSeek
 
             Vector3 direction = toPlayer / distance;
             BodySpec spec = controller.Body;
-            float handDistance = spec.TorsoHalfDepth + spec.ArmReach * GrabGeometry.ReachBend;
+            float handDistance = spec.ArmsFront;
             float stretch = distance - handDistance;
             LastHandDistance = Mathf.Abs(stretch);
             if (stretch > spec.ArmReach)

@@ -210,21 +210,27 @@ namespace HideNSeek.Tests
             float beforeImpact = 0f;
             float lowest = 99f;
             int impactFrame = -1;
+            float previous = 0f;
             for (int i = 0; i < 150; i++)
             {
                 yield return null;
                 float speed = player.PlanarVelocity.magnitude;
-                // The door starts shouldering in the physics step that first asks for an opening (the leaf itself is a step behind).
-                if (map.NoiseLog.TotalAdded == 0 && impactFrame < 0 && door.Model.TargetAngle == 0f)
-                {
-                    beforeImpact = speed;
-                }
-                else if (impactFrame < 0)
+                // The hit is the step the body first loses speed to the leaves (the door's rules already want it open from about
+                // 0.86 m out, as the hands reach for it, well before the body meets a leaf).
+                if (impactFrame < 0 && door.Model.TargetAngle != 0f && previous - speed > 0.2f)
                 {
                     impactFrame = i;
                 }
+                else if (impactFrame < 0)
+                {
+                    beforeImpact = speed;
+                }
 
-                if (impactFrame >= 0 && i - impactFrame < 10)
+                previous = speed;
+
+                // The contact itself is the step of the hit and the next (a contact can span two steps); after it the leaves' closer
+                // and their own swing keep slowing the body, which is not the inelastic hit this measures.
+                if (impactFrame >= 0 && i - impactFrame < 2)
                 {
                     lowest = Mathf.Min(lowest, speed);
                 }
@@ -409,11 +415,21 @@ namespace HideNSeek.Tests
             StubBody second = new StubBody { Position = door.Midpoint + door.Normal * 0.95f, Velocity = -door.Normal * 3f, PushLoudness = 1f };
             door.Bodies.Add(second);
             GameObject standing = Standing(second);
-            yield return Frames(80);
+            // While the player is still on its own side, pushing: a 0.25 m body walks through the gap it is opening (it is half
+            // in the doorway at 6 degrees), and once through it is no longer the one pushing, so the other may take the door then.
+            float side = Mathf.Sign(Vector3.Dot(player.PhysicalPosition - door.Midpoint, door.Normal));
+            int checkedFrames = 0;
+            for (int f = 0; f < 80 && side * Vector3.Dot(player.PhysicalPosition - door.Midpoint, door.Normal) > 0f; f++)
+            {
+                yield return null;
+                Assert.AreEqual(holder, Mathf.Sign(door.Model.TargetAngle), $"frame {f}: the rules still want the door the way the player pushed it");
+                checkedFrames++;
+            }
 
+            Assert.Greater(checkedFrames, 3, "setup: the louder body was there while the player pushed");
+            yield return Frames(80 - checkedFrames);
             Assert.GreaterOrEqual(map.NoiseLog.Entries.Count, 1);
             Assert.AreSame(player, map.NoiseLog.Entries[0].Source, "the noise belongs to whoever actually opened the door");
-            Assert.AreEqual(holder, Mathf.Sign(door.Model.TargetAngle), "and the rules still want the door the way the player pushed it");
             Object.Destroy(standing);
             door.Bodies.Remove(second);
         }

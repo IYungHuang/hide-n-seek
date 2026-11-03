@@ -38,6 +38,9 @@ namespace HideNSeek.Tests
             if (hands != null && hands.Collider != null)
             {
                 log.Append($"\n arms box out {hands.IsOut}, its front face {Z(hands.Collider.bounds.max):F3}");
+                Collider pc = prop.GetComponentInChildren<Collider>();
+                Collider box = hands.Collider;
+                log.Append($"\n box layer {box.gameObject.layer} trigger {box.isTrigger} rb {(box.attachedRigidbody != null ? box.attachedRigidbody.name : "-")}; prop layer {pc.gameObject.layer}; ignore pair {Physics.GetIgnoreCollision(box, pc)}; ignore layers {Physics.GetIgnoreLayerCollision(box.gameObject.layer, pc.gameObject.layer)}");
             }
 
             foreach (var b in new[] { HumanBodyBones.Head, HumanBodyBones.RightUpperArm, HumanBodyBones.LeftUpperArm, HumanBodyBones.RightHand, HumanBodyBones.LeftHand, HumanBodyBones.RightMiddleProximal, HumanBodyBones.Hips })

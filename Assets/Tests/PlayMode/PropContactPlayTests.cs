@@ -54,7 +54,7 @@ namespace HideNSeek.Tests
         /// Metres between a body's skin and the prop's face to start a run from: the hands (out as the prop comes within their
         /// reach) are not already inside the prop, and have a few steps to come out before they touch.
         /// </summary>
-        private static float RunUp(BodySpec body) => body.TorsoHalfDepth + body.ArmReach * GrabGeometry.ReachBend + 0.4f - body.Radius;
+        private static float RunUp(BodySpec body) => body.ArmsFront + 0.4f - body.Radius;
 
         private IEnumerator PlayerHits(float speed, bool walk, bool sprint)
         {

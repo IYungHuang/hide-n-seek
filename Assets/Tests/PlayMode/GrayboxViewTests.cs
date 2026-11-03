@@ -153,7 +153,8 @@ namespace HideNSeek.Tests
                 Assert.IsNull(rig.Body.GetComponent<Collider>());
                 Assert.AreEqual(GrayboxLayers.FirstBody + i, rig.Body.layer);
                 Assert.AreEqual(new Vector3(0f, 0.9f, 0f), rig.Body.transform.localPosition);
-                Assert.That(Vector3.Distance(new Vector3(0.7f, 0.9f, 0.7f), rig.Body.transform.localScale), Is.LessThan(0.001f));
+                float width = 2f * rig.Controller.Body.Radius;
+                Assert.That(Vector3.Distance(new Vector3(width, 0.9f, width), rig.Body.transform.localScale), Is.LessThan(0.001f));
                 Assert.IsFalse(Sees(rig.Camera, rig.Body.layer), "you do not see your own body");
                 Assert.IsTrue(Sees(other.Camera, rig.Body.layer), "your teammate does");
             }
