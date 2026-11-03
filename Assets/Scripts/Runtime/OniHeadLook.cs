@@ -38,6 +38,9 @@ namespace HideNSeek
         /// <summary>How much of the head bone's turn the face shows (the rest follows the top of the trunk): 1 for a plain head.</summary>
         public float FaceShareOfHead { get; set; } = 1f;
 
+        /// <summary>How far this kind turns through the neck and the trunk (settable for tests).</summary>
+        public HeadTurnRanges Ranges { get; set; } = HeadTurn.Human;
+
         /// <summary>The yaw (degrees, world) the head is being turned toward right now: the sight, delayed by the head's speed.</summary>
         public float LookYaw { get; private set; }
 
@@ -53,7 +56,11 @@ namespace HideNSeek
         /// <summary>The look-at is faded out by an authored performance (see the class text).</summary>
         public bool Authored { get; private set; }
 
-        public static OniHeadLook Attach(Animator animator, OniController oni, float faceShareOfHead = 1f)
+        public static OniHeadLook Attach(Animator animator, OniController oni, float faceShareOfHead = 1f) =>
+            Attach(animator, oni, faceShareOfHead, HeadTurn.Human);
+
+        /// <summary><see cref="Attach(Animator, OniController, float)"/> with the kind's own neck and trunk ranges (<c>OniLook.HeadRanges</c>).</summary>
+        public static OniHeadLook Attach(Animator animator, OniController oni, float faceShareOfHead, HeadTurnRanges ranges)
         {
             if (animator == null)
             {
@@ -67,6 +74,7 @@ namespace HideNSeek
             }
 
             look.FaceShareOfHead = Mathf.Clamp01(faceShareOfHead);
+            look.Ranges = ranges;
             look.Setup(animator, oni);
             return look;
         }
@@ -180,7 +188,7 @@ namespace HideNSeek
             float dt = Time.deltaTime;
             Vector3 sight = oni.SightDirection;
             float pelvisYaw = oni.transform.eulerAngles.y;
-            float range = HeadTurn.RangeFor(FaceShareOfHead);
+            float range = Ranges.RangeFor(FaceShareOfHead);
             float wanted = HeadTurn.ClampToPelvis(pelvisYaw, YawOf(sight), range);
             if (!started)
             {
@@ -209,10 +217,15 @@ namespace HideNSeek
                 return;
             }
 
-            // The head leads and the trunk follows (HeadTurn.FollowTrunk); the neck takes the rest, within its range.
-            HeadTurn.FollowTrunk(ref TrunkTurn, ref trunkVelocity, HeadTurn.TrunkShare(turn, FaceShareOfHead), dt);
+            // The head leads and the trunk follows (HeadTurn.FollowTrunk); the neck takes the rest, within its range. While an authored
+            // upper-body pose holds the trunk (the one-handed barge turns it 30 degrees so the shoulder leads), the look leaves the
+            // trunk to it and turns only the neck and head, as far as they go (a person shouldering a door keeps the twist and looks
+            // ahead with the neck); left to the look, the trunk was turned back and the pushing hand swung out to the side.
+            float hold = TrunkHeldByPose();
+            HeadTurn.FollowTrunk(ref TrunkTurn, ref trunkVelocity, HeadTurn.TrunkShare(turn, FaceShareOfHead, Ranges) * (1f - hold), dt);
             float thoracicTurn = TrunkTurn;
-            HeadTurn.Split(turn, FaceShareOfHead, ref thoracicTurn, out float headTurn, out float neckTurn);
+            HeadTurn.Split(turn, FaceShareOfHead, ref thoracicTurn, out float headTurn, out float neckTurn, Ranges);
+            thoracicTurn = Mathf.Lerp(thoracicTurn, TrunkTurn, hold);
             if (thoracicTurn != TrunkTurn)
             {
                 trunkVelocity = 0f;
@@ -235,6 +248,13 @@ namespace HideNSeek
             }
 
             Turn(head, headTurn);
+        }
+
+        /// <summary>How much an authored upper-body pose holds the trunk now: the door push layer's weight (0 without one).</summary>
+        private float TrunkHeldByPose()
+        {
+            int push = animator.GetLayerIndex("PushDoor");
+            return push > 0 ? Mathf.Clamp01(animator.GetLayerWeight(push)) : 0f;
         }
 
         private static void Turn(Transform bone, float degrees)

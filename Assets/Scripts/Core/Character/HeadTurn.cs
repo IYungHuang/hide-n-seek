@@ -52,8 +52,31 @@ namespace HideNSeek.Core
     /// a wanted look further round is clamped to it. A share of 1 is a plain head.
     /// </para>
     /// </summary>
+    /// <summary>
+    /// How far one kind turns its look through the neck and through the trunk (degrees to each side). <see cref="HeadTurn.Human"/> is the
+    /// anatomy in <see cref="HeadTurn"/>'s comment; a kind may differ (the user's pick, 2026-11-03: the heavy oni's helmet sits on a ring
+    /// collar, so its neck turns less and its armoured trunk more, <c>OniLook.HeadRanges</c>). Looks only, like the rest of the head turn.
+    /// </summary>
+    public readonly struct HeadTurnRanges
+    {
+        public readonly float Cervical;
+        public readonly float Trunk;
+
+        public HeadTurnRanges(float cervical, float trunk)
+        {
+            Cervical = cervical;
+            Trunk = trunk;
+        }
+
+        /// <summary>The most a face that follows <paramref name="faceShareOfHead"/> of the head bone can be turned from the pelvis.</summary>
+        public float RangeFor(float faceShareOfHead) => Trunk + Math.Max(0f, Math.Min(1f, faceShareOfHead)) * Cervical;
+    }
+
     public static class HeadTurn
     {
+        /// <summary>A person's ranges: cervical <see cref="CervicalRange"/>, trunk <see cref="TrunkRange"/>.</summary>
+        public static readonly HeadTurnRanges Human = new HeadTurnRanges(CervicalRange, ThoracicRange + LumbarRange);
+
         public const float PeakSpeed = 200f;
         public const float RestSpeed = 13.22f;
         public const float ReferenceAmplitude = 90f;
@@ -160,9 +183,13 @@ namespace HideNSeek.Core
         public const float TrunkOmega = 4.744f / TrunkSettleSeconds;
 
         /// <summary>The trunk's at-rest part of a face turn of <paramref name="faceTurn"/> (same fraction of every range, <see cref="Share"/>).</summary>
-        public static float TrunkShare(float faceTurn, float faceShareOfHead)
+        public static float TrunkShare(float faceTurn, float faceShareOfHead) => TrunkShare(faceTurn, faceShareOfHead, Human);
+
+        /// <summary><see cref="TrunkShare(float, float)"/> with one kind's ranges.</summary>
+        public static float TrunkShare(float faceTurn, float faceShareOfHead, HeadTurnRanges ranges)
         {
-            return faceTurn / RangeFor(faceShareOfHead) * TrunkRange;
+            float range = ranges.RangeFor(faceShareOfHead);
+            return range <= 0f ? 0f : faceTurn / range * ranges.Trunk;
         }
 
         /// <summary>
@@ -187,13 +214,17 @@ namespace HideNSeek.Core
         /// range; past it the trunk is pulled along (<paramref name="trunk"/> comes back changed). Head bone and neck bone share the
         /// cervical part as in <see cref="Share"/>.
         /// </summary>
-        public static void Split(float faceTurn, float faceShareOfHead, ref float trunk, out float head, out float neck)
+        public static void Split(float faceTurn, float faceShareOfHead, ref float trunk, out float head, out float neck) =>
+            Split(faceTurn, faceShareOfHead, ref trunk, out head, out neck, Human);
+
+        /// <summary><see cref="Split(float, float, ref float, out float, out float)"/> with one kind's ranges.</summary>
+        public static void Split(float faceTurn, float faceShareOfHead, ref float trunk, out float head, out float neck, HeadTurnRanges ranges)
         {
             float share = Math.Max(1e-3f, Clamp01(faceShareOfHead));
             float cervical = (faceTurn - trunk) / share;
-            if (Math.Abs(cervical) > CervicalRange)
+            if (Math.Abs(cervical) > ranges.Cervical)
             {
-                cervical = Math.Sign(cervical) * CervicalRange;
+                cervical = Math.Sign(cervical) * ranges.Cervical;
                 trunk = faceTurn - cervical * share;
             }
 

@@ -17,6 +17,8 @@ HELMET_BOTTOM = 1.56  # lowest point of the helmet and mask, above the ring coll
 # hold it 30 degrees down while walking; a helmet on a ring collar cannot, so it follows only part of that.
 HELMET_HEAD_SHARE = 0.4
 COLLAR_BOTTOM = 1.45  # top edge of the chest plate, under the ring collar
+# |x| (m) over which the Head and Neck weights fade out sideways: the head column ends at 0.42 (rigidify_armor).
+SHOULDER_HEAD_FADE = (0.36, 0.42)
 MESHY_METALLIC = MESHY_FBX.replace(".fbx", "_metallic.png")
 BLEND_OUT = os.path.expanduser("~/Downloads/3d準備/oni/HeavyOni_Meshy_Rigged.blend")
 
@@ -166,6 +168,18 @@ def rigidify_armor(mesh_obj):
 
     weights = np.where(metal[:, None], target, auto).astype(np.float32)
     weights = smooth(weights, fixed, target, iterations=60)
+
+    # Only the column the head sits in turns with the head. The smoothing spread the collar's and helmet's Head share into the
+    # cloth over the shoulders and upper arms (505 vertices at |x| 0.42-0.51 m, up to 0.32 Head), so the head look turning the
+    # neck and head stretched a streak over the upper arm (in-game shots, 2026-11-03). Outside the column sideways that share
+    # goes to the Chest, faded in from |x| 0.36 to 0.42 so no seam shows; the back of the helmet (y >= 0.22) keeps its own.
+    fade = np.clip((np.abs(x) - SHOULDER_HEAD_FADE[0]) / (SHOULDER_HEAD_FADE[1] - SHOULDER_HEAD_FADE[0]), 0.0, 1.0)
+    fade = np.where(y < 0.22, fade, 0.0).astype(np.float32)
+    for name in ("Head", "Neck"):
+        moved = weights[:, bone[name]] * fade
+        weights[:, bone[name]] -= moved
+        weights[:, bone["Chest"]] += moved
+
     order = np.argsort(-weights, 1)
     keep = np.zeros_like(weights, bool)
     np.put_along_axis(keep, order[:, :4], True, 1)

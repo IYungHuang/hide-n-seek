@@ -86,7 +86,7 @@ namespace HideNSeek.Tests
         {
             float pelvis = oni.transform.eulerAngles.y;
             float sight = Mathf.Atan2(oni.SightDirection.x, oni.SightDirection.z) * Mathf.Rad2Deg;
-            float reachable = HeadTurn.ClampToPelvis(pelvis, sight, HeadTurn.RangeFor(look.FaceShareOfHead));
+            float reachable = HeadTurn.ClampToPelvis(pelvis, sight, look.Ranges.RangeFor(look.FaceShareOfHead));
             float face = Mathf.Atan2(look.FaceForward.x, look.FaceForward.z) * Mathf.Rad2Deg;
             return Mathf.Abs(HeadTurn.DeltaAngle(face, reachable));
         }

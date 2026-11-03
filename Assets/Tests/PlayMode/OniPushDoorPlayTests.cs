@@ -271,7 +271,10 @@ namespace HideNSeek.Tests
             Assert.IsTrue(walk.PushingBeforeTouch || walk.PushingSeen, "the rule state said pushing");
             Assert.Greater(walk.PeakLeafAngle, 20f, "the door was pushed open");
             Assert.Greater(walk.PeakPushWeight, 0.99f, "the push layer came fully in");
-            Assert.Less(walk.HeadVsSightWhilePushing, 6f, "the head still follows the sight while the hands push");
+            // The barge keeps its trunk turned 30 degrees (the shoulder leads) and the heavy onis' neck turns only 30 degrees, of which
+            // the helmet shows 0.4 (OniLooks.HeavyHeadRanges, the user's pick, 2026-11-03), so while it shoulders a door the helmet is
+            // turned toward the sight but stays up to the pose's twist off it.
+            Assert.Less(walk.HeadVsSightWhilePushing, 30f, "the head turns toward the sight as far as the neck goes while the hands push");
             Assert.Greater(walk.LookWeightWhilePushing, 0.99f, "the head look is not faded out by the push layer");
 
             yield return Seconds(0.6f);
