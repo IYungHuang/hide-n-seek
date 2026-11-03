@@ -17,6 +17,11 @@ HELMET_BOTTOM = 1.56  # lowest point of the helmet and mask, above the ring coll
 # hold it 30 degrees down while walking; a helmet on a ring collar cannot, so it follows only part of that.
 HELMET_HEAD_SHARE = 0.4
 COLLAR_BOTTOM = 1.45  # top edge of the chest plate, under the ring collar
+# Behind this (m, +y is the back) and above BACK_GEAR_BOTTOM everything is the back tanks and their hoses, carried by the Chest.
+# At hip height the body ends by y 0.3 and the tanks start past 0.5 (a gap with almost no vertices between); the automatic
+# weights gave the tanks' lower ends mostly to the thighs (up to 0.5), so they stretched with each stride (2026-11-03).
+BACK_GEAR_Y = 0.30
+BACK_GEAR_BOTTOM = 0.80
 # |x| (m) over which the Head and Neck weights fade out sideways: the head column ends at 0.42 (rigidify_armor).
 SHOULDER_HEAD_FADE = (0.36, 0.42)
 MESHY_METALLIC = MESHY_FBX.replace(".fbx", "_metallic.png")
@@ -139,6 +144,8 @@ def rigidify_armor(mesh_obj):
         elif collar[i]:
             up = (z[i] - COLLAR_BOTTOM) / (HELMET_BOTTOM - COLLAR_BOTTOM) * HELMET_HEAD_SHARE
             pick = {"Head": up, "Chest": 1.0 - up}
+        elif y[i] >= BACK_GEAR_Y and z[i] >= BACK_GEAR_BOTTOM:
+            pick = {"Chest": 1.0}  # back tanks and hoses, whatever bone the automatic weights favoured
         elif d in torso or (d.endswith("Shoulder") and abs(x[i]) < 0.46):
             if z[i] >= 1.22 or (y[i] > 0.15 and z[i] > 0.9):
                 pick = {"Chest": 1.0}  # chest plate, back tanks
