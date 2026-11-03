@@ -28,11 +28,37 @@ namespace HideNSeek.Tests
             input.Current.GripHeld = grip;
         }
 
+        /// <summary>Waits out the pick-up off the floor (LiftRules) and a moment for the spring to settle.</summary>
+        private static IEnumerator PickedUp(float settle = 0.3f) => Seconds(LiftRules.StandSeconds + settle);
+
+        /// <summary>
+        /// The user's report (2026-11-04): a crate on the floor flew up into the hands. Picked up, it stays where it lies until the
+        /// squatting body's hands have it (LiftRules.GraspSeconds), then rises with the body, and the legs do not walk meanwhile.
+        /// </summary>
+        [UnityTest]
+        public IEnumerator ACrateOnTheFloorIsPickedUpNotPulledUp()
+        {
+            yield return CrateInFront();
+            Vector3 lying = prop.Body.worldCenterOfMass;
+            Vector3 standing = rig.Controller.PhysicalPosition;
+            input.Current.MoveY = 1f;
+            yield return Seconds(LiftRules.GraspSeconds * 0.8f);
+            Assert.IsTrue(rig.Grip.IsLifting, "picking it up");
+            Assert.Less(Vector3.Distance(prop.Body.worldCenterOfMass, lying), 0.03f, "it lies where it was until the hands have it");
+            yield return Seconds(LiftRules.StandSeconds - LiftRules.GraspSeconds * 0.8f + 0.3f);
+            Assert.IsFalse(rig.Grip.IsLifting, "up");
+            Assert.Greater(prop.Body.worldCenterOfMass.y, lying.y + 0.5f, "and then it came up with the body");
+            Vector3 flat = rig.Controller.PhysicalPosition - standing;
+            flat.y = 0f;
+            Assert.Less(flat.magnitude, 0.6f, "the player did not walk off while picking it up (only after)");
+            input.Current.MoveY = 0f;
+        }
+
         [UnityTest]
         public IEnumerator HoldingRightMouseLiftsTheSmallCrate()
         {
             yield return CrateInFront();
-            yield return Seconds(0.5f);
+            yield return PickedUp();
 
             Assert.AreEqual(GripMode.Carry, rig.Grip.Mode);
             Assert.Greater(prop.transform.position.y, 0.5f, "off the floor");
@@ -123,7 +149,7 @@ namespace HideNSeek.Tests
         public IEnumerator ACarriedCrateSagsByItsWeight()
         {
             yield return CrateInFront();
-            yield return Seconds(1.5f);
+            yield return PickedUp(1.0f);
 
             Assert.AreEqual(GripMode.Carry, rig.Grip.Mode);
             // At rest the spring holds the weight: k * sag = m * g with k = m * w^2 (up and down the player's feet are the fixed end),
@@ -140,7 +166,7 @@ namespace HideNSeek.Tests
         public IEnumerator TooHeavyToHoldFallsOutOfTheHands()
         {
             yield return CrateInFront();
-            yield return Seconds(1f);
+            yield return PickedUp(0.5f);
             Assert.AreEqual(GripMode.Carry, rig.Grip.Mode);
 
             // Weigh 26 kg: 255 N is more than the 245 N the arms hold with.

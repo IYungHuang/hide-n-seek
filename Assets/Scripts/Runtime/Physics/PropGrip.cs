@@ -181,6 +181,10 @@ namespace HideNSeek
                 Mode = GripMode.Carry;
                 // Lifted, it is held between the palms by its centre of mass, not by the point the hand first touched.
                 gripLocal = best.transform.InverseTransformPoint(best.Body.worldCenterOfMass);
+                // Lower than a standing body's hands reach: picked up (LiftRules), the body squats to it and stands up with it.
+                lifting = LiftRules.NeedsPickUp(controller.Body, bestPoint.y - controller.PhysicalPosition.y);
+                liftSeconds = 0f;
+                liftFrom = best.Body.worldCenterOfMass;
                 ignored.Clear();
                 foreach (Collider each in best.GetComponentsInChildren<Collider>())
                 {
@@ -201,9 +205,20 @@ namespace HideNSeek
             }
         }
 
+        private bool lifting;
+        private float liftSeconds;
+        private Vector3 liftFrom;
+
+        /// <summary>Picking the held prop up off the floor (<see cref="LiftRules"/>): the body squats and stands with it and does not walk meanwhile.</summary>
+        public bool IsLifting => Mode == GripMode.Carry && Held != null && lifting;
+
+        /// <summary>Seconds into the pick-up.</summary>
+        public float LiftSeconds => liftSeconds;
+
         /// <summary>Lets go. The prop keeps the speed it has.</summary>
         public void Release()
         {
+            lifting = false;
             if (Held != null)
             {
                 if (Mode == GripMode.Carry)
@@ -282,6 +297,23 @@ namespace HideNSeek
             handPivot.y = me.position.y + CarryHeight;
             // The grip point is the prop's centre of mass (Acquire), and that is what goes to the place before the belly.
             Vector3 hand = handPivot;
+            if (lifting)
+            {
+                // Until the hands have it the prop stays where it lies; then it rises with them to the carry place as the body stands.
+                liftSeconds += Time.fixedDeltaTime;
+                if (liftSeconds < LiftRules.GraspSeconds)
+                {
+                    return;
+                }
+
+                float raised = LiftRules.Raised(liftSeconds);
+                hand = Vector3.Lerp(liftFrom, handPivot, raised);
+                if (raised >= 1f)
+                {
+                    lifting = false;
+                }
+            }
+
             Vector3 grip = GripWorld(body);
             Vector3 error = hand - grip;
             Vector3 relative = body.GetPointVelocity(grip) - me.linearVelocity;

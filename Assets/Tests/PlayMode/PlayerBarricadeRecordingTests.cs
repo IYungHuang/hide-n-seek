@@ -504,10 +504,41 @@ namespace HideNSeek.Tests
             go.transform.LookAt(floorMid - toward * 1.4f + Vector3.up * 0.4f);
         }
 
+        /// <summary>Renders the frame after every LateUpdate, as the game draws it (a coroutine resumes before LateUpdate, where the eyes go down with the head and the lens is drawn back out of things).</summary>
+        [DefaultExecutionOrder(10000)]
+        private sealed class FrameShooter : MonoBehaviour
+        {
+            public System.Action Shoot;
+
+            private void LateUpdate()
+            {
+                System.Action shoot = Shoot;
+                Shoot = null;
+                shoot?.Invoke();
+            }
+        }
+
+        private FrameShooter shooter;
+
         /// <summary>Waits a frame and writes it: the player's eyes left, the overview right.</summary>
         private IEnumerator Frame()
         {
             yield return null;
+            if (shooter == null)
+            {
+                shooter = new GameObject("FrameShooter").AddComponent<FrameShooter>();
+            }
+
+            shooter.Shoot = ShootNow;
+        }
+
+        private void ShootNow()
+        {
+            if (overview == null || image == null || rig == null)
+            {
+                return;
+            }
+
             if (following)
             {
                 // From the front right of the player, at chest height, looking back at the chest and the hands.

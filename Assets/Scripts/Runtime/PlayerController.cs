@@ -374,7 +374,8 @@ namespace HideNSeek
             CurrentFrame = frame;
             HandleLook(frame);
             Grip?.Tick(frame);
-            if (Grab != null && Grab.IsBusy)
+            // Held by an oni, or picking a prop up off the floor (the body squats and stands with it): the legs do not walk.
+            if ((Grab != null && Grab.IsBusy) || (Grip != null && Grip.IsLifting))
             {
                 HoldStill();
             }

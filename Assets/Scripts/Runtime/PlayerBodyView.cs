@@ -157,6 +157,10 @@ namespace HideNSeek
         /// <summary>How much of the animation's lean the torso has right now (0 = authored upright torso, 1 = the clip's).</summary>
         public float LeanBlend => leanBlend;
         private bool sprintOn;
+        private bool pickingBefore;
+
+        /// <summary>Picking a prop up off the floor: the body squats with the clip (its own trunk, no pose lift) and the eyes go down with the head.</summary>
+        private bool Picking => rig != null && rig.Grip != null && rig.Grip.IsLifting;
         private float crossFade = 1f;
 
         private CharacterPose pose;
@@ -529,6 +533,13 @@ namespace HideNSeek
             knockedDownBefore = down;
             animator.SetBool("Rising", grab != null && grab.IsRising);
             animator.SetBool("Unsteady", grab != null && grab.IsUnsteady);
+            bool picking = rig != null && rig.Grip != null && rig.Grip.IsLifting;
+            if (picking && !pickingBefore)
+            {
+                animator.SetTrigger("PickUp");
+            }
+
+            pickingBefore = picking;
             bool dragging = rig != null && rig.Grip != null && rig.Grip.Mode == GripMode.Drag;
             animator.SetBool("Dragging", dragging);
             float back = controller != null && rig != null ? -Vector3.Dot(controller.PlanarVelocity, rig.transform.forward) : 0f;
@@ -581,7 +592,9 @@ namespace HideNSeek
             // measured in the camera's own frame so the torso tilting with the pitch keeps the hands where they are in the view.
             // Measured from the lens before the sprint's eye drop (which follows this very head; see FollowSprintHead).
             Vector3 posed = cam.position + Vector3.up * eyeDrop + cam.rotation * new Vector3(0f, -HeadBelowEye, -PoseBackOffset);
-            desired = Vector3.Lerp(desired, posed, PoseWeight);
+            // Squatting to pick something up the body is the clip's, under the standing eye: not hung from the lens (the eyes come
+            // down to the head instead, FollowHeadWhileDown).
+            desired = Vector3.Lerp(desired, posed, Picking ? 0f : PoseWeight);
 
             // Where the animation holds the head against the body root, in the body's own frame.
             Vector3 headLocal = Quaternion.Inverse(transform.rotation) * (head.position - transform.position);
@@ -606,7 +619,7 @@ namespace HideNSeek
             Vector3 offset = transform.rotation * headFromRoot;
             // Never lifted, except a little while a pose is up: tilting the torso with a steep look would otherwise pull the head off the lens.
             // Only standing still: on the move a lift leaves the feet treading air (the hands are pinned to the view anyway).
-            float y = Mathf.Clamp(desired.y - offset.y, floor.position.y - MaxDrop, floor.position.y + PoseMaxLift * PoseWeight * (1f - leanBlend));
+            float y = Mathf.Clamp(desired.y - offset.y, floor.position.y - MaxDrop, floor.position.y + (Picking ? 0f : PoseMaxLift * PoseWeight * (1f - leanBlend)));
             transform.position = new Vector3(desired.x - offset.x, y, desired.z - offset.z);
 
             if (PoseActive)
@@ -845,7 +858,7 @@ namespace HideNSeek
             Mode = ReadMode();
             float planarSpeed = controller != null ? controller.PlanarVelocity.magnitude : 0f;
             // Pushing (grabbed or leaning) the trunk keeps the pose's own angle, walking or not.
-            float leanWanted = Mode == HandMode.Push || Mode == HandMode.Lean ? 0f : Mathf.Clamp01(planarSpeed / FullLeanSpeed);
+            float leanWanted = Picking ? 1f : Mode == HandMode.Push || Mode == HandMode.Lean ? 0f : Mathf.Clamp01(planarSpeed / FullLeanSpeed);
             leanBlend = Mathf.MoveTowards(leanBlend, leanWanted, dt / LeanBlendSeconds);
             Grip = WantedGrip();
             ArmPose wanted = PoseFor(Mode, Grip, !aim.IsAiming);
@@ -1572,10 +1585,23 @@ namespace HideNSeek
         /// direction, fading in and out over <see cref="HeadCameraFadeSeconds"/>. Look only: the rules never read the camera here
         /// (the body is busy, it neither looks nor acts).
         /// </summary>
+        /// <summary>How much the eyes follow the head while picking a prop up (0..1, faded like <see cref="HeadCameraWeight"/>).</summary>
+        public float PickCameraWeight { get; private set; }
+
         private void FollowHeadWhileDown(Transform cam, Transform floor, float dt)
         {
             bool wanted = rig != null && rig.Grab != null && rig.Grab.IsThrownDown;
             HeadCameraWeight = Mathf.MoveTowards(HeadCameraWeight, wanted ? 1f : 0f, dt / HeadCameraFadeSeconds);
+            // Picking something up the eyes go down with the head (where they look stays the player's).
+            PickCameraWeight = Mathf.MoveTowards(PickCameraWeight, Picking ? 1f : 0f, dt / HeadCameraFadeSeconds);
+            if (PickCameraWeight > 0f && head != null && HeadCameraWeight <= 0f)
+            {
+                Vector3 headUp = head.rotation * headUpLocal;
+                Vector3 headAhead = head.rotation * headForwardLocal;
+                Vector3 eyes = head.position + headUp * EyeAboveHead + headAhead * EyeAheadOfHead;
+                cam.position = Vector3.Lerp(cam.position, eyes, PickCameraWeight);
+            }
+
             if (HeadCameraWeight <= 0f || head == null)
             {
                 return;

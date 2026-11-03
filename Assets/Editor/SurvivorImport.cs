@@ -20,10 +20,10 @@ namespace HideNSeek.EditorTools
         public const string MaterialP2Path = MaterialFolder + "/Mat_Survivor_P2.mat";
 
         public static readonly string[] LoopClips = { "Idle", "Walking", "Running", "FastRun", "CrouchedWalking", "CrouchIdle", "InjuredStumbleIdle", "InjuredWalk", "InjuredIdle", "PullHeavy" };
-        public static readonly string[] OneShotClips = { "RunningSlide", "StumbleBackwards", "Dying", "GettingUp", "GettingUp2" };
+        public static readonly string[] OneShotClips = { "RunningSlide", "StumbleBackwards", "Dying", "GettingUp", "GettingUp2", HideNSeek.Core.LiftRules.Clip };
 
         /// <summary>One-shot clips played in place (their travel left to the physics).</summary>
-        public static readonly string[] InPlaceOneShots = { HideNSeek.Core.FlingRules.FallClip, HideNSeek.Core.FlingRules.RiseClip };
+        public static readonly string[] InPlaceOneShots = { HideNSeek.Core.FlingRules.FallClip, HideNSeek.Core.FlingRules.RiseClip, HideNSeek.Core.LiftRules.Clip };
 
         /// <summary>Walking speeds (m/s) the locomotion blend tree puts each clip at; the crouch tree uses 0 and the first.</summary>
         public static readonly float[] LocomotionSpeeds = { 0f, 1.4f, 3.5f, 6f };
@@ -398,6 +398,7 @@ namespace HideNSeek.EditorTools
             controller.AddParameter("Unsteady", AnimatorControllerParameterType.Bool);
             controller.AddParameter("Dragging", AnimatorControllerParameterType.Bool);
             controller.AddParameter("DragRate", AnimatorControllerParameterType.Float);
+            controller.AddParameter("PickUp", AnimatorControllerParameterType.Trigger);
 
             AnimatorStateMachine machine = controller.layers[0].stateMachine;
 
@@ -517,6 +518,21 @@ namespace HideNSeek.EditorTools
             fromDrag.hasExitTime = false;
             fromDrag.duration = 0.25f;
             fromDrag.AddCondition(AnimatorConditionMode.IfNot, 0, "Dragging");
+
+            // Picking a prop up off the floor (LiftRules): the squat and the rise, then back to walking once the body stands.
+            AnimatorState pick = machine.AddState("PickUp");
+            AnimationClip pickClip = LoadClip(HideNSeek.Core.LiftRules.Clip);
+            pick.motion = pickClip;
+            pick.speed = HideNSeek.Core.LiftRules.Playback;
+            AnimatorStateTransition intoPick = machine.AddAnyStateTransition(pick);
+            intoPick.hasExitTime = false;
+            intoPick.duration = 0.1f;
+            intoPick.canTransitionToSelf = false;
+            intoPick.AddCondition(AnimatorConditionMode.If, 0, "PickUp");
+            AnimatorStateTransition pickDone = pick.AddTransition(locomotion);
+            pickDone.hasExitTime = true;
+            pickDone.exitTime = pickClip != null ? HideNSeek.Core.LiftRules.StandSeconds * HideNSeek.Core.LiftRules.Playback / pickClip.length : 0.95f;
+            pickDone.duration = 0.15f;
 
             while (controller.layers.Length > 1)
             {
