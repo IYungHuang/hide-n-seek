@@ -96,5 +96,41 @@ namespace HideNSeek.Tests
                 }
             }
         }
+
+        [UnityTest]
+        public IEnumerator NoPropPensAnOniInAFallenDoorFrame([ValueSource(nameof(Seeds))] ulong seed)
+        {
+            // The user's recording, 2026-11-03: a gas cylinder array beside a fallen frame left a Breaker no room to step off its bars.
+            GrayboxBootstrap.ArchetypesEnabled = true;
+            GrayboxBootstrap.PropsEnabled = true;
+            GrayboxBootstrap.SeedOverride = seed;
+            yield return Load(1);
+            game = GrayboxGame.Instance;
+            float margin = DoorwayClearance.WidestOni().ClearanceRadius(0f, float.MaxValue);
+            int frames = 0;
+            foreach (Transform t in Object.FindObjectsOfType<Transform>())
+            {
+                if (t.name != "FallenDoorFrame")
+                {
+                    continue;
+                }
+
+                frames++;
+                Bounds frame = new Bounds(t.position, Vector3.zero);
+                foreach (Renderer r in t.GetComponentsInChildren<Renderer>())
+                {
+                    frame.Encapsulate(r.bounds);
+                }
+
+                frame.Expand(new Vector3(2f * margin, 0f, 2f * margin));
+                foreach (Collider c in Physics.OverlapBox(frame.center, frame.extents + Vector3.up * 2f, Quaternion.identity, ~0, QueryTriggerInteraction.Ignore))
+                {
+                    bool prop = c.GetComponentInParent<PhysicalProp>() != null || c.GetComponentInParent<AnchoredProp>() != null || c.name.StartsWith("Prop_");
+                    Assert.IsFalse(prop, $"seed {seed}: {c.name} stands within the widest oni's clearance of a fallen door frame");
+                }
+            }
+
+            TestContext.WriteLine($"seed {seed}: {frames} fallen frames");
+        }
     }
 }

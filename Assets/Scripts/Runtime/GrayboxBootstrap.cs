@@ -1659,6 +1659,16 @@ namespace HideNSeek
             {
                 Room room = rooms[new Vector2Int(prop.Room.Q, prop.Room.R)];
                 Vector3 position = room.Center + new Vector3(prop.OffsetX, 0f, prop.OffsetZ);
+                PhysicalPropSpec spec = PropCatalog.For(prop.Kind);
+                // Turned any way: its corner reaches the half diagonal.
+                float reach = Mathf.Sqrt(spec.HalfX * spec.HalfX + spec.HalfZ * spec.HalfZ);
+                if (!ClearOfFallenFrames(position, reach))
+                {
+                    // Beside a fallen door frame a prop leaves a body nowhere to land stepping off its bars (the user's recording,
+                    // 2026-11-03: a Breaker penned in the frame's hollow by a gas cylinder array): it is not set down.
+                    continue;
+                }
+
                 GrayboxProps.Spawn(prop.Kind, position, prop.AlongX, roomMap, propMaterial, GasCylinderArrayModel, RoboticArmModel).transform.SetParent(propRoot, true);
             }
         }
@@ -1752,6 +1762,11 @@ namespace HideNSeek
                         continue;
                     }
 
+                    if (!ClearOfFallenFrames(position, Mathf.Sqrt(CoolingTowerHalfX * CoolingTowerHalfX + CoolingTowerHalfZ * CoolingTowerHalfZ)))
+                    {
+                        continue;
+                    }
+
                     int hits = Physics.OverlapBoxNonAlloc(position + Vector3.up * halfExtents.y, halfExtents, towerOverlaps, turn, ~0, QueryTriggerInteraction.Ignore);
                     bool inProp = false;
                     for (int h = 0; h < hits; h++)
@@ -1808,11 +1823,51 @@ namespace HideNSeek
             float angleRad = (30f + 60f * SpawnGasCylinderCorner) * Mathf.Deg2Rad;
             Vector3 offset = new Vector3(Mathf.Cos(angleRad), 0f, Mathf.Sin(angleRad)) * (PropPlanner.DefaultSpotRadius + 0.35f);
             Vector3 position = rooms[SpawnCoord].Center + offset;
+            PhysicalPropSpec spec = PropCatalog.For(PropKind.GasCylinder);
+            if (!ClearOfFallenFrames(position, Mathf.Sqrt(spec.HalfX * spec.HalfX + spec.HalfZ * spec.HalfZ)))
+            {
+                return;
+            }
 
             // Turn valves and gauges towards the center of the spawn room
             float yaw = SpawnGasCylinderCorner * 60f + 30f + 180f;
             GrayboxProps.Spawn(PropKind.GasCylinder, position, false, yaw, roomMap, propMaterial, GasCylinderArrayModel, null)
                 .transform.SetParent(mazeRoot, true);
+        }
+
+        /// <summary>
+        /// Nothing <paramref name="reach"/> m round <paramref name="center"/> stands within the widest oni's clearance of a fallen door
+        /// frame: a body stepping off the frame's 0.33 m bars needs room for itself on the far side (<see cref="RigidCharacter.StepUp"/>),
+        /// or it is penned in the hollow.
+        /// </summary>
+        private bool ClearOfFallenFrames(Vector3 center, float reach)
+        {
+            if (mazeRoot == null)
+            {
+                return true;
+            }
+
+            float margin = DoorwayClearance.WidestOni().ClearanceRadius(0f, float.MaxValue) + 0.1f + reach;
+            foreach (Transform t in mazeRoot.GetComponentsInChildren<Transform>())
+            {
+                if (t.name != "FallenDoorFrame")
+                {
+                    continue;
+                }
+
+                Bounds frame = new Bounds(t.position, Vector3.zero);
+                foreach (Renderer r in t.GetComponentsInChildren<Renderer>())
+                {
+                    frame.Encapsulate(r.bounds);
+                }
+
+                if (Mathf.Abs(center.x - frame.center.x) < frame.extents.x + margin && Mathf.Abs(center.z - frame.center.z) < frame.extents.z + margin)
+                {
+                    return false;
+                }
+            }
+
+            return true;
         }
 
         private static RoomId ToRoomId(Vector2Int coord) => new RoomId(coord.x, coord.y);
