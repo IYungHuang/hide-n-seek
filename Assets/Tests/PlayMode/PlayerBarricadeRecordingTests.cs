@@ -166,6 +166,8 @@ namespace HideNSeek.Tests
 
             yield return IntoProp("sprint, array narrow side", PropKind.GasCylinder, 90f, 6.5f, false, true, false, 0f, 4f);
             yield return IntoProp("sprint, array wide side", PropKind.GasCylinder, 0f, 6.5f, false, true, false, 0f, 4f);
+            yield return IntoProp("sprint from 3 m, array narrow side", PropKind.GasCylinder, 90f, 3f, false, true, false, 0f, 3f);
+            yield return IntoProp("sprint from 3 m, array wide side", PropKind.GasCylinder, 0f, 3f, false, true, false, 0f, 3f);
             yield return IntoProp("run, array narrow side", PropKind.GasCylinder, 90f, 6.5f, false, false, false, 0f, 4f);
             yield return IntoProp("walk, lean on array", PropKind.GasCylinder, 90f, 2.0f, true, false, false, 0f, 4f);
             yield return IntoProp("push single cylinder (grip)", PropKind.SingleCylinder, 0f, 1.2f, true, false, true, 0f, 5f);
@@ -188,6 +190,8 @@ namespace HideNSeek.Tests
         private IEnumerator IntoProp(string name, PropKind kind, float yaw, float runUp, bool walk, bool sprint, bool grip, float afterGrip, float seconds)
         {
             input.Current = default;
+            // Each meeting starts rested: a sprint before it would leave the next one winded (walk speed at the most).
+            rig.Stamina.ResetStamina();
             Vector3 at = InSpawnRoom(1.5f, 0f);
             PhysicalProp prop = SpawnProp(kind, at, yaw);
             float half = Mathf.Abs(Mathf.Sin(yaw * Mathf.Deg2Rad)) > 0.5f
@@ -248,6 +252,7 @@ namespace HideNSeek.Tests
             }
 
             input.Current = default;
+            rig.Stamina.ResetStamina();
             Vector3 start = door.Midpoint - toward * 6f;
             Teleport(rig.Controller, new Vector3(start.x, 0.05f, start.z));
             rig.transform.rotation = Quaternion.LookRotation(toward);
