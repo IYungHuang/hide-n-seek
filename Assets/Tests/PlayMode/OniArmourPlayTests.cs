@@ -297,7 +297,7 @@ namespace HideNSeek.Tests
             Assert.IsNull(oni.Armour, "so no armour collider");
             Assert.IsNotNull(oni.Hands, "and it keeps the barging arms box of an oni without armour");
             Assert.IsTrue(oni.Hands.ForProps);
-            Assert.IsFalse(oni.Hands.ForDoors, "but no door hands: it has no push clip yet (BodySpec.PushesDoorsWithHands)");
+            Assert.IsTrue(oni.Hands.ForDoors, "and door hands: it plays the heavy oni's push pose (BodySpec.PushesDoorsWithHands)");
             int colliders = 0;
             foreach (Collider each in oni.BodyColliders)
             {

@@ -12,13 +12,18 @@ namespace HideNSeek.EditorTools
         public readonly float Run;
         public readonly float SideStepRight;
         public readonly float SideStepForward;
+        /// <summary>The backward walk's and run's forward travel speed (negative: they go backwards).</summary>
+        public readonly float WalkBack;
+        public readonly float RunBack;
 
-        public OniClipSpeeds(float walk, float run, float sideStepRight, float sideStepForward)
+        public OniClipSpeeds(float walk, float run, float sideStepRight, float sideStepForward, float walkBack, float runBack)
         {
             Walk = walk;
             Run = run;
             SideStepRight = sideStepRight;
             SideStepForward = sideStepForward;
+            WalkBack = walkBack;
+            RunBack = runBack;
         }
     }
 
@@ -52,7 +57,7 @@ namespace HideNSeek.EditorTools
         public static void Report()
         {
             OniClipSpeeds s = Measure();
-            string text = $"walk {s.Walk:F3} m/s, run {s.Run:F3} m/s, side step right {s.SideStepRight:F3} m/s (forward component {s.SideStepForward:F3}), scale 1\n";
+            string text = $"walk {s.Walk:F3} m/s, run {s.Run:F3} m/s, side step right {s.SideStepRight:F3} m/s (forward component {s.SideStepForward:F3}), walk back {s.WalkBack:F3} m/s, run back {s.RunBack:F3} m/s, scale 1\n";
             // How far the reading moves with the choices of the method: the band that counts as planted, and each foot alone.
             GameObject prefab = AssetDatabase.LoadAssetAtPath<GameObject>(CharacterPipeline.CharacterModelPath);
             foreach (float band in new[] { 0.01f, 0.02f, 0.03f })
@@ -63,9 +68,31 @@ namespace HideNSeek.EditorTools
                 text += $"  band {band * 100f:F0} cm: both (right {both.x:F3}, forward {both.y:F3}); left foot ({left.x:F3}, {left.y:F3}); right foot ({right.x:F3}, {right.y:F3})\n";
             }
 
+            // The stance method on the forward walk (whose travel is known) shows how far it reads off.
+            Vector2 walkStance = StanceSpeed(prefab, "HeavyOni_Walk");
+            Vector2 runStance = StanceSpeed(prefab, "HeavyOni_Run");
+            text += $"  stance method on the forward clips: walk {walkStance.y:F3} (travel {s.Walk:F3}), run {runStance.y:F3} (travel {s.Run:F3})\n";
+            OniClipSpeeds st = MeasureStalker();
+            text += $"Stalker model: walk {st.Walk:F3}, run {st.Run:F3}, side step right {st.SideStepRight:F3} (forward {st.SideStepForward:F3}), walk back {st.WalkBack:F3}, run back {st.RunBack:F3}\n";
+
             Directory.CreateDirectory("Logs");
             File.WriteAllText("Logs/oni-locomotion-speeds.txt", text);
             Debug.Log("[OniLocomotionMeasure] " + text);
+        }
+
+        /// <summary>
+        /// The Stalker's clips on the Stalker's model: its own walk and run (travel), the heavy oni's side step (stance feet, as on the
+        /// heavy oni) and backward walk and run (travel) retargeted to it (the user's pick, 2026-11-03).
+        /// </summary>
+        public static OniClipSpeeds MeasureStalker()
+        {
+            GameObject prefab = AssetDatabase.LoadAssetAtPath<GameObject>(CharacterPipeline.StalkerModelPath);
+            float walk = HipsTravel(prefab, HideNSeek.Core.OniLocomotion.StalkerWalkClip, "Stalker/" + HideNSeek.Core.OniLocomotion.StalkerWalkClip);
+            float run = HipsTravel(prefab, HideNSeek.Core.OniLocomotion.StalkerRunClip, "Stalker/" + HideNSeek.Core.OniLocomotion.StalkerRunClip);
+            Vector2 side = StanceSpeed(prefab, "HeavyOni_SideStep");
+            float walkBack = HipsTravel(prefab, HideNSeek.Core.OniLocomotion.WalkBackClip);
+            float runBack = HipsTravel(prefab, HideNSeek.Core.OniLocomotion.RunBackClip);
+            return new OniClipSpeeds(walk, run, side.x, side.y, walkBack, runBack);
         }
 
         public static OniClipSpeeds Measure()
@@ -74,12 +101,15 @@ namespace HideNSeek.EditorTools
             float walk = HipsTravel(prefab, "HeavyOni_Walk");
             float run = HipsTravel(prefab, "HeavyOni_Run");
             Vector2 side = StanceSpeed(prefab, "HeavyOni_SideStep");
-            return new OniClipSpeeds(walk, run, side.x, side.y);
+            // The backward clips carry their travel (Mixamo without "In Place"), so they are read like the walk (negative: backwards).
+            float walkBack = HipsTravel(prefab, HideNSeek.Core.OniLocomotion.WalkBackClip);
+            float runBack = HipsTravel(prefab, HideNSeek.Core.OniLocomotion.RunBackClip);
+            return new OniClipSpeeds(walk, run, side.x, side.y, walkBack, runBack);
         }
 
-        private static float HipsTravel(GameObject prefab, string clipName)
+        private static float HipsTravel(GameObject prefab, string clipName, string file = null)
         {
-            AnimationClip clip = Load(clipName, clipName);
+            AnimationClip clip = Load(file ?? clipName, clipName);
             GameObject go = NewModel(prefab);
             try
             {
@@ -102,6 +132,11 @@ namespace HideNSeek.EditorTools
         private static Vector2 StanceSpeed(GameObject prefab, string clipName, float band = StanceBand, int onlyFoot = -1)
         {
             AnimationClip clip = Load(clipName, clipName);
+            return StanceSpeed(prefab, clip, band, onlyFoot);
+        }
+
+        private static Vector2 StanceSpeed(GameObject prefab, AnimationClip clip, float band, int onlyFoot)
+        {
             GameObject go = NewModel(prefab);
             try
             {

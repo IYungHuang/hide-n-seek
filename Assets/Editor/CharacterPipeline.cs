@@ -33,6 +33,14 @@ namespace HideNSeek.EditorTools
             AssetDatabase.SaveAssets();
         }
 
+        /// <summary>Rebuilds only the Stalker's animator controller (direct locomotion blend, crawl, attack, door push).</summary>
+        [MenuItem("Hide-N-Seek/Rebuild Stalker Animator")]
+        public static void RebuildStalkerAnimator()
+        {
+            BuildStalkerAnimatorController();
+            AssetDatabase.SaveAssets();
+        }
+
         [MenuItem("Hide-N-Seek/Configure Heavy Oni Assets")]
         public static void ConfigureAll()
         {
@@ -606,9 +614,9 @@ namespace HideNSeek.EditorTools
         /// </summary>
         private static void BuildUpperBodyPush(AnimatorController controller, AnimationClip pushClip)
         {
-            if (pushClip == null || controller.layers.Length < 2)
+            if (pushClip == null || controller.layers.Length < 1)
             {
-                Debug.LogError("[CharacterPipeline] The door push clip is missing or the roar layer was not built (run Reimport Oni Clips).");
+                Debug.LogError("[CharacterPipeline] The door push clip is missing (run Reimport Oni Clips).");
                 return;
             }
 
@@ -632,7 +640,7 @@ namespace HideNSeek.EditorTools
 
             controller.AddLayer(PushLayer);
             AnimatorControllerLayer[] layers = controller.layers;
-            AnimatorControllerLayer layer = layers[2];
+            AnimatorControllerLayer layer = layers[layers.Length - 1];
             layer.avatarMask = mask;
             layer.blendingMode = AnimatorLayerBlendingMode.Override;
             layer.defaultWeight = 0f;
@@ -814,6 +822,12 @@ namespace HideNSeek.EditorTools
             EditorUtility.SetDirty(mat);
         }
 
+        /// <summary>
+        /// The Stalker's controller: a direct locomotion blend like the heavy oni's (one weight per clip from Core
+        /// <c>OniLocomotion.Mix</c> with <c>OniLocomotion.Stalker</c>'s speeds), its own idle, walk and run, and the heavy oni's side
+        /// steps and backward walk and run (the user's pick, 2026-11-03: the Stalker uses the same side step and push); a crawl and an
+        /// attack state; and the door push layer with the heavy oni's push pose.
+        /// </summary>
         private static void BuildStalkerAnimatorController()
         {
             string controllerPath = $"{AnimDir}/StalkerOni_Animator.controller";
@@ -823,85 +837,104 @@ namespace HideNSeek.EditorTools
                 controller = AnimatorController.CreateAnimatorControllerAtPath(controllerPath);
             }
 
-            EnsureParameter(controller, "Speed", AnimatorControllerParameterType.Float);
+            AnimatorControllerParameter[] oldParameters = controller.parameters;
+            for (int i = oldParameters.Length - 1; i >= 0; i--)
+            {
+                if (oldParameters[i].name == "Speed")
+                {
+                    controller.RemoveParameter(i);
+                }
+            }
+
+            AnimatorControllerLayer[] oldLayers = controller.layers;
+            for (int i = oldLayers.Length - 1; i >= 1; i--)
+            {
+                controller.RemoveLayer(i);
+            }
+
             EnsureParameter(controller, "IsCrawling", AnimatorControllerParameterType.Bool);
             EnsureParameter(controller, "Attack", AnimatorControllerParameterType.Trigger);
+            EnsureFloatParameter(controller, "LocoRate", 1f);
 
-            string idleFbxPath = $"{AnimDir}/Stalker/Stalker_Idle.fbx";
-            string walkFbxPath = $"{AnimDir}/Stalker/Stalker_Walk.fbx";
-            string runFbxPath = $"{AnimDir}/Stalker/Stalker_Run.fbx";
             string crawlFbxPath = $"{AnimDir}/Stalker/Stalker_Crawl_Left.fbx";
             string attackFbxPath = $"{AnimDir}/HeavyOni_Attack.fbx";
-
-            // Fallback if Stalker subfolder clips not yet imported
-            if (!File.Exists(idleFbxPath)) idleFbxPath = $"{AnimDir}/HeavyOni_Idle.fbx";
-            if (!File.Exists(walkFbxPath)) walkFbxPath = $"{AnimDir}/HeavyOni_Walk.fbx";
-            if (!File.Exists(runFbxPath)) runFbxPath = $"{AnimDir}/HeavyOni_Run.fbx";
-
-            AnimationClip idleClip = LoadFirstClip(idleFbxPath);
-            AnimationClip walkClip = LoadFirstClip(walkFbxPath);
-            AnimationClip runClip = LoadFirstClip(runFbxPath);
+            string sideStepFbxPath = $"{AnimDir}/HeavyOni_SideStep.fbx";
             AnimationClip crawlClip = LoadFirstClip(crawlFbxPath);
             AnimationClip attackClip = LoadFirstClip(attackFbxPath);
 
-            if (controller.layers.Length > 0 && idleClip != null && walkClip != null)
+            var clips = new (string Parameter, AnimationClip Clip)[]
             {
-                var rootStateMachine = controller.layers[0].stateMachine;
+                (HideNSeek.Core.OniLocomotion.WeightIdle, LoadFirstClip($"{AnimDir}/Stalker/{HideNSeek.Core.OniLocomotion.StalkerIdleClip}.fbx")),
+                (HideNSeek.Core.OniLocomotion.WeightWalk, LoadFirstClip($"{AnimDir}/Stalker/{HideNSeek.Core.OniLocomotion.StalkerWalkClip}.fbx")),
+                (HideNSeek.Core.OniLocomotion.WeightRun, LoadFirstClip($"{AnimDir}/Stalker/{HideNSeek.Core.OniLocomotion.StalkerRunClip}.fbx")),
+                (HideNSeek.Core.OniLocomotion.WeightSideRight, LoadClipNamed(sideStepFbxPath, HideNSeek.Core.OniLocomotion.SideStepRightClip)),
+                (HideNSeek.Core.OniLocomotion.WeightSideLeft, LoadClipNamed(sideStepFbxPath, SideStepLeftClip)),
+                (HideNSeek.Core.OniLocomotion.WeightWalkBack, LoadFirstClip($"{AnimDir}/{HideNSeek.Core.OniLocomotion.WalkBackClip}.fbx")),
+                (HideNSeek.Core.OniLocomotion.WeightRunBack, LoadFirstClip($"{AnimDir}/{HideNSeek.Core.OniLocomotion.RunBackClip}.fbx")),
+            };
 
-                var existingStates = rootStateMachine.states;
-                for (int i = existingStates.Length - 1; i >= 0; i--)
-                {
-                    rootStateMachine.RemoveState(existingStates[i].state);
-                }
-
-                BlendTree blendTree;
-                AnimatorState locomotionState = controller.CreateBlendTreeInController("Locomotion", out blendTree);
-                blendTree.blendType = BlendTreeType.Simple1D;
-                blendTree.blendParameter = "Speed";
-                blendTree.useAutomaticThresholds = false;
-
-                // 0.0 = Idle, 0.40 = Stalker Walk, 1.0 = Stalker Sprint
-                blendTree.AddChild(idleClip, 0.0f);
-                blendTree.AddChild(walkClip, 0.40f);
-                if (runClip != null)
-                {
-                    blendTree.AddChild(runClip, 1.0f);
-                }
-
-                rootStateMachine.defaultState = locomotionState;
-
-                if (crawlClip != null)
-                {
-                    AnimatorState crawlState = rootStateMachine.AddState("Crawl");
-                    crawlState.motion = crawlClip;
-
-                    var toCrawl = locomotionState.AddTransition(crawlState);
-                    toCrawl.AddCondition(AnimatorConditionMode.If, 0, "IsCrawling");
-                    toCrawl.duration = 0.15f;
-
-                    var fromCrawl = crawlState.AddTransition(locomotionState);
-                    fromCrawl.AddCondition(AnimatorConditionMode.IfNot, 0, "IsCrawling");
-                    fromCrawl.duration = 0.18f;
-                }
-
-                if (attackClip != null)
-                {
-                    AnimatorState attackState = rootStateMachine.AddState("Attack");
-                    attackState.motion = attackClip;
-
-                    var anyTrans = rootStateMachine.AddAnyStateTransition(attackState);
-                    anyTrans.AddCondition(AnimatorConditionMode.If, 0, "Attack");
-                    anyTrans.duration = 0.10f;
-
-                    var exitTrans = attackState.AddTransition(locomotionState);
-                    exitTrans.hasExitTime = true;
-                    exitTrans.exitTime = 0.85f;
-                    exitTrans.duration = 0.15f;
-                }
-
-                EditorUtility.SetDirty(controller);
-                Debug.Log("[CharacterPipeline] Configured StalkerOni Locomotion, Crawl, and Attack states with dedicated Action Adventure Pack animations.");
+            var rootStateMachine = controller.layers[0].stateMachine;
+            var existingStates = rootStateMachine.states;
+            for (int i = existingStates.Length - 1; i >= 0; i--)
+            {
+                rootStateMachine.RemoveState(existingStates[i].state);
             }
+
+            AnimatorState locomotionState = controller.CreateBlendTreeInController("Locomotion", out BlendTree blendTree);
+            blendTree.blendType = BlendTreeType.Direct;
+            blendTree.useAutomaticThresholds = false;
+            foreach (var (parameter, clip) in clips)
+            {
+                if (clip == null)
+                {
+                    Debug.LogError($"[CharacterPipeline] Stalker locomotion clip for {parameter} is missing (run Reimport Oni Clips).");
+                    continue;
+                }
+
+                EnsureFloatParameter(controller, parameter, parameter == HideNSeek.Core.OniLocomotion.WeightIdle ? 1f : 0f);
+                blendTree.AddChild(clip);
+                ChildMotion[] children = blendTree.children;
+                children[children.Length - 1].directBlendParameter = parameter;
+                children[children.Length - 1].timeScale = 1f;
+                blendTree.children = children;
+            }
+
+            rootStateMachine.defaultState = locomotionState;
+            locomotionState.speedParameterActive = true;
+            locomotionState.speedParameter = "LocoRate";
+
+            if (crawlClip != null)
+            {
+                AnimatorState crawlState = rootStateMachine.AddState("Crawl");
+                crawlState.motion = crawlClip;
+
+                var toCrawl = locomotionState.AddTransition(crawlState);
+                toCrawl.AddCondition(AnimatorConditionMode.If, 0, "IsCrawling");
+                toCrawl.duration = 0.15f;
+
+                var fromCrawl = crawlState.AddTransition(locomotionState);
+                fromCrawl.AddCondition(AnimatorConditionMode.IfNot, 0, "IsCrawling");
+                fromCrawl.duration = 0.18f;
+            }
+
+            if (attackClip != null)
+            {
+                AnimatorState attackState = rootStateMachine.AddState("Attack");
+                attackState.motion = attackClip;
+
+                var anyTrans = rootStateMachine.AddAnyStateTransition(attackState);
+                anyTrans.AddCondition(AnimatorConditionMode.If, 0, "Attack");
+                anyTrans.duration = 0.10f;
+
+                var exitTrans = attackState.AddTransition(locomotionState);
+                exitTrans.hasExitTime = true;
+                exitTrans.exitTime = 0.85f;
+                exitTrans.duration = 0.15f;
+            }
+
+            BuildUpperBodyPush(controller, LoadFirstClip($"{AnimDir}/{PushDoorClip}.fbx"));
+            EditorUtility.SetDirty(controller);
+            Debug.Log("[CharacterPipeline] Configured the Stalker's direct Locomotion blend (idle, walk, run, side steps, backward walk and run), Crawl, Attack and the door push layer.");
         }
 
         private static void BuildStalkerCharacterPrefab()

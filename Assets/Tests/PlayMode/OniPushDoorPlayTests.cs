@@ -324,18 +324,22 @@ namespace HideNSeek.Tests
         }
 
         [UnityTest]
-        public IEnumerator TheStalkerHasNoPushPoseSoItMeetsADoorWithItsBody()
+        public IEnumerator TheStalkerPushesADoorWithItsHandsInTheHeavyOnisPose()
         {
+            // The user's pick, 2026-11-03: the Stalker plays the same push pose.
             yield return DoorArena(OniArchetype.Stalker);
-            Assert.IsFalse(oni.Body.PushesDoorsWithHands);
+            Assert.IsTrue(oni.Body.PushesDoorsWithHands);
             Assert.IsNotNull(oni.Hands);
-            Assert.IsFalse(oni.Hands.ForDoors);
-            var walk = new Walk();
-            yield return WalkInto(walk, oni.PatrolSpeed);
-            Assert.IsFalse(walk.PushingSeen, "no hands out for a body with no push clip");
-            Assert.IsFalse(oni.Hands.IsOut);
-            Assert.IsNotNull(walk.FirstTouch);
-            Assert.AreNotSame(oni.Hands.Collider, walk.FirstTouch, "the leaf meets its body");
+            Assert.IsTrue(oni.Hands.ForDoors);
+            var stalkerView = oni.GetComponentInChildren<StalkerOniCharacterView>();
+            Assert.IsNotNull(stalkerView, "the Stalker model with its view");
+            Assert.Greater(animator.layerCount, StalkerOniCharacterView.PushLayer, "the controller has the push layer (Hide-N-Seek > Rebuild Stalker Animator)");
+
+            oni.ScriptedPress = toward * 0.5f;
+            yield return Until(() => oni.IsPushingDoor && animator.GetLayerWeight(StalkerOniCharacterView.PushLayer) > 0.99f, 8f);
+            Assert.IsTrue(oni.IsPushingDoor, "its hands are on the door");
+            Assert.Greater(animator.GetLayerWeight(StalkerOniCharacterView.PushLayer), 0.99f, "and the push pose is in");
+            Assert.IsFalse(look.Authored, "the push layer is not a head performance: the look keeps the head");
         }
     }
 }

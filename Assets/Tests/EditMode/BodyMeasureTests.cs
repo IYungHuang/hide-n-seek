@@ -117,11 +117,10 @@ namespace HideNSeek.Tests.EditMode
         }
 
         [Test]
-        public void OnlyTheHeavyOnisPushDoorsWithTheirHandsAndTheHandsStandAheadOfTheBodyBlocks()
+        public void TheOnisPushDoorsWithTheirHandsAndTheHandsStandAheadOfTheBodyBlocks()
         {
             Assert.IsFalse(BodySpec.Player().PushesDoorsWithHands);
-            Assert.IsFalse(BodySpec.Stalker().PushesDoorsWithHands, "no push clip for the Stalker");
-            foreach (BodySpec oni in new[] { BodySpec.Oni(), BodySpec.Breaker() })
+            foreach (BodySpec oni in new[] { BodySpec.Oni(), BodySpec.Breaker(), BodySpec.Stalker() })
             {
                 Assert.IsTrue(oni.PushesDoorsWithHands);
                 float front = PushHands.DoorFront(oni);

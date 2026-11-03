@@ -131,7 +131,7 @@ namespace HideNSeek.Core
         /// <summary>
         /// The body has an authored door push pose (the user's pick, 2026-11-02: the heavy onis push doors with their hands, relaxed), so
         /// its hands come out toward a door leaf before its chest meets it (<c>PushHands</c>). False for the survivor (it has no leaf-pushing
-        /// hands rule) and the Stalker (no push clip yet). Data, not read from a model.
+        /// hands rule). The Stalker plays the heavy oni's push pose (the user's pick, 2026-11-03). Data, not read from a model.
         /// </summary>
         public bool PushesDoorsWithHands;
 
@@ -367,6 +367,8 @@ namespace HideNSeek.Core
 
         public static BodySpec Stalker() => WithStrength(new BodySpec
         {
+            // The heavy oni's push pose, retargeted (the user's pick, 2026-11-03).
+            PushesDoorsWithHands = true,
             // Measured from the model (Hide-N-Seek > Measure Bodies).
             TorsoHalfDepth = 0.24f,
             ArmReach = 0.57f,

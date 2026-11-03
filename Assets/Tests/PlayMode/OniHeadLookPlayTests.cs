@@ -80,8 +80,8 @@ namespace HideNSeek.Tests
             }
         }
 
-        // The face against the sight as far round as the face can stand from the pelvis (HeadTurn.RangeFor: 72 degrees for the heavy
-        // oni's helmet, so a side step's quarter turn shows as 72).
+        // The face against the sight as far round as the face can stand from the pelvis (HeadTurn.RangeFor: about 69 degrees for the heavy
+        // oni's helmet, so a side step's quarter turn shows as about 69).
         private float HeadVsSight()
         {
             float pelvis = oni.transform.eulerAngles.y;

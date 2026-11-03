@@ -17,6 +17,8 @@ namespace HideNSeek
         private static readonly int RunId = Animator.StringToHash(OniLocomotion.WeightRun);
         private static readonly int SideRightId = Animator.StringToHash(OniLocomotion.WeightSideRight);
         private static readonly int SideLeftId = Animator.StringToHash(OniLocomotion.WeightSideLeft);
+        private static readonly int WalkBackId = Animator.StringToHash(OniLocomotion.WeightWalkBack);
+        private static readonly int RunBackId = Animator.StringToHash(OniLocomotion.WeightRunBack);
         private static readonly int AttackTriggerId = Animator.StringToHash("Attack");
         private static readonly int RoarTriggerId = Animator.StringToHash("Roar");
         private static readonly int RoarUpperTriggerId = Animator.StringToHash("RoarUpper");
@@ -208,6 +210,8 @@ namespace HideNSeek
             target.SetFloat(RunId, mix.Run);
             target.SetFloat(SideRightId, mix.SideRight);
             target.SetFloat(SideLeftId, mix.SideLeft);
+            target.SetFloat(WalkBackId, mix.WalkBack);
+            target.SetFloat(RunBackId, mix.RunBack);
         }
 
         public void Apply(in CharacterPose pose, float deltaTime)

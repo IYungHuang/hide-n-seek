@@ -19,6 +19,45 @@ namespace HideNSeek.Tests.EditMode
             Assert.AreEqual(m.SideStepRight, OniLocomotion.SideStepSpeed, 0.01f, "side step");
             // The narrowed side step reads 0.064 forward against 0.134 sideways; by foot it ranges 0.03 to 0.10 (band 1 to 3 cm: 0.05 to 0.07).
             Assert.AreEqual(0f, m.SideStepForward, 0.1f, "the side step goes sideways only, within the method's foot-to-foot spread");
+            Assert.AreEqual(-m.WalkBack, OniLocomotion.WalkBackSpeed, 0.01f, "walk back");
+            Assert.AreEqual(-m.RunBack, OniLocomotion.RunBackSpeed, 0.01f, "run back");
+        }
+
+        [Test]
+        public void TheStalkersClipSpeedsAreTheOnesMeasuredOnItsModel()
+        {
+            OniClipSpeeds m = OniLocomotionMeasure.MeasureStalker();
+            Assert.AreEqual(m.Walk, OniLocomotion.StalkerWalkSpeed, 0.01f, "walk (copy from Hide-N-Seek > Measure Oni Locomotion Speeds)");
+            Assert.AreEqual(m.Run, OniLocomotion.StalkerRunSpeed, 0.01f, "run");
+            Assert.AreEqual(m.SideStepRight, OniLocomotion.StalkerSideStepSpeed, 0.01f, "side step");
+            Assert.AreEqual(-m.WalkBack, OniLocomotion.StalkerWalkBackSpeed, 0.01f, "walk back");
+            Assert.AreEqual(-m.RunBack, OniLocomotion.StalkerRunBackSpeed, 0.01f, "run back");
+        }
+
+        [Test]
+        public void MovingBackwardsPlaysTheBackwardWalkAndRun()
+        {
+            AssertBack(OniLocomotion.Mix(0f, -OniLocomotion.WalkBackSpeed / 2f), 0.5f, 0.5f, 0f, "half the backward walk");
+            AssertBack(OniLocomotion.Mix(0f, -OniLocomotion.WalkBackSpeed), 0f, 1f, 0f, "the backward walk");
+            float mid = (OniLocomotion.WalkBackSpeed + OniLocomotion.RunBackSpeed) / 2f;
+            AssertBack(OniLocomotion.Mix(0f, -mid), 0f, 0.5f, 0.5f, "between walk and run backwards");
+            AssertBack(OniLocomotion.Mix(0f, -2f * OniLocomotion.RunBackSpeed), 0f, 0f, 1f, "faster than the backward run");
+            Assert.AreEqual(1f, OniLocomotion.PlaybackRate(0f, -OniLocomotion.WalkBackSpeed), 1e-4f, "the backward walk at its own speed plays at rate 1");
+
+            // Backwards and a little sideways: the backward gait keeps cos^2, the side step sin^2, no forward clip.
+            OniLocomotion.Weights w = OniLocomotion.Mix(0.3f, -1f);
+            Assert.AreEqual(0f, w.Walk + w.Run, 1e-6f);
+            Assert.AreEqual(1f, w.Sum, 1e-4f);
+            Assert.Greater(w.SideRight, 0f);
+        }
+
+        private static void AssertBack(OniLocomotion.Weights w, float idle, float walkBack, float runBack, string what)
+        {
+            Assert.AreEqual(idle, w.Idle, 1e-4f, what + ": idle");
+            Assert.AreEqual(walkBack, w.WalkBack, 1e-4f, what + ": walk back");
+            Assert.AreEqual(runBack, w.RunBack, 1e-4f, what + ": run back");
+            Assert.AreEqual(0f, w.Walk + w.Run + w.SideRight + w.SideLeft, 1e-6f, what + ": nothing forward or sideways");
+            Assert.AreEqual(1f, w.Sum, 1e-4f, what + ": sum");
         }
 
         [Test]
@@ -128,16 +167,6 @@ namespace HideNSeek.Tests.EditMode
 
             // A Breaker walking at 1.16 m/s that gains 0.15 m/s sideways (7 degrees): the side step is a sliver (about 1.7 %).
             Assert.Less(OniLocomotion.Mix(0.15f, 1.16f).SideRight, 0.02f);
-        }
-
-        [Test]
-        public void MovingBackwardsThereIsNoClipSoTheForwardGaitKeepsItsShare()
-        {
-            // No backward clip exists: the forward gait plays with the same share and amplitude as for the mirrored forward motion.
-            var back = OniLocomotion.Mix(0f, -1f);
-            var ahead = OniLocomotion.Mix(0f, 1f);
-            AssertWeights(back, ahead.Idle, ahead.Walk, ahead.Run, 0f, 0f, "straight back");
-            Assert.AreEqual(1f, OniLocomotion.ForwardShare(0f, -1f), 1e-6f);
         }
 
         [Test]

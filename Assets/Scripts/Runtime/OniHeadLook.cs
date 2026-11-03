@@ -26,6 +26,10 @@ namespace HideNSeek
         private Transform neck;
         private readonly Transform[] trunk = new Transform[3];
         private int trunkCount;
+        private float trunkVelocity;
+
+        /// <summary>The trunk's part of the look's turn this frame (degrees): it lags the head and settles on its share.</summary>
+        public float TrunkTurn;
         private Vector3 headForwardLocal = Vector3.forward;
         private Transform chest;
         private Vector3 chestForwardLocal = Vector3.forward;
@@ -162,7 +166,8 @@ namespace HideNSeek
             }
 
             // The roar layer is an authored head performance; the door push layer is not (its mask has no head or neck, so the look keeps them).
-            return animator.layerCount > 1 && animator.GetLayerWeight(1) > 0.001f;
+            int roar = animator.GetLayerIndex("UpperBody");
+            return roar > 0 && animator.GetLayerWeight(roar) > 0.001f;
         }
 
         private void LateUpdate()
@@ -193,6 +198,8 @@ namespace HideNSeek
             Weight = HeadTurn.FadeWeight(Weight, Authored, dt);
             if (Weight <= 0f)
             {
+                TrunkTurn = 0f;
+                trunkVelocity = 0f;
                 return;
             }
 
@@ -202,7 +209,16 @@ namespace HideNSeek
                 return;
             }
 
-            HeadTurn.Share(turn, FaceShareOfHead, out float headTurn, out float neckTurn, out float thoracicTurn);
+            // The head leads and the trunk follows (HeadTurn.FollowTrunk); the neck takes the rest, within its range.
+            HeadTurn.FollowTrunk(ref TrunkTurn, ref trunkVelocity, HeadTurn.TrunkShare(turn, FaceShareOfHead), dt);
+            float thoracicTurn = TrunkTurn;
+            HeadTurn.Split(turn, FaceShareOfHead, ref thoracicTurn, out float headTurn, out float neckTurn);
+            if (thoracicTurn != TrunkTurn)
+            {
+                trunkVelocity = 0f;
+                TrunkTurn = thoracicTurn;
+            }
+
             // Top of the trunk first: a bone turned about its own origin carries every bone under it, so the turns add up.
             for (int i = 0; i < trunkCount; i++)
             {

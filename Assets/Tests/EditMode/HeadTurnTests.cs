@@ -56,6 +56,44 @@ namespace HideNSeek.Tests
         }
 
         [Test]
+        public void TheNeckMeasuresLikeYoungAdults()
+        {
+            // 300 adults aged 18-29: 71.1 +- 10.5 right, 70.2 +- 9.7 left.
+            Assert.That(HeadTurn.CervicalRange, Is.InRange(70f, 75f));
+        }
+
+        [Test]
+        public void TheHeadLeadsAndTheTrunkComesRoundLater()
+        {
+            const float turn = 60f, share = 1f, dt = 1f / 60f;
+            float target = HeadTurn.TrunkShare(turn, share);
+            float trunk = 0f, velocity = 0f;
+            float at01 = 0f, at03 = 0f;
+            for (float t = dt; t <= HeadTurn.TrunkSettleSeconds + 1e-4f; t += dt)
+            {
+                HeadTurn.FollowTrunk(ref trunk, ref velocity, target, dt);
+                float used = trunk;
+                HeadTurn.Split(turn, share, ref used, out float head, out float neck);
+                Assert.AreEqual(turn, used + (head + neck) * share, 1e-3f, "the face is on the look all along");
+                if (System.Math.Abs(t - 0.1f) < dt / 2f) at01 = trunk / target;
+                if (System.Math.Abs(t - 0.3f) < dt / 2f) at03 = trunk / target;
+            }
+
+            Assert.Less(at01, 0.2f, "a tenth of a second in, the trunk has barely started");
+            Assert.Greater(at03, at01);
+            Assert.AreEqual(target, trunk, 0.05f * target + 1e-3f, "settled within 5 % in TrunkSettleSeconds");
+        }
+
+        [Test]
+        public void TheNeckNeverGoesPastItsRangeTheTrunkIsPulledAlong()
+        {
+            float trunk = 0f;
+            HeadTurn.Split(100f, 1f, ref trunk, out float head, out float neck);
+            Assert.AreEqual(HeadTurn.CervicalRange, head + neck, 1e-3f);
+            Assert.AreEqual(100f - HeadTurn.CervicalRange, trunk, 1e-3f);
+        }
+
+        [Test]
         public void TheSharesAddUpAndFollowTheRanges()
         {
             HeadTurn.Share(90f, out float head, out float neck, out float thoracic);
@@ -69,18 +107,19 @@ namespace HideNSeek.Tests
         [Test]
         public void AWantedLookIsHeldWithinTheTotalRangeOfThePelvis()
         {
-            Assert.AreEqual(90f + 120f, HeadTurn.ClampToPelvis(90f, 90f + 130f), 1e-3f);
+            Assert.AreEqual(90f + HeadTurn.TotalRange, HeadTurn.ClampToPelvis(90f, 90f + 130f), 1e-3f);
             Assert.AreEqual(10f + 60f, HeadTurn.ClampToPelvis(10f, 70f), 1e-3f);
-            Assert.AreEqual(-120f, HeadTurn.ClampToPelvis(0f, -150f), 1e-3f);
-            Assert.AreEqual(-72f, HeadTurn.ClampToPelvis(0f, -150f, HeadTurn.RangeFor(0.4f)), 1e-3f, "a helmet on 0.4 of the head: trunk 40 + 0.4 x 80");
+            Assert.AreEqual(-HeadTurn.TotalRange, HeadTurn.ClampToPelvis(0f, -150f), 1e-3f);
+            Assert.AreEqual(-(40f + 0.4f * 72f), HeadTurn.ClampToPelvis(0f, -150f, HeadTurn.RangeFor(0.4f)), 1e-3f, "a helmet on 0.4 of the head: trunk 40 + 0.4 x 72");
         }
 
         [Test]
         public void AFaceOnPartOfTheHeadIsTurnedByTheTrunkMakingUpTheRest()
         {
             const float share = 0.4f;
-            HeadTurn.Share(36f, share, out float head, out float neck, out float trunk);
-            Assert.AreEqual(36f, trunk + share * (head + neck), 1e-3f, "the face (0.4 head, 0.6 chest) turns by the asked amount");
+            float half = HeadTurn.RangeFor(share) / 2f;
+            HeadTurn.Share(half, share, out float head, out float neck, out float trunk);
+            Assert.AreEqual(half, trunk + share * (head + neck), 1e-3f, "the face (0.4 head, 0.6 chest) turns by the asked amount");
             Assert.AreEqual(0.5f, trunk / HeadTurn.TrunkRange, 1e-4f, "half of the range asked for, half of every range used");
             Assert.AreEqual(0.5f, (head + neck) / HeadTurn.CervicalRange, 1e-4f);
             HeadTurn.Share(HeadTurn.RangeFor(share), share, out head, out neck, out trunk);

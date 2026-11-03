@@ -23,15 +23,25 @@ namespace HideNSeek.Core
     /// stated model, not a measurement of an oni.
     /// </para>
     /// <para>
-    /// <b>Range and split.</b> A head turns on the trunk through the cervical spine (<see cref="CervicalRange"/> 80 degrees to each
-    /// side: clinical norms for cervical axial rotation are 80-90 degrees, with the atlanto-axial joint C1-C2 about half of it;
-    /// found no source in this session that states both figures together, the C1-C2 share in an upright CT study is 66 %, the
-    /// classic CT figure about 50 %, so <see cref="HeadShareOfCervical"/> is 0.5, the neutral choice) and through the thoracic
+    /// <b>Range and split.</b> A head turns on the trunk through the cervical spine (<see cref="CervicalRange"/> 72 degrees to each
+    /// side, checked 2026-11-03: active rotation in 300 healthy adults aged 18-29 measured 71.1 +- 10.5 / 70.2 +- 9.7 degrees right /
+    /// left with a digital goniometer, falling about 2 degrees a decade; the 80 often quoted came from a rheumatoid sample; C1-C2's
+    /// share of it is 45-73 % across studies, most 50-60 %, so <see cref="HeadShareOfCervical"/> 0.5 stays) and through the thoracic
     /// spine (<see cref="ThoracicRange"/> 35 degrees to each side: White and Panjabi's segment ranges, about 7 degrees in the upper,
     /// 5 in the middle and 2-3 in the lowest segments, add up to roughly that) and the lumbar spine (<see cref="LumbarRange"/> 5
-    /// degrees, the same tables' 1-2 degrees per segment). Every part works the same fraction of its own range (the neck is not run
-    /// to its stop while the trunk stands still). The head bone (C0-C2) takes <see cref="HeadShareOfCervical"/> of the cervical
-    /// part, the neck bone the other half; the trunk part (<see cref="TrunkRange"/>) goes equally to the spine bones the rig has.
+    /// degrees, the same tables' 1-2 degrees per segment; in vivo whole thoracic rotation measured about 85 degrees in all, about 42
+    /// to a side). At rest every part works the same fraction of its own range (the neck is not left at its stop while the trunk
+    /// stands still). The head bone (C0-C2) takes <see cref="HeadShareOfCervical"/> of the cervical part, the neck bone the other
+    /// half; the trunk part (<see cref="TrunkRange"/>) goes equally to the spine bones the rig has.
+    /// </para>
+    /// <para>
+    /// <b>The head leads, the trunk follows</b> (the user's pick, 2026-11-03: turning every part together looked unnatural). People
+    /// turn eyes first, then the head, then the upper body, then the feet, and the trunk's part of a large gaze shift comes late in
+    /// it (Anastasopoulos et al., fast gaze reorientations by eye, head, trunk and legs, PMC4369292). So the trunk's part of a turn
+    /// does not jump with the look: it follows its at-rest share (<see cref="TrunkShare"/>) as a critically damped spring that
+    /// settles to within 5 % in <see cref="TrunkSettleSeconds"/> (it starts with no speed, so it lags; the number is a stated model,
+    /// no source gave the head-to-trunk lag), and the neck takes the rest at once, so the face stays on the look while the trunk
+    /// comes round and the neck gives its angle back. The neck never goes past its own range: beyond it the trunk is pulled along.
     /// </para>
     /// <para>
     /// <b>The face, not the head bone, is aimed</b> (the user's pick, 2026-11-02, "頭轉角度不足的就用身體轉動去補償"). What a player
@@ -47,7 +57,7 @@ namespace HideNSeek.Core
         public const float PeakSpeed = 200f;
         public const float RestSpeed = 13.22f;
         public const float ReferenceAmplitude = 90f;
-        public const float CervicalRange = 80f;
+        public const float CervicalRange = 72f;
         public const float ThoracicRange = 35f;
         public const float LumbarRange = 5f;
         public const float HeadShareOfCervical = 0.5f;
@@ -141,6 +151,54 @@ namespace HideNSeek.Core
             head = cervical * HeadShareOfCervical;
             neck = cervical - head;
             trunk = fraction * TrunkRange;
+        }
+
+        /// <summary>Seconds the trunk takes to come within 5 % of its share of a turn (critically damped; a stated model).</summary>
+        public const float TrunkSettleSeconds = 0.6f;
+
+        /// <summary>The trunk spring's natural frequency (1/s): a critically damped step is within 5 % after omega t = 4.744.</summary>
+        public const float TrunkOmega = 4.744f / TrunkSettleSeconds;
+
+        /// <summary>The trunk's at-rest part of a face turn of <paramref name="faceTurn"/> (same fraction of every range, <see cref="Share"/>).</summary>
+        public static float TrunkShare(float faceTurn, float faceShareOfHead)
+        {
+            return faceTurn / RangeFor(faceShareOfHead) * TrunkRange;
+        }
+
+        /// <summary>
+        /// One step of the trunk's part of the turn toward <paramref name="target"/> as a critically damped spring (exact solution of
+        /// x'' + 2 w x' + w^2 x = 0 over the step, so it cannot overshoot or blow up at any frame time).
+        /// </summary>
+        public static void FollowTrunk(ref float trunk, ref float velocity, float target, float deltaTime)
+        {
+            double w = TrunkOmega;
+            double t = Math.Max(0f, deltaTime);
+            double x = trunk - target;
+            double v = velocity;
+            double e = Math.Exp(-w * t);
+            double c = v + w * x;
+            trunk = (float)(target + (x + c * t) * e);
+            velocity = (float)((v - w * c * t) * e);
+        }
+
+        /// <summary>
+        /// The bone turns for a face turn of <paramref name="faceTurn"/> with the trunk at <paramref name="trunk"/>: the neck takes
+        /// what the trunk does not (the face shows <paramref name="faceShareOfHead"/> of a cervical turn), held within the cervical
+        /// range; past it the trunk is pulled along (<paramref name="trunk"/> comes back changed). Head bone and neck bone share the
+        /// cervical part as in <see cref="Share"/>.
+        /// </summary>
+        public static void Split(float faceTurn, float faceShareOfHead, ref float trunk, out float head, out float neck)
+        {
+            float share = Math.Max(1e-3f, Clamp01(faceShareOfHead));
+            float cervical = (faceTurn - trunk) / share;
+            if (Math.Abs(cervical) > CervicalRange)
+            {
+                cervical = Math.Sign(cervical) * CervicalRange;
+                trunk = faceTurn - cervical * share;
+            }
+
+            head = cervical * HeadShareOfCervical;
+            neck = cervical - head;
         }
 
         /// <summary>Moves a weight toward 0 (an authored performance is on) or 1, at the fade times above.</summary>
