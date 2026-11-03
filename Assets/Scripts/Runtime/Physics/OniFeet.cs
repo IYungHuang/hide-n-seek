@@ -43,7 +43,6 @@ namespace HideNSeek
         /// <summary>A segment further than this from its pose (a teleport, a reset) jumps there instead of being pulled.</summary>
         public const float SnapDistance = 0.5f;
 
-        private static bool layerSet;
         private static readonly Dictionary<Collider, OniFeet> owners = new Dictionary<Collider, OniFeet>();
 
         private OniController oni;
@@ -77,10 +76,14 @@ namespace HideNSeek
             return collider != null && owners.TryGetValue(collider, out OniFeet feet) && feet != null ? feet.oni : null;
         }
 
-        /// <summary>Turns the feet layer's collisions off against every layer but walls-and-props (once).</summary>
+        /// <summary>
+        /// Turns the feet layer's collisions off against every layer but walls-and-props. Asked of the engine each time, not
+        /// remembered: leaving play mode puts the project's own matrix back (the test runner does so between fixtures), and a
+        /// remembered "done" then left the feet meeting everything, their own body and the door leaves included.
+        /// </summary>
         public static void SetUpLayer()
         {
-            if (layerSet)
+            if (Physics.GetIgnoreLayerCollision(Layer, 0) && !Physics.GetIgnoreLayerCollision(Layer, GrayboxLayers.TallWall))
             {
                 return;
             }
@@ -89,8 +92,6 @@ namespace HideNSeek
             {
                 Physics.IgnoreLayerCollision(Layer, i, i != GrayboxLayers.TallWall);
             }
-
-            layerSet = true;
         }
 
         private void Awake()
