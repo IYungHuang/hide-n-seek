@@ -868,6 +868,13 @@ namespace HideNSeek
             ShowPreview();
         }
 
+        /// <summary>A new run on a new seed, on the floor the game was started for (1 unless <see cref="GrayboxBootstrap.StartFloor"/> says otherwise).</summary>
+        private void StartNewRun()
+        {
+            Run.Reset((ulong)System.DateTime.UtcNow.Ticks);
+            Run.StartAtFloor(GrayboxBootstrap.StartFloor);
+        }
+
         /// <summary>Tear the match down and return to the one/two player choice.</summary>
         public void BackToMenu()
         {
@@ -947,7 +954,7 @@ namespace HideNSeek
                 return;
             }
 
-            Run.Reset((ulong)System.DateTime.UtcNow.Ticks);
+            StartNewRun();
             if (Bootstrap != null)
             {
                 Bootstrap.RebuildFloor(Run.CurrentFloorState, forMenu: true);
@@ -1037,7 +1044,7 @@ namespace HideNSeek
 
             if (Run != null && Run.IsRunOver)
             {
-                Run.Reset((ulong)System.DateTime.UtcNow.Ticks);
+                StartNewRun();
                 foreach (PlayerRig rig in Players)
                 {
                     rig.CarriedInjuries.Clear();

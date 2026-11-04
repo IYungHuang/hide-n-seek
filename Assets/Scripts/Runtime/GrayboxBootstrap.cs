@@ -40,7 +40,7 @@ namespace HideNSeek
         /// <summary>Difficulty the run starts on (the menu can still change it). Tests set this before the scene loads.</summary>
         public static DifficultyDefinition StartDifficulty = DifficultyCatalog.Default;
 
-        /// <summary>Test hook: the floor the run starts on (floors 3 and up reconfigure). Reset to 1 by the tests that set it.</summary>
+        /// <summary>The floor every run starts on (floors 3 and up reconfigure): 1 in play; playtest builds take it from <c>-startFloor N</c> on the command line (<see cref="StartFloorArgument"/>), tests set it and reset it to 1.</summary>
         public static int StartFloor = 1;
 
         /// <summary>Spawn heterogeneous oni archetypes (Breaker / Stalker). PlayMode regression tests can turn this off to test baseline oni.</summary>
@@ -208,6 +208,12 @@ namespace HideNSeek
 
         private void Start()
         {
+            if (StartFloorArgument.TryRead(System.Environment.GetCommandLineArgs(), out int startFloor))
+            {
+                StartFloor = startFloor;
+                Debug.Log("Starting on floor " + startFloor + " (-startFloor)");
+            }
+
             Build();
         }
 

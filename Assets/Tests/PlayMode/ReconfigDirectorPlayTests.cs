@@ -102,6 +102,17 @@ namespace HideNSeek.Tests
         }
 
         [UnityTest]
+        public IEnumerator ANewRunStartsOnTheStartFloorToo()
+        {
+            yield return LoadFloor(3);
+            GrayboxGame game = GrayboxGame.Instance;
+            game.Run.Begin();
+            typeof(GrayboxGame).GetMethod("StartNewRun", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance).Invoke(game, null);
+            Assert.AreEqual(3, game.Run.CurrentFloor);
+            Assert.AreEqual(3, game.Run.CurrentFloorState.FloorNumber);
+        }
+
+        [UnityTest]
         public IEnumerator FloorOneHasNoDirector()
         {
             yield return LoadFloor(1);
