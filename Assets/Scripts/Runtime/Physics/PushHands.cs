@@ -180,15 +180,20 @@ namespace HideNSeek
             Vector3 centre = transform.parent.position + Vector3.down * (height * 0.5f) + Vector3.up * (spec.ShoulderHeight * spec.Scale(height));
             Vector3 half = new Vector3(spec.Radius, Thickness * 0.5f, front * 0.5f);
             int count = Physics.OverlapBoxNonAlloc(centre + forward * (front * 0.5f), half, leafOverlaps, Quaternion.LookRotation(forward), GrayboxLayers.Queries, QueryTriggerInteraction.Ignore);
+            bool leaf = false;
             for (int i = 0; i < count; i++)
             {
-                if (leafOverlaps[i].name.StartsWith("Leaf") && leafOverlaps[i].GetComponentInParent<Door>() != null)
+                // Arms do not reach through a wall or a door post: solid hands out there held a Breaker walking along a wall (its reach is
+                // 1.77 m) off the post beside an open leaf for as long as it wanted to go on, about 16 s until its plan changed.
+                if (leafOverlaps[i].attachedRigidbody == null && !leafOverlaps[i].name.StartsWith("Leaf"))
                 {
-                    return true;
+                    return false;
                 }
+
+                leaf |= leafOverlaps[i].name.StartsWith("Leaf") && leafOverlaps[i].GetComponentInParent<Door>() != null;
             }
 
-            return false;
+            return leaf;
         }
 
         private static readonly RaycastHit[] leafHits = new RaycastHit[8];

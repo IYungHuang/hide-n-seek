@@ -65,7 +65,7 @@ namespace HideNSeek.Tests
         {
             Vector3 spot = room.Center + offset;
             spot.y = room.Center.y + 1f;
-            oni.transform.position = spot;
+            oni.MoveTo(spot);
             Vector3 toPlayer = player.transform.position - spot;
             toPlayer.y = 0f;
             oni.transform.rotation = Quaternion.LookRotation(toPlayer.normalized, Vector3.up);
@@ -179,9 +179,12 @@ namespace HideNSeek.Tests
             yield return Setup();
             // The 1.2 m passage is narrower than the standard oni's shoulder plates (1.34 m, D-061): the oni that crawls in is a Stalker body.
             oni.ApplyArchetype(OniArchetype.Stalker);
+            // Crouched inside the passage, so the crawl is the way to the player. A teleport stands the body up, so it comes first: into
+            // the finished passage a standing body was pushed out of the far end, where the oni may as well walk round to it.
+            player.Teleport(room.Center + new Vector3(0f, 0.02f, 0.9f));
+            Physics.SyncTransforms();
             yield return Crouch();
             GrayboxProps.Spawn(PropKind.LowPassage, room.Center, false, map, null);
-            player.Teleport(room.Center + new Vector3(0f, 0.1f, 0.9f));
             Physics.SyncTransforms();
             yield return Frames(5);
             PlaceOni(new Vector3(0f, 0f, -6f));

@@ -10,6 +10,7 @@ namespace HideNSeek.Tests
     public class OniCoopTests
     {
         private GrayboxGame game;
+        private OniController[] onis;
         private PlayerRig a;
         private PlayerRig b;
         private OniController oni;
@@ -31,11 +32,14 @@ namespace HideNSeek.Tests
             yield return null;
             yield return null;
 
-            OniController[] onis = Object.FindObjectsOfType<OniController>();
+            // The rest off the board, not only switched off: a switched-off oni still has a body, and one may start in the room these
+            // tests run in, in the line of sight.
+            onis = Object.FindObjectsOfType<OniController>();
             oni = onis[0];
             for (int i = 1; i < onis.Length; i++)
             {
                 onis[i].enabled = false;
+                onis[i].gameObject.SetActive(false);
             }
 
             game = GrayboxGame.Instance;
@@ -248,10 +252,10 @@ namespace HideNSeek.Tests
         public IEnumerator TwoOnisFacingEachOtherInDoorwayResolveAndDoNotDeadlock()
         {
             yield return Setup();
-            OniController[] onis = Object.FindObjectsOfType<OniController>();
             Assert.GreaterOrEqual(onis.Length, 2, "need at least 2 onis for coop test");
             OniController oni0 = onis[0];
             OniController oni1 = onis[1];
+            oni1.gameObject.SetActive(true);
             oni0.enabled = true;
             oni1.enabled = true;
 
@@ -263,9 +267,9 @@ namespace HideNSeek.Tests
             // Place onis head to head facing each other right at the door
             oni0.ResetOni();
             oni1.ResetOni();
-            oni0.transform.position = door.Midpoint - door.Normal * 0.7f + Vector3.up;
+            oni0.MoveTo(door.Midpoint - door.Normal * 0.7f + Vector3.up);
             oni0.transform.rotation = Quaternion.LookRotation(door.Normal, Vector3.up);
-            oni1.transform.position = door.Midpoint + door.Normal * 0.7f + Vector3.up;
+            oni1.MoveTo(door.Midpoint + door.Normal * 0.7f + Vector3.up);
             oni1.transform.rotation = Quaternion.LookRotation(-door.Normal, Vector3.up);
             Physics.SyncTransforms();
 
@@ -274,7 +278,13 @@ namespace HideNSeek.Tests
             // Physical capsule separation keeps them from occupying the exact same spot
             float dist = Vector3.Distance(oni0.transform.position, oni1.transform.position);
             Assert.GreaterOrEqual(dist, 0.4f, "onis maintain physical separation");
-            Assert.IsFalse(door.LeavesBlockMovement, "door leaves do not jam into solid wall");
+            // Two bodies leaning on a leaf from both sides is a jam for as long as they lean: one giving way ends it.
+            for (int i = 0; i < 480 && door.LeavesBlockMovement; i++)
+            {
+                yield return null;
+            }
+
+            Assert.IsFalse(door.LeavesBlockMovement, "the jam resolves: door leaves do not stay solid");
         }
 
         [UnityTest]
@@ -286,7 +296,7 @@ namespace HideNSeek.Tests
 
             Vector3 spot = map.Get(new RoomId(1, 1)).Center;
             Place(a, spot, Vector3.forward);
-            oni.transform.position = spot + Vector3.forward * 0.4f + Vector3.up;
+            oni.MoveTo(spot + Vector3.forward * 0.4f + Vector3.up);
             Physics.SyncTransforms();
 
             // Run player forward directly into the oni

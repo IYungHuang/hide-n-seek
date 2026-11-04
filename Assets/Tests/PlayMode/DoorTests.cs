@@ -956,6 +956,11 @@ namespace HideNSeek.Tests
             Assert.IsTrue(testDoor.CanOniPass());
             Assert.IsTrue(map.CanOniPassBetween(roomA, roomB));
 
+            // The game builds a door once; rebuilt here, the swing door's leaves would stay in the doorway (a hinge with no closer,
+            // which flung a leaf into the player cranking the grate).
+            testDoor.LeafCollider(0).transform.parent.gameObject.SetActive(false);
+            testDoor.LeafCollider(1).transform.parent.gameObject.SetActive(false);
+
             // Set door to Turnstile (always impassable to Oni)
             DoorDefinition def = new DoorDefinition { OpeningWidth = 1.9f };
             testDoor.BuildTurnstile(def, roomA, roomB, testDoor.Midpoint, testDoor.Direction, testDoor.Normal, 2.7f, map.NoiseLog);
