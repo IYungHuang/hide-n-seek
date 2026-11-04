@@ -51,7 +51,8 @@ namespace HideNSeek.Tests
             yield return Seconds(1.8f);
             Vector3 now = rig.transform.position;
             float after = Vector3.Distance(new Vector3(now.x, 0f, now.z), new Vector3(target.Center.x, 0f, target.Center.z));
-            Assert.GreaterOrEqual(before - after, 1f, "dragged toward the oni's own next room");
+            // 0.8 s at 2 m/s after the 1 s tell, less the start and the angle between the drag and the line to the room's centre.
+            Assert.GreaterOrEqual(before - after, 0.8f, "dragged toward the oni's own next room");
         }
 
         [UnityTest]
@@ -85,8 +86,11 @@ namespace HideNSeek.Tests
 
             // It slides to a stop on the floor's friction, then lies until it gets up.
             // The floor's friction alone from here: the oni stops (walking on, it would push the lying body along, as it should).
+            // And out of the way: the capsule lying down along the body reaches the oni 0.8 m off, and the two push apart.
             oni.enabled = false;
             oni.Rigid.linearVelocity = Vector3.zero;
+            oni.Rigid.isKinematic = true;
+            oni.MoveTo(oni.PhysicalPosition + Vector3.up * 20f);
             Vector3 landed = rig.Controller.PhysicalPosition;
             yield return Seconds(1.2f);
             v = rig.Controller.Rigid.linearVelocity;
