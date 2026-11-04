@@ -227,6 +227,10 @@ namespace HideNSeek
         private Vector3 groundVelocity;
 
         private RoomPlatform groundPlatform;
+        private RoomPlatform floorPlatform;
+
+        /// <summary>The room platform this body stood on last (kept while it is in the air; null on a still floor).</summary>
+        public RoomPlatform FloorPlatform => floorPlatform;
 
         /// <summary>The acceleration of the room the body stands on (zero on a still floor): what its balance answers to.</summary>
         public Vector3 GroundAcceleration => groundPlatform != null ? new Vector3(groundPlatform.Acceleration.x, 0f, groundPlatform.Acceleration.z) : Vector3.zero;
@@ -361,6 +365,12 @@ namespace HideNSeek
 
         private void Update()
         {
+            // Over the edge of a room into the gap: gone for good.
+            if (Rigid != null && Rigid.position.y < AbyssRules.FallY && Rig != null && Rig.IsActive && GrayboxGame.Instance != null)
+            {
+                GrayboxGame.Instance.PlayerFell(Rig);
+            }
+
             if (Frozen || (GrayboxGame.Instance != null && !GrayboxGame.Instance.IsSimulationRunning))
             {
                 IsMoving = false;
@@ -429,7 +439,12 @@ namespace HideNSeek
                 return;
             }
 
-            groundVelocity = RigidCharacter.GroundVelocity(Rigid, Capsule, out groundPlatform);
+            groundVelocity = RigidCharacter.GroundVelocity(Rigid, Capsule, out groundPlatform, out bool onFloor);
+            if (groundPlatform != null || onFloor)
+            {
+                floorPlatform = groundPlatform;
+            }
+
             KeepBalance();
 
             float dt = Time.fixedDeltaTime;

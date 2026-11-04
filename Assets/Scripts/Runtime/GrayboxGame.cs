@@ -290,8 +290,183 @@ namespace HideNSeek
             }
             else if (Round.IsOver)
             {
-                FinishCoopRound();
+                if (AllOutFell())
+                {
+                    // Nobody is left because they all fell: the floor starts over on a new map, nobody is caught.
+                    BeginRestartAfterFall(DownHoldSeconds(rig));
+                }
+                else
+                {
+                    FinishCoopRound();
+                }
             }
+        }
+
+        /// <summary>Players that went out by falling into the gap this floor (two players).</summary>
+        private readonly HashSet<int> fellOut = new HashSet<int>();
+
+        private Coroutine fallRoutine;
+
+        private bool AllOutFell()
+        {
+            if (Round.Outcome != CoopOutcome.Failed)
+            {
+                return false;
+            }
+
+            for (int i = 0; i < Players.Count; i++)
+            {
+                if (!fellOut.Contains(Players[i].Id))
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
+        /// <summary>
+        /// A player went over the edge of a room into the gap. Alone: the floor starts over on a new map with nothing in hand
+        /// (<see cref="RestartFloorAfterFall"/>), not a defeat. Two players: the one who fell is out like any other, and only if
+        /// both fell does the floor start over.
+        /// </summary>
+        public void PlayerFell(PlayerRig rig)
+        {
+            if (RoundOver || rig == null || !rig.IsActive || fallRoutine != null)
+            {
+                return;
+            }
+
+            Stats.AddFall();
+            if (Players.Count <= 1)
+            {
+                BeginRestartAfterFall(DownHoldSeconds(rig), rig);
+                return;
+            }
+
+            fellOut.Add(rig.Id);
+            OnPlayerDown(rig, "墜入深淵");
+        }
+
+        private void BeginRestartAfterFall(float delay, PlayerRig collapsing = null)
+        {
+            if (fallRoutine != null)
+            {
+                return;
+            }
+
+            // The maze stops while the screen goes dark; the body keeps falling.
+            RoundOver = true;
+            if (collapsing != null && collapsing.Screen != null)
+            {
+                collapsing.Screen.BeginCollapse();
+            }
+
+            fallRoutine = StartCoroutine(RestartAfterFallRoutine(delay));
+        }
+
+        private IEnumerator RestartAfterFallRoutine(float delay)
+        {
+            yield return new WaitForSeconds(delay);
+            fallRoutine = null;
+            RestartFloorAfterFall();
+        }
+
+        private const ulong FallSeedSalt = 0xFA11000000000000UL;
+
+        /// <summary>
+        /// Lays the current floor out again on a new map (the same floor number, the same cards): every item is gone, belt and key
+        /// pouch included; health and injuries stay as they were at the fall. The floor's row is written as a fall. False when there
+        /// is no run or no bootstrap to build with.
+        /// </summary>
+        public bool RestartFloorAfterFall()
+        {
+            if (Run == null || Bootstrap == null)
+            {
+                return false;
+            }
+
+            FinishFloor(FloorOutcome.Fell);
+            var health = new List<int>();
+            var injuries = new List<List<InjuryRecord>>();
+            foreach (PlayerRig each in Players)
+            {
+                health.Add(each.Health != null ? each.Health.CurrentHealth : 0);
+                injuries.Add(each.Stamina != null ? InjuryRecords.Read(each.Stamina.Modifiers) : new List<InjuryRecord>());
+                each.Inventory?.ClearAll();
+                each.CarriedInjuries.Clear();
+            }
+
+            fellOut.Clear();
+            Run.RerollFloor(SeededRandom.Derive(Run.MasterSeed, FallSeedSalt + (ulong)Run.Rerolls).NextUInt64());
+            Bootstrap.RebuildFloor(Run.CurrentFloorState);
+
+            for (int i = 0; i < Players.Count; i++)
+            {
+                PlayerRig each = Players[i];
+                if (each.Health != null && health[i] > 0)
+                {
+                    each.Health.SetCurrent(health[i]);
+                }
+
+                if (each.Stamina != null)
+                {
+                    each.Stamina.Modifiers.RemoveByTag(Injuries.Tag);
+                    InjuryRecords.Apply(each.Stamina.Modifiers, injuries[i]);
+                    each.CarriedInjuries = new List<InjuryRecord>(injuries[i]);
+                }
+            }
+
+            return true;
+        }
+
+        /// <summary>An oni fell into the gap: it is gone from the maze and comes back later in the room farthest from every player.</summary>
+        public void OniFell(OniController oni)
+        {
+            if (oni == null || !oni.gameObject.activeSelf)
+            {
+                return;
+            }
+
+            oni.gameObject.SetActive(false);
+            StartCoroutine(OniReturnsRoutine(oni));
+        }
+
+        private IEnumerator OniReturnsRoutine(OniController oni)
+        {
+            yield return new WaitForSeconds(AbyssRules.OniRespawnSeconds);
+            if (oni == null)
+            {
+                yield break;
+            }
+
+            Room farthest = null;
+            float best = -1f;
+            foreach (Room room in Object.FindObjectsOfType<Room>())
+            {
+                float nearestPlayer = float.MaxValue;
+                foreach (PlayerRig rig in Players)
+                {
+                    if (rig != null && rig.IsActive)
+                    {
+                        nearestPlayer = Mathf.Min(nearestPlayer, Vector3.Distance(room.Center, rig.Controller.PhysicalPosition));
+                    }
+                }
+
+                if (nearestPlayer > best)
+                {
+                    best = nearestPlayer;
+                    farthest = room;
+                }
+            }
+
+            oni.gameObject.SetActive(true);
+            if (farthest != null)
+            {
+                oni.MoveTo(farthest.Center + Vector3.up * (oni.Body.Height * 0.5f + 0.05f));
+            }
+
+            oni.ResetOni();
         }
 
         /// <summary>Seconds the screen keeps going dark after a single player goes down: the collapse, the afterglow, then NO SIGNAL for a beat.</summary>
@@ -892,6 +1067,8 @@ namespace HideNSeek
             round = null;
             Stats.Reset();
             metricsWritten = false;
+
+            fellOut.Clear();
 
             // Every room home and the clock from the start, whatever the last round left moving.
             if (Reconfig != null)

@@ -263,6 +263,7 @@ namespace HideNSeek
             holdOffset = -PullDirection * HoldDistanceTo(oni, -PullDirection);
             oniLast = oni.transform.position;
             playerLast = transform.position;
+            floorSeparationAtGrab = FloorSeparation(oni);
             oni.BeginHolding(player);
             GrayboxGame.Instance?.Stats.AddGrab(Style);
             // The hand lands: the view is yanked and jarred.
@@ -337,7 +338,8 @@ namespace HideNSeek
 
             PlayerRig player = Rig;
             bool oniGone = GrabbedBy == null || !GrabbedBy.isActiveAndEnabled;
-            if (player == null || !player.IsActive || (IsHolding && oniGone) || (!oniGone && FlatDistanceTo(GrabbedBy) > LetGoDistance))
+            if (player == null || !player.IsActive || (IsHolding && oniGone) || (!oniGone && FlatDistanceTo(GrabbedBy) > LetGoDistance)
+                || (IsHolding && !oniGone && FloorsMovedApart(GrabbedBy)))
             {
                 // The oni is gone, or the player was moved away from it (a teleport, a reset): nothing holds anyone from afar.
                 Clear();
@@ -868,6 +870,29 @@ namespace HideNSeek
         }
 
         private const float LetGoDistance = 3.0f;
+
+        private Vector3 floorSeparationAtGrab;
+
+        /// <summary>How far the room the oni stands on is from the one the player stands on (the offsets of their platforms; none on a still floor).</summary>
+        private Vector3 FloorSeparation(OniController oni)
+        {
+            RoomPlatform theirs = oni.FloorPlatform;
+            RoomPlatform mine = Rig.Controller.FloorPlatform;
+            Vector3 separation = (theirs != null ? theirs.Offset : Vector3.zero) - (mine != null ? mine.Offset : Vector3.zero);
+            separation.y = 0f;
+            return separation;
+        }
+
+        /// <summary>
+        /// The two stand on rooms that have moved apart since the grab (moving rooms): the oni's hand holds the player at the bent arm
+        /// (<see cref="GrabGeometry.ReachBend"/> of its reach) and can straighten it to the whole reach, no more. Past that it lets
+        /// go instead of dragging the player off his floor over the gap. Two bodies on the same room, or on still floors, never trip it.
+        /// </summary>
+        private bool FloorsMovedApart(OniController oni)
+        {
+            float slack = oni.Body.ArmReach * (1f - GrabGeometry.ReachBend);
+            return (FloorSeparation(oni) - floorSeparationAtGrab).magnitude > slack;
+        }
 
         private float FlatDistanceTo(OniController oni)
         {

@@ -58,10 +58,24 @@ namespace HideNSeek.Core
             HasStarted = false;
             IsRunOver = false;
             HasBeenGrabbed = false;
+            Rerolls = 0;
             ActiveCards.Clear();
             CurrentDraft.Clear();
             Intel.Reset();
             CurrentFloorState = new FloorState(1, MasterSeed);
+        }
+
+        /// <summary>Floors thrown away and laid out again because a player fell (each gets its own seed).</summary>
+        public int Rerolls { get; private set; }
+
+        /// <summary>
+        /// The same floor number on a new map: the current floor is replaced by one built from <paramref name="seed"/>. Cards, difficulty,
+        /// the escape count and the floor number stay (a fall is not a defeat and not a clear).
+        /// </summary>
+        public void RerollFloor(ulong seed)
+        {
+            Rerolls++;
+            CurrentFloorState = new FloorState(CurrentFloor, seed);
         }
 
         /// <summary>Starts the run on this floor instead of the first (test hook and debug starts); only before play has begun.</summary>

@@ -75,9 +75,24 @@ namespace HideNSeek.Tests
         }
 
         [Test]
-        public void HeaderHasTwentySevenColumns()
+        public void HeaderHasTwentyEightColumns()
         {
-            Assert.AreEqual(27, FloorMetricsCsv.Header.Split(',').Length);
+            Assert.AreEqual(28, FloorMetricsCsv.Header.Split(',').Length);
+        }
+
+        [Test]
+        public void AFallIsCountedAndWrittenAsItsOwnOutcome()
+        {
+            FloorStats stats = new FloorStats();
+            stats.Tick(30f);
+            stats.AddFall();
+            stats.SetOutcome(FloorOutcome.Fell);
+            string[] header = FloorMetricsCsv.Header.Split(',');
+            string[] row = FloorMetricsCsv.Row(stats, Context()).Split(',');
+            Assert.AreEqual("fell", row[System.Array.IndexOf(header, "outcome")]);
+            Assert.AreEqual("1", row[System.Array.IndexOf(header, "falls")]);
+            stats.Reset();
+            Assert.AreEqual(0, stats.Falls);
         }
 
         [Test]

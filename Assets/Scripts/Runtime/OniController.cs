@@ -385,6 +385,10 @@ namespace HideNSeek
 
         /// <summary>Velocity of the floor under the feet as of the last physics step (zero on a still floor or in the air).</summary>
         private Vector3 groundVelocity;
+        private RoomPlatform floorPlatform;
+
+        /// <summary>The room platform this oni stood on last (kept while it is in the air; null on a still floor).</summary>
+        public RoomPlatform FloorPlatform => floorPlatform;
 
         /// <summary>What the views were last told this oni is doing.</summary>
         public CharacterPose Pose { get; private set; }
@@ -781,6 +785,13 @@ namespace HideNSeek
 
         private void Update()
         {
+            // Over the edge of a room into the gap: out of the maze, it comes back later (GrayboxGame.OniFell).
+            if (Rigid != null && Rigid.position.y < AbyssRules.FallY && GrayboxGame.Instance != null)
+            {
+                GrayboxGame.Instance.OniFell(this);
+                return;
+            }
+
             if (brain == null || players == null || players.Count == 0)
             {
                 return;
@@ -2364,7 +2375,12 @@ namespace HideNSeek
                 return;
             }
 
-            groundVelocity = RigidCharacter.GroundVelocity(Rigid, Capsule, out _);
+            groundVelocity = RigidCharacter.GroundVelocity(Rigid, Capsule, out RoomPlatform platform, out bool onFloor);
+            if (platform != null || onFloor)
+            {
+                floorPlatform = platform;
+            }
+
             Planar force = BodyMotion.LegForce(planar, legWanted, Body, CurrentEffort, Time.fixedDeltaTime);
             Vector3 push = new Vector3(force.X, 0f, force.Z);
             Rigid.AddForce(push, ForceMode.Force);

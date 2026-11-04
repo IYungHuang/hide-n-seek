@@ -77,6 +77,15 @@ namespace HideNSeek
             return vitality.Heal(amount);
         }
 
+        /// <summary>Sets the health to <paramref name="hp"/> (at least 1) without damage effects: the same body on a new floor keeps what it had.</summary>
+        public void SetCurrent(int hp)
+        {
+            vitality.Reset(MaxHealth);
+            vitality.Damage(MaxHealth - Mathf.Clamp(hp, 1, MaxHealth));
+            invulnerableUntil = 0f;
+            LastDamageTime = -10f;
+        }
+
         public void ResetHealth()
         {
             vitality.Reset(MaxHealth);

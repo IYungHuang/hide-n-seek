@@ -272,6 +272,14 @@ namespace HideNSeek
 
         private void FixedUpdate()
         {
+            // Over the edge of a room into the gap: gone for good (not brought back by a round reset either).
+            if (body.position.y < AbyssRules.FallY)
+            {
+                map?.ClearPropBlocks(this);
+                Destroy(gameObject);
+                return;
+            }
+
             velocityBeforeStep = body.linearVelocity;
             ApplyRollingResistance();
             bool still = body.IsSleeping() ||

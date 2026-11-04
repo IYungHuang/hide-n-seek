@@ -11,8 +11,8 @@ namespace HideNSeek
     public static class FloorMetricsLog
     {
         /// <summary>v2 (2026-10-29) adds grabs and escapes per oni hold style; v3 (2026-11-02) adds observed_seconds (F3 observe
-        /// mode). A new column means a new file: the old file keeps its own header, rows never mix two layouts.</summary>
-        public const string FileName = "playtest-metrics-v3.csv";
+        /// mode); v4 (2026-11-04) adds falls (moving rooms). A new column means a new file: the old file keeps its own header, rows never mix two layouts.</summary>
+        public const string FileName = "playtest-metrics-v4.csv";
 
         /// <summary>Tests point the log at a scratch file so they never touch the real save folder. Null = the default.</summary>
         public static string PathOverride;

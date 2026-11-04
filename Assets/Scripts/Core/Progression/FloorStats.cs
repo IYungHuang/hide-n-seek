@@ -6,7 +6,7 @@ namespace HideNSeek.Core
     public enum DebriefGrade { S, A, B }
 
     /// <summary>How a floor ended, for the playtest CSV.</summary>
-    public enum FloorOutcome { None, Cleared, Died, Abandoned }
+    public enum FloorOutcome { None, Cleared, Died, Abandoned, Fell }
 
     /// <summary>What happened on one floor, shown in the intermission's debrief. Cleared when a floor starts.</summary>
     public sealed class FloorStats
@@ -43,6 +43,9 @@ namespace HideNSeek.Core
         public int Flings { get; private set; }
 
         public int Shoves { get; private set; }
+
+        /// <summary>Players that fell into the gap between rooms.</summary>
+        public int Falls { get; private set; }
 
         public FloorOutcome Outcome { get; private set; }
 
@@ -115,6 +118,8 @@ namespace HideNSeek.Core
 
         public void AddShove() => Shoves++;
 
+        public void AddFall() => Falls++;
+
         /// <summary>The first outcome wins; later ones are ignored.</summary>
         public void SetOutcome(FloorOutcome outcome)
         {
@@ -137,6 +142,7 @@ namespace HideNSeek.Core
             ItemEscapes = 0;
             Flings = 0;
             Shoves = 0;
+            Falls = 0;
             Outcome = FloorOutcome.None;
             Seconds = 0f;
             ObservedSeconds = 0f;

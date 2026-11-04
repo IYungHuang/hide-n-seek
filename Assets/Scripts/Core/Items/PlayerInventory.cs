@@ -176,6 +176,9 @@ namespace HideNSeek.Core
             return used;
         }
 
+        /// <summary>Everything the player carries is gone: the belt and the key pouch (a fall into the abyss).</summary>
+        public void ClearAll() => Clear();
+
         public void Clear()
         {
             for (int i = 0; i < SlotCount; i++)

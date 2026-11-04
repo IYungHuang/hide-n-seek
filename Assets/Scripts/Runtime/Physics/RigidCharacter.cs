@@ -389,7 +389,14 @@ namespace HideNSeek
         /// </summary>
         public static Vector3 GroundVelocity(Rigidbody rigid, CapsuleCollider capsule, out RoomPlatform platform)
         {
+            return GroundVelocity(rigid, capsule, out platform, out _);
+        }
+
+        /// <summary>As above; <paramref name="onFloor"/> tells whether the feet are on anything at all (a still floor is a floor too).</summary>
+        public static Vector3 GroundVelocity(Rigidbody rigid, CapsuleCollider capsule, out RoomPlatform platform, out bool onFloor)
+        {
             platform = null;
+            onFloor = false;
             if (rigid == null || rigid.isKinematic || capsule == null)
             {
                 return Vector3.zero;
@@ -411,7 +418,8 @@ namespace HideNSeek
                 }
             }
 
-            if (nearest == float.MaxValue || floor.rigidbody == null)
+            onFloor = nearest != float.MaxValue;
+            if (!onFloor || floor.rigidbody == null)
             {
                 return Vector3.zero;
             }
