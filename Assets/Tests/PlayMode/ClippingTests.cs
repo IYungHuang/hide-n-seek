@@ -68,8 +68,9 @@ namespace HideNSeek.Tests
             player.Teleport(map.Get(new RoomId(0, 0)).Center + Vector3.up * 0.1f);
             Vector3 c = map.Get(new RoomId(1, 1)).Center;
 
-            // On a wall segment, and beside a door post (posts are centred at +-1.025 along the edge, inner faces at 0.9).
-            foreach (Vector3 offset in new[] { new Vector3(6.5f, 0f, 3f), new Vector3(6.5f, 0f, 1.0f), new Vector3(-6.5f, 0f, -2.5f) })
+            // On a wall segment (inside this room's half-thickness wall: on the edge line itself the two halves meet and a body put exactly
+            // between them is pushed both ways at once), and beside a door post (posts are centred at +-1.025 along the edge, inner faces at 0.9).
+            foreach (Vector3 offset in new[] { new Vector3(6.3f, 0f, 3f), new Vector3(6.3f, 0f, 1.0f), new Vector3(-6.3f, 0f, -2.5f) })
             {
                 oni.ResetOni();
                 oni.MoveTo(c + offset + Vector3.up);

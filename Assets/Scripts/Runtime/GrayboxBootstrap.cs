@@ -836,8 +836,8 @@ namespace HideNSeek
                     {
                         Quaternion exitRot = Quaternion.LookRotation(exitNormal, Vector3.up);
                         Material wallMatToUse = (WallMaterials != null && WallMaterials.Length > 0) ? WallMaterials[0] : wallMaterial;
-                        ExitGate.Create(exitMidpoint, exitRot, room, mazeRoot, wallMatToUse, exitMaterial);
-                        CreateMapWall(exitMidpoint, new Vector3(DoorWidth, MapWallHeight, WallThickness), exitMaterial, exitRot);
+                        ExitGate.Create(exitMidpoint, exitRot, room, room.transform, wallMatToUse, exitMaterial);
+                        CreateMapWall(exitMidpoint, new Vector3(DoorWidth, MapWallHeight, WallThickness), exitMaterial, exitRot, room.transform);
                         continue;
                     }
 
@@ -847,7 +847,16 @@ namespace HideNSeek
                     bool isPerimeter = !hasDoor && !hasAdjacentRoom;
                     bool isBreached = breachedDoorEdges.Contains(edgeKey);
 
-                    BuildHexWallEdge(a, b, normal, hasDoor, isPerimeter, room, hasAdjacentRoom ? adjacentRoom : null, isBreached);
+                    // The room that owns a door and its frame is the door's RoomA (the turnstile's entry room), so one room carries
+                    // the whole doorway when the rooms move apart.
+                    Room owner = room;
+                    if (hasDoor && !isBreached && turnstileDoorEdges.Contains(edgeKey)
+                        && turnstileOrientations.TryGetValue(edgeKey, out var ownerOrientation))
+                    {
+                        owner = rooms[new Vector2Int(ownerOrientation.from.Q, ownerOrientation.from.R)];
+                    }
+
+                    BuildHexWallEdge(a, b, normal, hasDoor, isPerimeter, room, hasAdjacentRoom ? adjacentRoom : null, owner, isBreached);
                     if (hasDoor && !isBreached)
                     {
                         if (turnstileDoorEdges.Contains(edgeKey))
@@ -857,55 +866,55 @@ namespace HideNSeek
                                 Vector3 expectedNormal = (rooms[new Vector2Int(ori.to.Q, ori.to.R)].Center - rooms[new Vector2Int(ori.from.Q, ori.from.R)].Center).normalized;
                                 Vector3 fwdNormal = Vector3.Dot(normal, expectedNormal) > 0 ? normal : -normal;
                                 Vector3 fwdTangent = Vector3.Cross(Vector3.up, fwdNormal);
-                                CreateTurnstileDoor(ori.from, ori.to, midpoint, fwdTangent, fwdNormal);
+                                CreateTurnstileDoor(ori.from, ori.to, midpoint, fwdTangent, fwdNormal, owner.transform);
                             }
                             else
                             {
-                                CreateTurnstileDoor(new RoomId(room.Coord.x, room.Coord.y), neighborId, midpoint, (b - a).normalized, normal);
+                                CreateTurnstileDoor(new RoomId(room.Coord.x, room.Coord.y), neighborId, midpoint, (b - a).normalized, normal, owner.transform);
                             }
                         }
                         else if (rollupGrateDoorEdges.Contains(edgeKey))
                         {
-                            CreateRollupGrateDoor(new RoomId(room.Coord.x, room.Coord.y), neighborId, midpoint, (b - a).normalized, normal);
+                            CreateRollupGrateDoor(new RoomId(room.Coord.x, room.Coord.y), neighborId, midpoint, (b - a).normalized, normal, owner.transform);
                         }
                         else if (bulkheadDoorEdges.Contains(edgeKey))
                         {
                             int currentFloor = GrayboxGame.Instance?.Run != null ? GrayboxGame.Instance.Run.CurrentFloor : 1;
                             bool requiresFuse = (currentFloor >= 2) && (rng.NextInt(2) == 1);
                             PickupType keyType = (currentFloor >= 2 && rng.NextInt(2) == 1) ? PickupType.RedKeycard : PickupType.BlueKeycard;
-                            CreateBulkheadDoor(new RoomId(room.Coord.x, room.Coord.y), neighborId, midpoint, (b - a).normalized, normal, keyType, requiresFuse);
+                            CreateBulkheadDoor(new RoomId(room.Coord.x, room.Coord.y), neighborId, midpoint, (b - a).normalized, normal, keyType, requiresFuse, owner.transform);
                         }
                         else
                         {
-                            CreateDoor(new RoomId(room.Coord.x, room.Coord.y), neighborId, midpoint, (b - a).normalized, normal);
+                            CreateDoor(new RoomId(room.Coord.x, room.Coord.y), neighborId, midpoint, (b - a).normalized, normal, owner.transform);
                         }
                     }
                 }
             }
         }
 
-        private void CreateTurnstileDoor(RoomId a, RoomId b, Vector3 midpoint, Vector3 direction, Vector3 normal)
+        private void CreateTurnstileDoor(RoomId a, RoomId b, Vector3 midpoint, Vector3 direction, Vector3 normal, Transform parent)
         {
             GameObject doorObject = new GameObject("Turnstile_" + a + "_" + b);
-            doorObject.transform.SetParent(mazeRoot, true);
+            doorObject.transform.SetParent(parent, true);
             Door door = doorObject.AddComponent<Door>();
             door.BuildTurnstile(doorDefinition, a, b, midpoint, direction, normal, WallHeight, roomMap.NoiseLog);
             roomMap.Doors.Add(door);
         }
 
-        private void CreateRollupGrateDoor(RoomId a, RoomId b, Vector3 midpoint, Vector3 direction, Vector3 normal)
+        private void CreateRollupGrateDoor(RoomId a, RoomId b, Vector3 midpoint, Vector3 direction, Vector3 normal, Transform parent)
         {
             GameObject doorObject = new GameObject("RollupGrate_" + a + "_" + b);
-            doorObject.transform.SetParent(mazeRoot, true);
+            doorObject.transform.SetParent(parent, true);
             Door door = doorObject.AddComponent<Door>();
             door.BuildRollupGrate(doorDefinition, a, b, midpoint, direction, normal, WallHeight, roomMap.NoiseLog);
             roomMap.Doors.Add(door);
         }
 
-        private void CreateBulkheadDoor(RoomId a, RoomId b, Vector3 midpoint, Vector3 direction, Vector3 normal, PickupType keyType, bool requiresFuse)
+        private void CreateBulkheadDoor(RoomId a, RoomId b, Vector3 midpoint, Vector3 direction, Vector3 normal, PickupType keyType, bool requiresFuse, Transform parent)
         {
             GameObject doorObject = new GameObject("Bulkhead_" + a + "_" + b);
-            doorObject.transform.SetParent(mazeRoot, true);
+            doorObject.transform.SetParent(parent, true);
             Door door = doorObject.AddComponent<Door>();
             door.BuildBulkheadDoor(doorDefinition, a, b, midpoint, direction, normal, WallHeight, roomMap.NoiseLog, keyType, requiresFuse);
             roomMap.Doors.Add(door);
@@ -950,10 +959,10 @@ namespace HideNSeek
             RegisterDoorBodies(bodies);
         }
 
-        private void CreateDoor(RoomId a, RoomId b, Vector3 midpoint, Vector3 direction, Vector3 normal)
+        private void CreateDoor(RoomId a, RoomId b, Vector3 midpoint, Vector3 direction, Vector3 normal, Transform parent)
         {
             GameObject doorObject = new GameObject("Door_" + a + "_" + b);
-            doorObject.transform.SetParent(mazeRoot, true);
+            doorObject.transform.SetParent(parent, true);
             Door door = doorObject.AddComponent<Door>();
             door.Build(doorDefinition, a, b, midpoint, direction, normal, WallHeight, doorLeafMaterial, roomMap.NoiseLog);
             roomMap.Doors.Add(door);
@@ -968,6 +977,12 @@ namespace HideNSeek
             }
         }
 
+        /// <summary>
+        /// Builds one edge of the honeycomb. Every wall belongs to a room (so it can move with it): where two rooms meet, each
+        /// owns a half-thickness wall on its own side (together the volume of the one wall that stood on the edge), and the door
+        /// frame, posts, beam and the breached opening's pieces belong to <paramref name="owner"/>, the room of the door's RoomA.
+        /// The other room keeps only the half walls beside the opening: when the rooms move apart that side is open.
+        /// </summary>
         private void BuildHexWallEdge(
             Vector3 a,
             Vector3 b,
@@ -976,120 +991,79 @@ namespace HideNSeek
             bool isPerimeter,
             Room room,
             Room adjacentRoom,
+            Room owner,
             bool isBreached = false)
         {
-            int rRow = room != null ? room.Coord.y : 0;
-            int rCol = room != null ? room.Coord.x : 0;
-
-            if (!hasDoor)
-            {
-                GameObject solidWall = BuildHexWallSegment(a, b, normal);
-                if (solidWall != null)
-                {
-                    // normal points outward from room.Center toward the wall, so -normal points inward into room.
-                    WallVisualApplier.ApplyWallMaterialAndDecal(
-                        solidWall,
-                        isPerimeter,
-                        rRow,
-                        rCol,
-                        -normal,
-                        spawnDecal: true,
-                        WallMaterials,
-                        SectorDecalMaterials);
-
-                    // If this is an interior partition wall between two rooms, also place the neighbor room's decal on its side.
-                    if (!isPerimeter && adjacentRoom != null)
-                    {
-                        WallVisualApplier.SpawnRoomDecalOnWall(
-                            solidWall,
-                            adjacentRoom.Coord.y,
-                            adjacentRoom.Coord.x,
-                            normal,
-                            SectorDecalMaterials);
-                    }
-                }
-                return;
-            }
-
             Vector3 direction = (b - a).normalized;
             Vector3 midpoint = (a + b) * 0.5f;
 
-            if (isBreached)
+            if (!hasDoor)
             {
+                BuildWallRun(a, b, normal, room, adjacentRoom, isPerimeter, spawnDecal: true);
+                return;
+            }
+
+            float gap = isBreached
                 // Breached doorway: the door frame has been ripped out of the wall and fell to the ground.
                 // The wall has an octagonal void matching the outer profile of the frame (outer width 3.6m).
-                float breachGapHalf = 1.8f;
+                ? 1.8f
+                // Normal doorway with bunker doorway frame and door leaves. The clear opening is DoorWidth between the post faces,
+                // so the wall stops at the posts' outer faces.
+                : DoorWidth * 0.5f + DoorPostWidth;
 
-                GameObject leftSeg = BuildHexWallSegment(a, midpoint - direction * breachGapHalf, normal);
-                if (leftSeg != null)
-                {
-                    WallVisualApplier.ApplyWallMaterialAndDecal(
-                        leftSeg,
-                        isPerimeter: false,
-                        rRow,
-                        rCol,
-                        -normal,
-                        spawnDecal: false,
-                        WallMaterials,
-                        SectorDecalMaterials);
-                }
+            BuildWallRun(a, midpoint - direction * gap, normal, room, adjacentRoom, false, spawnDecal: false);
+            BuildWallRun(midpoint + direction * gap, b, normal, room, adjacentRoom, false, spawnDecal: false);
 
-                GameObject rightSeg = BuildHexWallSegment(midpoint + direction * breachGapHalf, b, normal);
-                if (rightSeg != null)
-                {
-                    WallVisualApplier.ApplyWallMaterialAndDecal(
-                        rightSeg,
-                        isPerimeter: false,
-                        rRow,
-                        rCol,
-                        -normal,
-                        spawnDecal: false,
-                        WallMaterials,
-                        SectorDecalMaterials);
-                }
-
-                BuildBreachedOctagonalOpening(midpoint, direction, normal);
-                CreateFallenDoorFrame(midpoint, direction, normal);
+            if (isBreached)
+            {
+                BuildBreachedOctagonalOpening(midpoint, direction, normal, owner.transform);
+                CreateFallenDoorFrame(midpoint, direction, normal, owner.transform);
             }
             else
             {
-                // Normal doorway with bunker doorway frame and door leaves. The clear opening is DoorWidth between the post faces,
-                // so the wall stops at the posts' outer faces.
-                float gapHalf = DoorWidth * 0.5f + DoorPostWidth;
-
-                GameObject leftSeg = BuildHexWallSegment(a, midpoint - direction * gapHalf, normal);
-                if (leftSeg != null)
-                {
-                    WallVisualApplier.ApplyWallMaterialAndDecal(
-                        leftSeg,
-                        isPerimeter: false,
-                        rRow,
-                        rCol,
-                        -normal,
-                        spawnDecal: false,
-                        WallMaterials,
-                        SectorDecalMaterials);
-                }
-
-                GameObject rightSeg = BuildHexWallSegment(midpoint + direction * gapHalf, b, normal);
-                if (rightSeg != null)
-                {
-                    WallVisualApplier.ApplyWallMaterialAndDecal(
-                        rightSeg,
-                        isPerimeter: false,
-                        rRow,
-                        rCol,
-                        -normal,
-                        spawnDecal: false,
-                        WallMaterials,
-                        SectorDecalMaterials);
-                }
-
-                BuildHexDoorFrame(midpoint, direction, normal);
+                BuildHexDoorFrame(midpoint, direction, normal, owner.transform);
             }
         }
 
-        private GameObject BuildHexWallSegment(Vector3 a, Vector3 b, Vector3 normal)
+        /// <summary>
+        /// A run of wall along an edge from <paramref name="a"/> to <paramref name="b"/>. <paramref name="normal"/> points out of
+        /// <paramref name="room"/>. With a room on the other side each owns a half-thickness wall on its own side; without
+        /// (the perimeter) <paramref name="room"/> owns one whole wall.
+        /// </summary>
+        private void BuildWallRun(Vector3 a, Vector3 b, Vector3 normal, Room room, Room adjacentRoom, bool isPerimeter, bool spawnDecal)
+        {
+            if (adjacentRoom == null)
+            {
+                BuildOwnedWall(a, b, normal, room, WallThickness, 0f, isPerimeter, spawnDecal);
+                return;
+            }
+
+            // Each half pulls back a quarter of the full thickness into its own room: the two meet on the edge line.
+            BuildOwnedWall(a, b, normal, room, WallThickness * 0.5f, WallThickness * 0.25f, false, spawnDecal);
+            BuildOwnedWall(a, b, -normal, adjacentRoom, WallThickness * 0.5f, WallThickness * 0.25f, false, spawnDecal);
+        }
+
+        private void BuildOwnedWall(Vector3 a, Vector3 b, Vector3 outward, Room owner, float thickness, float inset, bool isPerimeter, bool spawnDecal)
+        {
+            GameObject wall = BuildHexWallSegment(a, b, outward, owner, thickness, inset);
+            if (wall == null)
+            {
+                return;
+            }
+
+            // outward points out of the owner's room, so -outward points inward into it.
+            WallVisualApplier.ApplyWallMaterialAndDecal(
+                wall,
+                isPerimeter,
+                owner.Coord.y,
+                owner.Coord.x,
+                -outward,
+                spawnDecal,
+                WallMaterials,
+                SectorDecalMaterials);
+        }
+
+        private GameObject BuildHexWallSegment(Vector3 a, Vector3 b, Vector3 outward, Room owner, float thickness, float inset)
         {
             float length = Vector3.Distance(a, b);
             if (length <= 0.05f)
@@ -1097,29 +1071,30 @@ namespace HideNSeek
                 return null;
             }
 
+            Vector3 centre = (a + b) * 0.5f - outward * inset;
             GameObject wall = CreateCube(
                 "Wall",
-                (a + b) * 0.5f + Vector3.up * (WallHeight * 0.5f),
-                new Vector3(length, WallHeight, WallThickness),
+                centre + Vector3.up * (WallHeight * 0.5f),
+                new Vector3(length, WallHeight, thickness),
                 wallMaterial,
-                mazeRoot
+                owner.transform
             );
-            wall.transform.rotation = Quaternion.LookRotation(normal, Vector3.up);
+            wall.transform.rotation = Quaternion.LookRotation(outward, Vector3.up);
             wall.layer = GrayboxLayers.TallWall;
-            CreateMapWall((a + b) * 0.5f, new Vector3(length, MapWallHeight, WallThickness), wallMaterial, wall.transform.rotation);
+            CreateMapWall(centre, new Vector3(length, MapWallHeight, thickness), wallMaterial, wall.transform.rotation, owner.transform);
             return wall;
         }
 
         /// <summary>A knee-high copy of a wall with no collider: the map camera draws this instead of the tall wall.</summary>
-        private void CreateMapWall(Vector3 groundPosition, Vector3 size, Material material, Quaternion rotation)
+        private void CreateMapWall(Vector3 groundPosition, Vector3 size, Material material, Quaternion rotation, Transform parent)
         {
-            GameObject low = CreateCube("MapWall", groundPosition + Vector3.up * (size.y * 0.5f), size, material, mazeRoot);
+            GameObject low = CreateCube("MapWall", groundPosition + Vector3.up * (size.y * 0.5f), size, material, parent);
             low.transform.rotation = rotation;
             low.layer = GrayboxLayers.MapWall;
             Destroy(low.GetComponent<Collider>());
         }
 
-        private void BuildHexDoorFrame(Vector3 midpoint, Vector3 direction, Vector3 normal)
+        private void BuildHexDoorFrame(Vector3 midpoint, Vector3 direction, Vector3 normal, Transform parent)
         {
             Quaternion rotation = Quaternion.LookRotation(normal, Vector3.up);
             // Post centres: the inner face is at DoorWidth / 2 from the midpoint, the outer face one post thickness further.
@@ -1127,7 +1102,7 @@ namespace HideNSeek
 
             if (BunkerDoorFrameModel != null)
             {
-                GameObject visualFrame = Instantiate(BunkerDoorFrameModel, midpoint, rotation, mazeRoot);
+                GameObject visualFrame = Instantiate(BunkerDoorFrameModel, midpoint, rotation, parent);
                 visualFrame.name = "BunkerDoorFrame";
                 visualFrame.layer = GrayboxLayers.TallWall;
                 foreach (Transform t in visualFrame.GetComponentsInChildren<Transform>(true))
@@ -1154,7 +1129,7 @@ namespace HideNSeek
                 midpoint - direction * gapHalf + Vector3.up * (WallHeight * 0.5f),
                 new Vector3(DoorPostWidth, WallHeight, 0.75f),
                 doorMaterial,
-                mazeRoot
+                parent
             );
             leftPost.transform.rotation = rotation;
             leftPost.layer = GrayboxLayers.TallWall;
@@ -1163,14 +1138,14 @@ namespace HideNSeek
                 Renderer r = leftPost.GetComponent<Renderer>();
                 if (r != null) r.enabled = false;
             }
-            CreateMapWall(midpoint - direction * gapHalf, new Vector3(DoorPostWidth, MapWallHeight, 0.75f), doorMaterial, rotation);
+            CreateMapWall(midpoint - direction * gapHalf, new Vector3(DoorPostWidth, MapWallHeight, 0.75f), doorMaterial, rotation, parent);
 
             GameObject rightPost = CreateCube(
                 "DoorPost",
                 midpoint + direction * gapHalf + Vector3.up * (WallHeight * 0.5f),
                 new Vector3(DoorPostWidth, WallHeight, 0.75f),
                 doorMaterial,
-                mazeRoot
+                parent
             );
             rightPost.transform.rotation = rotation;
             rightPost.layer = GrayboxLayers.TallWall;
@@ -1179,14 +1154,14 @@ namespace HideNSeek
                 Renderer r = rightPost.GetComponent<Renderer>();
                 if (r != null) r.enabled = false;
             }
-            CreateMapWall(midpoint + direction * gapHalf, new Vector3(DoorPostWidth, MapWallHeight, 0.75f), doorMaterial, rotation);
+            CreateMapWall(midpoint + direction * gapHalf, new Vector3(DoorPostWidth, MapWallHeight, 0.75f), doorMaterial, rotation, parent);
 
             GameObject beam = CreateCube(
                 "DoorBeam",
                 midpoint + Vector3.up * (WallHeight - 0.15f),
                 new Vector3(DoorWidth + 2f * DoorPostWidth, 0.3f, 0.75f),
                 doorMaterial,
-                mazeRoot
+                parent
             );
             beam.transform.rotation = rotation;
             beam.layer = GrayboxLayers.TallWall;
@@ -1197,13 +1172,13 @@ namespace HideNSeek
             }
         }
 
-        private void BuildBreachedOctagonalOpening(Vector3 midpoint, Vector3 direction, Vector3 normal)
+        private void BuildBreachedOctagonalOpening(Vector3 midpoint, Vector3 direction, Vector3 normal, Transform parent)
         {
             Quaternion rotation = Quaternion.LookRotation(normal, Vector3.up);
 
             if (BreachedWallOpeningModel != null)
             {
-                GameObject opening = Instantiate(BreachedWallOpeningModel, midpoint, rotation, mazeRoot);
+                GameObject opening = Instantiate(BreachedWallOpeningModel, midpoint, rotation, parent);
                 opening.name = "BreachedWallOpening";
                 opening.layer = GrayboxLayers.TallWall;
                 foreach (Transform t in opening.GetComponentsInChildren<Transform>(true))
@@ -1229,26 +1204,26 @@ namespace HideNSeek
             float topY = WallHeight - cornerSize * 0.5f;
             float botY = cornerSize * 0.5f;
 
-            CreateChamferCollider("BreachedCorner_TL", midpoint - direction * cornerX + Vector3.up * topY, new Vector3(cornerSize, cornerSize, WallThickness), rotation);
-            CreateChamferCollider("BreachedCorner_TR", midpoint + direction * cornerX + Vector3.up * topY, new Vector3(cornerSize, cornerSize, WallThickness), rotation);
-            CreateChamferCollider("BreachedCorner_BL", midpoint - direction * cornerX + Vector3.up * botY, new Vector3(cornerSize, cornerSize, WallThickness), rotation);
-            CreateChamferCollider("BreachedCorner_BR", midpoint + direction * cornerX + Vector3.up * botY, new Vector3(cornerSize, cornerSize, WallThickness), rotation);
+            CreateChamferCollider("BreachedCorner_TL", midpoint - direction * cornerX + Vector3.up * topY, new Vector3(cornerSize, cornerSize, WallThickness), rotation, parent);
+            CreateChamferCollider("BreachedCorner_TR", midpoint + direction * cornerX + Vector3.up * topY, new Vector3(cornerSize, cornerSize, WallThickness), rotation, parent);
+            CreateChamferCollider("BreachedCorner_BL", midpoint - direction * cornerX + Vector3.up * botY, new Vector3(cornerSize, cornerSize, WallThickness), rotation, parent);
+            CreateChamferCollider("BreachedCorner_BR", midpoint + direction * cornerX + Vector3.up * botY, new Vector3(cornerSize, cornerSize, WallThickness), rotation, parent);
 
             // Minimap indication: show breach opening on the map camera
-            CreateMapWall(midpoint - direction * 1.525f, new Vector3(cornerSize, MapWallHeight, WallThickness), doorMaterial, rotation);
-            CreateMapWall(midpoint + direction * 1.525f, new Vector3(cornerSize, MapWallHeight, WallThickness), doorMaterial, rotation);
+            CreateMapWall(midpoint - direction * 1.525f, new Vector3(cornerSize, MapWallHeight, WallThickness), doorMaterial, rotation, parent);
+            CreateMapWall(midpoint + direction * 1.525f, new Vector3(cornerSize, MapWallHeight, WallThickness), doorMaterial, rotation, parent);
         }
 
-        private void CreateChamferCollider(string name, Vector3 worldPosition, Vector3 size, Quaternion rotation)
+        private void CreateChamferCollider(string name, Vector3 worldPosition, Vector3 size, Quaternion rotation, Transform parent)
         {
-            GameObject colObj = CreateCube(name, worldPosition, size, doorMaterial, mazeRoot);
+            GameObject colObj = CreateCube(name, worldPosition, size, doorMaterial, parent);
             colObj.transform.rotation = rotation;
             colObj.layer = GrayboxLayers.TallWall;
             Renderer r = colObj.GetComponent<Renderer>();
             if (r != null) r.enabled = false;
         }
 
-        private void CreateFallenDoorFrame(Vector3 midpoint, Vector3 direction, Vector3 normal)
+        private void CreateFallenDoorFrame(Vector3 midpoint, Vector3 direction, Vector3 normal, Transform parent)
         {
             if (BunkerDoorFrameModel == null)
             {
@@ -1260,7 +1235,7 @@ namespace HideNSeek
             Vector3 fallenPos = midpoint + normal * 1.8f + direction * 1.3f + Vector3.up * 0.16f;
             Quaternion fallenRot = Quaternion.LookRotation(normal, Vector3.up) * Quaternion.Euler(90f, 15f, 0f);
 
-            GameObject fallen = Instantiate(BunkerDoorFrameModel, fallenPos, fallenRot, mazeRoot);
+            GameObject fallen = Instantiate(BunkerDoorFrameModel, fallenPos, fallenRot, parent);
             fallen.name = "FallenDoorFrame";
             fallen.layer = GrayboxLayers.TallWall;
             // Scale local Z (the 0.8m thickness) so the frame lies low on the ground (0.336m thick)
@@ -1671,7 +1646,9 @@ namespace HideNSeek
                     continue;
                 }
 
-                GrayboxProps.Spawn(prop.Kind, position, prop.AlongX, roomMap, propMaterial, GasCylinderArrayModel, RoboticArmModel).transform.SetParent(propRoot, true);
+                GameObject spawned = GrayboxProps.Spawn(prop.Kind, position, prop.AlongX, roomMap, propMaterial, GasCylinderArrayModel, RoboticArmModel);
+                // Fixed furniture belongs to its room; a piece that can move is a body of its own and stands on whichever floor it is on.
+                spawned.transform.SetParent(spawned.GetComponent<PhysicalProp>() != null ? propRoot : room.transform, true);
             }
         }
 
@@ -1696,7 +1673,7 @@ namespace HideNSeek
 
                 var towerInfo = planned;
 
-                GameObject tower = Instantiate(CoolingTowerModel, position, Quaternion.Euler(0f, towerInfo.Yaw, 0f), mazeRoot);
+                GameObject tower = Instantiate(CoolingTowerModel, position, Quaternion.Euler(0f, towerInfo.Yaw, 0f), rooms[planned.Room].transform);
                 tower.transform.localScale = new Vector3(2f, 2f, 2f); // Doubled in size as requested
                 tower.name = "Prop_CoolingTower";
                 foreach (Transform part in tower.GetComponentsInChildren<Transform>())
@@ -1719,7 +1696,7 @@ namespace HideNSeek
                 GameObject low = CreateCube("MapProp",
                     new Vector3(position.x, position.y + MapWallHeight * 0.5f, position.z),
                     new Vector3(CoolingTowerHalfX * 2f, MapWallHeight, CoolingTowerHalfZ * 2f),
-                    propMaterial, mazeRoot);
+                    propMaterial, rooms[planned.Room].transform);
                 low.transform.rotation = Quaternion.Euler(0f, towerInfo.Yaw, 0f);
                 Destroy(low.GetComponent<Collider>());
                 low.layer = GrayboxLayers.MapWall;
@@ -1833,8 +1810,8 @@ namespace HideNSeek
 
             // Turn valves and gauges towards the center of the spawn room
             float yaw = SpawnGasCylinderCorner * 60f + 30f + 180f;
-            GrayboxProps.Spawn(PropKind.GasCylinder, position, false, yaw, roomMap, propMaterial, GasCylinderArrayModel, null)
-                .transform.SetParent(mazeRoot, true);
+            GameObject array = GrayboxProps.Spawn(PropKind.GasCylinder, position, false, yaw, roomMap, propMaterial, GasCylinderArrayModel, null);
+            array.transform.SetParent(array.GetComponent<PhysicalProp>() != null ? mazeRoot : rooms[SpawnCoord].transform, true);
         }
 
         /// <summary>
@@ -1883,7 +1860,7 @@ namespace HideNSeek
 
             Room exitRoom = rooms[ExitCoord];
             Material wallMatToUse = (WallMaterials != null && WallMaterials.Length > 0) ? WallMaterials[0] : wallMaterial;
-            ExitGate.Create(exitRoom.Center, exitRoom, mazeRoot, wallMatToUse, exitMaterial);
+            ExitGate.Create(exitRoom.Center, exitRoom, exitRoom.transform, wallMatToUse, exitMaterial);
         }
 
         private void CreateLighting()
@@ -2064,37 +2041,74 @@ namespace HideNSeek
         {
             Dictionary<Vector2Int, (Vector2 Center, bool IsSafe)> globalTiles = GetGlobalTiles();
 
-            GameObject tiledFloor = new GameObject("TiledFloor");
-            tiledFloor.transform.SetParent(mazeRoot, false);
-
-            if (FloorHazardTileModel != null && FloorSafeTileModel != null)
+            // Every tile hangs on the room whose middle is nearest, so the floor moves with its room.
+            Dictionary<Room, Dictionary<Vector2Int, (Vector2 Center, bool IsSafe)>> byRoom =
+                new Dictionary<Room, Dictionary<Vector2Int, (Vector2 Center, bool IsSafe)>>();
+            foreach (var kvp in globalTiles)
             {
-                // 3D tiles are 0.08m thick; localPosition y = -0.08 aligns top plate flush with y = 0
-                tiledFloor.transform.localPosition = new Vector3(0f, -0.08f, 0f);
-
-                foreach (var kvp in globalTiles)
+                Room owner = NearestRoom(new Vector3(kvp.Value.Center.x, 0f, kvp.Value.Center.y));
+                if (!byRoom.TryGetValue(owner, out var group))
                 {
-                    Vector2 center = kvp.Value.Center;
-                    bool isSafe = kvp.Value.IsSafe;
-                    GameObject prefab = isSafe ? FloorSafeTileModel : FloorHazardTileModel;
+                    group = new Dictionary<Vector2Int, (Vector2 Center, bool IsSafe)>();
+                    byRoom.Add(owner, group);
+                }
 
-                    GameObject tile = Instantiate(prefab, tiledFloor.transform);
-                    tile.name = isSafe ? "Tile_Safe" : "Tile_Hazard";
-                    tile.transform.localPosition = new Vector3(center.x, 0f, center.y);
-                    tile.transform.localRotation = prefab.transform.localRotation;
+                group.Add(kvp.Key, kvp.Value);
+            }
+
+            foreach (var entry in byRoom)
+            {
+                GameObject tiledFloor = new GameObject("TiledFloor");
+                tiledFloor.transform.SetParent(entry.Key.transform, false);
+
+                if (FloorHazardTileModel != null && FloorSafeTileModel != null)
+                {
+                    // 3D tiles are 0.08m thick; y = -0.08 aligns top plate flush with y = 0
+                    tiledFloor.transform.position = new Vector3(0f, -0.08f, 0f);
+
+                    foreach (var kvp in entry.Value)
+                    {
+                        Vector2 center = kvp.Value.Center;
+                        bool isSafe = kvp.Value.IsSafe;
+                        GameObject prefab = isSafe ? FloorSafeTileModel : FloorHazardTileModel;
+
+                        GameObject tile = Instantiate(prefab, tiledFloor.transform);
+                        tile.name = isSafe ? "Tile_Safe" : "Tile_Hazard";
+                        tile.transform.position = new Vector3(center.x, -0.08f, center.y);
+                        tile.transform.localRotation = prefab.transform.localRotation;
+                    }
+                }
+                else
+                {
+                    tiledFloor.transform.position = new Vector3(0f, 0.002f, 0f);
+
+                    MeshFilter filter = tiledFloor.AddComponent<MeshFilter>();
+                    globalTiledFloorMesh = BuildGlobalTiledFloorMesh(entry.Value);
+                    filter.sharedMesh = globalTiledFloorMesh;
+
+                    MeshRenderer renderer = tiledFloor.AddComponent<MeshRenderer>();
+                    renderer.sharedMaterials = new Material[] { floorMaterial, floorSafeMaterial };
                 }
             }
-            else
+        }
+
+        /// <summary>The room whose middle is nearest to <paramref name="position"/> on the floor plane.</summary>
+        private Room NearestRoom(Vector3 position)
+        {
+            Room best = null;
+            float bestDistance = float.MaxValue;
+            foreach (Room room in rooms.Values)
             {
-                tiledFloor.transform.localPosition = new Vector3(0f, 0.002f, 0f);
-
-                MeshFilter filter = tiledFloor.AddComponent<MeshFilter>();
-                globalTiledFloorMesh = BuildGlobalTiledFloorMesh(globalTiles);
-                filter.sharedMesh = globalTiledFloorMesh;
-
-                MeshRenderer renderer = tiledFloor.AddComponent<MeshRenderer>();
-                renderer.sharedMaterials = new Material[] { floorMaterial, floorSafeMaterial };
+                Vector3 d = room.Center - position;
+                d.y = 0f;
+                if (d.sqrMagnitude < bestDistance)
+                {
+                    bestDistance = d.sqrMagnitude;
+                    best = room;
+                }
             }
+
+            return best;
         }
 
         private Dictionary<Vector2Int, (Vector2 Center, bool IsSafe)> GetGlobalTiles()
@@ -2427,7 +2441,7 @@ namespace HideNSeek
                 float angle = (float)rng.NextInt(360) * Mathf.Deg2Rad;
                 float dist = 1.6f + (float)rng.NextInt(80) * 0.01f;
                 Vector3 pos = room.Center + new Vector3(Mathf.Cos(angle) * dist, 0f, Mathf.Sin(angle) * dist);
-                HairpinPickup.Create(pos, mazeRoot);
+                HairpinPickup.Create(pos, room.transform);
             }
 
             // 2. Spawn Tactical Items (varied across jammers, smoke grenades, flashlights, decoys, injectors, adrenaline, toolkit, manual crank)
@@ -2437,7 +2451,7 @@ namespace HideNSeek
                 int crankIdx = rng.NextInt(candidates.Count);
                 Room crankRoom = candidates[crankIdx];
                 candidates.RemoveAt(crankIdx);
-                PickupItem.Create(crankRoom.Center + Vector3.right * 1.5f, PickupType.ManualCrank, mazeRoot);
+                PickupItem.Create(crankRoom.Center + Vector3.right * 1.5f, PickupType.ManualCrank, crankRoom.transform);
             }
 
             Door bulkhead = roomMap?.Doors?.Find(d => d.Kind == DoorKind.BulkheadDoor);
@@ -2446,14 +2460,14 @@ namespace HideNSeek
                 int cardIdx = rng.NextInt(candidates.Count);
                 Room cardRoom = candidates[cardIdx];
                 candidates.RemoveAt(cardIdx);
-                PickupItem.Create(cardRoom.Center + Vector3.left * 1.5f, bulkhead.RequiredKeycard, mazeRoot);
+                PickupItem.Create(cardRoom.Center + Vector3.left * 1.5f, bulkhead.RequiredKeycard, cardRoom.transform);
 
                 if (bulkhead.RequiresFuse && candidates.Count > 0)
                 {
                     int fuseIdx = rng.NextInt(candidates.Count);
                     Room fuseRoom = candidates[fuseIdx];
                     candidates.RemoveAt(fuseIdx);
-                    PickupItem.Create(fuseRoom.Center + Vector3.forward * 1.5f, PickupType.FuseCell, mazeRoot);
+                    PickupItem.Create(fuseRoom.Center + Vector3.forward * 1.5f, PickupType.FuseCell, fuseRoom.transform);
                 }
             }
 
@@ -2491,7 +2505,7 @@ namespace HideNSeek
                 float dist = 2.0f;
                 Vector3 pos = room.Center + new Vector3(Mathf.Cos(angle) * dist, 0f, Mathf.Sin(angle) * dist);
 
-                PickupItem.Create(pos, type, mazeRoot);
+                PickupItem.Create(pos, type, room.transform);
             }
         }
     }
