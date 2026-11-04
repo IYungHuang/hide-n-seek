@@ -245,6 +245,29 @@ namespace HideNSeek.Tests
 
         public static OniArchetype[] Kinds => new[] { OniArchetype.Standard, OniArchetype.Breaker };
 
+        /// <summary>
+        /// Arms do not reach through a door post: a Breaker walking along a wall with a post ahead and a leaf at the edge of its reach held
+        /// itself off the post with solid hands and stood there pressing for about 16 s (OniNeverStandsStillExceptWhileScanning, 7 of 8 runs of one seed).
+        /// </summary>
+        [UnityTest]
+        public IEnumerator TheHandsStayInWhenADoorPostIsInTheirWay()
+        {
+            yield return DoorArena(OniArchetype.Breaker);
+            Vector3 along = (door.HingeB - door.HingeA).normalized;
+            Vector3 at = door.Midpoint - toward * 1.4f + along * 1.025f;
+            oni.transform.rotation = Quaternion.LookRotation(toward);
+            oni.MoveTo(new Vector3(at.x, oni.CurrentHeight * 0.5f + 0.02f, at.z));
+            oni.ScriptedPress = toward * oni.PatrolSpeed;
+            float until = Time.time + 0.5f;
+            while (Time.time < until)
+            {
+                yield return new WaitForFixedUpdate();
+                Assert.IsFalse(oni.Hands.IsOut, "the post is in the hands' way");
+            }
+
+            oni.ScriptedPress = Vector3.zero;
+        }
+
         [UnityTest]
         public IEnumerator AnOniWalkingIntoAClosedDoorRaisesThePushLayerAndTheLeafMeetsTheHandsFirst([ValueSource(nameof(Kinds))] OniArchetype kind)
         {

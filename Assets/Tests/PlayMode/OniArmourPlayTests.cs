@@ -494,7 +494,8 @@ namespace HideNSeek.Tests
                     {
                         touchedAt = Time.time;
                         impact = depth;
-                        impactSpeed = leafSpeed[i];
+                        // The faster of the step before and this one: the pusher's body may have sped the leaf up within the step.
+                        impactSpeed = Mathf.Max(leafSpeed[i], leaf.attachedRigidbody.angularVelocity.magnitude * door.LeafLength + oni.PlanarVelocity.magnitude);
                     }
                     else if (touchedAt >= 0f && Time.time - touchedAt >= SettleSeconds)
                     {

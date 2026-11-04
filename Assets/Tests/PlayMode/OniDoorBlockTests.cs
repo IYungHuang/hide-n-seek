@@ -41,6 +41,8 @@ namespace HideNSeek.Tests
             Collider leaf = door.GetComponentInChildren<BoxCollider>();
             Physics.SyncTransforms();
             oni.ResetOni();
+            // Only the engine's push out is measured: no legs walking it back in.
+            oni.PatrolSpeed = oni.InvestigateSpeed = oni.ChaseSpeed = 0f;
             oni.MoveTo(new Vector3(leaf.transform.position.x, 1f, leaf.transform.position.z));
             Physics.SyncTransforms();
             // The engine pushes a body out of a solid leaf it overlaps at no more than its depenetration speed (10 m/s).

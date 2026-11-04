@@ -72,8 +72,7 @@ namespace HideNSeek.Tests
             foreach (Vector3 offset in new[] { new Vector3(6.5f, 0f, 3f), new Vector3(6.5f, 0f, 1.0f), new Vector3(-6.5f, 0f, -2.5f) })
             {
                 oni.ResetOni();
-                oni.transform.position = c + offset + Vector3.up;
-                Physics.SyncTransforms();
+                oni.MoveTo(c + offset + Vector3.up);
                 Assert.Greater(SceneryOverlaps(oni.transform.position, 0.44f), 0, "setup: the oni starts inside geometry at " + offset);
 
                 // The engine pushes a body out of a wall it overlaps at no more than its depenetration speed (10 m/s by default): a
