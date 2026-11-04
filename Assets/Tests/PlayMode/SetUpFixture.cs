@@ -18,6 +18,8 @@ namespace HideNSeek.Tests
             GrayboxBootstrap.ArchetypesEnabled = false;
             PlayerCameraBob.Enabled = false;
             CrtScreen.Enabled = false;
+            // The runs play the game's real sounds: silent, so a long run does not fill the room with them.
+            UnityEngine.AudioListener.volume = 0f;
             // HIDENSEEK_SEED (optional): build every maze from this seed, to reproduce a failure from the run seed in its log.
             string seed = System.Environment.GetEnvironmentVariable("HIDENSEEK_SEED");
             GrayboxBootstrap.SeedOverride = string.IsNullOrEmpty(seed) ? (ulong?)null : ulong.Parse(seed);
@@ -34,6 +36,7 @@ namespace HideNSeek.Tests
             GrayboxBootstrap.ArchetypesEnabled = true;
             PlayerCameraBob.Enabled = true;
             CrtScreen.Enabled = true;
+            UnityEngine.AudioListener.volume = 1f;
             FloorMetricsLog.PathOverride = null;
             GrayboxBootstrap.SeedOverride = null;
         }
