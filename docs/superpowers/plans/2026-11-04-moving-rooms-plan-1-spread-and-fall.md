@@ -87,19 +87,17 @@ Run: `Unity -batchmode -nographics -projectPath "$(pwd)" -runTests -testPlatform
 
 **Files:**
 - Modify: `Assets/Scripts/Runtime/GrayboxBootstrap.cs`（`BuildHexWallEdge`、`BuildHexWallSegment`、`CreateMapWall`、`BuildHexDoorFrame`、`BuildBreachedOctagonalOpening`、門的建立 `:885-960`、`BuildGlobalTiledFloor`、`PlaceCoolingTower`、固定家具）
-- Modify: `Assets/Scripts/Runtime/Door.cs`（`SetShutter`）
 - Test: `Assets/Tests/PlayMode/RoomOwnershipPlayTests.cs`
 
 **Interfaces — Produces:**
 - 房間物件 `Room_q_r` 底下有它自己的 `Wall`、`MapWall`、`DoorPost`、`DoorBeam`、地板磚、`AnchoredProp`、門物件；動態物（`PhysicalProp` 有剛體者、角色）不在房間底下。
 - `Room OwnerOf(Door)` 規則：門與其門框屬於 `RoomA`。
-- `Door.SetShutter(bool closed)`：開在 `RoomB` 那側的擋板（無門那側拉開時的防護，見下）；靜止時關掉（無碰撞、不顯示）。
 
 **做法（已定）：**
 - 內部邊沒有門：兩側各一面 `WallThickness / 2` 的牆，各往自己房間內退四分之一厚，合起來就是今天那面牆的體積；裝飾照現有的 `WallVisualApplier` 分給各自那面。
 - 外緣邊：維持一面整厚，屬於該房。
-- 有門的邊：門、門柱、門楣屬於 `RoomA`；`RoomB` 只有開口兩旁的半厚牆，再加一塊擋板（`Door.SetShutter`）。**這是本計畫的新決定，見文末「要請使用者確認」。**
-- 破門（breached）：倒地的門框屬於 `RoomA`，兩側都沒有擋板。
+- 有門的邊：門、門柱、門楣屬於 `RoomA`；`RoomB` 只有開口兩旁的半厚牆，拉開時那側就是開口，不封，走出去就掉（使用者的選擇，2026-11-04）。
+- 破門（breached）：倒地的門框屬於 `RoomA`。
 - 地板磚：`BuildGlobalTiledFloor` 的每塊磚掛到中心最近的房間。
 
 - [ ] **Step 1: 寫失敗測試**
@@ -108,7 +106,6 @@ Run: `Unity -batchmode -nographics -projectPath "$(pwd)" -runTests -testPlatform
 [UnityTest] public IEnumerator EveryWallAndDoorBelongsToARoom() // no Wall, MapWall, DoorPost, DoorBeam or Door directly under Maze; each is under exactly one Room_*
 [UnityTest] public IEnumerator AnInteriorWallIsTwoHalvesThatMeet() // for every geometric neighbour pair without a door: one Wall under each room, their outer faces 0.5 m apart and their inner faces touching (within 1 mm)
 [UnityTest] public IEnumerator NothingCrossesAWallThatUsedTo() // a ray at 1 m height across each doorless interior edge hits a Wall
-[UnityTest] public IEnumerator AnOpenShutterIsNothingAndAClosedOneIsAWall() // SetShutter(false): ray through the doorway passes the far side; SetShutter(true): a collider stops it
 ```
 
 - [ ] **Step 2: 跑測試確認失敗**（`-testPlatform PlayMode -testFilter RoomOwnershipPlayTests`）
@@ -201,14 +198,14 @@ Run: `Unity -batchmode -nographics -projectPath "$(pwd)" -runTests -testPlatform
 - Test: `Assets/Tests/PlayMode/ReconfigDirectorPlayTests.cs`
 
 **Interfaces:**
-- Consumes: `ReconfigSchedule`、`RoomPlatform.MoveTo/SnapHome`、`Door.SetShutter`
+- Consumes: `ReconfigSchedule`、`RoomPlatform.MoveTo/SnapHome`
 - Produces: `GrayboxGame.Reconfig`（`ReconfigDirector`，可為 null）：`ReconfigPhase Phase`、`bool IsMoving`、`bool IsApart`、`void TriggerNow()`（測試鉤子，跳到 Warning）；`GrayboxAudio.PlayReconfigAlarm()`、`SetRoomsMoving(bool)`（移動聲迴圈）、`PlayRoomDock()`（程序合成）
 
 **做法（已定）：**
 - 每間房的位移 = `(Home − 所有房間 Home 的平均) × SpreadGap / RoomWidth × Travel01`；中心隨實際房間算，所以不規則地圖也成立。
 - 只在 `IsSimulationRunning` 時 `Tick`；`Closing` 結束時 `SnapHome`。
 - 預警開始時播 `PlayReconfigAlarm`、單人 HUD 低處一行琥珀色 `警告：樓層重組` 字樣、輕微 `Shake`；移動中持續 `Shake`，定位時 `PlayRoomDock` 加一下 `PlayerController.Jolt`。
-- `IsApart` 時擋板關上（`Door.SetShutter(true)`），收攏完成才打開；門不上鎖。
+- 門不上鎖，開口不封。
 - `IsApart` 時 `PlayerPressure` 不走計時、`RoomHazard` 維持狀態；鬼的 `OniController` 在 `IsApart` 時不規劃、`legWanted` 為零（站穩，由 Task 4 帶著走）。
 - 重設回合、換層時 `SnapHome` 全部並重建時程。
 
@@ -220,7 +217,7 @@ Run: `Unity -batchmode -nographics -projectPath "$(pwd)" -runTests -testPlatform
 [UnityTest] public IEnumerator EveryLayoutSpreadsEvenly() // seeds x 5 at StartFloor 3 (3x5 and 4x4 with carved rooms): all neighbour gaps 4.4 m +-0.05
 [UnityTest] public IEnumerator PausingMidMoveResumesWhereItWas() // SetPaused mid Spreading: Center unchanged over 1 s real time; resumes and completes
 [UnityTest] public IEnumerator ResettingMidSpreadPutsEveryRoomHome() // ResetRound during Spreading: Phase Idle, Center == Home
-[UnityTest] public IEnumerator TheShutterIsShutWhileApartAndTheSpikesWait() // IsApart: B side collider on, PlayerPressure stay clock unchanged over 2 s; after closing shutter off, clock runs
+[UnityTest] public IEnumerator TheSpikesWaitWhileApart() // IsApart: PlayerPressure stay clock unchanged over 2 s; after closing it runs
 [UnityTest] public IEnumerator AnOniStandsStillOnItsRoomWhileApart() // its offset from its room's centre changes < 0.3 m during the whole move
 [UnityTest] public IEnumerator TheTimeBetweenDoesNotCountTheMove() // floor 6: second Warning starts 110 s of simulation after first Closing ended
 ```
@@ -262,6 +259,7 @@ Run: `Unity -batchmode -nographics -projectPath "$(pwd)" -runTests -testPlatform
 [Test] public void RerollingKeepsTheFloorAndTheCardsAndChangesTheSeed()
 // PlayMode
 [UnityTest] public IEnumerator WalkingOutOfAnOpenDoorWhileApartFalls() // TriggerNow, wait Holding, player pushes a leaf from RoomA's side and walks on: y < FallY within 4 s
+[UnityTest] public IEnumerator WalkingOutOfTheOpeningOnTheSideWithoutTheDoorFalls() // same from RoomB's side: nothing stops the body
 [UnityTest] public IEnumerator AFallRebuildsTheFloorWithADifferentMapAndNoItems() // items in slots and key pouch: all gone; Run.CurrentFloor same; ActiveCards same; HP same as at the fall; Flow.Phase Playing; FloorSeed differs; Flow never Over
 [UnityTest] public IEnumerator AFallIsCountedInTheFloorRow() // one CSV row with outcome Fell and falls 1
 [UnityTest] public IEnumerator InTwoPlayersOneFallingIsOutAndTheOtherPlaysOn()
@@ -291,9 +289,3 @@ Run: `Unity -batchmode -nographics -projectPath "$(pwd)" -runTests -testPlatform
 - [ ] **Step 4:** 建 Mac 版：`-executeMethod HideNSeek.EditorTools.GrayboxMacBuilder.Build`，確認 `Result: Success`。
 - [ ] **Step 5:** 錄第 3 層一次重組的第一人稱與俯視影片（比照 `PlayerBarricadeRecordingTests`，新增 explicit `RecordReconfiguration`），放進交付訊息給使用者看。
 - [ ] **Step 6: Commit** `docs: the floor's reconfiguration`
-
----
-
-## 要請使用者確認
-
-**有門的邊，沒有門的那一側要怎麼辦？** 每條邊只有一扇門，拉開時門跟著 `RoomA` 走，`RoomB` 那側就是一個開口。本計畫的預設是：`RoomB` 開口在拉開期間由擋板封住，所以只有 `RoomA` 那側推門會掉下去。另一個做法是不封，走出去就掉，更危險也更省事。計畫 2 改成每房自有門之後，這個問題還會再調整一次。
