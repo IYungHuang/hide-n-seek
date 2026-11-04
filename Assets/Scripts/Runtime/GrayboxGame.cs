@@ -19,6 +19,9 @@ namespace HideNSeek
         public OniController Oni;
         public List<OniController> Onis = new List<OniController>();
         public Vector3 SpawnPosition;
+
+        /// <summary>Runs the floor's reconfigurations (moving rooms); null on floors that do not reconfigure.</summary>
+        public ReconfigDirector Reconfig;
         public string Message = "";
         public bool RoundOver { get; private set; }
 
@@ -889,6 +892,12 @@ namespace HideNSeek
             round = null;
             Stats.Reset();
             metricsWritten = false;
+
+            // Every room home and the clock from the start, whatever the last round left moving.
+            if (Reconfig != null)
+            {
+                Reconfig.ResetFloor();
+            }
 
             if (Map != null)
             {

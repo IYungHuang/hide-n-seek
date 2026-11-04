@@ -181,6 +181,12 @@ namespace HideNSeek
                 return;
             }
 
+            // The rooms are moving or apart: the stay clock and the spikes wait where they are (the floor has other dangers).
+            if (GrayboxGame.Instance != null && GrayboxGame.Instance.Reconfig != null && GrayboxGame.Instance.Reconfig.IsApart)
+            {
+                return;
+            }
+
             // Watching an oni through the observe camera: the stay clock and the spikes' damage wait where they are.
             if (rig != null && rig.Observing)
             {

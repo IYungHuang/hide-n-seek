@@ -54,6 +54,10 @@ namespace HideNSeek
         private AudioClip dragTell;
         private AudioClip shoveThud;
         private AudioSource earSource;
+        private AudioSource rumbleSource;
+        private AudioClip reconfigAlarm;
+        private AudioClip roomRumble;
+        private AudioClip roomDock;
         private float nextFootstepAt;
 
         private void Awake()
@@ -102,11 +106,21 @@ namespace HideNSeek
             knockdown = CreateKnockdown();
             dragTell = CreateDragTell();
             shoveThud = CreateShoveThud();
+            reconfigAlarm = CreateReconfigAlarm();
+            roomRumble = CreateRoomRumble();
+            roomDock = CreateRoomDock();
             earSource = gameObject.AddComponent<AudioSource>();
             earSource.playOnAwake = false;
             earSource.spatialBlend = 0f;
             earSource.dopplerLevel = 0f;
             earSource.reverbZoneMix = 0f;
+
+            rumbleSource = gameObject.AddComponent<AudioSource>();
+            rumbleSource.playOnAwake = false;
+            rumbleSource.loop = true;
+            rumbleSource.spatialBlend = 0f;
+            rumbleSource.volume = 0.5f;
+            rumbleSource.clip = roomRumble;
 
             sirenSource = gameObject.AddComponent<AudioSource>();
             sirenSource.playOnAwake = false;
@@ -136,6 +150,11 @@ namespace HideNSeek
             if (sirenSource != null)
             {
                 sirenSource.mute = muted;
+            }
+
+            if (rumbleSource != null)
+            {
+                rumbleSource.mute = muted;
             }
         }
 
@@ -176,6 +195,9 @@ namespace HideNSeek
             DestroyClip(knockdown);
             DestroyClip(dragTell);
             DestroyClip(shoveThud);
+            DestroyClip(reconfigAlarm);
+            DestroyClip(roomRumble);
+            DestroyClip(roomDock);
         }
 
         public void PlayFootstep(bool sprinting)
@@ -232,6 +254,39 @@ namespace HideNSeek
         public void PlayLockSuccess()
         {
             Play(lockSuccess, 0.65f);
+        }
+
+        /// <summary>The floor is about to reconfigure: three pulses of a two-tone klaxon (a different sound from the extraction siren).</summary>
+        public void PlayReconfigAlarm()
+        {
+            Play(reconfigAlarm, 0.7f);
+        }
+
+        /// <summary>The rooms are moving: a low rumble with a grinding of rails, looped while they do.</summary>
+        public void SetRoomsMoving(bool moving)
+        {
+            if (rumbleSource == null)
+            {
+                return;
+            }
+
+            if (moving && !Muted)
+            {
+                if (!rumbleSource.isPlaying)
+                {
+                    rumbleSource.Play();
+                }
+            }
+            else if (rumbleSource.isPlaying)
+            {
+                rumbleSource.Stop();
+            }
+        }
+
+        /// <summary>The rooms dock: a heavy clunk with a ring of metal.</summary>
+        public void PlayRoomDock()
+        {
+            Play(roomDock, 0.9f);
         }
 
         public void PlayAlarmSiren()
@@ -661,6 +716,62 @@ namespace HideNSeek
                 // Slight harmonic overtones for harsh industrial bite
                 float overtone = Mathf.Sin(2f * Mathf.PI * sirenFreq * 2f * time) * 0.3f;
                 return (wave + overtone) * 0.55f;
+            });
+        }
+
+        private static AudioClip CreateReconfigAlarm()
+        {
+            const float duration = 2.1f;
+            return CreateClip("ReconfigAlarm", duration, time =>
+            {
+                // Three pulses of 0.7 s: a high tone then a low one, each cut square at the pulse edge.
+                float pulse = time % 0.7f;
+                float tone = pulse < 0.35f ? 880f : 620f;
+                float gate = Mathf.Clamp01(pulse * 60f) * Mathf.Clamp01((0.7f - pulse) * 60f);
+                float wave = Mathf.Sin(2f * Mathf.PI * tone * time) + 0.35f * Mathf.Sin(2f * Mathf.PI * tone * 3f * time);
+                return wave * 0.4f * gate;
+            });
+        }
+
+        private static AudioClip CreateRoomRumble()
+        {
+            // One second, looped: every component is a whole number of cycles in it, so the loop has no seam.
+            const float duration = 1f;
+            System.Random rand = new System.Random(517);
+            const int partials = 24;
+            float[] freq = new float[partials];
+            float[] phase = new float[partials];
+            for (int i = 0; i < partials; i++)
+            {
+                freq[i] = 160f + 30f * i;
+                phase[i] = (float)(rand.NextDouble() * 2.0 * Mathf.PI);
+            }
+
+            return CreateClip("RoomRumble", duration, time =>
+            {
+                float low = Mathf.Sin(2f * Mathf.PI * 48f * time) * 0.5f + Mathf.Sin(2f * Mathf.PI * 72f * time) * 0.3f;
+                float grind = 0f;
+                for (int i = 0; i < partials; i++)
+                {
+                    grind += Mathf.Sin(2f * Mathf.PI * freq[i] * time + phase[i]);
+                }
+
+                float shudder = 0.7f + 0.3f * Mathf.Sin(2f * Mathf.PI * 3f * time);
+                return (low + grind * 0.035f) * shudder * 0.7f;
+            });
+        }
+
+        private static AudioClip CreateRoomDock()
+        {
+            const float duration = 1.1f;
+            System.Random rand = new System.Random(829);
+            return CreateClip("RoomDock", duration, time =>
+            {
+                float thud = Mathf.Sin(2f * Mathf.PI * 52f * time) * Mathf.Exp(-time * 6f);
+                float clank = Mathf.Sin(2f * Mathf.PI * 330f * time) * Mathf.Exp(-time * 9f) * 0.4f
+                    + Mathf.Sin(2f * Mathf.PI * 517f * time) * Mathf.Exp(-time * 12f) * 0.25f;
+                float burst = (float)(rand.NextDouble() * 2.0 - 1.0) * Mathf.Exp(-time * 30f) * 0.5f;
+                return (thud * 0.9f + clank + burst) * 0.8f;
             });
         }
 

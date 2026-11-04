@@ -2420,6 +2420,12 @@ namespace HideNSeek
         /// </summary>
         private void AttachPlatforms(int floorNumber)
         {
+            GrayboxGame current = GrayboxGame.Instance;
+            if (current != null)
+            {
+                current.Reconfig = null;
+            }
+
             if (ReconfigRules.CountFor(floorNumber) <= 0)
             {
                 return;
@@ -2437,6 +2443,11 @@ namespace HideNSeek
                 {
                     door.RideOn(owner.Platform.Body);
                 }
+            }
+
+            if (current != null)
+            {
+                current.Reconfig = ReconfigDirector.Create(mazeRoot, floorNumber, rooms.Values);
             }
         }
 

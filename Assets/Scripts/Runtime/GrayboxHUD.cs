@@ -1149,6 +1149,22 @@ namespace HideNSeek
             }
 
             DrawGripHint(rig, half);
+            DrawReconfigWarning(rig, half);
+        }
+
+        /// <summary>The fixed text of the floor's reconfiguration warning (the glyph scan sees it).</summary>
+        internal const string ReconfigWarning = "警告：樓層重組";
+
+        /// <summary>One amber line low in the view (one player) from the alarm until the rooms are home again.</summary>
+        private void DrawReconfigWarning(PlayerRig rig, Rect half)
+        {
+            GrayboxGame game = GrayboxGame.Instance;
+            if (game == null || game.Players.Count != 1 || !rig.IsInPlay || game.Reconfig == null || game.Reconfig.Phase == Core.ReconfigPhase.Idle)
+            {
+                return;
+            }
+
+            DrawPrompt(half, ReconfigWarning, "", PromptKind.Notice);
         }
 
         /// <summary>One small line low in the view (one player): the grip button when a prop is within reach, then what the grip is doing.</summary>

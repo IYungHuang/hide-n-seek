@@ -793,6 +793,14 @@ namespace HideNSeek
                 return;
             }
 
+            // The rooms are apart: no route to plan across the gap. The oni stands where it is and the room carries it
+            // (the legs hold it to the floor, RigidCharacter.GroundVelocity); it plans again when the rooms are home.
+            if (GrayboxGame.Instance != null && GrayboxGame.Instance.Reconfig != null && GrayboxGame.Instance.Reconfig.IsApart)
+            {
+                legWanted = default;
+                return;
+            }
+
             // The room comes from where the oni actually is, never from which waypoint it last reached.
             CurrentRoom = map.Nearest(transform.position);
             if (Holding != null)
