@@ -26,8 +26,38 @@ namespace HideNSeek.Tests
             }
         }
 
-        /// <summary>A room that is not the spawn room and owns a door.</summary>
-        private static Room RoomWithADoor(out Door door)
+        /// <summary>
+        /// A direction the room can move in without closing on any neighbour (a room moved alone into its neighbour would interpenetrate,
+        /// which is not a thing a floor ever does): every touching room lies at a right angle or behind. Null when the room is hemmed in.
+        /// </summary>
+        public static Vector3? FreeDirection(Room room)
+        {
+            for (int k = 0; k < 24; k++)
+            {
+                Vector3 u = Quaternion.Euler(0f, k * 15f, 0f) * Vector3.forward;
+                bool free = true;
+                foreach (Room other in Object.FindObjectsOfType<Room>())
+                {
+                    Vector3 d = other.Center - room.Center;
+                    d.y = 0f;
+                    if (other != room && d.magnitude < 14f && Vector3.Dot(d, u) > 0.01f)
+                    {
+                        free = false;
+                        break;
+                    }
+                }
+
+                if (free)
+                {
+                    return u;
+                }
+            }
+
+            return null;
+        }
+
+        /// <summary>A room that is not the spawn room, owns a door and has a free direction to move in.</summary>
+        private static Room RoomWithADoor(out Door door, out Vector3 away)
         {
             GrayboxGame game = GrayboxGame.Instance;
             foreach (Door each in game.Map.Doors)
@@ -38,14 +68,17 @@ namespace HideNSeek.Tests
                 }
 
                 Room owner = each.GetComponentInParent<Room>();
-                if (owner != null && Vector3.Distance(owner.Center, game.SpawnPosition) > 20f)
+                Vector3? free = owner != null ? FreeDirection(owner) : null;
+                if (free.HasValue && Vector3.Distance(owner.Center, game.SpawnPosition) > 20f)
                 {
                     door = each;
+                    away = free.Value;
                     return owner;
                 }
             }
 
             door = null;
+            away = Vector3.right;
             return null;
         }
 
@@ -63,7 +96,7 @@ namespace HideNSeek.Tests
         public IEnumerator ARoomMovesWithAllItOwns()
         {
             yield return LoadFloor(3);
-            Room room = RoomWithADoor(out Door door);
+            Room room = RoomWithADoor(out Door door, out Vector3 away);
             Assert.IsNotNull(room);
             Assert.IsNotNull(room.Platform);
             BoxCollider wall = room.GetComponentsInChildren<BoxCollider>().First(b => b.name == "Wall");
@@ -73,24 +106,27 @@ namespace HideNSeek.Tests
             while (Time.time - start < seconds)
             {
                 float u = (Time.time - start) / seconds;
-                room.Platform.MoveTo(new Vector3(5f * u * u * (3f - 2f * u), 0f, 0f));
+                room.Platform.MoveTo(away * (5f * u * u * (3f - 2f * u)));
                 yield return null;
             }
 
-            room.Platform.MoveTo(new Vector3(5f, 0f, 0f));
+            room.Platform.MoveTo(away * 5f);
             yield return Seconds(0.3f);
             Physics.SyncTransforms();
-            Assert.AreEqual(5f, (room.Center - center0).x, 0.01f, "Room.Center");
-            Assert.AreEqual(5f, (wall.bounds.center - wall0).x, 0.01f, "a wall");
-            Assert.AreEqual(5f, (door.Midpoint - mid0).x, 0.01f, "the door");
+            Assert.AreEqual(5f, Vector3.Dot(room.Center - center0, away), 0.01f, "Room.Center");
+            Assert.AreEqual(5f, Vector3.Dot(wall.bounds.center - wall0, away), 0.01f, "a wall");
+            Assert.AreEqual(5f, Vector3.Dot(door.Midpoint - mid0, away), 0.01f, "the door");
         }
 
         [UnityTest]
         public IEnumerator ADoorStillSwingsOnItsMovingHinges()
         {
             yield return LoadFloor(3);
-            Room room = RoomWithADoor(out Door door);
+            Room room = RoomWithADoor(out Door door, out Vector3 away);
             Assert.IsNotNull(room);
+            // Away from the room on the other side of the door along the door's normal, as a spread moves it: the door stays
+            // aligned with the opening beside it (moved sideways the leaf would sit in the neighbour's wall).
+            away = -door.Normal;
             Rigidbody leaf = door.LeafCollider(0).attachedRigidbody;
             float torqueSign = 1f;
             float maxAngle = 0f, maxHingeError = 0f;
@@ -102,7 +138,7 @@ namespace HideNSeek.Tests
                 float t = Time.time - start;
                 // 2 m/s along the wall after a gentle start.
                 float distance = t < 0.8f ? 2f * t * t / (2f * 0.8f) : 0.8f + 2f * (t - 0.8f);
-                room.Platform.MoveTo(new Vector3(distance, 0f, 0f));
+                room.Platform.MoveTo(away * distance);
                 if (t > 0.3f)
                 {
                     // A push on the leaf: a steady torque well past the closer's spring.
@@ -125,12 +161,12 @@ namespace HideNSeek.Tests
         public IEnumerator SnapHomePutsItBackExactly()
         {
             yield return LoadFloor(3);
-            Room room = RoomWithADoor(out Door door);
+            Room room = RoomWithADoor(out Door door, out Vector3 away);
             BoxCollider wall = room.GetComponentsInChildren<BoxCollider>().First(b => b.name == "Wall");
             Vector3 wall0 = wall.bounds.center, hinge0 = door.Hinge(0);
-            room.Platform.MoveTo(new Vector3(3f, 0f, -2f));
+            room.Platform.MoveTo(away * 3f);
             yield return Seconds(0.4f);
-            Assert.Greater(Vector3.Distance(room.Center, room.Platform.Home), 3f);
+            Assert.Greater(Vector3.Distance(room.Center, room.Platform.Home), 2.99f);
             room.Platform.SnapHome();
             Physics.SyncTransforms();
             yield return Seconds(0.2f);

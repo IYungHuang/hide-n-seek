@@ -244,7 +244,8 @@ namespace HideNSeek
             Vector3 dir = new Vector3(wanted.X / speed, 0f, wanted.Z / speed);
             float radius = capsule.radius;
             float g = -Physics.gravity.y;
-            float closing = Mathf.Max(0f, Vector3.Dot(rigid.linearVelocity, dir));
+            // Speeds against the floor under the feet (a moving room carries the body).
+            float closing = Mathf.Max(0f, Vector3.Dot(rigid.linearVelocity - GroundVelocity(rigid, capsule, out _), dir));
             // The legs keep driving through the rise (toward the wanted speed), so the body covers more than its speed now times the rise.
             float accel = Mathf.Max(0f, Vector3.Dot(legForce, dir)) / rigid.mass;
             float reach = Mathf.Max(radius, Travel(closing, speed, accel, Mathf.Sqrt(2f * MaxStep / g) + dt)) + closing * dt + 0.05f;
@@ -379,6 +380,52 @@ namespace HideNSeek
         public const float GroundProbe = 0.05f;
 
         private static readonly RaycastHit[] groundHits = new RaycastHit[8];
+
+        /// <summary>
+        /// The velocity of the floor under the feet (m/s, horizontal): that of the <see cref="RoomPlatform"/> the body stands on, else
+        /// zero (the same short sphere cast as <see cref="IsGrounded"/>; in the air the body has no floor and carries its own speed).
+        /// The legs act against this velocity: they hold the body to the floor, so a floor that speeds up or slows down is what the
+        /// soles' grip has to keep up with (<see cref="BodyMotion.LegForce"/> is limited by what the soles grip).
+        /// </summary>
+        public static Vector3 GroundVelocity(Rigidbody rigid, CapsuleCollider capsule, out RoomPlatform platform)
+        {
+            platform = null;
+            if (rigid == null || rigid.isKinematic || capsule == null)
+            {
+                return Vector3.zero;
+            }
+
+            float probeRadius = capsule.radius * 0.9f;
+            Vector3 feet = Feet(rigid, capsule);
+            Vector3 origin = feet + Vector3.up * (probeRadius + 0.01f);
+            int count = Physics.SphereCastNonAlloc(
+                origin, probeRadius, Vector3.down, groundHits, GroundProbe + 0.01f, GrayboxLayers.Queries, QueryTriggerInteraction.Ignore);
+            float nearest = float.MaxValue;
+            RaycastHit floor = default;
+            for (int i = 0; i < count; i++)
+            {
+                if (groundHits[i].distance < nearest && !groundHits[i].collider.transform.IsChildOf(rigid.transform))
+                {
+                    nearest = groundHits[i].distance;
+                    floor = groundHits[i];
+                }
+            }
+
+            if (nearest == float.MaxValue || floor.rigidbody == null)
+            {
+                return Vector3.zero;
+            }
+
+            platform = floor.rigidbody.GetComponent<RoomPlatform>();
+            if (platform == null)
+            {
+                return Vector3.zero;
+            }
+
+            Vector3 velocity = platform.PointVelocity(floor.point);
+            velocity.y = 0f;
+            return velocity;
+        }
 
         /// <summary>
         /// Feet on something? A sphere (0.9 of the capsule radius) cast straight down from the feet, <see cref="GroundProbe"/> long;

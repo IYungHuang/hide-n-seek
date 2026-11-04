@@ -202,22 +202,34 @@ namespace HideNSeek
         /// <summary>Feet on something: a sphere (0.9 of the radius) cast <see cref="RigidCharacter.GroundProbe"/> down from the feet finds it.</summary>
         public bool IsGrounded => Rigid != null && RigidCharacter.IsGrounded(transform, Rigid.position, Body.Radius);
 
-        /// <summary>The horizontal velocity, read from and written to the rigidbody (a direct write is an impulse the rules ask for: a stagger, a door).</summary>
+        /// <summary>
+        /// The horizontal velocity against the floor under the feet, read from and written to the rigidbody (a direct write is an
+        /// impulse the rules ask for: a stagger, a door). On a moving room the floor's velocity is taken off, so a body standing
+        /// still on it is still: speeds, gaits, noise and the legs all work in the floor's frame.
+        /// </summary>
         private Planar planar
         {
             get
             {
                 if (Rigid == null) return default;
                 Vector3 v = Rigid.linearVelocity;
-                return new Planar(v.x, v.z);
+                return new Planar(v.x - groundVelocity.x, v.z - groundVelocity.z);
             }
             set
             {
                 if (Rigid == null || Rigid.isKinematic) return;
                 Vector3 v = Rigid.linearVelocity;
-                Rigid.linearVelocity = new Vector3(value.X, v.y, value.Z);
+                Rigid.linearVelocity = new Vector3(value.X + groundVelocity.x, v.y, value.Z + groundVelocity.z);
             }
         }
+
+        /// <summary>Velocity of the floor under the feet as of the last physics step (zero on a still floor or in the air).</summary>
+        private Vector3 groundVelocity;
+
+        private RoomPlatform groundPlatform;
+
+        /// <summary>The acceleration of the room the body stands on (zero on a still floor): what its balance answers to.</summary>
+        public Vector3 GroundAcceleration => groundPlatform != null ? new Vector3(groundPlatform.Acceleration.x, 0f, groundPlatform.Acceleration.z) : Vector3.zero;
 
         Vector3 IDoorBody.Position => this != null ? PhysicalPosition : Vector3.zero;
         Vector3 IDoorBody.Velocity => this != null ? PlanarVelocity : Vector3.zero;
@@ -412,8 +424,13 @@ namespace HideNSeek
         {
             if (Rigid == null || Rigid.isKinematic)
             {
+                groundVelocity = Vector3.zero;
+                groundPlatform = null;
                 return;
             }
+
+            groundVelocity = RigidCharacter.GroundVelocity(Rigid, Capsule, out groundPlatform);
+            KeepBalance();
 
             float dt = Time.fixedDeltaTime;
             Vector3 push = Vector3.zero;
@@ -433,8 +450,7 @@ namespace HideNSeek
             else if (legMode == LegMode.Limp && Grab != null && Grab.IsKnockedDown && IsGrounded)
             {
                 // Lying on the floor (thrown or knocked down): no legs, only the floor's friction on the body (FlingRules).
-                Vector3 v = Rigid.linearVelocity;
-                v.y = 0f;
+                Vector3 v = PlanarVelocity;
                 float speed = v.magnitude;
                 float friction = FlingRules.LyingFrictionForce(Body, speed, -Physics.gravity.y, dt);
                 if (speed > 1e-4f)
@@ -450,6 +466,29 @@ namespace HideNSeek
 
             Rigid.AddForce(push, ForceMode.Force);
         }
+
+        /// <summary>
+        /// A body standing on a floor that speeds up or slows down has its centre of mass left behind (inertia): once the floor's
+        /// acceleration passes <see cref="BalanceRules.TopplingAccel"/> a standing player is thrown off stride, as a graze does.
+        /// Crouched, sliding or lying bodies are lower and are not tested.
+        /// </summary>
+        private void KeepBalance()
+        {
+            if (groundPlatform == null || IsStaggered || Posture != Posture.Stand || IsSliding || legMode == LegMode.Limp)
+            {
+                return;
+            }
+
+            if (GroundAcceleration.magnitude > BalanceRules.TopplingAccel(Body, -Physics.gravity.y))
+            {
+                Stagger(BalanceStaggerSeconds, BalanceStaggerFactor);
+            }
+        }
+
+        /// <summary>A step thrown off balance by the floor lasts as long as a graze's, at the same share of the speed.</summary>
+        private const float BalanceStaggerSeconds = 0.4f;
+
+        private const float BalanceStaggerFactor = 0.5f;
 
         private float pushForce;
 

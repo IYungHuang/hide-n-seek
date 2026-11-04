@@ -366,22 +366,25 @@ namespace HideNSeek
             }
         }
 
-        /// <summary>The horizontal velocity, read from and written to the rigidbody (a direct write is a rule asking for it: a door, a crouch).</summary>
+        /// <summary>The horizontal velocity against the floor under the feet (a moving room's velocity taken off), read from and written to the rigidbody (a direct write is a rule asking for it: a door, a crouch).</summary>
         private Planar planar
         {
             get
             {
                 if (Rigid == null) return default;
                 Vector3 v = Rigid.linearVelocity;
-                return new Planar(v.x, v.z);
+                return new Planar(v.x - groundVelocity.x, v.z - groundVelocity.z);
             }
             set
             {
                 if (Rigid == null || Rigid.isKinematic) return;
                 Vector3 v = Rigid.linearVelocity;
-                Rigid.linearVelocity = new Vector3(value.X, v.y, value.Z);
+                Rigid.linearVelocity = new Vector3(value.X + groundVelocity.x, v.y, value.Z + groundVelocity.z);
             }
         }
+
+        /// <summary>Velocity of the floor under the feet as of the last physics step (zero on a still floor or in the air).</summary>
+        private Vector3 groundVelocity;
 
         /// <summary>What the views were last told this oni is doing.</summary>
         public CharacterPose Pose { get; private set; }
@@ -2349,9 +2352,11 @@ namespace HideNSeek
         {
             if (Rigid == null || Rigid.isKinematic)
             {
+                groundVelocity = Vector3.zero;
                 return;
             }
 
+            groundVelocity = RigidCharacter.GroundVelocity(Rigid, Capsule, out _);
             Planar force = BodyMotion.LegForce(planar, legWanted, Body, CurrentEffort, Time.fixedDeltaTime);
             Vector3 push = new Vector3(force.X, 0f, force.Z);
             Rigid.AddForce(push, ForceMode.Force);

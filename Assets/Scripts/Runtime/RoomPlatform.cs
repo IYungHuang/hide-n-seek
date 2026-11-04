@@ -26,6 +26,9 @@ namespace HideNSeek
         /// <summary>Change of <see cref="Velocity"/> between the last two physics steps (m/s^2).</summary>
         public Vector3 Acceleration { get; private set; }
 
+        /// <summary>Velocity of the platform's surface at <paramref name="point"/>. Rooms do not turn, so it is the same everywhere.</summary>
+        public Vector3 PointVelocity(Vector3 point) => Velocity;
+
         /// <summary>Offset from <see cref="Home"/> the platform is at (as of the last physics step).</summary>
         public Vector3 Offset => lastApplied - Home;
 
