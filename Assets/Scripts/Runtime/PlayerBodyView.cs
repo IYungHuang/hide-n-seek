@@ -544,6 +544,14 @@ namespace HideNSeek
             animator.SetBool("Dragging", dragging);
             float back = controller != null && rig != null ? -Vector3.Dot(controller.PlanarVelocity, rig.transform.forward) : 0f;
             animator.SetFloat("DragRate", dragging ? Mathf.Max(0f, back) / PullClipSpeed : 1f);
+            // Leaning on a prop to shove it (the arms box out for it, or gripped to push): the legs push too. Not a door: a leaf is
+            // light and the body walks on through it.
+            bool pushing = Mode == HandMode.Lean && rig != null && controller != null
+                && ((controller.Hands != null && controller.Hands.IsOut && !controller.Hands.IsOutForDoor) || (rig.Grip != null && rig.Grip.Mode == GripMode.Push));
+            // Faster than the push's steps can go at a walking cadence the body walks with its hands on it (a light crate shoved along).
+            pushing &= -back <= PushMaxSpeed;
+            animator.SetBool("Pushing", pushing);
+            animator.SetFloat("PushRate", pushing ? PushRate(-back) : 1f);
         }
 
         /// <summary>
@@ -1378,6 +1386,54 @@ namespace HideNSeek
         public const float PullClipSpeed = 0.22f;
 
         /// <summary>
+        /// The clip's own speed (m/s forward) of the Mixamo "Push" (<c>PushHeavy</c>): it is authored in place, so it is how fast a
+        /// planted foot slides back under the hips (left 0.37 m and right 0.40 m in 20 frames at 30 fps, measured on the file in Blender).
+        /// </summary>
+        public const float PushClipSpeed = 0.57f;
+
+        /// <summary>
+        /// The fastest push the legs show with the push clip (m/s): where its steps reach the walk's cadence (the Mixamo "Walking", two
+        /// steps in 31 frames, 1.94 steps/s; the push takes two in 51 frames, 1.18 steps/s at <see cref="PushClipSpeed"/>), about 0.94 m/s.
+        /// </summary>
+        /// <summary>
+        /// Where in the push clip both feet are down (normalized time; frames 13 and 37 of 51, measured on the file in Blender: both
+        /// ankles within 3 cm of their standing height). The state starts at the first, and a body all but stopped finishes its step
+        /// to the next one and stands braced there (frozen wherever it stopped it stood on one leg, the other knee up).
+        /// </summary>
+        public static readonly float[] PushBothFeetDown = { 12f / 51f, 36f / 51f };
+
+        /// <summary>Slower than this (m/s) the push's legs stand braced in a double stance.</summary>
+        public const float PushStillSpeed = 0.05f;
+
+        private float PushRate(float forward)
+        {
+            if (forward > PushStillSpeed)
+            {
+                return forward / PushClipSpeed;
+            }
+
+            AnimatorStateInfo state = animator.GetCurrentAnimatorStateInfo(0);
+            if (!state.IsName("Push") || animator.IsInTransition(0))
+            {
+                return 0f;
+            }
+
+            float phase = state.normalizedTime - Mathf.Floor(state.normalizedTime);
+            foreach (float down in PushBothFeetDown)
+            {
+                if (Mathf.Abs(phase - down) < 0.02f)
+                {
+                    return 0f;
+                }
+            }
+
+            // Finish the step at the clip's own pace.
+            return 1f;
+        }
+
+        public const float PushMaxSpeed = PushClipSpeed * (2f / (31f / 30f)) / (2f / (51f / 30f));
+
+        /// <summary>
         /// Dragging, the clip pulls with the whole body and the hands close on the grip point (the prop's point the hands took),
         /// a hand's width either side of it across the body.
         /// </summary>
@@ -1611,20 +1667,37 @@ namespace HideNSeek
         /// direction, fading in and out over <see cref="HeadCameraFadeSeconds"/>. Look only: the rules never read the camera here
         /// (the body is busy, it neither looks nor acts).
         /// </summary>
-        /// <summary>How much the eyes follow the head while picking a prop up (0..1, faded like <see cref="HeadCameraWeight"/>).</summary>
+        /// <summary>
+        /// How much the eyes follow the head while picking a prop up or dragging one (0..1, faded like <see cref="HeadCameraWeight"/>):
+        /// both clips bend the body well below the standing eye, and a lens left there looked down on the body's own head.
+        /// </summary>
         public float PickCameraWeight { get; private set; }
+
+        private bool Dragging => rig != null && rig.Grip != null && rig.Grip.Mode == GripMode.Drag;
 
         private void FollowHeadWhileDown(Transform cam, Transform floor, float dt)
         {
             bool wanted = rig != null && rig.Grab != null && rig.Grab.IsThrownDown;
             HeadCameraWeight = Mathf.MoveTowards(HeadCameraWeight, wanted ? 1f : 0f, dt / HeadCameraFadeSeconds);
-            // Picking something up the eyes go down with the head (where they look stays the player's).
-            PickCameraWeight = Mathf.MoveTowards(PickCameraWeight, Picking ? 1f : 0f, dt / HeadCameraFadeSeconds);
+            // Picking something up or dragging it the eyes go down with the head (where they look stays the player's).
+            PickCameraWeight = Mathf.MoveTowards(PickCameraWeight, Picking || Dragging ? 1f : 0f, dt / HeadCameraFadeSeconds);
             if (PickCameraWeight > 0f && head != null && HeadCameraWeight <= 0f)
             {
-                Vector3 headUp = head.rotation * headUpLocal;
-                Vector3 headAhead = head.rotation * headForwardLocal;
-                Vector3 eyes = head.position + headUp * EyeAboveHead + headAhead * EyeAheadOfHead;
+                Vector3 eyes;
+                if (Picking)
+                {
+                    Vector3 headUp = head.rotation * headUpLocal;
+                    Vector3 headAhead = head.rotation * headForwardLocal;
+                    eyes = head.position + headUp * EyeAboveHead + headAhead * EyeAheadOfHead;
+                }
+                else
+                {
+                    // Dragging the body is still hung behind the lens (the clip's head sway averaged out): only the height follows,
+                    // the eyes as far above the head as they are standing (the face's frame read at rest turns sideways with the
+                    // clip's tilted head and put the lens 9 cm to the side).
+                    eyes = new Vector3(cam.position.x, head.position.y + HeadBelowEye, cam.position.z);
+                }
+
                 cam.position = Vector3.Lerp(cam.position, eyes, PickCameraWeight);
             }
 

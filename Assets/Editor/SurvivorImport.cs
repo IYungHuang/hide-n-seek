@@ -19,7 +19,7 @@ namespace HideNSeek.EditorTools
         public const string MaterialP1Path = MaterialFolder + "/Mat_Survivor_P1.mat";
         public const string MaterialP2Path = MaterialFolder + "/Mat_Survivor_P2.mat";
 
-        public static readonly string[] LoopClips = { "Idle", "Walking", "Running", "FastRun", "CrouchedWalking", "CrouchIdle", "InjuredStumbleIdle", "InjuredWalk", "InjuredIdle", "PullHeavy" };
+        public static readonly string[] LoopClips = { "Idle", "Walking", "Running", "FastRun", "CrouchedWalking", "CrouchIdle", "InjuredStumbleIdle", "InjuredWalk", "InjuredIdle", "PullHeavy", "PushHeavy" };
         public static readonly string[] OneShotClips = { "RunningSlide", "StumbleBackwards", "Dying", "GettingUp", "GettingUp2", HideNSeek.Core.LiftRules.Clip };
 
         /// <summary>One-shot clips played in place (their travel left to the physics).</summary>
@@ -398,6 +398,8 @@ namespace HideNSeek.EditorTools
             controller.AddParameter("Unsteady", AnimatorControllerParameterType.Bool);
             controller.AddParameter("Dragging", AnimatorControllerParameterType.Bool);
             controller.AddParameter("DragRate", AnimatorControllerParameterType.Float);
+            controller.AddParameter("Pushing", AnimatorControllerParameterType.Bool);
+            controller.AddParameter("PushRate", AnimatorControllerParameterType.Float);
             controller.AddParameter("PickUp", AnimatorControllerParameterType.Trigger);
 
             AnimatorStateMachine machine = controller.layers[0].stateMachine;
@@ -518,6 +520,24 @@ namespace HideNSeek.EditorTools
             fromDrag.hasExitTime = false;
             fromDrag.duration = 0.25f;
             fromDrag.AddCondition(AnimatorConditionMode.IfNot, 0, "Dragging");
+
+            // Pushing a prop with the hands (Mixamo "Push", the user's download of 2026-11-02): leaning in, short steps, in place; its
+            // rate follows how fast the body really goes forward (PlayerBodyView, PushRate = speed / the clip's own speed).
+            AnimatorState push = machine.AddState("Push");
+            AnimationClip pushClip = LoadClip("PushHeavy");
+            push.motion = pushClip;
+            push.speedParameterActive = true;
+            push.speedParameter = "PushRate";
+            AnimatorStateTransition toPush = locomotion.AddTransition(push);
+            toPush.hasExitTime = false;
+            toPush.duration = 0.25f;
+            toPush.AddCondition(AnimatorConditionMode.If, 0, "Pushing");
+            // Into the push with both feet down (PlayerBodyView.PushBothFeetDown): its first frame has a foot high in the swing.
+            toPush.offset = HideNSeek.PlayerBodyView.PushBothFeetDown[0];
+            AnimatorStateTransition fromPush = push.AddTransition(locomotion);
+            fromPush.hasExitTime = false;
+            fromPush.duration = 0.25f;
+            fromPush.AddCondition(AnimatorConditionMode.IfNot, 0, "Pushing");
 
             // Picking a prop up off the floor (LiftRules): the squat and the rise, then back to walking once the body stands.
             AnimatorState pick = machine.AddState("PickUp");
