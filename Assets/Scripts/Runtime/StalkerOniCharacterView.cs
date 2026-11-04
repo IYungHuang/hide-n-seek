@@ -13,6 +13,7 @@ namespace HideNSeek
     public sealed class StalkerOniCharacterView : MonoBehaviour, ICharacterView
     {
         private static readonly int IsCrawlingParamId = Animator.StringToHash("IsCrawling");
+        private static readonly int DragTellParamId = Animator.StringToHash("DragTell");
         private static readonly int AttackTriggerId = Animator.StringToHash("Attack");
         private static readonly int LocoRateId = Animator.StringToHash("LocoRate");
 
@@ -71,11 +72,21 @@ namespace HideNSeek
                 return;
             }
 
+            // The oni's transform is its capsule's centre: as the capsule gets lower the model's feet stay on the floor.
+            if (oni != null)
+            {
+                Vector3 place = transform.localPosition;
+                transform.localPosition = new Vector3(place.x, -oni.CurrentHeight * 0.5f, place.z);
+            }
+
             lastPoseMode = pose.Mode;
 
             bool isCrawling = (oni != null && (oni.PostureState.IsLow || oni.CurrentHeight <= 1.25f)) ||
                               pose.Posture == Posture.Crouch;
-            animator.SetBool(IsCrawlingParamId, isCrawling);
+            // The crawl is for low ways: a low capsule while it holds someone is the drag's tell, its own whole-body clip.
+            bool tell = oni != null && oni.IsGrabbing && oni.Hunched;
+            animator.SetBool(IsCrawlingParamId, isCrawling && (oni == null || !oni.IsGrabbing));
+            animator.SetBool(DragTellParamId, tell);
 
             Vector3 local = oni != null ? oni.transform.InverseTransformDirection(oni.PlanarVelocity) : Vector3.zero;
             OniLocomotion.Weights mix = OniLocomotion.Mix(local.x, local.z, OniLocomotion.Stalker);
@@ -84,7 +95,15 @@ namespace HideNSeek
             animator.speed = 1f;
             animator.SetFloat(LocoRateId, OniLocomotion.PlaybackRate(local.x, local.z, OniLocomotion.Stalker));
             UpdatePushLayer(deltaTime);
+            if (grabPose == null && animator != null)
+            {
+                grabPose = OniGrabPose.Attach(animator, oni);
+            }
+
+            grabPose?.Tick(deltaTime);
         }
+
+        private OniGrabPose grabPose;
 
         private void UpdatePushLayer(float deltaTime)
         {

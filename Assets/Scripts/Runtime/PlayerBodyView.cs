@@ -16,13 +16,13 @@ namespace HideNSeek
     public sealed class PlayerBodyView : MonoBehaviour, ICharacterView
     {
         /// <summary>What the hands are doing; every mode but None puts the right hand somewhere on purpose.</summary>
-        public enum HandMode { None, Hold, Flashlight, Aim, Push, Sprint, Carry, Lean, Drag }
+        public enum HandMode { None, Hold, Flashlight, Aim, Push, Sprint, Carry, Lean, Drag, Climb }
 
         /// <summary>
         /// The twelve authored arm poses (<c>ArmPoses.fbx</c>). Push, Aim and their variants pose both arms, the others only the right.
         /// PushFar / PushPulled / AimStart are blend ends of Push and Aim (never the <see cref="Pose"/> itself); AimRelease is the throw.
         /// </summary>
-        public enum ArmPose { None, Flashlight, Push, Syringe, Canister, Bar, Penknife, Card, Aim, PushFar, PushPulled, AimStart, AimRelease, Sprint, Sprint0, Sprint1, Sprint2, Sprint3, Sprint4, Sprint5, Sprint6, Sprint7, Carry, Lean }
+        public enum ArmPose { None, Flashlight, Push, Syringe, Canister, Bar, Penknife, Card, Aim, PushFar, PushPulled, AimStart, AimRelease, Sprint, Sprint0, Sprint1, Sprint2, Sprint3, Sprint4, Sprint5, Sprint6, Sprint7, Carry, Lean, ClimbGrab, ClimbPress }
 
         /// <summary>
         /// Sprint with empty hands pumps both fists up into the bottom of the view. The eight takes <c>sprint_0</c>..<c>sprint_7</c> are the
@@ -144,7 +144,7 @@ namespace HideNSeek
             public readonly Quaternion?[] Rotation = new Quaternion?[PoseCount];
         }
 
-        private const int PoseCount = 24;
+        private const int PoseCount = 26;
         private readonly System.Collections.Generic.List<ArmBone> armBones = new System.Collections.Generic.List<ArmBone>();
         private ArmPose previousPose;
         private float stridePhase;
@@ -691,6 +691,12 @@ namespace HideNSeek
             {
                 SolveDragHands();
             }
+            else if (Mode == HandMode.Climb)
+            {
+                // The body and the eyes have only just gone to their places on the capsule: the hands go where the view has them from there.
+                SolveHands();
+            }
+
             SwitchArmsLayer();
             clipBlock ??= new MaterialPropertyBlock();
             selfRenderer.GetPropertyBlock(clipBlock);
@@ -719,10 +725,15 @@ namespace HideNSeek
 
         private HandMode ReadMode()
         {
-            // Pulling up takes both hands, whatever they held: the clip's arms.
-            if (rig == null || !rig.IsActive || Climbing)
+            if (rig == null || !rig.IsActive)
             {
                 return HandMode.None;
+            }
+
+            // Pulling up takes both hands, whatever they held.
+            if (Climbing)
+            {
+                return HandMode.Climb;
             }
 
             PlayerGrab grab = rig.Grab;
@@ -801,6 +812,7 @@ namespace HideNSeek
                 case HandMode.Sprint: return ArmPose.Sprint;
                 case HandMode.Carry: return ArmPose.Carry;
                 case HandMode.Lean: return ArmPose.Lean;
+                case HandMode.Climb: return ArmPose.ClimbGrab;
                 case HandMode.Hold:
                     switch (grip)
                     {
@@ -908,7 +920,7 @@ namespace HideNSeek
             }
 
             bool active = wanted != ArmPose.None;
-            bool bothArms = wanted == ArmPose.Push || wanted == ArmPose.Aim || wanted == ArmPose.AimRelease || wanted == ArmPose.Sprint || wanted == ArmPose.Carry || wanted == ArmPose.Lean;
+            bool bothArms = wanted == ArmPose.ClimbGrab || wanted == ArmPose.Push || wanted == ArmPose.Aim || wanted == ArmPose.AimRelease || wanted == ArmPose.Sprint || wanted == ArmPose.Carry || wanted == ArmPose.Lean;
             float blend = dt > 0f ? dt / IkBlendSeconds : 1f;
             rightWeight = Mathf.MoveTowards(rightWeight, active && !bothArms ? 1f : 0f, blend);
             bothWeight = Mathf.MoveTowards(bothWeight, bothArms ? 1f : 0f, blend);
@@ -984,6 +996,17 @@ namespace HideNSeek
                 if (pull != null)
                 {
                     result = Quaternion.Slerp(result, pull.Value, pulled);
+                }
+            }
+            else if (kind == ArmPose.ClimbGrab)
+            {
+                // The hands on the edge, then pressing down as the body goes over it (they leave the view).
+                Quaternion? press = arm.Rotation[(int)ArmPose.ClimbPress];
+                if (press != null && controller != null)
+                {
+                    PlayerClimb climb = controller.Climb;
+                    float t = Mathf.InverseLerp(climb.EntrySeconds, ClimbRules.ClipSeconds, climb.ClipSeconds);
+                    result = Quaternion.Slerp(result, press.Value, climb.IsClimbing ? t : 1f);
                 }
             }
             else if (kind == ArmPose.Aim)
@@ -1628,6 +1651,12 @@ namespace HideNSeek
                 for (int p = 0; p < other.Parts.Count; p++)
                 {
                     BodyPartShape theirs = other.Parts[p];
+                    // The arms of the oni that holds this body are on it: they do not stop this arm, its trunk does.
+                    if (other == self.GripPartner && (theirs.Kind == BodyPartKind.LowerArm || theirs.Kind == BodyPartKind.Hand || theirs.Kind == BodyPartKind.UpperArm))
+                    {
+                        continue;
+                    }
+
                     Vector3 s = theirs.Start;
                     Vector3 e = theirs.End;
                     float touching = radius + theirs.Radius;

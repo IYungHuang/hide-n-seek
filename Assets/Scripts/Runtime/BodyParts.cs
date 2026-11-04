@@ -63,6 +63,9 @@ namespace HideNSeek
         /// <summary>The character's rules collider, which the parts never push against; null for a model with none.</summary>
         public Collider Own { get; private set; }
 
+        /// <summary>The body this one holds or is held by: their arms may meet (a grip is contact), so the limb push leaves those arms alone.</summary>
+        public BodyParts GripPartner { get; set; }
+
         /// <summary>The hips: where the character is, for the range check.</summary>
         public Transform Hips { get; private set; }
 

@@ -33,7 +33,7 @@ namespace HideNSeek.EditorTools
         /// <summary>The authored arm poses: one static take each in <c>ArmPoses.fbx</c> (named ArmPose_&lt;pose&gt;), baked into the ArmPoseSet asset.</summary>
         public const string ArmPosesPath = Folder + "/Animations/ArmPoses.fbx";
         public static readonly string[] PoseNames = { "flashlight", "push", "syringe", "canister", "bar", "penknife", "card", "aim", "push_far", "push_pulled", "aim_start", "aim_release",
-        "sprint_0", "sprint_1", "sprint_2", "sprint_3", "sprint_4", "sprint_5", "sprint_6", "sprint_7", "carry", "lean" };
+        "sprint_0", "sprint_1", "sprint_2", "sprint_3", "sprint_4", "sprint_5", "sprint_6", "sprint_7", "carry", "lean", "climb_grab", "climb_press" };
         public const string PoseSetPath = "Assets/Resources/" + ArmPoseSet.ResourceName + ".asset";
 
         [MenuItem("Hide-N-Seek/Configure Survivor Assets")]

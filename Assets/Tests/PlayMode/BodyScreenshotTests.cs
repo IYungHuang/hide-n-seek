@@ -119,31 +119,45 @@ namespace HideNSeek.Tests
 
             Assert.IsTrue(rig.Controller.Climb.IsClimbing, "the climb started");
             Debug.Log("CLIMBSHOT entry " + rig.Controller.Climb.EntrySeconds);
+            Animator body = rig.GetComponentInChildren<PlayerBodyView>().GetComponent<Animator>();
             int taken = 0;
-            float next = rig.Controller.Climb.EntrySeconds;
-            while (rig.Controller.Climb.IsClimbing || taken < 8)
+            float next = rig.Controller.Climb.EntrySeconds + 0.05f;
+            float ended = -1f;
+            LateProbe probe = new GameObject("LateProbe").AddComponent<LateProbe>();
+            probe.Act = () =>
             {
-                float clip = rig.Controller.Climb.IsClimbing ? rig.Controller.Climb.ClipSeconds : float.MaxValue;
-                if (clip >= next)
+                bool climbing = rig.Controller.Climb.IsClimbing;
+                float clip = climbing ? rig.Controller.Climb.ClipSeconds : next;
+                if (!climbing && ended < 0f)
                 {
-                    Vector3 at = rig.Controller.PhysicalPosition;
-                    Pitch(20f);
-                    yield return null;
-                    Transform leftHand = rig.GetComponentInChildren<PlayerBodyView>().GetComponent<Animator>().GetBoneTransform(HumanBodyBones.LeftHand);
-                    Transform rightHand = rig.GetComponentInChildren<PlayerBodyView>().GetComponent<Animator>().GetBoneTransform(HumanBodyBones.RightHand);
-                    Debug.Log($"CLIMBSHOT clip {clip:F2} lens {rig.Camera.transform.position - at} left {rig.Camera.transform.InverseTransformPoint(leftHand.position)} right {rig.Camera.transform.InverseTransformPoint(rightHand.position)} crate top {1.2f - at.y:F2}");
-                    Shot(rig, "climb_" + taken + "_own");
-                    ShotFrom(at + new Vector3(3.5f, 1f, 0f), at + Vector3.up * 0.8f, "climb_" + taken + "_side");
-                    taken++;
-                    next = clip == float.MaxValue ? float.MaxValue : clip + 0.09f;
-                    if (clip == float.MaxValue)
-                    {
-                        yield return Seconds(0.25f);
-                    }
+                    ended = Time.time;
                 }
 
+                if (clip < next || taken >= 8)
+                {
+                    return;
+                }
+
+                next = clip + (climbing ? 0.09f : 0f);
+                if (!climbing && Time.time - ended < 0.12f * (taken - 4))
+                {
+                    return;
+                }
+
+                Vector3 at = rig.Controller.PhysicalPosition;
+                Transform cam = rig.Camera.transform;
+                Debug.Log($"CLIMBSHOT clip {clip:F2} lens {cam.position - at} left {cam.InverseTransformPoint(body.GetBoneTransform(HumanBodyBones.LeftHand).position)} right {cam.InverseTransformPoint(body.GetBoneTransform(HumanBodyBones.RightHand).position)} head {cam.InverseTransformPoint(body.GetBoneTransform(HumanBodyBones.Head).position)} crate top {1.2f - at.y:F2}");
+                Shot(rig, "climb_" + taken + "_own");
+                ShotFrom(at + new Vector3(3.5f, 1f, 0f), at + Vector3.up * 0.8f, "climb_" + taken + "_side");
+                taken++;
+            };
+            start = Time.time;
+            while (taken < 8 && Time.time - start < 4f)
+            {
                 yield return null;
             }
+
+            Object.Destroy(probe.gameObject);
         }
 
         /// <summary>What a grab of someone on the crate looks like from the side, per oni kind.</summary>
@@ -179,13 +193,65 @@ namespace HideNSeek.Tests
 
             Assert.IsTrue(rig.Grab.IsBusy, "it took the player");
             float taken = Time.time;
+            Animator oniBody = oni.GetComponentInChildren<Animator>();
             foreach (float at in new[] { 0f, 0.25f, 0.6f, 1.2f, 2f, 3f })
             {
                 yield return Seconds(at - (Time.time - taken));
                 Vector3 p = rig.Controller.PhysicalPosition;
-                Debug.Log($"GRABSHOT {oni.Archetype} +{at} player {p} oni {oni.PhysicalPosition} held {rig.Grab.IsHolding} down {rig.Grab.IsKnockedDown}");
+                Vector3 hand = oniBody.GetBoneTransform(HumanBodyBones.RightHand).position;
+                Debug.Log($"GRABSHOT {oni.Archetype} +{at} pulling {rig.Grab.IsPullingDown} player feet {p} rightHand {hand} from body axis {Vector3.Distance(new Vector3(hand.x, 0f, hand.z), new Vector3(p.x, 0f, p.z)):F2} m, above feet {hand.y - p.y:F2} m");
                 ShotFrom((p + oni.PhysicalPosition) * 0.5f + new Vector3(0f, 0.6f, 5.5f), (p + oni.PhysicalPosition) * 0.5f + Vector3.up * 0.2f, "crategrab_" + oni.Archetype + "_" + (int)(at * 100));
+                ShotFrom(p + rig.Camera.transform.localPosition + (oni.PhysicalPosition - p).normalized * -0.2f, oni.PhysicalPosition + Vector3.up * 0.7f, "crategrabfront_" + oni.Archetype + "_" + (int)(at * 100));
             }
+        }
+
+        /// <summary>A grab on the floor: side and three-quarter views, per oni kind, with the distance from the hand to the shoulder.</summary>
+        [UnityTest, Explicit]
+        public IEnumerator GrabOnTheFloorShots([Values(0, 1)] int which)
+        {
+            GrayboxBootstrap.ArchetypesEnabled = true;
+            yield return Load(1);
+            GrayboxBootstrap.ArchetypesEnabled = false;
+            GrayboxGame game = GrayboxGame.Instance;
+            game.Run.MarkGrabbed();
+            rig.Pressure.SetSafeSeconds(100000f);
+            OniController oni = game.Onis[which];
+            foreach (OniController each in game.Onis)
+            {
+                each.enabled = each == oni;
+                each.gameObject.SetActive(each == oni);
+            }
+
+            Room room = game.Map.Nearest(rig.Controller.PhysicalPosition);
+            rig.Controller.MoveTo(room.Center);
+            rig.transform.rotation = Quaternion.LookRotation(Vector3.right, Vector3.up);
+            oni.MoveTo(room.Center + new Vector3(1.2f, oni.Body.Height * 0.5f + 0.05f, 0f));
+            Physics.SyncTransforms();
+            yield return Seconds(0.1f);
+            rig.Grab.Begin(oni, 0f);
+            Assert.IsTrue(rig.Grab.IsBusy);
+            yield return Seconds(0.75f);
+            Animator body = oni.GetComponentInChildren<Animator>();
+            Animator survivor = rig.GetComponentInChildren<PlayerBodyView>().GetComponent<Animator>();
+            foreach (HumanBodyBones bone in new[] { HumanBodyBones.RightHand, HumanBodyBones.LeftHand })
+            {
+                Vector3 hand = body.GetBoneTransform(bone).position;
+                HumanBodyBones shoulder = bone == HumanBodyBones.RightHand ? HumanBodyBones.LeftShoulder : HumanBodyBones.RightShoulder;
+                Debug.Log($"GRABFLOOR {oni.Archetype} {bone} to shoulder {Vector3.Distance(hand, survivor.GetBoneTransform(shoulder).position):F2} m, hand y {hand.y:F2} shoulder y {survivor.GetBoneTransform(shoulder).position.y:F2}");
+            }
+
+            Vector3 mid = (rig.Controller.PhysicalPosition + oni.PhysicalPosition) * 0.5f;
+            ShotFrom(mid + new Vector3(0f, 0.7f, 5.5f), mid + Vector3.up * 0.3f, "floorgrab_" + oni.Archetype + "_side");
+            ShotFrom(mid + new Vector3(3.5f, 1.6f, 3.5f), mid + Vector3.up * 0.3f, "floorgrab_" + oni.Archetype + "_q");
+        }
+
+        /// <summary>Runs at the very end of LateUpdate: where the frame's camera and bones really are (a coroutine sees the controller's camera, before the eyes follow the head).</summary>
+        [DefaultExecutionOrder(11000)]
+        private sealed class LateProbe : MonoBehaviour
+        {
+            public System.Action Act;
+
+            private void LateUpdate() => Act?.Invoke();
         }
 
         private void Pitch(float down) => rig.Camera.transform.localEulerAngles = new Vector3(down, 0f, 0f);

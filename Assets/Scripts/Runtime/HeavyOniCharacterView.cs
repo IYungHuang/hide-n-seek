@@ -149,6 +149,8 @@ namespace HideNSeek
         /// <see cref="UpperFadeSeconds"/> and out over <see cref="PushFadeOutSeconds"/> (the roar layer's own fade times). The roar on the upper layer
         /// wins: the push layer's weight is its fade times what the roar leaves of 1, so at a full roar it is out.
         /// </summary>
+        private OniGrabPose grabPose;
+
         private void UpdatePushLayer(float deltaTime)
         {
             if (!HasPushLayer)
@@ -224,6 +226,13 @@ namespace HideNSeek
                 return;
             }
 
+            // The oni's transform is its capsule's centre: as the capsule gets lower the model's feet stay on the floor.
+            if (oni != null)
+            {
+                Vector3 place = transform.localPosition;
+                transform.localPosition = new Vector3(place.x, -oni.CurrentHeight * 0.5f, place.z);
+            }
+
             lastPoseMode = pose.Mode;
 
             // The body's real velocity in its own frame (right, forward), in the units of a scale-1 model: the clips' feet move at
@@ -242,6 +251,12 @@ namespace HideNSeek
             float currentSpeed = oni != null ? oni.PlanarVelocity.magnitude : 0f;
             KeepRoarOffMovingFeet(currentSpeed, deltaTime);
             UpdatePushLayer(deltaTime);
+            if (grabPose == null && animator != null)
+            {
+                grabPose = OniGrabPose.Attach(animator, oni);
+            }
+
+            grabPose?.Tick(deltaTime);
         }
     }
 }

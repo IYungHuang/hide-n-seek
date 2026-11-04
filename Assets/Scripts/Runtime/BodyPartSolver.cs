@@ -228,7 +228,7 @@ namespace HideNSeek
             for (int c = 0; c < BodyParts.All.Count; c++)
             {
                 BodyParts other = BodyParts.All[c];
-                if (other == character || other == null || !other.isActiveAndEnabled || (other.Hips.position - hips).sqrMagnitude > Range * Range)
+                if (other == character || other == null || !other.isActiveAndEnabled || (!leg && other == character.GripPartner) || (other.Hips.position - hips).sqrMagnitude > Range * Range)
                 {
                     continue;
                 }
@@ -323,7 +323,7 @@ namespace HideNSeek
             for (int c = 0; c < BodyParts.All.Count; c++)
             {
                 BodyParts other = BodyParts.All[c];
-                if (other == character || other == null || !other.isActiveAndEnabled || (other.Hips.position - hips).sqrMagnitude > Range * Range)
+                if (other == character || other == null || !other.isActiveAndEnabled || (!leg && other == character.GripPartner) || (other.Hips.position - hips).sqrMagnitude > Range * Range)
                 {
                     continue;
                 }

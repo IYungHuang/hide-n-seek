@@ -617,7 +617,7 @@ namespace HideNSeek.Tests
             ArmPoseSet set = Resources.Load<ArmPoseSet>(ArmPoseSet.ResourceName);
             Assert.IsNotNull(set, "SurvivorImport bakes the poses into Resources");
             var bothArms = new System.Collections.Generic.HashSet<string> { "push", "aim", "push_far", "push_pulled", "aim_start", "aim_release", "carry", "lean" };
-            Assert.AreEqual(22, set.Poses.Length, "twelve item / push / aim takes, the eight sprint takes, the carry and the lean");
+            Assert.AreEqual(24, set.Poses.Length, "twelve item / push / aim takes, the eight sprint takes, the carry, the lean and the two of the climb");
             foreach (string name in new[] { "flashlight", "push", "syringe", "canister", "bar", "penknife", "card", "aim", "push_far", "push_pulled", "aim_start", "aim_release", "carry", "lean" })
             {
                 ArmPoseSet.Pose pose = set.Find(name);

@@ -257,6 +257,15 @@ namespace HideNSeek.EditorTools
                         clip.lockRootHeightY = true;
                         clip.lockRootPositionXZ = !isLooping;
                         clip.keepOriginalPositionXZ = false;
+                        if (assetPath.EndsWith(DragTellClip + ".fbx"))
+                        {
+                            // Only the part from both hands out to the low haul; it plays once and holds, in place (the physics moves the body).
+                            clip.firstFrame = DragTellFirstFrame;
+                            clip.lastFrame = DragTellLastFrame;
+                            clip.loopTime = false;
+                            clip.loopPose = false;
+                            clip.lockRootPositionXZ = false;
+                        }
                     }
                     if (assetPath.EndsWith("HeavyOni_SideStep.fbx"))
                     {
@@ -299,7 +308,7 @@ namespace HideNSeek.EditorTools
         /// Walk 29 to 6, Run 48 to 30 degrees) but changes the leg poses so that thighs and shins end inside walls and door posts in
         /// <c>OniMeshClearancePlayTests</c> (6 of 16 fail), so it waits for the user's decision (D-062).
         /// </summary>
-        public static readonly string[] NeutralRestClips = { HideNSeek.Core.OniLocomotion.SideStepRightClip, PushDoorClip, PushDoorOneHandClip };
+        public static readonly string[] NeutralRestClips = { HideNSeek.Core.OniLocomotion.SideStepRightClip, PushDoorClip, PushDoorOneHandClip, "HeavyOni_GrabHold", "HeavyOni_GrabLegs", "Stalker_GrabHold", "Stalker_GrabLegs" };
 
         /// <summary>
         /// Name of the relaxed door push pose (the user's pick, 2026-11-02): one static pose authored in Blender (upright torso with a
@@ -307,6 +316,15 @@ namespace HideNSeek.EditorTools
         /// frame is not a neutral rest, so it takes the neutral rest like the side step.
         /// </summary>
         public const string PushDoorClip = "HeavyOni_PushDoor";
+
+        /// <summary>
+        /// The Stalker's bend before it drags someone (Mixamo "Grab And Slam", the user's download and pick, 2026-11-05): frames 47-85 of the file,
+        /// both hands out to the low two-footed haul, 1.27 s played in 1 s, the drag tell's length (<see cref="DragTellSpeed"/>).
+        /// </summary>
+        public const string DragTellClip = "Stalker_DragTell";
+        public const int DragTellFirstFrame = 47;
+        public const int DragTellLastFrame = 85;
+        public const float DragTellSpeed = 1.27f;
 
         /// <summary>
         /// The heavy oni's one-handed barge (the user's pick, 2026-11-03: "單手推門然後用身體闖過去"; no such clip on Mixamo, so authored in
@@ -545,6 +563,7 @@ namespace HideNSeek.EditorTools
 
                 BuildUpperBodyRoar(controller, roarClip);
                 BuildUpperBodyPush(controller, LoadFirstClip($"{AnimDir}/{PushDoorOneHandClip}.fbx"));
+                BuildGrabLayer(controller, "HeavyOni");
                 EnableBaseIKPass(controller);
                 EditorUtility.SetDirty(controller);
                 Debug.Log("[CharacterPipeline] Configured the direct Locomotion blend (idle, walk, run, side steps), Attack, and Roar states.");
@@ -657,6 +676,54 @@ namespace HideNSeek.EditorTools
             push.motion = pushClip;
             push.writeDefaultValues = false;
             layer.stateMachine.defaultState = push;
+            controller.layers = layers;
+        }
+
+        /// <summary>
+        /// The arms while the oni holds someone (the user's approval of the drafts, 2026-11-05): both hands at the shoulders, or reaching up for
+        /// the legs of someone on a block (float <c>GrabLegs</c>). Authored per kind in Blender on the survivor's rig, moved over by joint directions.
+        /// </summary>
+        private static void BuildGrabLayer(AnimatorController controller, string prefix)
+        {
+            AnimationClip hold = LoadFirstClip($"{AnimDir}/{prefix}_GrabHold.fbx");
+            AnimationClip legs = LoadFirstClip($"{AnimDir}/{prefix}_GrabLegs.fbx");
+            if (hold == null || legs == null)
+            {
+                Debug.LogError("[CharacterPipeline] The grab clips are missing (run Reimport Oni Clips).");
+                return;
+            }
+
+            EnsureFloatParameter(controller, HideNSeek.OniGrabPose.LegsParameter, 0f);
+            controller.AddLayer(HideNSeek.OniGrabPose.LayerName);
+            AnimatorControllerLayer[] layers = controller.layers;
+            AnimatorControllerLayer layer = layers[layers.Length - 1];
+            // Arms and fingers only: the trunk stays the walk's (the clip's neutral trunk turned the shoulders about 30 degrees).
+            string maskPath = $"{AnimDir}/Oni_GrabUpper.mask";
+            AvatarMask mask = AssetDatabase.LoadAssetAtPath<AvatarMask>(maskPath);
+            if (mask == null)
+            {
+                mask = new AvatarMask();
+                AssetDatabase.CreateAsset(mask, maskPath);
+            }
+
+            for (AvatarMaskBodyPart part = 0; part < AvatarMaskBodyPart.LastBodyPart; part++)
+            {
+                mask.SetHumanoidBodyPartActive(part, part == AvatarMaskBodyPart.LeftArm || part == AvatarMaskBodyPart.RightArm
+                    || part == AvatarMaskBodyPart.LeftFingers || part == AvatarMaskBodyPart.RightFingers);
+            }
+
+            EditorUtility.SetDirty(mask);
+            layer.avatarMask = mask;
+            layer.blendingMode = AnimatorLayerBlendingMode.Override;
+            layer.defaultWeight = 0f;
+            var tree = new BlendTree { name = "Grab", blendType = BlendTreeType.Simple1D, blendParameter = HideNSeek.OniGrabPose.LegsParameter, useAutomaticThresholds = false, hideFlags = HideFlags.HideInHierarchy };
+            AssetDatabase.AddObjectToAsset(tree, controller);
+            tree.AddChild(hold, 0f);
+            tree.AddChild(legs, 1f);
+            AnimatorState state = layer.stateMachine.AddState("Grab");
+            state.motion = tree;
+            state.writeDefaultValues = false;
+            layer.stateMachine.defaultState = state;
             controller.layers = layers;
         }
 
@@ -949,7 +1016,24 @@ namespace HideNSeek.EditorTools
                 exitTrans.duration = 0.15f;
             }
 
+            AnimationClip tellClip = LoadFirstClip($"{AnimDir}/{DragTellClip}.fbx");
+            if (tellClip != null)
+            {
+                EnsureParameter(controller, "DragTell", AnimatorControllerParameterType.Bool);
+                AnimatorState tell = rootStateMachine.AddState("DragTell");
+                tell.motion = tellClip;
+                tell.speed = DragTellSpeed;
+                var toTell = rootStateMachine.AddAnyStateTransition(tell);
+                toTell.AddCondition(AnimatorConditionMode.If, 0, "DragTell");
+                toTell.duration = 0.12f;
+                toTell.canTransitionToSelf = false;
+                var fromTell = tell.AddTransition(locomotionState);
+                fromTell.AddCondition(AnimatorConditionMode.IfNot, 0, "DragTell");
+                fromTell.duration = 0.2f;
+            }
+
             BuildUpperBodyPush(controller, LoadFirstClip($"{AnimDir}/{PushDoorClip}.fbx"));
+            BuildGrabLayer(controller, "Stalker");
             EnableBaseIKPass(controller);
             EditorUtility.SetDirty(controller);
             Debug.Log("[CharacterPipeline] Configured the Stalker's direct Locomotion blend (idle, walk, run, side steps, backward walk and run), Crawl, Attack and the door push layer.");
