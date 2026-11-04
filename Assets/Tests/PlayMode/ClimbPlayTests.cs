@@ -187,6 +187,77 @@ namespace HideNSeek.Tests
             Assert.IsTrue(rig.Controller.Rigid.useGravity);
         }
 
+        private IEnumerator CrateAndOni(int which, Vector3 oniOffset)
+        {
+            GrayboxBootstrap.ArchetypesEnabled = true;
+            yield return Load(1);
+            GrayboxBootstrap.ArchetypesEnabled = false;
+            GrayboxGame game = GrayboxGame.Instance;
+            game.Run.MarkGrabbed();
+            rig = game.Players[0];
+            rig.Pressure.SetSafeSeconds(100000f);
+            input = new ScriptedPlayerInput();
+            rig.Controller.InputSource = input;
+            OniController oni = game.Onis[which];
+            foreach (OniController each in game.Onis)
+            {
+                each.gameObject.SetActive(each == oni);
+            }
+
+            Room room = game.Map.Nearest(rig.Controller.PhysicalPosition);
+            GameObject crate = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            crate.transform.localScale = Vector3.one * PropShapes.CrateSize;
+            crate.transform.position = room.Center + Vector3.up * PropShapes.CrateSize * 0.5f;
+            rig.Controller.MoveTo(room.Center + Vector3.up * (PropShapes.CrateSize + 0.02f));
+            oni.MoveTo(room.Center + oniOffset + Vector3.up * (oni.Body.Height * 0.5f + 0.05f));
+            Physics.SyncTransforms();
+            yield return new WaitForFixedUpdate();
+            yield return new WaitForFixedUpdate();
+            rig.Grab.Begin(oni, 0f);
+        }
+
+        [UnityTest]
+        public IEnumerator AnOniHaulsTheBodyOffTheCrate([Values(0, 1)] int which)
+        {
+            yield return CrateAndOni(which, new Vector3(1.3f, 0f, 0f));
+            OniController oni = rig.Grab.GrabbedBy;
+            Assert.IsTrue(rig.Grab.IsPullingDown, "taken from up on the crate");
+            float progress = rig.Grab.Struggle.Progress;
+            input.Current.MoveX = -1f;
+            float start = Time.time;
+            while (rig.Grab.IsPullingDown && Time.time - start < 2.5f)
+            {
+                Assert.AreEqual(progress, rig.Grab.Struggle.Progress, 1e-4f, "no struggle on the way down");
+                yield return null;
+            }
+
+            Assert.IsFalse(rig.Grab.IsPullingDown);
+            Assert.IsTrue(rig.Grab.IsHolding, "still held, on the floor");
+            Assert.Less(rig.Controller.PhysicalPosition.y, 0.1f, "on the floor");
+            Debug.Log($"HAUL {oni.Archetype}: {Time.time - start:F2} s, flat {Vector3.Distance(new Vector3(oni.PhysicalPosition.x, 0f, oni.PhysicalPosition.z), new Vector3(rig.Controller.PhysicalPosition.x, 0f, rig.Controller.PhysicalPosition.z)):F2} m");
+            float grounded = Time.time;
+            while (Time.time - grounded < 0.5f && rig.Grab.IsHolding)
+            {
+                yield return null;
+            }
+
+            Assert.Greater(rig.Grab.Struggle != null ? rig.Grab.Struggle.Progress : 1f, progress, "the struggle runs now");
+        }
+
+        [UnityTest]
+        public IEnumerator WithAWallBehindItTheHandLetsGo()
+        {
+            yield return CrateAndOni(1, new Vector3(1.3f, 0f, 0f));
+            OniController oni = rig.Grab.GrabbedBy;
+            GameObject wall = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            wall.transform.localScale = new Vector3(0.3f, 4f, 6f);
+            wall.transform.position = oni.PhysicalPosition + new Vector3(oni.Body.Radius + 0.2f, 0f, 0f);
+            Physics.SyncTransforms();
+            yield return new WaitForSeconds(2.4f);
+            Assert.IsFalse(rig.Grab.IsPullingDown);
+            Assert.Greater(rig.Controller.PhysicalPosition.y, 1f, "still up on the crate");
+        }
+
         /// <summary>Diagnostic: can each oni take a player standing on the crate? Logs the first touch and how close it got.</summary>
         [UnityTest, Explicit]
         public IEnumerator WhatAnOniDoesToSomeoneOnTheCrate([Values(0, 1)] int which, [Values(false, true)] bool crouched)

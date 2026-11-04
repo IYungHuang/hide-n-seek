@@ -559,9 +559,9 @@ namespace HideNSeek
             legWanted = default;
             legEffort = 1f;
             pressing = Vector3.zero;
-            if (Grab != null && Grab.IsKnockedDown)
+            if (Grab != null && (Grab.IsKnockedDown || Grab.IsPullingDown))
             {
-                // Down on the floor: the legs do nothing; the body slides to a stop on the floor's friction (FixedUpdate).
+                // Down on the floor, or hauled off a block by the legs: the legs do nothing; the body slides to a stop on the floor's friction (FixedUpdate).
                 legMode = LegMode.Limp;
             }
             else if (Grip != null && Grip.StepIn(out Vector3 place, out float secondsLeft))

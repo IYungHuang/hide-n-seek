@@ -129,6 +129,9 @@ namespace HideNSeek.Tests
                     Vector3 at = rig.Controller.PhysicalPosition;
                     Pitch(20f);
                     yield return null;
+                    Transform leftHand = rig.GetComponentInChildren<PlayerBodyView>().GetComponent<Animator>().GetBoneTransform(HumanBodyBones.LeftHand);
+                    Transform rightHand = rig.GetComponentInChildren<PlayerBodyView>().GetComponent<Animator>().GetBoneTransform(HumanBodyBones.RightHand);
+                    Debug.Log($"CLIMBSHOT clip {clip:F2} lens {rig.Camera.transform.position - at} left {rig.Camera.transform.InverseTransformPoint(leftHand.position)} right {rig.Camera.transform.InverseTransformPoint(rightHand.position)} crate top {1.2f - at.y:F2}");
                     Shot(rig, "climb_" + taken + "_own");
                     ShotFrom(at + new Vector3(3.5f, 1f, 0f), at + Vector3.up * 0.8f, "climb_" + taken + "_side");
                     taken++;
@@ -140,6 +143,48 @@ namespace HideNSeek.Tests
                 }
 
                 yield return null;
+            }
+        }
+
+        /// <summary>What a grab of someone on the crate looks like from the side, per oni kind.</summary>
+        [UnityTest, Explicit]
+        public IEnumerator GrabOnTheCrateShots([Values(0, 1)] int which)
+        {
+            GrayboxBootstrap.ArchetypesEnabled = true;
+            yield return Load(1);
+            GrayboxBootstrap.ArchetypesEnabled = false;
+            GrayboxGame game = GrayboxGame.Instance;
+            game.Run.MarkGrabbed();
+            rig.Pressure.SetSafeSeconds(100000f);
+            OniController oni = game.Onis[which];
+            foreach (OniController each in game.Onis)
+            {
+                each.enabled = each == oni;
+                each.gameObject.SetActive(each == oni);
+            }
+
+            Room room = game.Map.Nearest(rig.Controller.PhysicalPosition);
+            GameObject crate = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            crate.transform.localScale = Vector3.one * 1.2f;
+            crate.transform.position = room.Center + Vector3.up * 0.6f;
+            rig.Controller.MoveTo(room.Center + Vector3.up * 1.22f);
+            oni.MoveTo(room.Center + new Vector3(3.5f, oni.Body.Height * 0.5f + 0.05f, 0f));
+            Physics.SyncTransforms();
+            float start = Time.time;
+            while (!rig.Grab.IsBusy && Time.time - start < 20f)
+            {
+                rig.Controller.transform.rotation = Quaternion.LookRotation(oni.PhysicalPosition - rig.Controller.PhysicalPosition, Vector3.up);
+                yield return null;
+            }
+
+            Assert.IsTrue(rig.Grab.IsBusy, "it took the player");
+            float taken = Time.time;
+            foreach (float at in new[] { 0f, 0.25f, 0.6f, 1.2f, 2f, 3f })
+            {
+                yield return Seconds(at - (Time.time - taken));
+                Vector3 p = rig.Controller.PhysicalPosition;
+                Debug.Log($"GRABSHOT {oni.Archetype} +{at} player {p} oni {oni.PhysicalPosition} held {rig.Grab.IsHolding} down {rig.Grab.IsKnockedDown}");
+                ShotFrom((p + oni.PhysicalPosition) * 0.5f + new Vector3(0f, 0.6f, 5.5f), (p + oni.PhysicalPosition) * 0.5f + Vector3.up * 0.2f, "crategrab_" + oni.Archetype + "_" + (int)(at * 100));
             }
         }
 

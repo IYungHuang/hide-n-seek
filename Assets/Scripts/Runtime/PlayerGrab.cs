@@ -146,6 +146,20 @@ namespace HideNSeek
         public bool IsHolding => Struggle != null && GrabbedBy != null && !IsKnockedDown;
         public bool IsBusy => IsHolding || IsKnockedDown;
 
+        /// <summary>
+        /// Taken from up on a block (the feet higher over the oni's floor than a step): the hand has the legs and the oni backs off,
+        /// hauling the body over the edge to fall in front of it. The struggle starts when the feet are on the floor.
+        /// </summary>
+        public bool IsPullingDown { get; private set; }
+
+        /// <summary>The oni backs off this fast (m/s), the speed of a drag.</summary>
+        private const float PullDownSpeed = 2f;
+
+        /// <summary>Not down by then (the oni has a wall behind it): the hand lets go.</summary>
+        private const float PullDownSeconds = 2f;
+
+        private float pullDownUntil;
+
         /// <summary>How many times the oni's grip went loose in this grab (each one is marked by a sound and a rumble).</summary>
         public int LooseCues { get; private set; }
 
@@ -266,6 +280,8 @@ namespace HideNSeek
             playerLast = transform.position;
             floorSeparationAtGrab = FloorSeparation(oni);
             oni.BeginHolding(player);
+            IsPullingDown = FeetOverOniFloor(oni) > RigidCharacter.MaxStep;
+            pullDownUntil = Time.time + PullDownSeconds;
             GrayboxGame.Instance?.Stats.AddGrab(Style);
             // The hand lands: the view is yanked and jarred.
             player.Controller.Jolt(1f, 0.7f, 8f);
@@ -309,6 +325,7 @@ namespace HideNSeek
 
             GrabbedBy = null;
             Struggle = null;
+            IsPullingDown = false;
             IsKnockedDown = false;
             IsRising = false;
             thrownDown = false;
@@ -366,7 +383,45 @@ namespace HideNSeek
                 return;
             }
 
+            if (IsPullingDown)
+            {
+                StepPullDown(player);
+                return;
+            }
+
             StepStruggle(player);
+        }
+
+        private float FeetOverOniFloor(OniController oni)
+        {
+            return Rig.Controller.PhysicalPosition.y - (oni.PhysicalPosition.y - oni.Body.Height * 0.5f);
+        }
+
+        private void StepPullDown(PlayerRig player)
+        {
+            player.Controller.EmitNoise(0.5f);
+            SetPull(transform.InverseTransformDirection(PullDirection) * PlayerCameraBob.PullDrift);
+            if (FeetOverOniFloor(GrabbedBy) <= RigidCharacter.MaxStep && player.Controller.IsGrounded)
+            {
+                IsPullingDown = false;
+                GrabbedBy.HoldWanted = Vector3.zero;
+                PullDirection = FlatToward(GrabbedBy);
+                holdOffset = -PullDirection * HoldDistanceTo(GrabbedBy, -PullDirection);
+                player.Controller.Jolt(1f, 0.7f, 8f);
+                GrayboxAudio.Instance?.PlayLand();
+                return;
+            }
+
+            if (Time.time >= pullDownUntil)
+            {
+                OniController oni = GrabbedBy;
+                Clear();
+                oni.ApplyStun(GetUpStunSeconds);
+                grabImmuneUntil = Time.time + GrabImmuneSeconds;
+                return;
+            }
+
+            GrabbedBy.HoldWanted = PullDirection * PullDownSpeed;
         }
 
         private void StepStruggle(PlayerRig player)
@@ -658,7 +713,7 @@ namespace HideNSeek
             grabImmuneUntil = Time.time + GrabImmuneSeconds;
             if (oni != null)
             {
-                oni.ApplyStun(EscapeStunSeconds);
+                oni.ApplyStun(GetUpStunSeconds);
                 oni.NoteHeldEscaped();
             }
         }

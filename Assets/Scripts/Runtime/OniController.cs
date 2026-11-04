@@ -2251,7 +2251,7 @@ namespace HideNSeek
                 lowTarget = pursued != null &&
                             FlatDistance(pursued.transform.position) <= Body.CatchReach &&
                             !IsWalledOff(pursued) &&
-                            pursued.Controller.CurrentHeight < Body.GrabLow;
+                            pursued.Controller.PhysicalPosition.y - (PhysicalPosition.y - Body.Height * 0.5f) + pursued.Controller.CurrentHeight < Body.GrabLow;
             }
 
             if (standingOnly)
