@@ -21,6 +21,7 @@ namespace HideNSeek
         private Vector3 middle;
         private ReconfigPhase lastPhase;
         private float nextShakeAt;
+        private float lastSpread;
 
         public static ReconfigDirector Create(Transform parent, int floorNumber, IEnumerable<Room> rooms)
         {
@@ -73,6 +74,7 @@ namespace HideNSeek
 
             schedule = new ReconfigSchedule(floor);
             lastPhase = schedule.Phase;
+            lastSpread = 0f;
             SetMovingSound(false);
         }
 
@@ -93,7 +95,14 @@ namespace HideNSeek
                 lastPhase = phase;
             }
 
-            ApplySpread(schedule.Spread01);
+            // Rooms at home are left alone (nothing else is told where they stand); once apart it sets them every step until home.
+            float spread = schedule.Spread01;
+            if (spread > 0f || lastSpread > 0f)
+            {
+                ApplySpread(spread);
+            }
+
+            lastSpread = spread;
             SetMovingSound(schedule.IsMoving);
             ShakeViews(game, phase);
         }

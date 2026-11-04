@@ -366,7 +366,7 @@ namespace HideNSeek
         private void Update()
         {
             // Over the edge of a room into the gap: gone for good.
-            if (Rigid != null && Rigid.position.y < AbyssRules.FallY && Rig != null && Rig.IsActive && GrayboxGame.Instance != null)
+            if (Rigid != null && Rigid.position.y < AbyssRules.FallY && Rig != null && Rig.IsActive && GrayboxGame.Instance != null && GrayboxGame.Instance.HasAbyss)
             {
                 GrayboxGame.Instance.PlayerFell(Rig);
             }

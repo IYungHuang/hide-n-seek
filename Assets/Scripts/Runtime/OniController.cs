@@ -786,7 +786,7 @@ namespace HideNSeek
         private void Update()
         {
             // Over the edge of a room into the gap: out of the maze, it comes back later (GrayboxGame.OniFell).
-            if (Rigid != null && Rigid.position.y < AbyssRules.FallY && GrayboxGame.Instance != null)
+            if (Rigid != null && Rigid.position.y < AbyssRules.FallY && GrayboxGame.Instance != null && GrayboxGame.Instance.HasAbyss)
             {
                 GrayboxGame.Instance.OniFell(this);
                 return;

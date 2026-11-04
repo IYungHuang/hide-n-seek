@@ -22,6 +22,12 @@ namespace HideNSeek
 
         /// <summary>Runs the floor's reconfigurations (moving rooms); null on floors that do not reconfigure.</summary>
         public ReconfigDirector Reconfig;
+
+        /// <summary>
+        /// Whether there is an abyss to fall into: only on a floor whose rooms move apart (floors 1-2 play as they always did, and a
+        /// body parked outside the maze there is not in the gap between rooms).
+        /// </summary>
+        public bool HasAbyss => Reconfig != null;
         public string Message = "";
         public bool RoundOver { get; private set; }
 
