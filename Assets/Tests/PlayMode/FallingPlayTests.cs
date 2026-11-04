@@ -263,7 +263,7 @@ namespace HideNSeek.Tests
             Assert.Greater(rig.Controller.PhysicalPosition.y, -0.5f, "nobody was pulled over the gap");
             Vector3 fromB = rig.Controller.PhysicalPosition - roomB.Center;
             fromB.y = 0f;
-            Assert.Less(fromB.magnitude, 6.5f, "the player is still on the floor of his room");
+            Assert.Less(fromB.magnitude, 6.5f, "the player is still on the floor of their room");
         }
 
         [UnityTest]

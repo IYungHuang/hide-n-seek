@@ -784,8 +784,10 @@ namespace HideNSeek
             blow.y = 0f;
             blow = blow.sqrMagnitude > 1e-6f ? blow.normalized : -transform.forward;
             Vector3 spot = DropSpot(blow);
+            // It lies on the room it lands in, and goes where that room goes.
+            Room room = GrayboxGame.Instance != null && GrayboxGame.Instance.Map != null ? GrayboxGame.Instance.Map.Nearest(spot) : null;
             GameObject maze = GameObject.Find("Maze");
-            PickupItem pickup = PickupItem.Create(spot, held, maze != null ? maze.transform : null);
+            PickupItem pickup = PickupItem.Create(spot, held, room != null ? room.transform : (maze != null ? maze.transform : null));
             pickup.LockedUntil = Time.time + 1.0f;
         }
 
@@ -886,7 +888,7 @@ namespace HideNSeek
         /// <summary>
         /// The two stand on rooms that have moved apart since the grab (moving rooms): the oni's hand holds the player at the bent arm
         /// (<see cref="GrabGeometry.ReachBend"/> of its reach) and can straighten it to the whole reach, no more. Past that it lets
-        /// go instead of dragging the player off his floor over the gap. Two bodies on the same room, or on still floors, never trip it.
+        /// go instead of dragging the player off their floor over the gap. Two bodies on the same room, or on still floors, never trip it.
         /// </summary>
         private bool FloorsMovedApart(OniController oni)
         {

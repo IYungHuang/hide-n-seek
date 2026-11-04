@@ -18,6 +18,7 @@ namespace HideNSeek.Tests
         {
             GrayboxBootstrap.StartFloor = 1;
             GrayboxBootstrap.SeedOverride = null;
+            GrayboxBootstrap.PropsEnabled = false;
             Time.timeScale = 1f;
         }
 
@@ -108,6 +109,134 @@ namespace HideNSeek.Tests
         }
 
         public static ulong[] Seeds => new ulong[] { 11UL, 12UL, 13UL, 14UL, 15UL };
+
+        /// <summary>
+        /// A whole real floor (props, towers, onis, all asleep by then as after a minute of play): after one move every prop is still
+        /// there, near where it stood; the player and every oni are on the floor; the onis walk on.
+        /// </summary>
+        [UnityTest]
+        public IEnumerator ARealFloorComesThroughAMove([ValueSource(nameof(Seeds))] ulong seed)
+        {
+            GrayboxBootstrap.PropsEnabled = true;
+            GrayboxBootstrap.SeedOverride = seed;
+            yield return LoadFloor(3, keepOnis: true);
+            GrayboxGame game = GrayboxGame.Instance;
+            PlayerRig rig = game.Players[0];
+            List<OniController> onis = game.Onis.Where(o => o != null && o.gameObject.activeSelf).ToList();
+            foreach (OniController oni in onis)
+            {
+                oni.HoldOff(600f);
+            }
+
+            Time.timeScale = 4f;
+            List<PhysicalProp> props = Object.FindObjectsOfType<PhysicalProp>().ToList();
+            Assert.Greater(props.Count, 0, "the floor has movable props");
+            float settle = Time.time;
+            while (Time.time - settle < 12f && props.Any(p => !p.Body.IsSleeping()))
+            {
+                rig.Health.SetCurrent(100);
+                yield return null;
+            }
+
+            int asleep = props.Count(p => p.Body.IsSleeping());
+            Dictionary<PhysicalProp, Vector3> before = props.ToDictionary(p => p, p => p.Body.position);
+            // Asleep, as after a minute of play in a quiet room: the room's first step has to wake them.
+            foreach (PhysicalProp prop in props)
+            {
+                prop.Body.Sleep();
+            }
+
+            Dictionary<PickupItem, Vector3> pickups = Object.FindObjectsOfType<PickupItem>().ToDictionary(p => p, p => p.transform.position);
+            Assert.Greater(pickups.Count, 0, "the floor has pickups");
+            game.Reconfig.TriggerNow();
+            float worstApart = 0f;
+            float worstPickup = 0f;
+            int total = game.Reconfig.Done;
+            float started = Time.time;
+            while (game.Reconfig.Done == total)
+            {
+                Assert.Less(Time.time - started, 40f, "the move ends");
+                rig.Health.SetCurrent(100);
+                if (game.Reconfig.Phase == ReconfigPhase.Holding)
+                {
+                    foreach (KeyValuePair<PickupItem, Vector3> each in pickups)
+                    {
+                        if (each.Key != null)
+                        {
+                            Room room = Object.FindObjectsOfType<Room>().OrderBy(r => Vector3.Distance(r.Platform.Home, each.Value)).First();
+                            worstPickup = Mathf.Max(worstPickup, Vector3.Distance(each.Key.transform.position, each.Value + room.Platform.Offset));
+                        }
+                    }
+
+                    foreach (PhysicalProp prop in props)
+                    {
+                        // A cylinder lying down rolls: the floor goes from under it, and it is meant to.
+                        if (prop != null && prop.Spec.RollingResistance <= 0f)
+                        {
+                            Room room = Object.FindObjectsOfType<Room>().OrderBy(r => Vector3.Distance(r.Platform.Home, before[prop])).First();
+                            float off = Vector3.Distance(prop.Body.position, before[prop] + room.Platform.Offset);
+                            worstApart = Mathf.Max(worstApart, off);
+                        }
+                    }
+                }
+
+                yield return null;
+            }
+
+            yield return Seconds(0.5f);
+            float worstHome = 0f;
+            foreach (PhysicalProp prop in props)
+            {
+                Assert.IsTrue(prop != null, "a prop fell out of its room");
+                worstHome = Mathf.Max(worstHome, Vector3.Distance(prop.Body.position, before[prop]));
+            }
+
+            Debug.Log($"REALFLOOR seed {seed}: {props.Count} props, {asleep} asleep before; worst off its place apart {worstApart:F2} m, home {worstHome:F2} m, pickups {worstPickup:F2} m; onis {onis.Count(o => o.gameObject.activeSelf)}/{onis.Count}; player y {rig.Controller.PhysicalPosition.y:F2}");
+            Assert.Less(worstPickup, 0.3f, "the pickups rode their rooms (they bob by 0.08 m)");
+            Assert.Less(worstApart, 1.5f, "the props rode their rooms");
+            Assert.Less(worstHome, 3f, "the props came home with their rooms");
+            Assert.IsTrue(rig.IsActive, "the player stood through it");
+            Assert.Greater(rig.Controller.PhysicalPosition.y, -0.5f, "the player is on the floor");
+            Assert.IsTrue(onis.All(o => o.gameObject.activeSelf), "no oni fell standing still");
+            Dictionary<OniController, Vector3> at = onis.ToDictionary(o => o, o => o.PhysicalPosition);
+            float walk = Time.time;
+            Dictionary<OniController, float> walked = onis.ToDictionary(o => o, o => 0f);
+            while (Time.time - walk < 24f)
+            {
+                rig.Health.SetCurrent(100);
+                foreach (OniController oni in onis)
+                {
+                    walked[oni] = Mathf.Max(walked[oni], Vector3.Distance(oni.PhysicalPosition, at[oni]));
+                }
+
+                yield return null;
+            }
+
+            foreach (OniController oni in onis)
+            {
+                Assert.Greater(walked[oni], 1f, "the oni walks on after the move");
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator AnItemKnockedLooseRidesTheRoomItLandsIn()
+        {
+            yield return LoadFloor(3);
+            GrayboxGame game = GrayboxGame.Instance;
+            PlayerRig rig = game.Players[0];
+            rig.Inventory.Slots[0] = PickupType.LockpickKit;
+            typeof(PlayerGrab).GetMethod("DropHeldItem", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)
+                .Invoke(rig.Grab, new object[] { rig });
+            PickupItem dropped = Object.FindObjectsOfType<PickupItem>().First(p => p.Type == PickupType.LockpickKit && Vector3.Distance(p.transform.position, rig.transform.position) < 3.5f);
+            dropped.LockedUntil = float.MaxValue;
+            Room room = game.Map.Nearest(dropped.transform.position);
+            Vector3 fromRoom = dropped.transform.position - room.Center;
+            Time.timeScale = 4f;
+            game.Reconfig.TriggerNow();
+            yield return Until(() => game.Reconfig.Phase == ReconfigPhase.Holding, 30f, "the rooms to be apart");
+            yield return null;
+            Assert.Less(Vector3.Distance(dropped.transform.position - room.Center, fromRoom), 0.2f, "it stays on its room's floor (it bobs by 0.08 m)");
+        }
 
         [UnityTest]
         public IEnumerator EveryLayoutSpreadsEvenly([ValueSource(nameof(Seeds))] ulong seed)

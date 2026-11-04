@@ -123,8 +123,25 @@ namespace HideNSeek
             }
         }
 
+        /// <summary>The engine leaves a sleeping body where it hangs when the floor moves from under it, so nothing may sleep through a move.</summary>
+        private static void WakeEverything()
+        {
+            foreach (Rigidbody body in FindObjectsByType<Rigidbody>(FindObjectsSortMode.None))
+            {
+                if (!body.isKinematic)
+                {
+                    body.WakeUp();
+                }
+            }
+        }
+
         private void OnPhaseChanged(GrayboxGame game, ReconfigPhase from, ReconfigPhase to)
         {
+            if (to == ReconfigPhase.Spreading || to == ReconfigPhase.Closing)
+            {
+                WakeEverything();
+            }
+
             if (to == ReconfigPhase.Warning)
             {
                 GrayboxAudio.Instance?.PlayReconfigAlarm();

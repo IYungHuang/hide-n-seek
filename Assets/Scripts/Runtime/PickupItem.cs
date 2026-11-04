@@ -31,7 +31,7 @@ namespace HideNSeek
 
         private void BuildVisuals()
         {
-            basePosition = transform.position;
+            basePosition = transform.localPosition;
 
             if (visualRoot != null)
             {
@@ -365,7 +365,8 @@ namespace HideNSeek
 
             visualRoot.Rotate(Vector3.up, rotationSpeed * Time.deltaTime, Space.World);
             float bob = Mathf.Sin(Time.time * bobFrequency) * bobAmplitude;
-            transform.position = basePosition + Vector3.up * bob;
+            // In the parent's frame: the room it lies in may be moving.
+            transform.localPosition = basePosition + Vector3.up * bob;
         }
 
         private void OnTriggerEnter(Collider other)
