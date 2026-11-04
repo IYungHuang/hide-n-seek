@@ -11,6 +11,9 @@ namespace HideNSeek
         public readonly List<Room> Neighbors = new List<Room>();
         public RoomHazard Hazard;
 
+        /// <summary>Set on a floor that reconfigures: the room moves as a body of its own (null on floors 1-2).</summary>
+        public RoomPlatform Platform;
+
         public void Connect(Room other)
         {
             if (other == null || other == this)

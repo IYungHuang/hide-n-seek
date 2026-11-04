@@ -40,6 +40,9 @@ namespace HideNSeek
         /// <summary>Difficulty the run starts on (the menu can still change it). Tests set this before the scene loads.</summary>
         public static DifficultyDefinition StartDifficulty = DifficultyCatalog.Default;
 
+        /// <summary>Test hook: the floor the run starts on (floors 3 and up reconfigure). Reset to 1 by the tests that set it.</summary>
+        public static int StartFloor = 1;
+
         /// <summary>Spawn heterogeneous oni archetypes (Breaker / Stalker). PlayMode regression tests can turn this off to test baseline oni.</summary>
         public static bool ArchetypesEnabled = true;
 
@@ -259,7 +262,7 @@ namespace HideNSeek
             hexFloorMesh = BuildHexPrismMesh(HexRadius, 0.5f);
             hexTriggerMesh = BuildHexPrismMesh(HexRadius + 0.35f, WallHeight);
 
-            FloorState initialFloor = new FloorState(1, runSeed);
+            FloorState initialFloor = new FloorState(Mathf.Max(1, StartFloor), runSeed);
             gridWidth = initialFloor.GridWidth;
             gridHeight = initialFloor.GridHeight;
             oniCount = initialFloor.OniCount;
@@ -296,6 +299,7 @@ namespace HideNSeek
             CreateExit();
             CreateLighting();
             CreateFloorPickups(initialFloor);
+            AttachPlatforms(initialFloor.FloorNumber);
 
             if (SkipMenu)
             {
@@ -1270,6 +1274,7 @@ namespace HideNSeek
             GrayboxGame game = gameObject.AddComponent<GrayboxGame>();
             game.Bootstrap = this;
             game.Run = new RunState(runSeed);
+            game.Run.StartAtFloor(StartFloor);
             game.Run.SetDifficulty(StartDifficulty);
             game.Map = roomMap;
             game.SpawnPosition = rooms[SpawnCoord].Center + Vector3.up * 0.1f;
@@ -2340,6 +2345,7 @@ namespace HideNSeek
             CreateExit();
             CreateLighting();
             CreateFloorPickups(floor);
+            AttachPlatforms(floor.FloorNumber);
 
             if (game != null)
             {
@@ -2405,6 +2411,32 @@ namespace HideNSeek
                 }
 
                 game.PrepareFloorPreview();
+            }
+        }
+
+        /// <summary>
+        /// On a floor that reconfigures every room becomes a platform (a kinematic body of its own, carrying all it owns) and the
+        /// door leaves hang on the platform of the room that owns their door. Floors 1 and 2 keep static rooms.
+        /// </summary>
+        private void AttachPlatforms(int floorNumber)
+        {
+            if (ReconfigRules.CountFor(floorNumber) <= 0)
+            {
+                return;
+            }
+
+            foreach (Room room in rooms.Values)
+            {
+                room.Platform = RoomPlatform.Attach(room);
+            }
+
+            foreach (Door door in roomMap.Doors)
+            {
+                Room owner = door.GetComponentInParent<Room>();
+                if (owner != null && owner.Platform != null)
+                {
+                    door.RideOn(owner.Platform.Body);
+                }
             }
         }
 

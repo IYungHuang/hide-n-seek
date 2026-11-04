@@ -185,7 +185,8 @@ namespace HideNSeek
             {
                 // Arms do not reach through a wall or a door post: solid hands out there held a Breaker walking along a wall (its reach is
                 // 1.77 m) off the post beside an open leaf for as long as it wanted to go on, about 16 s until its plan changed.
-                if (leafOverlaps[i].attachedRigidbody == null && !leafOverlaps[i].name.StartsWith("Leaf"))
+                Rigidbody attached = leafOverlaps[i].attachedRigidbody;
+                if ((attached == null || attached.isKinematic) && !leafOverlaps[i].name.StartsWith("Leaf"))
                 {
                     return false;
                 }

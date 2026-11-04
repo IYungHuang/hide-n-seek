@@ -48,7 +48,15 @@ namespace HideNSeek
             public HingeJoint Joint;
             public LeafContacts Contacts;
             public Collider Collider;
-            public Vector3 Hinge;
+            /// <summary>The door this leaf hangs on; its root moves with the room that owns the door.</summary>
+            public Door Owner;
+
+            /// <summary>The hinge in the door root's frame (the rooms do not turn).</summary>
+            public Vector3 HingeLocal;
+
+            /// <summary>Where the hinge is now, in the world: the room it hangs in may have moved.</summary>
+            public Vector3 Hinge => Owner.transform.TransformPoint(HingeLocal);
+
             public Vector3 ClosedDir;
             public float RotateSign;
             public int TowardPositiveSwing;
@@ -143,6 +151,24 @@ namespace HideNSeek
         public float Angle => Kind == DoorKind.TurnstileGate ? turnstileAngle : (Model != null ? Model.Angle : 0f);
         public bool LeavesBlockMovement => solid;
         public IList<IDoorBody> Bodies => bodies;
+        /// <summary>Where a leaf's hinge is now (the room that owns the door may have moved), in the world.</summary>
+        public Vector3 Hinge(int leaf) => (leaves != null && leaf >= 0 && leaf < leaves.Count) ? leaves[leaf].Hinge : Midpoint;
+
+        /// <summary>
+        /// The door's room is a moving platform: the hinges are on its body, not in the world. The leaves are bodies of their own and
+        /// are carried by the joints; they are drawn in step with the platform.
+        /// </summary>
+        public void RideOn(Rigidbody platform)
+        {
+            foreach (Leaf leaf in leaves)
+            {
+                leaf.Body.interpolation = RigidbodyInterpolation.Interpolate;
+                leaf.Joint.connectedBody = platform;
+                leaf.Joint.autoConfigureConnectedAnchor = false;
+                leaf.Joint.connectedAnchor = platform.transform.InverseTransformPoint(leaf.Hinge);
+            }
+        }
+
         public Vector3 HingeA => (leaves != null && leaves.Count > 0) ? leaves[0].Hinge : Midpoint - Direction * (Definition != null ? Definition.OpeningWidth * 0.5f : 0.9f);
         public Vector3 HingeB => (leaves != null && leaves.Count > 1) ? leaves[1].Hinge : Midpoint + Direction * (Definition != null ? Definition.OpeningWidth * 0.5f : 0.9f);
         /// <summary>Moment of inertia (kg m2) of a leaf about its hinge, from the engine's tensor of the slab.</summary>
@@ -334,7 +360,8 @@ namespace HideNSeek
                 Joint = joint,
                 Contacts = contacts,
                 Collider = cube.GetComponent<Collider>(),
-                Hinge = hinge,
+                Owner = this,
+                HingeLocal = transform.InverseTransformPoint(hinge),
                 ClosedDir = closedDir,
                 RotateSign = Vector3.Dot(turned, Normal) > 0f ? 1f : -1f,
                 TowardPositiveSwing = Vector2.Dot(perpendicular, n2) > 0f ? 1 : -1

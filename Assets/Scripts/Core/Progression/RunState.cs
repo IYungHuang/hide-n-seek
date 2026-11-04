@@ -64,6 +64,20 @@ namespace HideNSeek.Core
             CurrentFloorState = new FloorState(1, MasterSeed);
         }
 
+        /// <summary>Starts the run on this floor instead of the first (test hook and debug starts); only before play has begun.</summary>
+        public bool StartAtFloor(int floor)
+        {
+            if (HasStarted || floor < 1)
+            {
+                return false;
+            }
+
+            CurrentFloor = floor;
+            HighestFloor = Math.Max(HighestFloor, floor);
+            CurrentFloorState = new FloorState(floor, MasterSeed);
+            return true;
+        }
+
         /// <summary>Changes the difficulty; only before the run's play has begun.</summary>
         public bool SetDifficulty(DifficultyDefinition difficulty)
         {
