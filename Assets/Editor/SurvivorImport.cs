@@ -20,10 +20,10 @@ namespace HideNSeek.EditorTools
         public const string MaterialP2Path = MaterialFolder + "/Mat_Survivor_P2.mat";
 
         public static readonly string[] LoopClips = { "Idle", "Walking", "Running", "FastRun", "CrouchedWalking", "CrouchIdle", "InjuredStumbleIdle", "InjuredWalk", "InjuredIdle", "PullHeavy", "PushHeavy" };
-        public static readonly string[] OneShotClips = { "RunningSlide", "StumbleBackwards", "Dying", "GettingUp", "GettingUp2", HideNSeek.Core.LiftRules.Clip };
+        public static readonly string[] OneShotClips = { "RunningSlide", "StumbleBackwards", "Dying", "GettingUp", "GettingUp2", HideNSeek.Core.LiftRules.Clip, HideNSeek.Core.ClimbRules.Clip };
 
         /// <summary>One-shot clips played in place (their travel left to the physics).</summary>
-        public static readonly string[] InPlaceOneShots = { HideNSeek.Core.FlingRules.FallClip, HideNSeek.Core.FlingRules.RiseClip, HideNSeek.Core.LiftRules.Clip };
+        public static readonly string[] InPlaceOneShots = { HideNSeek.Core.FlingRules.FallClip, HideNSeek.Core.FlingRules.RiseClip, HideNSeek.Core.LiftRules.Clip, HideNSeek.Core.ClimbRules.Clip };
 
         /// <summary>Walking speeds (m/s) the locomotion blend tree puts each clip at; the crouch tree uses 0 and the first.</summary>
         public static readonly float[] LocomotionSpeeds = { 0f, 1.4f, 3.5f, 6f };
@@ -144,7 +144,8 @@ namespace HideNSeek.EditorTools
             // forward travel times the stride's hip yaw (about 0.8 m a stride in the sprint), and the planted feet skate.
             // The one-shot clips (slide, stumble) keep it baked: the slide carries the head over a metre ahead of its root.
             clip.lockRootRotation = true;
-            clip.lockRootHeightY = true;
+            // The climb's rise is the body's (the physics lifts the capsule): left in the pose, the model would go up twice.
+            clip.lockRootHeightY = name != HideNSeek.Core.ClimbRules.Clip;
             // The thrown body's fall and rise do not carry their travel either: the throw and the floor move the body (the physics), and
             // baked, the fall laid the body a metre ahead of its capsule, with the eyes following the head out there.
             clip.lockRootPositionXZ = !loop && System.Array.IndexOf(InPlaceOneShots, name) < 0;
@@ -553,6 +554,14 @@ namespace HideNSeek.EditorTools
             pickDone.hasExitTime = true;
             pickDone.exitTime = pickClip != null ? HideNSeek.Core.LiftRules.StandSeconds * HideNSeek.Core.LiftRules.Playback / pickClip.length : 0.95f;
             pickDone.duration = 0.15f;
+
+            // Pulling up onto a block (ClimbRules): PlayerBodyView cross-fades into it at the frame the jump reaches, then back to walking.
+            AnimatorState climb = machine.AddState("Climb");
+            climb.motion = LoadClip(HideNSeek.Core.ClimbRules.Clip);
+            AnimatorStateTransition climbDone = climb.AddTransition(locomotion);
+            climbDone.hasExitTime = true;
+            climbDone.exitTime = 0.97f;
+            climbDone.duration = 0.15f;
 
             while (controller.layers.Length > 1)
             {

@@ -160,7 +160,15 @@ namespace HideNSeek
         private bool pickingBefore;
 
         /// <summary>Picking a prop up off the floor: the body squats with the clip (its own trunk, no pose lift) and the eyes go down with the head.</summary>
-        private bool Picking => rig != null && rig.Grip != null && rig.Grip.IsLifting;
+        private bool Picking => (rig != null && rig.Grip != null && rig.Grip.IsLifting) || Climbing;
+
+        /// <summary>Pulling up onto a block: the clip's body on the capsule (its rise is the capsule's), the eyes with its head.</summary>
+        private bool Climbing => controller != null && controller.Climb.IsClimbing;
+
+        /// <summary>The foot bones' height over the sole at the end of the climb clip (m; the clip's last frame stands on the edge).</summary>
+        private const float ClimbAnkleHeight = 0.11f;
+
+        private bool climbingBefore;
         private float crossFade = 1f;
 
         private CharacterPose pose;
@@ -540,6 +548,13 @@ namespace HideNSeek
             }
 
             pickingBefore = picking;
+            bool climbing = Climbing;
+            if (climbing && !climbingBefore)
+            {
+                animator.CrossFadeInFixedTime("Climb", 0.08f, 0, controller.Climb.EntrySeconds);
+            }
+
+            climbingBefore = climbing;
             bool dragging = rig != null && rig.Grip != null && rig.Grip.Mode == GripMode.Drag;
             animator.SetBool("Dragging", dragging);
             float back = controller != null && rig != null ? -Vector3.Dot(controller.PlanarVelocity, rig.transform.forward) : 0f;
@@ -704,7 +719,8 @@ namespace HideNSeek
 
         private HandMode ReadMode()
         {
-            if (rig == null || !rig.IsActive)
+            // Pulling up takes both hands, whatever they held: the clip's arms.
+            if (rig == null || !rig.IsActive || Climbing)
             {
                 return HandMode.None;
             }
@@ -1681,6 +1697,19 @@ namespace HideNSeek
             HeadCameraWeight = Mathf.MoveTowards(HeadCameraWeight, wanted ? 1f : 0f, dt / HeadCameraFadeSeconds);
             // Picking something up or dragging it the eyes go down with the head (where they look stays the player's).
             PickCameraWeight = Mathf.MoveTowards(PickCameraWeight, Picking || Dragging ? 1f : 0f, dt / HeadCameraFadeSeconds);
+            if (Climbing && head != null)
+            {
+                // The clip's hips over the capsule's axis, its lower foot on the capsule's feet.
+                Transform leftFoot = animator.GetBoneTransform(HumanBodyBones.LeftFoot);
+                Transform rightFoot = animator.GetBoneTransform(HumanBodyBones.RightFoot);
+                Transform hips = animator.GetBoneTransform(HumanBodyBones.Hips);
+                Vector3 onCapsule = transform.position + new Vector3(
+                    floor.position.x - hips.position.x,
+                    floor.position.y + ClimbAnkleHeight - Mathf.Min(leftFoot.position.y, rightFoot.position.y),
+                    floor.position.z - hips.position.z);
+                transform.position = Vector3.Lerp(transform.position, onCapsule, PickCameraWeight);
+            }
+
             if (PickCameraWeight > 0f && head != null && HeadCameraWeight <= 0f)
             {
                 Vector3 eyes;

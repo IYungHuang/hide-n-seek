@@ -93,6 +93,56 @@ namespace HideNSeek.Tests
             yield return Seconds(0.7f);
         }
 
+        /// <summary>Pulling up onto the 1.2 m crate: the player's own view and from the side at moments of the climb.</summary>
+        [UnityTest, Explicit]
+        public IEnumerator ClimbShots()
+        {
+            yield return Load(1);
+            yield return RunUp(rig);
+            rig.Pressure.SetSafeSeconds(100000f);
+            Vector3 feet = rig.Controller.PhysicalPosition;
+            GameObject crate = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            crate.transform.localScale = new Vector3(1.2f, 1.2f, 1.2f);
+            crate.transform.position = new Vector3(feet.x, 0.6f, feet.z + 3.1f);
+            Physics.SyncTransforms();
+            input.Current.MoveY = 0.5f;
+            yield return Seconds(0.55f);
+            input.Current.Jump = true;
+            yield return null;
+            yield return null;
+            input.Current.Jump = false;
+            float start = Time.time;
+            while (!rig.Controller.Climb.IsClimbing && Time.time - start < 2f)
+            {
+                yield return null;
+            }
+
+            Assert.IsTrue(rig.Controller.Climb.IsClimbing, "the climb started");
+            Debug.Log("CLIMBSHOT entry " + rig.Controller.Climb.EntrySeconds);
+            int taken = 0;
+            float next = rig.Controller.Climb.EntrySeconds;
+            while (rig.Controller.Climb.IsClimbing || taken < 8)
+            {
+                float clip = rig.Controller.Climb.IsClimbing ? rig.Controller.Climb.ClipSeconds : float.MaxValue;
+                if (clip >= next)
+                {
+                    Vector3 at = rig.Controller.PhysicalPosition;
+                    Pitch(20f);
+                    yield return null;
+                    Shot(rig, "climb_" + taken + "_own");
+                    ShotFrom(at + new Vector3(3.5f, 1f, 0f), at + Vector3.up * 0.8f, "climb_" + taken + "_side");
+                    taken++;
+                    next = clip == float.MaxValue ? float.MaxValue : clip + 0.09f;
+                    if (clip == float.MaxValue)
+                    {
+                        yield return Seconds(0.25f);
+                    }
+                }
+
+                yield return null;
+            }
+        }
+
         private void Pitch(float down) => rig.Camera.transform.localEulerAngles = new Vector3(down, 0f, 0f);
 
 

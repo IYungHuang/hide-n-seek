@@ -397,7 +397,7 @@ namespace HideNSeek
             HandleLook(frame);
             Grip?.Tick(frame);
             // Held by an oni, or picking a prop up off the floor (the body squats and stands with it): the legs do not walk.
-            if ((Grab != null && Grab.IsBusy) || (Grip != null && Grip.IsLifting))
+            if ((Grab != null && Grab.IsBusy) || (Grip != null && Grip.IsLifting) || Climb.IsClimbing)
             {
                 HoldStill();
             }
@@ -448,6 +448,22 @@ namespace HideNSeek
             KeepBalance();
 
             float dt = Time.fixedDeltaTime;
+            if (Climb.IsClimbing)
+            {
+                Climb.Step(dt);
+                return;
+            }
+
+            if (onFloor)
+            {
+                lastFloorY = Rigid.position.y;
+            }
+            else if (legMode == LegMode.Free && !IsSliding && (Grip == null || Grip.Mode == GripMode.None) && (Grab == null || !Grab.IsBusy)
+                     && Climb.TryBegin(pressing, lastFloorY))
+            {
+                return;
+            }
+
             Vector3 push = Vector3.zero;
             if (legMode == LegMode.Slide)
             {
@@ -515,6 +531,14 @@ namespace HideNSeek
         private PropGrip grip;
 
         private PropGrip Grip => grip != null ? grip : (grip = GetComponent<PropGrip>());
+
+        private PlayerClimb climb;
+
+        /// <summary>Pulling up onto a block the jump does not clear.</summary>
+        public PlayerClimb Climb => climb != null ? climb : (climb = GetComponent<PlayerClimb>() ?? gameObject.AddComponent<PlayerClimb>());
+
+        /// <summary>Height of the floor the feet last stood on: how high an edge is, for the hands.</summary>
+        private float lastFloorY;
 
         private PlayerGrab grab;
 

@@ -92,6 +92,7 @@ namespace HideNSeek
             {
                 ThrowAim.Cancel();
                 Grip.Release();
+                Controller.Climb.Cancel();
                 if (Peek != null)
                 {
                     Peek.Tick(false);
@@ -176,6 +177,7 @@ namespace HideNSeek
             Status = status;
             ThrowAim.Cancel();
             Grip.Release();
+            Controller.Climb.Cancel();
             Grab?.Clear();
             if (Peek != null)
             {
@@ -343,6 +345,7 @@ namespace HideNSeek
             Status = PlayerStatus.Alive;
             ThrowAim.Cancel();
             Grip.Release();
+            Controller.Climb.Cancel();
             Controller.Frozen = false;
             Controller.SetBodyActive(true);
             Pressure.enabled = true;
