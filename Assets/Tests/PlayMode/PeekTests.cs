@@ -143,7 +143,9 @@ namespace HideNSeek.Tests
             oni.PatrolSpeed = 0f;
             oni.InvestigateSpeed = 0f;
             oni.ChaseSpeed = 0f;
-            oni.MoveTo(door.Midpoint + door.Normal * 2.5f);
+            // The oni's origin is its middle: at the door's own height (the floor) it would stand half under the floor.
+            Vector3 standing = Vector3.up * (oni.CurrentHeight * 0.5f);
+            oni.MoveTo(door.Midpoint + door.Normal * 2.5f + standing);
             oni.transform.rotation = Quaternion.LookRotation(-door.Normal, Vector3.up);
             Physics.SyncTransforms();
             oni.ScriptedPress = -door.Normal * 3f;
@@ -151,7 +153,7 @@ namespace HideNSeek.Tests
             Assert.Greater(Mathf.Abs(door.Angle), 30f, "pushed wider than the crack");
 
             oni.ScriptedPress = Vector3.zero;
-            oni.MoveTo(door.Midpoint + door.Normal * 6f);
+            oni.MoveTo(door.Midpoint + door.Normal * 6f + standing);
             Physics.SyncTransforms();
             yield return new WaitForSeconds(2f);
             Assert.AreEqual(door.HeldPeekAngle, Mathf.Abs(door.Angle), 1.5f, "back to the held crack");

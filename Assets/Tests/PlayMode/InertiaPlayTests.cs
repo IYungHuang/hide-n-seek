@@ -13,6 +13,7 @@ namespace HideNSeek.Tests
         private PlayerController player;
         private ScriptedPlayerInput input;
         private Vector3 c;
+        private OniController[] onis;
 
         [TearDown]
         public void TearDown()
@@ -28,9 +29,12 @@ namespace HideNSeek.Tests
             yield return null;
             yield return null;
 
-            foreach (OniController oni in Object.FindObjectsOfType<OniController>())
+            // Off the board, not only switched off: a switched-off oni still has a body, and one may start in the room these tests run in.
+            onis = Object.FindObjectsOfType<OniController>();
+            foreach (OniController oni in onis)
             {
                 oni.enabled = false;
+                oni.gameObject.SetActive(false);
             }
 
             game = GrayboxGame.Instance;
@@ -130,7 +134,7 @@ namespace HideNSeek.Tests
 
         private OniController WakeOneOni()
         {
-            OniController[] onis = Object.FindObjectsOfType<OniController>();
+            onis[0].gameObject.SetActive(true);
             return onis[0];
         }
 
@@ -141,7 +145,7 @@ namespace HideNSeek.Tests
             player.transform.rotation = Quaternion.LookRotation(Vector3.left, Vector3.up);
             yield return Frames(90); // let the landing noise from the teleport fade
             oni.ResetOni();
-            oni.transform.position = c - Vector3.right * 4.5f + Vector3.up;
+            oni.MoveTo(c - Vector3.right * 4.5f + Vector3.up);
             oni.transform.rotation = Quaternion.LookRotation(Vector3.right, Vector3.up);
             Physics.SyncTransforms();
             oni.Endurance.Reset();
@@ -244,7 +248,7 @@ namespace HideNSeek.Tests
             player.Teleport(c + new Vector3(3f, 0.1f, 3f));
             yield return Frames(90);
             oni.ResetOni();
-            oni.transform.position = c + Vector3.up;
+            oni.MoveTo(c + Vector3.up);
             oni.transform.rotation = Quaternion.LookRotation(Vector3.forward, Vector3.up);
             Physics.SyncTransforms();
             oni.enabled = true;

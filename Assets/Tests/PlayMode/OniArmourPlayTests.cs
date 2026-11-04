@@ -503,7 +503,8 @@ namespace HideNSeek.Tests
 
                     // The fastest any point of the leaf is going (angular speed x leaf length), for the next step.
                     Rigidbody leafBody = leaf.attachedRigidbody;
-                    leafSpeed[i] = leafBody.angularVelocity.magnitude * door.LeafLength;
+                    // The oni is awake (only its touch is held off), so the gap also closes at its own speed.
+                    leafSpeed[i] = leafBody.angularVelocity.magnitude * door.LeafLength + oni.PlanarVelocity.magnitude;
                     widest = Mathf.Max(widest, Mathf.Abs(Mathf.DeltaAngle(0f, leafBody.rotation.eulerAngles.y)));
                 }
             }

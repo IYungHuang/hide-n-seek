@@ -150,8 +150,14 @@ namespace HideNSeek.Tests
             yield return Arena();
             oni.gameObject.SetActive(false);
             Time.captureFramerate = 60;
-            // A slab on the door-leaf layer along the run, as close to the right side as the swinging fist goes: the body walks past it
-            // (its controller ignores that layer) but the fist reaches into it.
+            // Nothing to pick up on the way: a held item's pose wins over the sprint's, and the seed may leave one on the run.
+            foreach (PickupItem pickup in Object.FindObjectsOfType<PickupItem>())
+            {
+                Object.Destroy(pickup.gameObject);
+            }
+
+            // A slab on the door-leaf layer along the run, as close to the right side as the swinging fist goes: the body runs along it
+            // (leaves are solid to bodies, D-061, so the capsule keeps its radius off it) but the fist reaches into it.
             Room room = game.Map.Nearest(rig.transform.position);
             Vector3 along = Vector3.forward;
             Vector3 right = Vector3.Cross(Vector3.up, along);
