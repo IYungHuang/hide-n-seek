@@ -280,7 +280,8 @@ namespace HideNSeek.Tests
             Assert.IsFalse(rig.Grab.IsBusy);
             Assert.GreaterOrEqual(Time.time - down, 1.0f, "lying there for a moment first");
             Assert.AreEqual(PlayerStatus.Alive, rig.Status);
-            Assert.IsTrue(oni.IsStunned, "the oni is stunned instead of the player being invulnerable");
+            Assert.IsTrue(oni.IsWatching, "the oni is on its guard instead of the player being invulnerable");
+            Assert.IsFalse(oni.IsGrabbing);
             Assert.IsFalse(rig.Health.IsInvulnerable);
         }
 

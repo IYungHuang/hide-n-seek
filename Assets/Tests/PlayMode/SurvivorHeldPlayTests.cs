@@ -221,6 +221,68 @@ namespace HideNSeek.Tests
         }
 
         [UnityTest]
+        public IEnumerator AfterAKnockdownABreakerGoesOnItsGuardAroundTheBody()
+        {
+            yield return Grab(0);
+            Assert.IsTrue(rig.Grab.Begin(oni, 0f));
+            float begun = Time.time;
+            while (!rig.Grab.IsKnockedDown && Time.time - begun < 4f)
+            {
+                yield return null;
+            }
+
+            Assert.IsTrue(rig.Grab.IsKnockedDown);
+            yield return null;
+            Assert.IsTrue(oni.IsWatching, "on its guard");
+            Assert.IsFalse(oni.IsGrabbing, "it has let go");
+            Vector3 bodyAt = rig.Controller.PhysicalPosition;
+            float nearest = float.MaxValue;
+            float walked = 0f;
+            Vector3 last = oni.PhysicalPosition;
+            yield return new WaitForSeconds(0.4f);
+            while (oni.IsWatching)
+            {
+                yield return null;
+                if (!oni.IsWatching)
+                {
+                    break;
+                }
+
+                Vector3 gap = oni.PhysicalPosition - rig.Controller.PhysicalPosition;
+                gap.y = 0f;
+                nearest = Mathf.Min(nearest, gap.magnitude);
+                walked += Vector3.Distance(oni.PhysicalPosition, last);
+                last = oni.PhysicalPosition;
+                Assert.IsFalse(oni.IsStunned, "no stun on top");
+            }
+
+            Debug.Log($"WATCHBREAKER walked {walked:F2} m, nearest {nearest:F2} m, body pushed {Vector3.Distance(rig.Controller.PhysicalPosition, bodyAt):F2} m");
+            Assert.Greater(walked, 0.5f, "it walks");
+            Assert.IsFalse(rig.Grab.IsBusy, "the body is up by the end of it");
+        }
+
+        [UnityTest]
+        public IEnumerator AnOniRunningFlatOutSeesANarrowerConeThanWalking()
+        {
+            yield return Grab(0);
+            oni.enabled = true;
+            Assert.AreEqual(oni.Tuning.VisionHalfAngleDegrees, oni.VisionHalfAngle, 1e-3f, "at a stand, the full width");
+            oni.ScriptedPress = Vector3.right * oni.ChaseSpeed;
+            float widest = oni.VisionHalfAngle;
+            float narrowest = widest;
+            float until = Time.time + 1.5f;
+            while (Time.time < until)
+            {
+                yield return null;
+                narrowest = Mathf.Min(narrowest, oni.VisionHalfAngle);
+            }
+
+            oni.ScriptedPress = null;
+            Assert.Less(narrowest, widest * 0.9f, "narrower at speed");
+            Assert.GreaterOrEqual(narrowest, oni.Tuning.VisionHalfAngleDegrees * VisionRules.AtFullSpeed - 1e-3f, "by a fifth at most");
+        }
+
+        [UnityTest]
         public IEnumerator LetGoTheBodyWalksAgain()
         {
             yield return Grab(0);

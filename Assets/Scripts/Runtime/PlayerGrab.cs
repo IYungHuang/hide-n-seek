@@ -808,6 +808,8 @@ namespace HideNSeek
             IsKnockedDown = true;
             getUpAt = Time.time + GetUpSeconds;
             player.Controller.PostureState.Set(Posture.Slide);
+            // It lets go and walks around the body on its guard until the body has been up as long as the old stun lasted.
+            GrabbedBy.WatchFor(player, GetUpSeconds + GetUpStunSeconds);
         }
 
         /// <summary>
@@ -846,7 +848,6 @@ namespace HideNSeek
 
         private void GetUp()
         {
-            OniController oni = GrabbedBy;
             bool wobble = wobbleAfterGetUp;
             wobbleAfterGetUp = false;
             Clear();
@@ -857,11 +858,6 @@ namespace HideNSeek
                 // Up from a throw: the legs are unsteady for a while.
                 Rig.Controller.Stagger(FlungWobbleSeconds, FlungWobbleSpeed);
                 unsteadyUntil = Time.time + FlungWobbleSeconds;
-            }
-
-            if (oni != null)
-            {
-                oni.ApplyStun(GetUpStunSeconds);
             }
         }
 

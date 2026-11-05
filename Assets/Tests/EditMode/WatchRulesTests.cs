@@ -26,6 +26,12 @@ namespace HideNSeek.Tests
         }
 
         [Test]
+        public void MuchTooNearItGoesStraightAway()
+        {
+            Assert.AreEqual(-1f, Along(WatchRules.Heading(0.5f, 0f, 1), 1f, 0f), 1e-3f);
+        }
+
+        [Test]
         public void TheWayIsAUnitVector()
         {
             Planar heading = WatchRules.Heading(1.3f, -2.2f, -1);

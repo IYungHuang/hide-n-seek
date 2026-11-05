@@ -206,12 +206,13 @@ namespace HideNSeek
             }
         }
 
-        /// <summary>On its guard: it has thrown this body and walks slowly around it, eyes on it, until it may touch it again.</summary>
+        /// <summary>On its guard: it has thrown this body or knocked it down and walks slowly around it, eyes on it, until it may touch it again.</summary>
         public void WatchFor(PlayerRig target, float seconds)
         {
             HoldOff(seconds);
             watchTarget = target;
             watchUntil = Time.time + seconds;
+            Holding = null;
             Vector3 to = target.Controller.PhysicalPosition - PhysicalPosition;
             watchSide = Vector3.Cross(transform.forward, to).y >= 0f ? 1 : -1;
             nextWatchTurnAt = 0f;
@@ -243,7 +244,9 @@ namespace HideNSeek
             }
 
             pressing = heading * WatchRules.Speed;
-            transform.rotation = Quaternion.Slerp(transform.rotation, Quaternion.LookRotation(heading), TurnSharpness * Time.deltaTime);
+            // Getting out from too near it backs away, facing the body; round the circle it faces the way it walks, its head on the body.
+            Vector3 face = Vector3.Dot(heading, to) < -0.3f * to.magnitude && to.sqrMagnitude > 1e-4f ? to : heading;
+            transform.rotation = Quaternion.Slerp(transform.rotation, Quaternion.LookRotation(face), TurnSharpness * Time.deltaTime);
         }
 
         private bool SomethingFixedAhead(Vector3 heading)
@@ -286,6 +289,9 @@ namespace HideNSeek
         public float CurrentEffort => Endurance.Effort;
 
         /// <summary>Chase speed right now: a spent oni only manages a patrol walk.</summary>
+        /// <summary>The half angle of its cone now: narrower the faster it runs (<see cref="VisionRules"/>).</summary>
+        public float VisionHalfAngle => VisionRules.HalfAngle(Tuning.VisionHalfAngleDegrees, PlanarVelocity.magnitude, PatrolSpeed, ChaseSpeed);
+
         public float CurrentChaseSpeed => Effort.TopSpeed(PatrolSpeed, ChaseSpeed, CurrentEffort);
 
         public void ApplyStun(float duration)
@@ -1236,7 +1242,7 @@ namespace HideNSeek
 
             if (!VisionCone.Contains(
                     eye.x, eye.z, facing.x, facing.z, head.x, head.z,
-                    Tuning.VisionHalfAngleDegrees, Tuning.VisionRange))
+                    VisionHalfAngle, Tuning.VisionRange))
             {
                 return false;
             }
@@ -1642,7 +1648,7 @@ namespace HideNSeek
             Vector3 facing = SightDirection;
             if (!VisionCone.Contains(
                     eye.x, eye.z, facing.x, facing.z, at.x, at.z,
-                    Tuning.VisionHalfAngleDegrees, Tuning.VisionRange))
+                    VisionHalfAngle, Tuning.VisionRange))
             {
                 return false;
             }
