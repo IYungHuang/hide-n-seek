@@ -282,7 +282,7 @@ namespace HideNSeek.Tests
             string tag = (facingTheWay ? "forward" : "back") + (oniBehind ? "_behind" : "_front");
             float started = Time.time;
             int taken = 0;
-            float[] moments = { 0.06f, 0.16f, 0.3f, 0.6f, 1.6f };
+            float[] moments = { 0.06f, 0.16f, 0.3f, 0.6f, 1.15f, 1.35f, 1.55f, 1.75f, 1.95f, 2.15f, 2.35f };
             Animator body = rig.GetComponentInChildren<PlayerBodyView>().GetComponent<Animator>();
             LateProbe probe = new GameObject("LateProbe").AddComponent<LateProbe>();
             probe.Act = () =>
