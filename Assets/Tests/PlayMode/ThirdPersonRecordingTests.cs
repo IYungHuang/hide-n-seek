@@ -212,16 +212,13 @@ namespace HideNSeek.Tests
                 yield return Frame();
             }
 
-            // One grab a scene: the oni leaves the body be from here, or it takes hold again as soon as it may.
-            if (rig.IsActive)
-            {
-                chaser.enabled = false;
-            }
-
+            // The oni runs on as it would in the game, until the body is up; a switched-off oni glides on with its arms stuck where they were.
             while (rig.IsActive && rig.Grab.IsBusy && Time.time - begun < 9f)
             {
                 yield return Frame();
             }
+
+            log.AppendLine($"   body up at {frame / (float)Fps:F1} s, oni state {chaser.LastIntent.State}, in the room {map.Nearest(chaser.PhysicalPosition) == room}");
 
             input.Current = default;
             log.AppendLine($"   over after {Time.time - begun:F1} s, health {rig.Health.CurrentHealth}, in play {rig.IsActive}");
@@ -231,7 +228,9 @@ namespace HideNSeek.Tests
                 yield break;
             }
 
-            yield return Hold(1.5f);
+            // The oni touches nobody for a second after the body is up: long enough to see what it does with itself.
+            yield return Hold(0.9f);
+            chaser.enabled = false;
             chaser.gameObject.SetActive(false);
         }
 
