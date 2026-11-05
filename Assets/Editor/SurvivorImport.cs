@@ -19,11 +19,11 @@ namespace HideNSeek.EditorTools
         public const string MaterialP1Path = MaterialFolder + "/Mat_Survivor_P1.mat";
         public const string MaterialP2Path = MaterialFolder + "/Mat_Survivor_P2.mat";
 
-        public static readonly string[] LoopClips = { "Idle", "Walking", "Running", "FastRun", "CrouchedWalking", "CrouchIdle", "InjuredStumbleIdle", "InjuredWalk", "InjuredIdle", "PullHeavy", "PushHeavy" };
-        public static readonly string[] OneShotClips = { "RunningSlide", "StumbleBackwards", "Dying", "GettingUp", "GettingUp2", HideNSeek.Core.LiftRules.Clip, HideNSeek.Core.ClimbRules.Clip };
+        public static readonly string[] LoopClips = { "Idle", "Walking", "Running", "FastRun", "CrouchedWalking", "CrouchIdle", "InjuredStumbleIdle", "InjuredWalk", "InjuredIdle", "PullHeavy", "PushHeavy", "HeldStruggle", "DraggedForward", "DraggedBack" };
+        public static readonly string[] OneShotClips = { "RunningSlide", "StumbleBackwards", "Dying", "GettingUp", "GettingUp2", HideNSeek.Core.LiftRules.Clip, HideNSeek.Core.ClimbRules.Clip, "HeldYank", "HeldCollapse", "DragStumbleForward", "DragStumbleBack" };
 
         /// <summary>One-shot clips played in place (their travel left to the physics).</summary>
-        public static readonly string[] InPlaceOneShots = { HideNSeek.Core.FlingRules.FallClip, HideNSeek.Core.FlingRules.RiseClip, HideNSeek.Core.LiftRules.Clip, HideNSeek.Core.ClimbRules.Clip };
+        public static readonly string[] InPlaceOneShots = { HideNSeek.Core.FlingRules.FallClip, HideNSeek.Core.FlingRules.RiseClip, HideNSeek.Core.LiftRules.Clip, HideNSeek.Core.ClimbRules.Clip, "HeldYank", "HeldCollapse", "DragStumbleForward", "DragStumbleBack" };
 
         /// <summary>Walking speeds (m/s) the locomotion blend tree puts each clip at; the crouch tree uses 0 and the first.</summary>
         public static readonly float[] LocomotionSpeeds = { 0f, 1.4f, 3.5f, 6f };
@@ -402,6 +402,10 @@ namespace HideNSeek.EditorTools
             controller.AddParameter("Pushing", AnimatorControllerParameterType.Bool);
             controller.AddParameter("PushRate", AnimatorControllerParameterType.Float);
             controller.AddParameter("PickUp", AnimatorControllerParameterType.Trigger);
+            controller.AddParameter("Grabbed", AnimatorControllerParameterType.Trigger);
+            controller.AddParameter("DraggedForward", AnimatorControllerParameterType.Bool);
+            controller.AddParameter("DraggedBack", AnimatorControllerParameterType.Bool);
+            controller.AddParameter("DraggedRate", AnimatorControllerParameterType.Float);
 
             AnimatorStateMachine machine = controller.layers[0].stateMachine;
 
@@ -563,6 +567,8 @@ namespace HideNSeek.EditorTools
             climbDone.exitTime = 0.97f;
             climbDone.duration = 0.15f;
 
+            BuildHeldStates(machine, locomotion);
+
             while (controller.layers.Length > 1)
             {
                 controller.RemoveLayer(controller.layers.Length - 1);
@@ -572,6 +578,99 @@ namespace HideNSeek.EditorTools
             layers[0].iKPass = true;
             controller.layers = layers;
             EditorUtility.SetDirty(controller);
+        }
+
+        /// <summary>
+        /// Taken by an oni (tools/blender/survivor_held_clips.py): the yank, the struggle while held, and while a drag moves the pair the
+        /// first stumble and then the dragged loop, toward or away from where the body faces. A throw or knockdown leaves through their
+        /// own any-state transitions; a failed grab cross-fades to the collapse from PlayerBodyView.
+        /// </summary>
+        private static void BuildHeldStates(AnimatorStateMachine machine, AnimatorState locomotion)
+        {
+            AnimatorState yank = machine.AddState("HeldYank");
+            yank.motion = LoadClip("HeldYank");
+            AnimatorState struggle = machine.AddState("HeldStruggle");
+            struggle.motion = LoadClip("HeldStruggle");
+            AnimatorState collapse = machine.AddState("HeldCollapse");
+            collapse.motion = LoadClip("HeldCollapse");
+            collapse.speed = 1.5f;
+
+            AnimatorStateTransition intoYank = machine.AddAnyStateTransition(yank);
+            intoYank.hasExitTime = false;
+            intoYank.duration = 0.06f;
+            intoYank.canTransitionToSelf = false;
+            intoYank.AddCondition(AnimatorConditionMode.If, 0, "Grabbed");
+            AnimatorStateTransition yankDone = yank.AddTransition(struggle);
+            yankDone.hasExitTime = true;
+            yankDone.exitTime = 0.9f;
+            yankDone.duration = 0.2f;
+
+            var held = new[] { yank, struggle };
+            foreach (AnimatorState from in held)
+            {
+                Leave(from, locomotion, "Held", 0.25f);
+            }
+
+            AddDrag(machine, held, struggle, locomotion, "DragStumbleForward", "DraggedForward");
+            AddDrag(machine, held, struggle, locomotion, "DragStumbleBack", "DraggedBack");
+            // Pulled the other way in mid drag: straight into the other loop.
+            AnimatorState forward = FindState(machine, "DraggedForward");
+            AnimatorState back = FindState(machine, "DraggedBack");
+            Switch(forward, back, "DraggedBack");
+            Switch(back, forward, "DraggedForward");
+        }
+
+        private static void AddDrag(AnimatorStateMachine machine, AnimatorState[] held, AnimatorState struggle, AnimatorState locomotion, string stumbleClip, string loopClip)
+        {
+            AnimatorState stumble = machine.AddState(stumbleClip);
+            stumble.motion = LoadClip(stumbleClip);
+            AnimatorState loop = machine.AddState(loopClip);
+            loop.motion = LoadClip(loopClip);
+            loop.speedParameterActive = true;
+            loop.speedParameter = "DraggedRate";
+            foreach (AnimatorState from in held)
+            {
+                Switch(from, stumble, loopClip);
+            }
+
+            AnimatorStateTransition stumbleDone = stumble.AddTransition(loop);
+            stumbleDone.hasExitTime = true;
+            stumbleDone.exitTime = 0.9f;
+            stumbleDone.duration = 0.2f;
+            foreach (AnimatorState from in new[] { stumble, loop })
+            {
+                Leave(from, locomotion, "Held", 0.25f);
+                Leave(from, struggle, loopClip, 0.25f);
+            }
+        }
+
+        private static void Switch(AnimatorState from, AnimatorState to, string parameter)
+        {
+            AnimatorStateTransition transition = from.AddTransition(to);
+            transition.hasExitTime = false;
+            transition.duration = 0.15f;
+            transition.AddCondition(AnimatorConditionMode.If, 0, parameter);
+        }
+
+        private static void Leave(AnimatorState from, AnimatorState to, string parameter, float seconds)
+        {
+            AnimatorStateTransition transition = from.AddTransition(to);
+            transition.hasExitTime = false;
+            transition.duration = seconds;
+            transition.AddCondition(AnimatorConditionMode.IfNot, 0, parameter);
+        }
+
+        private static AnimatorState FindState(AnimatorStateMachine machine, string name)
+        {
+            foreach (ChildAnimatorState child in machine.states)
+            {
+                if (child.state.name == name)
+                {
+                    return child.state;
+                }
+            }
+
+            return null;
         }
     }
 }

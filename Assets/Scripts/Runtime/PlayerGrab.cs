@@ -186,6 +186,43 @@ namespace HideNSeek
         /// <summary>World direction from the player toward the oni; zero when free.</summary>
         public Vector3 PullDirection { get; private set; }
 
+        /// <summary>The oni was behind the body when it took hold (decided once, so turning the head mid struggle changes nothing): looks only.</summary>
+        public bool FromBehind { get; private set; }
+
+        /// <summary>The grip starts with the bodies up to a metre apart: the hand lands as they come to the hold distance (this much over it).</summary>
+        public const float HandOnMargin = 0.04f;
+
+        /// <summary>A body that cannot close (a wall, a block) feels the hand by now all the same.</summary>
+        public const float HandOnLatestSeconds = 0.5f;
+
+        /// <summary>However close the bodies, the oni's arms take this long to come up (its grab pose's fade).</summary>
+        public const float HandOnEarliestSeconds = 0.15f;
+
+        private bool handOn;
+        private float handOnLatest;
+
+        /// <summary>The oni's hand has reached the body: what the body shows of being held starts here, not at the rule's first frame. Looks only.</summary>
+        public bool HandOn
+        {
+            get
+            {
+                if (!IsHolding)
+                {
+                    return false;
+                }
+
+                if (!handOn)
+                {
+                    Vector3 gap = GrabbedBy.PhysicalPosition - Rig.Controller.PhysicalPosition;
+                    gap.y = 0f;
+                    bool armsOut = Time.time >= handOnLatest - HandOnLatestSeconds + HandOnEarliestSeconds;
+                    handOn = Time.time >= handOnLatest || (armsOut && gap.magnitude <= holdOffset.magnitude + HandOnMargin);
+                }
+
+                return handOn;
+            }
+        }
+
         /// <summary>This frame the oni's back is against a wall, door, prop or spike floor, so its grip is halved.</summary>
         public bool OniBraced { get; private set; }
 
@@ -273,6 +310,9 @@ namespace HideNSeek
             wobbleAfterGetUp = false;
             IsKnockedDown = false;
             PullDirection = FlatToward(oni);
+            FromBehind = Vector3.Dot(transform.forward, PullDirection) < 0f;
+            handOn = false;
+            handOnLatest = Time.time + HandOnLatestSeconds;
             // Where the oni's hand holds the player: HoldDistance away from the oni, the way the player stands now. The hand
             // keeps that place whichever way the oni turns.
             holdOffset = -PullDirection * HoldDistanceTo(oni, -PullDirection);
@@ -737,6 +777,7 @@ namespace HideNSeek
             if (outcome != KnockdownOutcome.GetUp)
             {
                 string reason = KnockdownRules.Describe(outcome);
+                player.KeepBodyWhenOut = true;
                 Clear();
                 if (GrayboxGame.Instance != null)
                 {

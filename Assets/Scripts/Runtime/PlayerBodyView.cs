@@ -173,6 +173,8 @@ namespace HideNSeek
 
         private CharacterPose pose;
         private bool knockedDownBefore;
+        private bool heldBefore;
+        private bool draggedForward = true;
         private float back = BackOffset;
         private MaterialPropertyBlock clipBlock;
         private Vector3 headFromRoot;
@@ -530,7 +532,15 @@ namespace HideNSeek
             animator.SetBool("Sliding", controller != null && controller.IsSliding);
 
             PlayerGrab grab = rig != null ? rig.Grab : null;
-            animator.SetBool("Held", grab != null && grab.IsHolding);
+            bool held = grab != null && grab.HandOn;
+            animator.SetBool("Held", held);
+            if (held && !heldBefore)
+            {
+                animator.SetTrigger("Grabbed");
+            }
+
+            heldBefore = held;
+            UpdateDragged(grab, held);
             bool down = grab != null && grab.IsKnockedDown;
             bool thrown = grab != null && grab.IsThrownDown;
             if (down && !knockedDownBefore)
@@ -567,6 +577,56 @@ namespace HideNSeek
             pushing &= -back <= PushMaxSpeed;
             animator.SetBool("Pushing", pushing);
             animator.SetFloat("PushRate", pushing ? PushRate(-back) : 1f);
+        }
+
+        /// <summary>The dragged loop's own speed (m/s): the walk it is made from (1.704) at its 0.7 stride (survivor_held_clips.py).</summary>
+        public const float DraggedClipSpeed = 1.19f;
+
+        /// <summary>The fastest the dragged loop plays: past this the steps blur, and the feet skid under the body instead, as dragged feet do.</summary>
+        public const float DraggedMaxRate = 1.35f;
+
+        /// <summary>Below this speed a drag is not moving the body (nowhere to go, or a wall in the way): it struggles on the spot.</summary>
+        public const float DraggedMinSpeed = 0.3f;
+
+        // Which way the pair goes against where the body faces picks the clip; across it the last way stays, so a body taken sideways does not flicker.
+        private void UpdateDragged(PlayerGrab grab, bool held)
+        {
+            float speed = controller != null ? controller.PlanarVelocity.magnitude : 0f;
+            bool moving = held && grab.Struggle.IsDragging && speed >= DraggedMinSpeed;
+            if (moving)
+            {
+                float along = Vector3.Dot(controller.PlanarVelocity, rig.transform.forward) / speed;
+                if (Mathf.Abs(along) > 0.3f)
+                {
+                    draggedForward = along > 0f;
+                }
+            }
+
+            animator.SetBool("DraggedForward", moving && draggedForward);
+            animator.SetBool("DraggedBack", moving && !draggedForward);
+            animator.SetFloat("DraggedRate", Mathf.Min(DraggedMaxRate, speed / DraggedClipSpeed));
+        }
+
+        /// <summary>
+        /// The grab has ended the run: the body stays and sinks to its knees and down (<see cref="PlayerRig"/> keeps it shown), until the
+        /// round is reset (<see cref="ClearCollapse"/>).
+        /// </summary>
+        public void PlayCollapse()
+        {
+            if (animator != null && animator.runtimeAnimatorController != null)
+            {
+                animator.CrossFadeInFixedTime("HeldCollapse", 0.15f, 0);
+            }
+        }
+
+        public void ClearCollapse()
+        {
+            if (animator != null && animator.runtimeAnimatorController != null)
+            {
+                animator.Play("Locomotion", 0, 0f);
+            }
+
+            heldBefore = false;
         }
 
         /// <summary>
@@ -619,7 +679,8 @@ namespace HideNSeek
             // down to the head instead, FollowHeadWhileDown).
             // Carrying or leaning the hands are on the prop, not in the view: the body stays on its capsule (hung from the lens it moved
             // back as the player looked down, and a hand fell 4 cm inside the crate it could no longer reach the side of).
-            bool onProp = Picking || Pose == ArmPose.Carry || Pose == ArmPose.Lean;
+            // Held the clip bends the knees well below the eye: the feet stay on the floor and the eyes come down (FollowHeadWhileDown).
+            bool onProp = Picking || Pose == ArmPose.Carry || Pose == ArmPose.Lean || Held;
             desired = Vector3.Lerp(desired, posed, onProp ? 0f : PoseWeight);
 
             // Where the animation holds the head against the body root, in the body's own frame.
@@ -691,10 +752,14 @@ namespace HideNSeek
             {
                 SolveDragHands();
             }
-            else if (Mode == HandMode.Climb)
+            else if (Mode == HandMode.Climb || Held)
             {
                 // The body and the eyes have only just gone to their places on the capsule: the hands go where the view has them from there.
                 SolveHands();
+                if (Held)
+                {
+                    PullHandsBack(dt);
+                }
             }
 
             SwitchArmsLayer();
@@ -739,7 +804,8 @@ namespace HideNSeek
             PlayerGrab grab = rig.Grab;
             if (grab != null && grab.IsHolding && grab.Struggle != null)
             {
-                return HandMode.Push;
+                // Nothing shows until the hand lands. Taken from behind there is nothing ahead to push: the arms are the clip's, the hands up at the throat.
+                return grab.FromBehind || !grab.HandOn ? HandMode.None : HandMode.Push;
             }
 
             ThrowAim aim = rig.ThrowAim;
@@ -896,8 +962,8 @@ namespace HideNSeek
 
             Mode = ReadMode();
             float planarSpeed = controller != null ? controller.PlanarVelocity.magnitude : 0f;
-            // Pushing (grabbed or leaning) the trunk keeps the pose's own angle, walking or not.
-            float leanWanted = Picking ? 1f : Mode == HandMode.Push || Mode == HandMode.Lean ? 0f : Mathf.Clamp01(planarSpeed / FullLeanSpeed);
+            // Leaning the trunk keeps the pose's own angle, walking or not; held it is the clip's, leaning back from the hand.
+            float leanWanted = Picking || Held ? 1f : Mode == HandMode.Lean ? 0f : Mathf.Clamp01(planarSpeed / FullLeanSpeed);
             leanBlend = Mathf.MoveTowards(leanBlend, leanWanted, dt / LeanBlendSeconds);
             Grip = WantedGrip();
             ArmPose wanted = PoseFor(Mode, Grip, !aim.IsAiming);
@@ -1720,29 +1786,52 @@ namespace HideNSeek
 
         private bool Dragging => rig != null && rig.Grip != null && rig.Grip.Mode == GripMode.Drag;
 
+        /// <summary>How fast the eyes catch up with the head of a held body (1/s).</summary>
+        public const float HeldEyeRate = 8f;
+
+        private Vector3 heldEyeOffset;
+        private bool heldEyeWasSet;
+
+        private bool Held => rig != null && rig.IsActive && rig.Grab != null && rig.Grab.HandOn;
+
         private void FollowHeadWhileDown(Transform cam, Transform floor, float dt)
         {
             bool wanted = rig != null && rig.Grab != null && rig.Grab.IsThrownDown;
+            heldEyeWasSet &= Held;
             HeadCameraWeight = Mathf.MoveTowards(HeadCameraWeight, wanted ? 1f : 0f, dt / HeadCameraFadeSeconds);
             // Picking something up or dragging it the eyes go down with the head (where they look stays the player's).
-            PickCameraWeight = Mathf.MoveTowards(PickCameraWeight, Picking || Dragging ? 1f : 0f, dt / HeadCameraFadeSeconds);
-            if (Climbing && head != null)
+            PickCameraWeight = Mathf.MoveTowards(PickCameraWeight, Picking || Dragging || Held ? 1f : 0f, dt / HeadCameraFadeSeconds);
+            if ((Climbing || Held) && head != null)
             {
                 // The clip's hips over the capsule's axis, its lower foot on the capsule's feet.
                 Transform leftFoot = animator.GetBoneTransform(HumanBodyBones.LeftFoot);
                 Transform rightFoot = animator.GetBoneTransform(HumanBodyBones.RightFoot);
                 Transform hips = animator.GetBoneTransform(HumanBodyBones.Hips);
+                // Held from in front the trunk leans back out of the hands: the chest is what stays over the axis, in the oni's reach, and the legs brace away.
+                Transform chest = animator.GetBoneTransform(HumanBodyBones.Chest);
+                Transform over = Held && !rig.Grab.FromBehind && chest != null ? chest : hips;
                 Vector3 onCapsule = transform.position + new Vector3(
-                    floor.position.x - hips.position.x,
-                    floor.position.y + ClimbAnkleHeight - Mathf.Min(leftFoot.position.y, rightFoot.position.y),
-                    floor.position.z - hips.position.z);
+                    floor.position.x - over.position.x,
+                    // Held the height stays where the placement above put it: the feet already on the floor, the eyes following the head from there.
+                    Held ? 0f : floor.position.y + ClimbAnkleHeight - Mathf.Min(leftFoot.position.y, rightFoot.position.y),
+                    floor.position.z - over.position.z);
                 transform.position = Vector3.Lerp(transform.position, onCapsule, PickCameraWeight);
             }
 
             if (PickCameraWeight > 0f && head != null && HeadCameraWeight <= 0f)
             {
                 Vector3 eyes;
-                if (Picking)
+                if (Held)
+                {
+                    // Held the eyes go with the head as the trunk leans back and the knees give (level with its place behind the lens, so the
+                    // hands keep theirs), at a little lag: the struggle swings the head faster than a view can bear.
+                    Vector3 ahead = Vector3.ProjectOnPlane(cam.forward, Vector3.up).normalized;
+                    Vector3 toHead = head.position + Vector3.up * HeadBelowEye + ahead * PoseBackOffset - cam.position;
+                    heldEyeOffset = heldEyeWasSet ? Vector3.Lerp(heldEyeOffset, toHead, 1f - Mathf.Exp(-HeldEyeRate * dt)) : toHead;
+                    heldEyeWasSet = true;
+                    eyes = cam.position + heldEyeOffset;
+                }
+                else if (Picking)
                 {
                     Vector3 headUp = head.rotation * headUpLocal;
                     Vector3 headAhead = head.rotation * headForwardLocal;

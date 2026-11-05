@@ -960,18 +960,69 @@ namespace HideNSeek.Tests
             Assert.IsTrue(rig.Grab.IsHolding);
             Assert.AreEqual(PlayerBodyView.ArmPose.Push, rig.BodyView.Pose);
             Assert.AreEqual(1f, rig.BodyView.BothPoseWeight, 1e-3f, "both arms are posed");
-            Transform chest = rig.BodyView.Bone(HumanBodyBones.Chest);
-            foreach (HumanBodyBones hand in new[] { HumanBodyBones.RightHand, HumanBodyBones.LeftHand })
+            // Held the eyes follow the head during the frame: read the hands against the camera where the frame leaves them.
+            HumanBodyBones[] hands = { HumanBodyBones.RightHand, HumanBodyBones.LeftHand };
+            float[] forward = new float[2];
+            Vector3[] view = new Vector3[2];
+            yield return AtFrameEnd(() =>
             {
-                float forward = Vector3.Dot(rig.BodyView.Bone(hand).position - chest.position, rig.transform.forward);
-                Assert.Greater(forward, 0.3f, hand + " is thrust out in front of the chest");
-                HumanBodyBones knuckle = hand == HumanBodyBones.RightHand ? HumanBodyBones.RightMiddleProximal : HumanBodyBones.LeftMiddleProximal;
-                Vector3 view = rig.Viewmodel.HandsCamera.WorldToViewportPoint(rig.BodyView.Bone(knuckle).position);
-                Assert.IsTrue(view.z > 0.25f && view.x > 0f && view.x < 1f && view.y > 0f && view.y < 1f, hand + " is in view");
-                Assert.Greater(view.z, 0.22f, hand + " is not right at the lens (the arm is nearly straight; the knuckle is a reach away)");
+                Transform chest = rig.BodyView.Bone(HumanBodyBones.Chest);
+                for (int i = 0; i < 2; i++)
+                {
+                    forward[i] = Vector3.Dot(rig.BodyView.Bone(hands[i]).position - chest.position, rig.transform.forward);
+                    HumanBodyBones knuckle = i == 0 ? HumanBodyBones.RightMiddleProximal : HumanBodyBones.LeftMiddleProximal;
+                    Camera camera = rig.Viewmodel.HandsCamera;
+                    camera.transform.SetPositionAndRotation(rig.Camera.transform.position, rig.Camera.transform.rotation);
+                    view[i] = camera.WorldToViewportPoint(rig.BodyView.Bone(knuckle).position);
+                }
+            });
+            for (int i = 0; i < 2; i++)
+            {
+                Assert.Greater(forward[i], 0.3f, hands[i] + " is thrust out in front of the chest");
+                Assert.IsTrue(view[i].z > 0.25f && view[i].x > 0f && view[i].x < 1f && view[i].y > 0f && view[i].y < 1f, hands[i] + " is in view");
+                Assert.Greater(view[i].z, 0.22f, hands[i] + " is not right at the lens (the arm is nearly straight; the knuckle is a reach away)");
             }
 
             Assert.Greater(GrabPushRules.Reach(0.8f, 1f), GrabPushRules.Reach(0.1f, 1f), "and farther as the escape advances");
+        }
+
+        /// <summary>Runs after every LateUpdate of a frame, where the camera and the bones really are (a coroutine sees the controller's camera).</summary>
+        [DefaultExecutionOrder(11000)]
+        private sealed class FrameEndProbe : MonoBehaviour
+        {
+            public System.Action Act;
+
+            private void LateUpdate()
+            {
+                Act?.Invoke();
+                Act = null;
+            }
+        }
+
+        private IEnumerator AverageHandDepth(System.Action<float> result)
+        {
+            float sum = 0f;
+            int samples = 0;
+            float until = Time.time + 0.5f;
+            while (Time.time < until)
+            {
+                yield return AtFrameEnd(() =>
+                {
+                    sum += RightHandInCamera().z;
+                    samples++;
+                });
+            }
+
+            result(sum / Mathf.Max(1, samples));
+        }
+
+        private static IEnumerator AtFrameEnd(System.Action read)
+        {
+            GameObject holder = new GameObject("FrameEndProbe");
+            FrameEndProbe probe = holder.AddComponent<FrameEndProbe>();
+            probe.Act = read;
+            yield return new WaitUntil(() => probe.Act == null);
+            Object.Destroy(holder);
         }
 
         // ---- plan 3: the push gives, the aim winds up, the torso moves ----
@@ -1005,13 +1056,16 @@ namespace HideNSeek.Tests
             yield return Seconds(0.8f);
             Assert.AreEqual(PlayerBodyView.ArmPose.Push, rig.BodyView.Pose);
             Assert.AreEqual(1f, rig.BodyView.PushPulled, 1e-3f, "not gaining: pulled in");
-            float pulled = RightHandInCamera().z;
+            // The held body now sways with its clip, so one frame says little: the wrist's depth averaged over a stretch of the struggle.
+            float pulled = 0f;
+            yield return AverageHandDepth(value => pulled = value);
             SetStruggle(0.5f, 1f);
             yield return Seconds(0.8f);
             SetStruggle(1f, 1f);
             yield return Seconds(0.8f);
             Assert.AreEqual(0f, rig.BodyView.PushPulled, 1e-3f, "gaining: not pulled");
-            float reaching = RightHandInCamera().z;
+            float reaching = 0f;
+            yield return AverageHandDepth(value => reaching = value);
             Debug.Log("PUSHLOG pulled " + pulled + " reaching " + reaching);
             Assert.GreaterOrEqual(reaching - pulled, 0.08f, "the wrist is farther ahead of the lens (camera depth) when the arms go out");
         }

@@ -245,6 +245,69 @@ namespace HideNSeek.Tests
             ShotFrom(mid + new Vector3(3.5f, 1.6f, 3.5f), mid + Vector3.up * 0.3f, "floorgrab_" + oni.Archetype + "_q");
         }
 
+        /// <summary>The survivor held and dragged, from the side and through its own eyes, at moments of the grab.</summary>
+        [UnityTest, Explicit]
+        public IEnumerator HeldBodyShots([Values(false, true)] bool facingTheWay, [Values(false, true)] bool oniBehind)
+        {
+            GrayboxBootstrap.ArchetypesEnabled = true;
+            yield return Load(1);
+            GrayboxBootstrap.ArchetypesEnabled = false;
+            GrayboxGame game = GrayboxGame.Instance;
+            game.Run.MarkGrabbed();
+            rig.Pressure.SetSafeSeconds(100000f);
+            OniController oni = game.Onis[1];
+            foreach (OniController each in game.Onis)
+            {
+                each.gameObject.SetActive(each == oni);
+            }
+
+            oni.enabled = true;
+            Room room = game.Map.Nearest(rig.Controller.PhysicalPosition);
+            rig.Controller.MoveTo(room.Center);
+            oni.MoveTo(room.Center + new Vector3(1.2f, oni.Body.Height * 0.5f + 0.05f, 0f));
+            Physics.SyncTransforms();
+            yield return Seconds(0.1f);
+            Room target = room.Neighbors[0];
+            Vector3 way = target.Center - room.Center;
+            way.y = 0f;
+            // The drag's way against the facing, with the oni in front of or behind the body: the oni is moved to the side it should be on.
+            Vector3 facing = (facingTheWay ? way : -way).normalized;
+            rig.Controller.FaceToward(facing);
+            oni.MoveTo(room.Center + facing * (oniBehind ? -0.95f : 0.95f) + Vector3.up * (oni.Body.Height * 0.5f + 0.05f));
+            Physics.SyncTransforms();
+            yield return new WaitForFixedUpdate();
+            yield return new WaitForFixedUpdate();
+            oni.LastIntent = new OniIntent { State = OniState.Patrol, NextRoom = RoomMap.ToId(target) };
+            Assert.IsTrue(rig.Grab.Begin(oni, 0f));
+            string tag = (facingTheWay ? "forward" : "back") + (oniBehind ? "_behind" : "_front");
+            float started = Time.time;
+            int taken = 0;
+            float[] moments = { 0.06f, 0.16f, 0.3f, 0.6f, 1.6f };
+            Animator body = rig.GetComponentInChildren<PlayerBodyView>().GetComponent<Animator>();
+            LateProbe probe = new GameObject("LateProbe").AddComponent<LateProbe>();
+            probe.Act = () =>
+            {
+                if (taken >= moments.Length || Time.time - started < moments[taken])
+                {
+                    return;
+                }
+
+                Vector3 feet = rig.Controller.PhysicalPosition;
+                Vector3 across = Vector3.Cross(Vector3.up, way.normalized);
+                string name = "held_" + tag + "_" + taken;
+                Debug.Log($"HELDSHOT {name} state hash {body.GetCurrentAnimatorStateInfo(0).shortNameHash} dragging {rig.Grab.Struggle != null && rig.Grab.Struggle.IsDragging} speed {rig.Controller.PlanarVelocity.magnitude:F2} eye {rig.Camera.transform.position.y - feet.y:F2} head {body.GetBoneTransform(HumanBodyBones.Head).position.y - feet.y:F2} weight {rig.BodyView.PickCameraWeight:F2} lean {rig.BodyView.LeanBlend:F2} root {rig.BodyView.transform.position.y - feet.y:F2} mode {rig.BodyView.Mode} handR {rig.Camera.transform.InverseTransformPoint(body.GetBoneTransform(HumanBodyBones.RightHand).position):F2} handL {rig.Camera.transform.InverseTransformPoint(body.GetBoneTransform(HumanBodyBones.LeftHand).position):F2} shoulderR {rig.Camera.transform.InverseTransformPoint(body.GetBoneTransform(HumanBodyBones.RightUpperArm).position):F2} eyeToOniAxis {Vector2.Distance(new Vector2(rig.Camera.transform.position.x, rig.Camera.transform.position.z), new Vector2(oni.PhysicalPosition.x, oni.PhysicalPosition.z)):F2} pitch {rig.Camera.transform.localEulerAngles.x:F0} retract {rig.BodyView.HandRetraction(0):F2}/{rig.BodyView.HandRetraction(1):F2}");
+                Shot(rig, name + "_fp");
+                ShotFrom(feet + across * 4f + Vector3.up * 1.1f, feet + Vector3.up * 0.9f, name + "_side");
+                taken++;
+            };
+            while (taken < moments.Length && Time.time - started < 3f)
+            {
+                yield return null;
+            }
+
+            Object.Destroy(probe.gameObject);
+        }
+
         /// <summary>Runs at the very end of LateUpdate: where the frame's camera and bones really are (a coroutine sees the controller's camera, before the eyes follow the head).</summary>
         [DefaultExecutionOrder(11000)]
         private sealed class LateProbe : MonoBehaviour

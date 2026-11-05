@@ -65,6 +65,9 @@ namespace HideNSeek
         public PlayerStatus Status { get; private set; }
         public bool IsActive => Status == PlayerStatus.Alive;
 
+        /// <summary>Taken out by a failed grab: the body stays and collapses where it stood instead of vanishing, until the round is reset.</summary>
+        public bool KeepBodyWhenOut { get; set; }
+
         /// <summary>
         /// Watching an oni through the observe camera (development tool, one player). The player is still in the round but out of play:
         /// frozen, off the doors, no collider, not a target for any oni, no room pressure or damage (see <see cref="OniObserver"/>).
@@ -188,7 +191,11 @@ namespace HideNSeek
             Pressure.enabled = false;
             Controller.Frozen = true;
             Controller.SetBodyActive(false);
-            if (Body != null)
+            if (KeepBodyWhenOut && BodyView != null)
+            {
+                BodyView.PlayCollapse();
+            }
+            else if (Body != null)
             {
                 Body.SetActive(false);
             }
@@ -355,6 +362,12 @@ namespace HideNSeek
             Stamina.ResetStamina();
             HairpinCount = 0;
             Flashlight?.ResetCharges();
+            if (KeepBodyWhenOut && BodyView != null)
+            {
+                BodyView.ClearCollapse();
+            }
+
+            KeepBodyWhenOut = false;
             if (Body != null)
             {
                 Body.SetActive(true);

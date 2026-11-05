@@ -5,7 +5,7 @@ namespace HideNSeek
     /// <summary>
     /// An oni's arms while it holds someone: the authored pose on the Animator layer <see cref="LayerName"/> (at the shoulders, or
     /// reaching up while it hauls someone off a block), and after the Animator each hand goes to the body it holds: the other's
-    /// chest, or the shin while hauling (a two-bone solve on the bones; the bent elbow is the pose's). The arms' own length stops a hand short of what it cannot reach. Looks only (D-039).
+    /// chest (the neck when taken from behind), or the shin while hauling (a two-bone solve on the bones; the bent elbow is the pose's). The arms' own length stops a hand short of what it cannot reach. Looks only (D-039).
     /// </summary>
     public sealed class OniGrabPose : MonoBehaviour
     {
@@ -21,6 +21,7 @@ namespace HideNSeek
         private OniController oni;
         private int layer = -1;
         private float fade;
+        private float layerFade;
         private float legs;
 
         public static OniGrabPose Attach(Animator animator, OniController oni)
@@ -47,12 +48,14 @@ namespace HideNSeek
             PlayerRig held = oni != null ? oni.Holding : null;
             // The hands are gone the moment the body goes down: the eyes fall through where the chest was.
             bool down = held != null && held.Grab != null && held.Grab.IsKnockedDown;
-            // A drag's tell is a whole-body clip with its own arms.
-            bool holding = held != null && oni.IsGrabbing && !oni.IsStunned && !down && !oni.Hunched;
+            bool holding = held != null && oni.IsGrabbing && !oni.IsStunned && !down;
             fade = down ? 0f : Mathf.MoveTowards(fade, holding ? 1f : 0f, dt / (holding ? FadeInSeconds : FadeOutSeconds));
+            // A drag's tell is a whole-body clip with arms of its own, so the arms' layer stands aside; the hands stay on the body all the same.
+            bool layered = holding && !oni.Hunched;
+            layerFade = down ? 0f : Mathf.MoveTowards(layerFade, layered ? 1f : 0f, dt / (layered ? FadeInSeconds : FadeOutSeconds));
             bool high = holding && held.Grab != null && held.Grab.IsPullingDown;
             legs = Mathf.MoveTowards(legs, high ? 1f : 0f, dt / LegsSeconds);
-            animator.SetLayerWeight(layer, fade);
+            animator.SetLayerWeight(layer, layerFade);
             animator.SetFloat(LegsId, legs);
             UpdatePartners(holding ? held : null);
         }
@@ -128,13 +131,18 @@ namespace HideNSeek
             toOni.y = 0f;
             toOni = toOni.sqrMagnitude > 1e-4f ? toOni.normalized : Vector3.forward;
             Vector3 across = Vector3.Cross(Vector3.up, toOni);
-            Vector3 chest = feet + Vector3.up * (body.Body.ShoulderHeight - ChestBelowShoulders) + toOni * body.Body.Radius + across * side * ChestSide;
+            // From behind the hands are at the neck, on top of the shoulders; the lens is ahead of them.
+            Vector3 chest = held.Grab != null && held.Grab.FromBehind
+                ? feet + Vector3.up * body.Body.ShoulderHeight + toOni * NeckBehind + across * side * NeckSide
+                : feet + Vector3.up * (body.Body.ShoulderHeight - ChestBelowShoulders) + toOni * body.Body.Radius + across * side * ChestSide;
             Vector3 shin = feet + Vector3.up * ShinHeight + toOni * ShinAhead + across * side * ShinSide;
             return Vector3.Lerp(chest, shin, legs);
         }
 
         private const float ChestBelowShoulders = 0.2f;
         private const float ChestSide = 0.18f;
+        private const float NeckBehind = 0.05f;
+        private const float NeckSide = 0.1f;
         private const float ShinHeight = 0.35f;
         private const float ShinAhead = 0.08f;
         private const float ShinSide = 0.1f;
