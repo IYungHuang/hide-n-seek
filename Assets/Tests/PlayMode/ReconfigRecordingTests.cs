@@ -66,7 +66,7 @@ namespace HideNSeek.Tests
 
             game.Reconfig.TriggerNow();
             log.Append($"\n alarm at frame {frame}");
-            while (game.Reconfig.Phase != ReconfigPhase.Holding)
+            while (game.Reconfig.Phase != ReconfigPhase.Swapping)
             {
                 yield return Frame();
             }

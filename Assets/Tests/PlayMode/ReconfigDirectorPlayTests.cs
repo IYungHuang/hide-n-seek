@@ -92,7 +92,7 @@ namespace HideNSeek.Tests
             AssertAllHome();
             Time.timeScale = 4f;
             game.Reconfig.TriggerNow();
-            yield return Until(() => game.Reconfig.Phase == ReconfigPhase.Holding, 30f, "the rooms to be apart");
+            yield return Until(() => game.Reconfig.Phase == ReconfigPhase.Swapping, 30f, "the rooms to be apart");
             yield return null;
             AssertGapsAre(ReconfigRules.SpreadGap);
             yield return Until(() => game.Reconfig.Phase == ReconfigPhase.Idle, 30f, "the rooms to close");
@@ -157,7 +157,12 @@ namespace HideNSeek.Tests
                 prop.Body.Sleep();
             }
 
+            // Each prop and pickup belongs to the room it stands in: it keeps its place in that room's own frame wherever the room goes
+            // (a room may be moved to another cell and turned, so the offset from home no longer says where it should be).
+            Room RoomAt(Vector3 world) => Object.FindObjectsOfType<Room>().OrderBy(r => Vector3.Distance(r.Platform.Home, world)).First();
+            Dictionary<PhysicalProp, (Room Room, Vector3 Local)> propPlace = props.ToDictionary(p => p, p => { Room r = RoomAt(before[p]); return (r, r.Platform.ToLocal(before[p])); });
             Dictionary<PickupItem, Vector3> pickups = Object.FindObjectsOfType<PickupItem>().ToDictionary(p => p, p => p.transform.position);
+            Dictionary<PickupItem, (Room Room, Vector3 Local)> pickupPlace = pickups.ToDictionary(p => p.Key, p => { Room r = RoomAt(p.Value); return (r, r.Platform.ToLocal(p.Value)); });
             Assert.Greater(pickups.Count, 0, "the floor has pickups");
             game.Reconfig.TriggerNow();
             float worstApart = 0f;
@@ -168,14 +173,14 @@ namespace HideNSeek.Tests
             {
                 Assert.Less(Time.time - started, 40f, "the move ends");
                 rig.Health.SetCurrent(100);
-                if (game.Reconfig.Phase == ReconfigPhase.Holding)
+                if (game.Reconfig.Phase == ReconfigPhase.Swapping)
                 {
                     foreach (KeyValuePair<PickupItem, Vector3> each in pickups)
                     {
                         if (each.Key != null)
                         {
-                            Room room = Object.FindObjectsOfType<Room>().OrderBy(r => Vector3.Distance(r.Platform.Home, each.Value)).First();
-                            worstPickup = Mathf.Max(worstPickup, Vector3.Distance(each.Key.transform.position, each.Value + room.Platform.Offset));
+                            (Room room, Vector3 local) = pickupPlace[each.Key];
+                            worstPickup = Mathf.Max(worstPickup, Vector3.Distance(each.Key.transform.position, room.Platform.ToWorld(local)));
                         }
                     }
 
@@ -184,8 +189,8 @@ namespace HideNSeek.Tests
                         // A cylinder lying down rolls: the floor goes from under it, and it is meant to.
                         if (prop != null && prop.Spec.RollingResistance <= 0f)
                         {
-                            Room room = Object.FindObjectsOfType<Room>().OrderBy(r => Vector3.Distance(r.Platform.Home, before[prop])).First();
-                            float off = Vector3.Distance(prop.Body.position, before[prop] + room.Platform.Offset);
+                            (Room room, Vector3 local) = propPlace[prop];
+                            float off = Vector3.Distance(prop.Body.position, room.Platform.ToWorld(local));
                             worstApart = Mathf.Max(worstApart, off);
                         }
                     }
@@ -196,16 +201,28 @@ namespace HideNSeek.Tests
 
             yield return Seconds(0.5f);
             float worstHome = 0f;
+            float worstRolled = 0f;
             foreach (PhysicalProp prop in props)
             {
                 Assert.IsTrue(prop != null, "a prop fell out of its room");
-                worstHome = Mathf.Max(worstHome, Vector3.Distance(prop.Body.position, before[prop]));
+                (Room room, Vector3 local) = propPlace[prop];
+                float fromItsPlace = Vector3.Distance(prop.Body.position, room.Platform.ToWorld(local));
+                if (prop.Spec.RollingResistance > 0f)
+                {
+                    // A cylinder lying down rolls when the floor goes from under it (and turns); it stays on a floor, that is all.
+                    Assert.Greater(prop.Body.position.y, -0.5f, "a rolling prop is still on a floor");
+                    worstRolled = Mathf.Max(worstRolled, fromItsPlace);
+                }
+                else
+                {
+                    worstHome = Mathf.Max(worstHome, fromItsPlace);
+                }
             }
 
-            Debug.Log($"REALFLOOR seed {seed}: {props.Count} props, {asleep} asleep before; worst off its place apart {worstApart:F2} m, home {worstHome:F2} m, pickups {worstPickup:F2} m; onis {onis.Count(o => o.gameObject.activeSelf)}/{onis.Count}; player y {rig.Controller.PhysicalPosition.y:F2}");
+            Debug.Log($"REALFLOOR seed {seed}: {props.Count} props, {asleep} asleep before; worst off its place apart {worstApart:F2} m, home {worstHome:F2} m (rolling props {worstRolled:F2} m), pickups {worstPickup:F2} m; onis {onis.Count(o => o.gameObject.activeSelf)}/{onis.Count}; player y {rig.Controller.PhysicalPosition.y:F2}");
             Assert.Less(worstPickup, 0.3f, "the pickups rode their rooms (they bob by 0.08 m)");
             Assert.Less(worstApart, 1.5f, "the props rode their rooms");
-            Assert.Less(worstHome, 3f, "the props came home with their rooms");
+            Assert.Less(worstHome, 3f, "the props came to rest with their rooms");
             Assert.IsTrue(rig.IsActive, "the player stood through it");
             Assert.Greater(rig.Controller.PhysicalPosition.y, -0.5f, "the player is on the floor");
             // One standing in a doorway when the rooms part can go over the edge (physics, as for the player); it comes back.
@@ -256,7 +273,7 @@ namespace HideNSeek.Tests
             Vector3 fromRoom = dropped.transform.position - room.Center;
             Time.timeScale = 4f;
             game.Reconfig.TriggerNow();
-            yield return Until(() => game.Reconfig.Phase == ReconfigPhase.Holding, 30f, "the rooms to be apart");
+            yield return Until(() => game.Reconfig.Phase == ReconfigPhase.Swapping, 30f, "the rooms to be apart");
             yield return null;
             Assert.Less(Vector3.Distance(dropped.transform.position - room.Center, fromRoom), 0.2f, "it stays on its room's floor (it bobs by 0.08 m)");
         }
@@ -269,7 +286,7 @@ namespace HideNSeek.Tests
             GrayboxGame game = GrayboxGame.Instance;
             Time.timeScale = 4f;
             game.Reconfig.TriggerNow();
-            yield return Until(() => game.Reconfig.Phase == ReconfigPhase.Holding, 30f, "the rooms to be apart");
+            yield return Until(() => game.Reconfig.Phase == ReconfigPhase.Swapping, 30f, "the rooms to be apart");
             yield return null;
             Debug.Log("LAYOUT seed " + seed + ": " + Object.FindObjectsOfType<Room>().Length + " rooms");
             AssertGapsAre(ReconfigRules.SpreadGap);
@@ -300,7 +317,7 @@ namespace HideNSeek.Tests
             Assert.AreEqual(spread, game.Reconfig.Spread01, 1e-5f);
             game.TogglePause();
             Time.timeScale = 4f;
-            yield return Until(() => game.Reconfig.Phase == ReconfigPhase.Holding, 30f, "the move to finish after the pause");
+            yield return Until(() => game.Reconfig.Phase == ReconfigPhase.Swapping, 30f, "the move to finish after the pause");
             AssertGapsAre(ReconfigRules.SpreadGap);
         }
 
@@ -363,7 +380,7 @@ namespace HideNSeek.Tests
             yield return Seconds(0.4f);
             Vector3 offset0 = oni.PhysicalPosition - room.Center;
             float worst = 0f;
-            while (game.Reconfig.Phase != ReconfigPhase.Holding && game.Reconfig.IsApart)
+            while (game.Reconfig.Phase != ReconfigPhase.Swapping && game.Reconfig.IsApart)
             {
                 worst = Mathf.Max(worst, Vector3.Distance(oni.PhysicalPosition - room.Center, offset0));
                 yield return null;

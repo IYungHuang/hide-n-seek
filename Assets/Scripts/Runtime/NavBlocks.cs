@@ -76,7 +76,7 @@ namespace HideNSeek
         /// as wide as the room the body has between the posts when centred, but never narrower than a little over half a grid
         /// cell, so a row of cells always runs through.
         /// </summary>
-        public static List<WallBlock> DoorLanes(RoomMap map, Room room, BodySpec body)
+        public static List<WallBlock> DoorLanes(RoomMap map, Room room, BodySpec body, bool everyEdge = false)
         {
             var lanes = new List<WallBlock>();
             RoomId id = RoomMap.ToId(room);
@@ -95,16 +95,51 @@ namespace HideNSeek
                 lanes.Add(new WallBlock(mid.x, mid.z, axis.x, axis.z, approach + DoorwayClearance.FurtherBack, Mathf.Max(lane, 0.15f)));
             }
 
+            if (everyEdge)
+            {
+                // A floor that moves its rooms may put a door on any edge: keep a lane open in front of each (placement checks).
+                DoorLane(null, body, out float lane, out float approach, out _);
+                for (int e = 0; e < 6; e++)
+                {
+                    EdgeAxis(room, e, out Vector3 mid, out Vector3 axis);
+                    lanes.Add(new WallBlock(mid.x, mid.z, axis.x, axis.z, approach + DoorwayClearance.FurtherBack, Mathf.Max(lane, 0.15f)));
+                }
+            }
+
             return lanes;
         }
 
+        /// <summary>The middle and outward normal of edge <paramref name="edge"/> (the room's own number, as built) as the room stands now.</summary>
+        public static void EdgeAxis(Room room, int edge, out Vector3 midpoint, out Vector3 axis)
+        {
+            float angle = Mathf.Deg2Rad * (60f + 60f * edge);
+            Vector3 built = new Vector3(Mathf.Cos(angle), 0f, Mathf.Sin(angle));
+            Vector3 world = room.transform.TransformDirection(built);
+            world.y = 0f;
+            axis = world.normalized;
+            midpoint = room.Center + axis * (room.Size * Mathf.Sqrt(3f) * 0.5f);
+        }
+
+        /// <summary>Whether <paramref name="body"/> can line up in front of edge <paramref name="edge"/> of the room, door or not.</summary>
+        public static bool EdgeFits(RoomNavGrid grid, Room room, int edge, BodySpec body, bool allowCrouch)
+        {
+            if (grid == null)
+            {
+                return true;
+            }
+
+            EdgeAxis(room, edge, out Vector3 mid, out Vector3 axis);
+            DoorLane(null, body, out _, out float approach, out _);
+            return DoorwayClearance.FreeApproach(grid, mid.x, mid.z, axis.x, axis.z, approach, allowCrouch, out _, out _);
+        }
+
         /// <summary>The room's grid for <paramref name="body"/>, or null for a room with no props (it moves straight, as it always has).</summary>
-        public static RoomNavGrid Grid(RoomMap map, Room room, BodySpec body, float walkSpeed, IReadOnlyList<PropBox> props = null, List<WallBlock> walls = null)
+        public static RoomNavGrid Grid(RoomMap map, Room room, BodySpec body, float walkSpeed, IReadOnlyList<PropBox> props = null, List<WallBlock> walls = null, bool everyEdge = false)
         {
             props ??= map.PropsIn(RoomMap.ToId(room));
             return props.Count == 0
                 ? null
-                : new RoomNavGrid(room.Center.x, room.Center.z, room.Size + 1f, props, walls ?? WallsAround(room), DoorLanes(map, room, body),
+                : new RoomNavGrid(room.Center.x, room.Center.z, room.Size + 1f, props, walls ?? WallsAround(room), DoorLanes(map, room, body, everyEdge),
                     body.Radius, body.Height, body.CrouchHeight, 0.25f, body, walkSpeed);
         }
 

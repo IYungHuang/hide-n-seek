@@ -37,7 +37,7 @@ namespace HideNSeek
             RoomId room = RoomMap.ToId(map.Nearest(position));
             if (kind == PropKind.LowPassage)
             {
-                map.AddPassage(new PassageInfo(position.x, position.z, alongX));
+                map.AddPassage(new PassageInfo(position.x, position.z, alongX), root.transform);
             }
 
             GameObject modelPrefab = null;
@@ -88,7 +88,9 @@ namespace HideNSeek
 
                 if (spec.Anchored)
                 {
-                    map.AddProp(room, box);
+                    // Its block follows the prop when the room it stands in moves (RoomMap.RebuildAfterMove).
+                    Collider own = modelPrefab == null ? root.transform.GetChild(root.transform.childCount - 1).GetComponent<Collider>() : root.GetComponents<BoxCollider>()[root.GetComponents<BoxCollider>().Length - 1];
+                    map.AddFixedProp(room, box, own, false);
                 }
 
                 if (box.Bottom <= 0f)
@@ -119,6 +121,15 @@ namespace HideNSeek
             }
 
             return root;
+        }
+
+        /// <summary>The largest axis-aligned block inside a cooling tower's footprint when it stands turned <paramref name="yaw"/> degrees.</summary>
+        public static PropBox InscribedTowerBox(Vector3 position, float yaw)
+        {
+            float turn = Mathf.Abs(Mathf.Repeat(yaw, 90f));
+            float fit = Mathf.Cos(turn * Mathf.Deg2Rad) + Mathf.Sin(turn * Mathf.Deg2Rad);
+            float half = Mathf.Min(PropShapes.CoolingTowerHalfX, PropShapes.CoolingTowerHalfZ) / fit;
+            return new PropBox(position.x, position.z, half, half, 0f, PropShapes.CoolingTowerHeight);
         }
 
         /// <summary>Loose pieces get their own colour so they read as something to grab: grey-green shaft, brown crate.</summary>

@@ -457,6 +457,7 @@ namespace HideNSeek
         /// <summary>Velocity of the floor under the feet as of the last physics step (zero on a still floor or in the air).</summary>
         private Vector3 groundVelocity;
         private RoomPlatform floorPlatform;
+        private RoomPlatform groundPlatform;
 
         /// <summary>The room platform this oni stood on last (kept while it is in the air; null on a still floor).</summary>
         public RoomPlatform FloorPlatform => floorPlatform;
@@ -811,12 +812,32 @@ namespace HideNSeek
         }
 
         /// <summary>
+        /// The rooms have moved and docked: the doorway it was heading for, the waypoint through its room and the way round a stuck spot
+        /// were planned for the old floor and are dropped, to be planned again.
+        /// </summary>
+        public void ForgetRoute()
+        {
+            inDoorwayTransit = false;
+            waypointRoom = null;
+            nextReplanAt = 0f;
+            stuckSeconds = 0f;
+            unstickTimer = 0f;
+            unstickDir = Vector3.zero;
+        }
+
+        /// <summary>
         /// The facing is written to the transform (the look, a turn toward a target). An interpolated rigidbody puts its own
         /// rotation back on the transform in a frame without a physics step, which would undo that, so the rigidbody takes the
         /// transform's facing at the end of every frame.
         /// </summary>
         private void LateUpdate()
         {
+            // On a room that turns the feet carry the body round: it faces the way it did in the room, and so does its sight.
+            if (groundPlatform != null && (GrayboxGame.Instance == null || GrayboxGame.Instance.IsSimulationRunning))
+            {
+                transform.Rotate(Vector3.up, groundPlatform.YawRate * Time.deltaTime, Space.World);
+            }
+
             RigidCharacter.TakeFacing(Rigid, transform);
         }
 
@@ -2449,10 +2470,12 @@ namespace HideNSeek
             if (Rigid == null || Rigid.isKinematic)
             {
                 groundVelocity = Vector3.zero;
+                groundPlatform = null;
                 return;
             }
 
             groundVelocity = RigidCharacter.GroundVelocity(Rigid, Capsule, out RoomPlatform platform, out bool onFloor);
+            groundPlatform = platform;
             if (platform != null || onFloor)
             {
                 floorPlatform = platform;

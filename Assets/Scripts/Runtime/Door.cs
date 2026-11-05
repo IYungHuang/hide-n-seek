@@ -51,13 +51,18 @@ namespace HideNSeek
             /// <summary>The door this leaf hangs on; its root moves with the room that owns the door.</summary>
             public Door Owner;
 
-            /// <summary>The hinge in the door root's frame (the rooms do not turn).</summary>
+            /// <summary>The hinge in the door root's frame (the root turns with its room).</summary>
             public Vector3 HingeLocal;
 
             /// <summary>Where the hinge is now, in the world: the room it hangs in may have moved.</summary>
             public Vector3 Hinge => Owner.transform.TransformPoint(HingeLocal);
 
-            public Vector3 ClosedDir;
+            /// <summary>The direction from the hinge along the closed leaf, in the door root's frame.</summary>
+            public Vector3 ClosedDirLocal;
+
+            /// <summary>The same direction in the world as the door stands now (the room may be turned).</summary>
+            public Vector3 ClosedDir => Owner.transform.TransformDirection(ClosedDirLocal);
+
             public float RotateSign;
             public int TowardPositiveSwing;
 
@@ -137,11 +142,83 @@ namespace HideNSeek
         public DoorDefinition Definition { get; private set; }
         public SwingDoor Model { get; private set; }
 
+        // The door's axes are kept in the frame of its root, which turns with the room that owns it (moving rooms).
+        private Vector3 normalLocal = Vector3.forward;
+        private Vector3 directionLocal = Vector3.right;
+
         /// <summary>Points from room A toward room B.</summary>
-        public Vector3 Normal { get; private set; }
+        public Vector3 Normal => transform.TransformDirection(normalLocal);
 
         /// <summary>Along the wall.</summary>
-        public Vector3 Direction { get; private set; }
+        public Vector3 Direction => transform.TransformDirection(directionLocal);
+
+        /// <summary>Takes the door's axes from world vectors given while the root stands as it will stay in its room.</summary>
+        private void SetAxes(Vector3 direction, Vector3 normal)
+        {
+            directionLocal = transform.InverseTransformDirection(direction.normalized);
+            normalLocal = transform.InverseTransformDirection(normal.normalized);
+        }
+
+        /// <summary>A sealed door is locked shut: its leaves cannot swing and nothing opens it (a door that faces the abyss).</summary>
+        public bool IsSealed { get; private set; }
+
+        /// <summary>Which rooms the door joins now: A is the room that owns it, B the one across (the same room while nothing is across).</summary>
+        public void Reassign(RoomId a, RoomId b)
+        {
+            RoomA = a;
+            RoomB = b;
+        }
+
+        /// <summary>Whether the door is drawn and in play. A room's door that its neighbour's door replaces is hidden.</summary>
+        public void SetShown(bool shown)
+        {
+            if (gameObject.activeSelf == shown)
+            {
+                return;
+            }
+
+            if (!shown)
+            {
+                // Whoever was holding it open or pushing it lets go; it is shut when it comes back.
+                ForceClose();
+            }
+
+            gameObject.SetActive(shown);
+            if (shown)
+            {
+                // The colliders of a door that was switched off are made again with it, and the pairs that were ignored are forgotten.
+                frameLinked = false;
+            }
+        }
+
+        /// <summary>
+        /// Locks the door shut (a closed leaf stays closed, hinge limits of zero) or lets it swing again. A sealed door lets go of whoever
+        /// was peeking or pushing it, and the oni cannot pass it.
+        /// </summary>
+        public void SetSealed(bool sealedShut)
+        {
+            if (IsSealed == sealedShut)
+            {
+                return;
+            }
+
+            IsSealed = sealedShut;
+            if (sealedShut)
+            {
+                ForceClose();
+            }
+
+            if (Kind != DoorKind.StandardSwing)
+            {
+                return;
+            }
+
+            float max = sealedShut ? 0f : Definition.MaxAngle;
+            foreach (Leaf leaf in leaves)
+            {
+                leaf.Joint.limits = new JointLimits { min = -max, max = max, bounciness = 0f };
+            }
+        }
 
         public Vector3 Midpoint => transform.position;
         public bool IsJammed => Model != null && Model.IsJammed;
@@ -185,6 +262,11 @@ namespace HideNSeek
         /// </summary>
         public bool CanOniPass()
         {
+            if (IsSealed)
+            {
+                return false;
+            }
+
             switch (Kind)
             {
                 case DoorKind.TurnstileGate:
@@ -213,8 +295,8 @@ namespace HideNSeek
                         leaf.Body.angularVelocity = Vector3.zero;
                     }
 
-                    leaf.Pivot.rotation = Quaternion.identity;
-                    leaf.Body.rotation = Quaternion.identity;
+                    leaf.Pivot.rotation = transform.rotation;
+                    leaf.Body.rotation = transform.rotation;
                     leaf.Angle = 0f;
                 }
 
@@ -279,18 +361,20 @@ namespace HideNSeek
             Definition = definition;
             RoomA = a;
             RoomB = b;
-            Direction = direction.normalized;
-            Normal = normal.normalized;
             noiseLog = log;
             Model = new SwingDoor(definition);
             transform.position = midpoint;
+            // The root stands as its room does (the room may be turned when a door is added), so the axes below are in its frame.
+            transform.localRotation = Quaternion.identity;
+            SetAxes(direction, normal);
 
             float half = definition.OpeningWidth * 0.5f;
             leafLength = half + LeafOverlap;
             float height = wallHeight - LeafHeightBelowBeam;
 
-            leaves.Add(BuildLeaf("LeafA", midpoint - Direction * half, Direction, height, material));
-            leaves.Add(BuildLeaf("LeafB", midpoint + Direction * half, -Direction, height, material));
+            Vector3 along = Direction;
+            leaves.Add(BuildLeaf("LeafA", midpoint - along * half, along, height, material));
+            leaves.Add(BuildLeaf("LeafB", midpoint + along * half, -along, height, material));
             foreach (Leaf leaf in leaves)
             {
                 leaf.Inertia = HingeInertia(leaf);
@@ -306,6 +390,8 @@ namespace HideNSeek
             GameObject pivotObject = new GameObject(leafName + "Pivot");
             pivotObject.transform.SetParent(transform, true);
             pivotObject.transform.position = hinge;
+            // Closed, a leaf stands as the door's root does: its swing is the turn from there.
+            pivotObject.transform.rotation = transform.rotation;
 
             GameObject cube = GameObject.CreatePrimitive(PrimitiveType.Cube);
             cube.name = leafName;
@@ -362,7 +448,7 @@ namespace HideNSeek
                 Collider = cube.GetComponent<Collider>(),
                 Owner = this,
                 HingeLocal = transform.InverseTransformPoint(hinge),
-                ClosedDir = closedDir,
+                ClosedDirLocal = transform.InverseTransformDirection(closedDir),
                 RotateSign = Vector3.Dot(turned, Normal) > 0f ? 1f : -1f,
                 TowardPositiveSwing = Vector2.Dot(perpendicular, n2) > 0f ? 1 : -1
             };
@@ -491,8 +577,8 @@ namespace HideNSeek
             {
                 leaf.Body.angularVelocity = Vector3.zero;
                 leaf.Body.linearVelocity = Vector3.zero;
-                leaf.Pivot.rotation = Quaternion.identity;
-                leaf.Body.rotation = Quaternion.identity;
+                leaf.Pivot.rotation = transform.rotation;
+                leaf.Body.rotation = transform.rotation;
                 leaf.Angle = 0f;
                 leaf.Contacts.Points.Clear();
             }
@@ -551,6 +637,11 @@ namespace HideNSeek
             }
 
             LinkFrame();
+            if (IsSealed)
+            {
+                // Locked shut: the hinge limits hold the leaves, so no rule turns them and nobody pushes or peeks.
+                return;
+            }
 
             PruneDeadBodies();
 
@@ -868,7 +959,7 @@ namespace HideNSeek
 
         private bool IsInsideLeaf(IDoorBody who, Leaf leaf)
         {
-            Vector3 tip = leaf.Hinge + leaf.Pivot.rotation * leaf.ClosedDir * leafLength;
+            Vector3 tip = leaf.Hinge + leaf.Pivot.rotation * leaf.ClosedDirLocal * leafLength;
             Vector3 segment = tip - leaf.Hinge;
             Vector3 toBody = who.Position - leaf.Hinge;
             segment.y = 0f;
@@ -891,7 +982,7 @@ namespace HideNSeek
 
                 foreach (Leaf leaf in leaves)
                 {
-                    Vector3 tip = leaf.Hinge + leaf.Pivot.rotation * leaf.ClosedDir * leafLength;
+                    Vector3 tip = leaf.Hinge + leaf.Pivot.rotation * leaf.ClosedDirLocal * leafLength;
                     Vector3 segment = tip - leaf.Hinge;
                     Vector3 toBody = who.Position - leaf.Hinge;
                     segment.y = 0f;
@@ -916,7 +1007,7 @@ namespace HideNSeek
             {
                 leaf.Body.linearVelocity = Vector3.zero;
                 leaf.Body.angularVelocity = Vector3.zero;
-                Quaternion turn = Quaternion.AngleAxis(modelAngle * leaf.RotateSign, Vector3.up);
+                Quaternion turn = transform.rotation * Quaternion.AngleAxis(modelAngle * leaf.RotateSign, Vector3.up);
                 leaf.Pivot.rotation = turn;
                 leaf.Body.rotation = turn;
                 leaf.Angle = modelAngle;
@@ -941,6 +1032,9 @@ namespace HideNSeek
 
         private bool frameLinked;
 
+        /// <summary>The floor colliders of the whole map (set by the builder): leaves do not collide with them.</summary>
+        public IReadOnlyList<Collider> Floors;
+
         /// <summary>
         /// The leaves hang on the frame: the hinge sits inside the post and the two leaves overlap at the middle (the astragal),
         /// so every fixed collider the closed leaf overlaps (post, beam) and the other leaf do not collide with it. Everything
@@ -955,6 +1049,23 @@ namespace HideNSeek
 
             frameLinked = true;
             Physics.SyncTransforms();
+
+            // A leaf hangs a hair above the floor and never needs it: it ignores every floor of the map, not just the ones under it now
+            // (rooms move, and a floor that comes up to the door would otherwise hold the leaf shut).
+            if (Floors != null)
+            {
+                foreach (Leaf leaf in leaves)
+                {
+                    foreach (Collider floorCollider in Floors)
+                    {
+                        if (floorCollider != null)
+                        {
+                            Physics.IgnoreCollision(leaf.Collider, floorCollider, true);
+                        }
+                    }
+                }
+            }
+
             for (int i = 0; i < leaves.Count; i++)
             {
                 for (int j = i + 1; j < leaves.Count; j++)
@@ -990,7 +1101,7 @@ namespace HideNSeek
         {
             foreach (Leaf leaf in leaves)
             {
-                float yaw = Mathf.DeltaAngle(0f, leaf.Body.rotation.eulerAngles.y);
+                float yaw = Mathf.DeltaAngle(transform.eulerAngles.y, leaf.Body.rotation.eulerAngles.y);
                 leaf.Angle = yaw / leaf.RotateSign;
             }
         }
@@ -1026,7 +1137,7 @@ namespace HideNSeek
                         leaf.Body.isKinematic = true;
                     }
 
-                    leaf.Body.rotation = Quaternion.identity;
+                    leaf.Body.rotation = transform.rotation;
                     continue;
                 }
 
@@ -1035,7 +1146,7 @@ namespace HideNSeek
                     leaf.Body.isKinematic = false;
                 }
 
-                float yaw = Mathf.DeltaAngle(0f, leaf.Body.rotation.eulerAngles.y) * Mathf.Deg2Rad;
+                float yaw = Mathf.DeltaAngle(transform.eulerAngles.y, leaf.Body.rotation.eulerAngles.y) * Mathf.Deg2Rad;
                 float c = 2f * Mathf.Sqrt(k * leaf.Inertia);
                 float closing = -k * yaw - c * leaf.Body.angularVelocity.y;
                 leaf.Body.AddTorque(Vector3.up * closing, ForceMode.Force);
@@ -1162,11 +1273,10 @@ namespace HideNSeek
             Definition = definition;
             RoomA = a;
             RoomB = b;
-            Direction = direction.normalized;
-            Normal = normal.normalized;
             noiseLog = log;
             transform.position = midpoint;
-            transform.rotation = Quaternion.LookRotation(Normal, Vector3.up);
+            transform.rotation = Quaternion.LookRotation(normal.normalized, Vector3.up);
+            SetAxes(direction, normal);
 
             Material steelMat = MakeSteelMaterial("Mat_TurnstileSteel", new Color(0.22f, 0.25f, 0.28f));
             Material greenLed = MakeEmissiveMaterial("Mat_TurnstileGreen", new Color(0.1f, 0.95f, 0.3f));
@@ -1390,11 +1500,10 @@ namespace HideNSeek
             Definition = definition;
             RoomA = a;
             RoomB = b;
-            Direction = direction.normalized;
-            Normal = normal.normalized;
             noiseLog = log;
             transform.position = midpoint;
-            transform.rotation = Quaternion.LookRotation(Normal, Vector3.up);
+            transform.rotation = Quaternion.LookRotation(normal.normalized, Vector3.up);
+            SetAxes(direction, normal);
 
             Material steelMat = MakeSteelMaterial("Mat_GrateSteel", new Color(0.24f, 0.27f, 0.30f));
             Material brassMat = MakeSteelMaterial("Mat_GrateBrass", new Color(0.85f, 0.65f, 0.20f));
@@ -1569,14 +1678,13 @@ namespace HideNSeek
             Definition = definition;
             RoomA = a;
             RoomB = b;
-            Direction = direction.normalized;
-            Normal = normal.normalized;
             noiseLog = log;
             RequiredKeycard = requiredKey;
             RequiresFuse = requiresFuse;
             HasPower = !requiresFuse;
             transform.position = midpoint;
-            transform.rotation = Quaternion.LookRotation(Normal, Vector3.up);
+            transform.rotation = Quaternion.LookRotation(normal.normalized, Vector3.up);
+            SetAxes(direction, normal);
 
             Material steelMat = MakeSteelMaterial("Mat_BulkheadSteel", new Color(0.18f, 0.20f, 0.23f));
             Material frameMat = MakeSteelMaterial("Mat_BulkheadFrame", new Color(0.14f, 0.15f, 0.17f));

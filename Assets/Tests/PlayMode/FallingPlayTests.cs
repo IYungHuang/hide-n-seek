@@ -47,9 +47,9 @@ namespace HideNSeek.Tests
         {
             Time.timeScale = 4f;
             game.Reconfig.TriggerNow();
-            yield return Until(() => game.Reconfig.Phase == ReconfigPhase.Holding, 30f);
+            yield return Until(() => game.Reconfig.Phase == ReconfigPhase.Swapping, 30f);
             Time.timeScale = 1f;
-            Assert.AreEqual(ReconfigPhase.Holding, game.Reconfig.Phase);
+            Assert.AreEqual(ReconfigPhase.Swapping, game.Reconfig.Phase);
         }
 
         private static void Plunge(PlayerRig who)

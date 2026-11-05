@@ -100,6 +100,12 @@ namespace HideNSeek
             map?.SetPropBlocks(this, spawnBlocks);
         }
 
+        /// <summary>Files the prop's blocks where it is now (its room has moved it): the nav grids read them.</summary>
+        public void RefileBlocks()
+        {
+            map?.SetPropBlocks(this, CurrentBlocks());
+        }
+
         private void OnEnable()
         {
             PhysicalProps.Register(this);

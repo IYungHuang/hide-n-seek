@@ -1,11 +1,21 @@
 using System.Collections.Generic;
+using HideNSeek.Core;
 using UnityEngine;
 
 namespace HideNSeek
 {
     public class Room : MonoBehaviour
     {
+        /// <summary>Which room this is: the axial coordinate of the cell it was built on. It stays with the room when the room moves.</summary>
         public Vector2Int Coord;
+
+        /// <summary>The cell the room stands on now, and how many 60 degree steps it is turned from the way it was built.</summary>
+        public HexCell Cell;
+        public int Turn;
+
+        /// <summary>The six edges, indexed by the room's own edge number as built.</summary>
+        public readonly RoomEdge[] Edges = new RoomEdge[6];
+
         public Vector3 Center;
         public float Size = 14f;
         public readonly List<Room> Neighbors = new List<Room>();

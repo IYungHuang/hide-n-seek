@@ -15,6 +15,12 @@ namespace HideNSeek
         private static readonly List<PropBox> NoProps = new List<PropBox>();
 
         public IMapLayout Layout { get; }
+
+        /// <summary>Where each room stands now and which way it is turned (null for maps built without one, such as a test arena).</summary>
+        public FloorArrangement Arrangement { get; }
+
+        /// <summary>Which edges of each room have doors, and of what kind.</summary>
+        public RoomDoors RoomDoors { get; }
         public List<Door> Doors { get; } = new List<Door>();
         public DoorNoiseLog NoiseLog { get; } = new DoorNoiseLog();
 
@@ -26,17 +32,74 @@ namespace HideNSeek
 
         public int RoomCount => byId.Count;
 
-        public RoomMap(IMapLayout layout, IEnumerable<Room> rooms)
+        public RoomMap(IMapLayout layout, IEnumerable<Room> rooms, FloorArrangement arrangement = null, RoomDoors roomDoors = null)
         {
             Layout = layout;
+            Arrangement = arrangement;
+            RoomDoors = roomDoors;
             foreach (Room room in rooms)
             {
                 byId[ToId(room)] = room;
             }
         }
 
+        private readonly List<IDoorBody> doorBodies = new List<IDoorBody>();
+
+        /// <summary>The bodies that push and obstruct doors; every door in play knows them, and a door that comes into play is given them.</summary>
+        public IReadOnlyList<IDoorBody> DoorBodies => doorBodies;
+
+        public IEnumerable<Room> Rooms => byId.Values;
+
+        /// <summary>Every room's floor collider: door leaves ignore them (see <see cref="Door.Floors"/>).</summary>
+        public List<Collider> FloorColliders { get; } = new List<Collider>();
+
+        /// <summary>Builds a swing (or other) door on a room's own edge as the room stands now, with its frame; set by the builder of the floor.</summary>
+        public System.Func<Room, int, EdgeDoorKind, RoomEdge> EdgeDoorBuilder;
+
+        /// <summary>Walls that are due to come back when the rooms have closed (see <see cref="RoomEdgeApplier"/>).</summary>
+        public List<PendingPlug> PendingPlugs { get; } = new List<PendingPlug>();
+
+        public PlugCloser PlugCloser { get; private set; }
+
+        public bool IsClosing(RoomEdge edge) => PlugCloser != null && PlugCloser.IsClosing(edge);
+
+        public PlugCloser EnsurePlugCloser()
+        {
+            if (PlugCloser == null)
+            {
+                Room any = null;
+                foreach (Room room in byId.Values)
+                {
+                    any = room;
+                    break;
+                }
+
+                GameObject host = new GameObject("PlugCloser");
+                host.transform.SetParent(any != null ? any.transform.parent : null, false);
+                PlugCloser = host.AddComponent<PlugCloser>();
+                PlugCloser.Setup(this);
+            }
+
+            return PlugCloser;
+        }
+
+        public void SetDoorBodies(IEnumerable<IDoorBody> bodies)
+        {
+            doorBodies.Clear();
+            doorBodies.AddRange(bodies);
+            foreach (Door door in Doors)
+            {
+                door.SetBodies(doorBodies);
+            }
+        }
+
         public void AddDoorBody(IDoorBody body)
         {
+            if (!doorBodies.Contains(body))
+            {
+                doorBodies.Add(body);
+            }
+
             foreach (Door door in Doors)
             {
                 door.AddBody(body);
@@ -45,6 +108,7 @@ namespace HideNSeek
 
         public void RemoveDoorBody(IDoorBody body)
         {
+            doorBodies.Remove(body);
             foreach (Door door in Doors)
             {
                 door.RemoveBody(body);
@@ -148,9 +212,90 @@ namespace HideNSeek
             a.CenterX == b.CenterX && a.CenterZ == b.CenterZ && a.HalfX == b.HalfX && a.HalfZ == b.HalfZ &&
             a.Bottom == b.Bottom && a.Top == b.Top;
 
-        public void AddPassage(PassageInfo info)
+        public void AddPassage(PassageInfo info, Transform root = null)
         {
             passages.Add(info);
+            passageRoots.Add(root);
+            PropVersion++;
+        }
+
+        private sealed class FixedProp
+        {
+            public RoomId Room;
+            public PropBox Box;
+            public Collider Source;
+            public bool IsTower;
+        }
+
+        private readonly List<FixedProp> fixedProps = new List<FixedProp>();
+        private readonly List<Transform> passageRoots = new List<Transform>();
+
+        /// <summary>
+        /// A block of a fixed prop (bolted down, carried by its room): filed like <see cref="AddProp"/>, and remembered with the collider it
+        /// comes from so <see cref="RebuildAfterMove"/> can file it again where the room has taken it.
+        /// </summary>
+        public void AddFixedProp(RoomId room, PropBox box, Collider source, bool isTower)
+        {
+            fixedProps.Add(new FixedProp { Room = room, Box = box, Source = source, IsTower = isTower });
+            AddProp(room, box);
+        }
+
+        /// <summary>
+        /// The rooms have moved: every fixed block is filed again from its collider as the room carries it now (a block is axis-aligned, so a
+        /// prop turned off the axes takes the box round it, more than it fills rather than less; a cooling tower takes the largest box inside
+        /// its turned footprint), the low passages move with their rooms (a room with one does not turn) and movable props file where they
+        /// lie. Navigation built from props rebuilds on the next read.
+        /// </summary>
+        public void RebuildAfterMove()
+        {
+            Physics.SyncTransforms();
+            foreach (FixedProp fixedProp in fixedProps)
+            {
+                if (fixedProp.Source == null)
+                {
+                    continue;
+                }
+
+                if (props.TryGetValue(fixedProp.Room, out List<PropBox> list))
+                {
+                    int at = list.FindIndex(b => SameBox(b, fixedProp.Box));
+                    if (at >= 0)
+                    {
+                        list.RemoveAt(at);
+                    }
+                }
+
+                Transform t = fixedProp.Source.transform;
+                Bounds bounds = fixedProp.Source.bounds;
+                PropBox fresh = fixedProp.IsTower
+                    ? GrayboxProps.InscribedTowerBox(t.position, t.eulerAngles.y)
+                    : new PropBox(bounds.center.x, bounds.center.z, bounds.extents.x, bounds.extents.z, bounds.min.y, bounds.max.y);
+                fixedProp.Box = fresh;
+                if (!props.TryGetValue(fixedProp.Room, out list))
+                {
+                    list = new List<PropBox>();
+                    props[fixedProp.Room] = list;
+                }
+
+                list.Add(fresh);
+            }
+
+            for (int i = 0; i < passages.Count; i++)
+            {
+                if (i < passageRoots.Count && passageRoots[i] != null)
+                {
+                    passages[i] = new PassageInfo(passageRoots[i].position.x, passageRoots[i].position.z, passages[i].AlongX);
+                }
+            }
+
+            foreach (IPhysicalProp prop in PhysicalProps.All)
+            {
+                if (prop is PhysicalProp movable && movable != null)
+                {
+                    movable.RefileBlocks();
+                }
+            }
+
             PropVersion++;
         }
 

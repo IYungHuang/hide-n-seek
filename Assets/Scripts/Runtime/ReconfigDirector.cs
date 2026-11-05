@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using HideNSeek.Core;
 using UnityEngine;
 
@@ -11,6 +12,11 @@ namespace HideNSeek
     /// of the rooms that exist, so a floor with carved-out cells spreads evenly too) by <see cref="ReconfigRules.SpreadGap"/> /
     /// <see cref="ReconfigRules.RoomWidth"/> times its distance from it, so two rooms that touch end <see cref="ReconfigRules.SpreadGap"/>
     /// apart along the line between them. The doors are not locked; what is outside is the abyss.
+    /// <para>
+    /// While the floor is apart (<see cref="ReconfigPhase.Swapping"/>) the rooms the planner chose (<see cref="ReconfigPlanner"/>) travel
+    /// to their new cells, turning on the way; at the start of the close the arrangement is committed, the layout recomputed, the way
+    /// to the exit repaired and the walls and doors set to match (<see cref="RoomEdgeApplier"/>); the walls come on when the close ends.
+    /// </para>
     /// </summary>
     [DefaultExecutionOrder(-100)]
     public sealed class ReconfigDirector : MonoBehaviour
@@ -22,27 +28,72 @@ namespace HideNSeek
         private ReconfigPhase lastPhase;
         private float nextShakeAt;
         private float lastSpread;
+        private RoomMap map;
+        private ulong floorSeed;
+        private RoomId exitRoom;
+        private int exitLocalEdge = -1;
+        private IReadOnlyList<RoomMove> moves = new RoomMove[0];
+        private IReadOnlyList<(RoomId Room, int LocalEdge)> repairs = new (RoomId, int)[0];
 
-        public static ReconfigDirector Create(Transform parent, int floorNumber, IEnumerable<Room> rooms)
+        /// <summary>How the floor stood when it was built: a reset puts it back.</summary>
+        public FloorArrangement FirstArrangement { get; private set; }
+
+        private RoomDoors firstDoors;
+
+        /// <summary>The rooms the current move carries (empty outside a move).</summary>
+        public IReadOnlyList<RoomMove> CurrentMoves => moves;
+
+        public static ReconfigDirector Create(Transform parent, int floorNumber, RoomMap map, ulong seed)
         {
             GameObject host = new GameObject("ReconfigDirector");
             host.transform.SetParent(parent, false);
             ReconfigDirector director = host.AddComponent<ReconfigDirector>();
             director.floor = floorNumber;
+            director.map = map;
+            director.floorSeed = seed;
             Vector3 sum = Vector3.zero;
-            foreach (Room room in rooms)
+            foreach (Room room in map.Rooms)
             {
                 if (room.Platform != null)
                 {
                     director.platforms.Add(room.Platform);
                     sum += room.Platform.Home;
                 }
+
+                for (int e = 0; e < 6; e++)
+                {
+                    if (room.Edges[e] != null && room.Edges[e].IsExit)
+                    {
+                        director.exitLocalEdge = e;
+                    }
+                }
             }
+
+            // The room with the exit gate. Its gate is on one of its edges, facing the outside, or (when no edge faces the outside) in the
+            // middle of the room, which then has no facing to keep and may go anywhere.
+            director.exitRoom = ExitGate.Instance != null && ExitGate.Instance.ExitRoom != null ? RoomMap.ToId(ExitGate.Instance.ExitRoom) : default;
 
             director.middle = director.platforms.Count > 0 ? sum / director.platforms.Count : Vector3.zero;
             director.schedule = new ReconfigSchedule(floorNumber);
             director.lastPhase = director.schedule.Phase;
+            director.FirstArrangement = map.Arrangement.Clone();
+            director.firstDoors = map.RoomDoors.Clone();
             return director;
+        }
+
+        /// <summary>
+        /// A room now stands, closed up, on <paramref name="cell"/> turned <paramref name="turn"/> steps from the way it was built
+        /// (the position is the cell's, the rotation Unity's yaw -60 degrees a step): that is its home from here on, at rest.
+        /// </summary>
+        public static void Settle(Room room, HexCell cell, int turn)
+        {
+            (float x, float z) = HexGeometry.CellCenter(cell);
+            room.Cell = cell;
+            room.Turn = ((turn % 6) + 6) % 6;
+            if (room.Platform != null)
+            {
+                room.Platform.SetHome(new Vector3(x, room.Platform.Home.y, z), Quaternion.Euler(0f, -60f * room.Turn, 0f));
+            }
         }
 
         public ReconfigPhase Phase => schedule.Phase;
@@ -61,17 +112,70 @@ namespace HideNSeek
         /// <summary>Test hook and debug key: jump straight to the warning of the next move.</summary>
         public void TriggerNow() => schedule.TriggerNow();
 
-        /// <summary>The round restarts or the floor changes: every room back home at rest and the clock from the start.</summary>
+        /// <summary>
+        /// The round restarts or the floor changes: every room back on its first cell and turn at rest, the doors as they were built
+        /// (a door a repair opened is gone, a special door it replaced is back), the walls as that arrangement says, the clock from the start.
+        /// </summary>
         public void ResetFloor()
         {
-            foreach (RoomPlatform platform in platforms)
+            moves = new RoomMove[0];
+            repairs = new (RoomId, int)[0];
+            map.PendingPlugs.Clear();
+            if (map.PlugCloser != null)
             {
-                if (platform != null)
+                Destroy(map.PlugCloser.gameObject);
+            }
+
+            map.RoomDoors.CopyFrom(firstDoors);
+            List<(RoomId, HexCell, int)> back = new List<(RoomId, HexCell, int)>();
+            foreach (RoomId id in FirstArrangement.Rooms)
+            {
+                back.Add((id, FirstArrangement.CellOf(id), FirstArrangement.TurnOf(id)));
+            }
+
+            map.Arrangement.PlaceAll(back);
+            foreach ((RoomId id, HexCell cell, int turn) in back)
+            {
+                Room room = map.Get(id);
+                Settle(room, cell, turn);
+                for (int e = 0; e < 6; e++)
                 {
-                    platform.SnapHome();
+                    RoomEdge edge = room.Edges[e];
+                    if (edge == null)
+                    {
+                        continue;
+                    }
+
+                    if (edge.Stashed != null)
+                    {
+                        if (edge.Door != null)
+                        {
+                            Destroy(edge.Door.gameObject);
+                        }
+
+                        edge.Door = edge.Stashed;
+                        edge.Stashed = null;
+                        edge.DoorBuiltLater = false;
+                    }
+                    else if (edge.DoorBuiltLater && edge.Door != null)
+                    {
+                        Destroy(edge.Door.gameObject);
+                        edge.Door = null;
+                        edge.DoorBuiltLater = false;
+                        foreach (GameObject part in edge.FrameParts)
+                        {
+                            Destroy(part);
+                        }
+
+                        edge.FrameParts.Clear();
+                    }
                 }
             }
 
+            ((ArrangedLayout)map.Layout).Refresh();
+            RoomEdgeApplier.Refresh(map, true);
+            // The fixed blocks and low passages were filed where the last move left them: back with their rooms.
+            map.RebuildAfterMove();
             schedule = new ReconfigSchedule(floor);
             lastPhase = schedule.Phase;
             lastSpread = 0f;
@@ -100,10 +204,14 @@ namespace HideNSeek
             if (spread > 0f || lastSpread > 0f)
             {
                 ApplySpread(spread);
+                if (phase == ReconfigPhase.Swapping)
+                {
+                    ApplyMoves(ReconfigRules.Travel01(ReconfigRules.SwapSeconds - schedule.Remaining, ReconfigRules.SwapSeconds));
+                }
             }
 
             lastSpread = spread;
-            SetMovingSound(schedule.IsMoving);
+            SetMovingSound(schedule.IsMoving || (phase == ReconfigPhase.Swapping && moves.Count > 0));
             ShakeViews(game, phase);
         }
 
@@ -123,6 +231,67 @@ namespace HideNSeek
             }
         }
 
+        /// <summary>The rooms that change place are <paramref name="travel01"/> of the way along theirs (the others stay where the spread put them).</summary>
+        private void ApplyMoves(float travel01)
+        {
+            (float X, float Z) mid = ReconfigPlanner.Middle(map.Arrangement);
+            foreach (RoomMove move in moves)
+            {
+                RoomPlatform platform = map.Get(move.Room).Platform;
+                (float x, float z, float yaw) = ReconfigPlanner.PoseAt(move, travel01, cell => ReconfigPlanner.SpreadPlace(cell, mid));
+                // The turn is measured from the room's home turn, which is the one it started the move with.
+                platform.MoveTo(new Vector3(x - platform.Home.x, 0f, z - platform.Home.z), yaw + 60f * move.FromTurn);
+            }
+        }
+
+        private HashSet<RoomId> RoomsThatCannotTurn()
+        {
+            // A low passage's data and cells are measured along the world axes: its room moves, it does not turn.
+            HashSet<RoomId> still = new HashSet<RoomId>();
+            foreach (PassageInfo passage in map.Passages)
+            {
+                still.Add(RoomMap.ToId(map.Nearest(new Vector3(passage.CenterX, 0f, passage.CenterZ))));
+            }
+
+            return still;
+        }
+
+        /// <summary>Start of the spread: unlocks the doors that face nothing and decides who changes place in this move.</summary>
+        private void BeginMove()
+        {
+            RoomEdgeApplier.UnsealAll(map);
+            moves = ReconfigPlanner.Plan(map.Arrangement, exitRoom, exitLocalEdge, RoomsThatCannotTurn(), ReconfigAmount.For(floor),
+                SeededRandom.Derive(floorSeed, 0x5E0000UL + (ulong)schedule.Done));
+        }
+
+        /// <summary>
+        /// Start of the close: the rooms that moved now belong to their new cells (their home moves there, the rooms stay where they are
+        /// and close up on it), the way to the exit is repaired where the new neighbours cut it, and the doors and openings are set.
+        /// </summary>
+        private void CommitMove()
+        {
+            List<(RoomId, HexCell, int)> placements = new List<(RoomId, HexCell, int)>();
+            foreach (RoomMove move in moves)
+            {
+                placements.Add((move.Room, move.To, move.ToTurn));
+            }
+
+            map.Arrangement.PlaceAll(placements);
+            foreach (RoomMove move in moves)
+            {
+                Room room = map.Get(move.Room);
+                (float x, float z) = HexGeometry.CellCenter(move.To);
+                room.Cell = move.To;
+                room.Turn = move.ToTurn;
+                room.Platform.Rehome(new Vector3(x, room.Platform.Home.y, z), Quaternion.Euler(0f, -60f * move.ToTurn, 0f));
+            }
+
+            ArrangedLayout layout = (ArrangedLayout)map.Layout;
+            layout.Refresh();
+            repairs = ArrangementConnectivity.Repair(layout, map.RoomDoors, exitRoom, SeededRandom.Derive(floorSeed, 0xA10000UL + (ulong)schedule.Done));
+            RoomEdgeApplier.Apply(map, repairs);
+        }
+
         /// <summary>The engine leaves a sleeping body where it hangs when the floor moves from under it, so nothing may sleep through a move.</summary>
         private static void WakeEverything()
         {
@@ -137,6 +306,16 @@ namespace HideNSeek
 
         private void OnPhaseChanged(GrayboxGame game, ReconfigPhase from, ReconfigPhase to)
         {
+            if (from == ReconfigPhase.Warning && to == ReconfigPhase.Spreading)
+            {
+                BeginMove();
+            }
+
+            if (from == ReconfigPhase.Swapping && to == ReconfigPhase.Closing)
+            {
+                CommitMove();
+            }
+
             if (to == ReconfigPhase.Spreading || to == ReconfigPhase.Closing)
             {
                 WakeEverything();
@@ -146,7 +325,7 @@ namespace HideNSeek
             {
                 GrayboxAudio.Instance?.PlayReconfigAlarm();
             }
-            else if ((from == ReconfigPhase.Spreading && to == ReconfigPhase.Holding) || (from == ReconfigPhase.Closing && to == ReconfigPhase.Idle))
+            else if ((from == ReconfigPhase.Spreading && to == ReconfigPhase.Swapping) || (from == ReconfigPhase.Closing && to == ReconfigPhase.Idle))
             {
                 // The rooms dock: a clunk, the whole view jolts.
                 GrayboxAudio.Instance?.PlayRoomDock();
@@ -160,12 +339,24 @@ namespace HideNSeek
 
                 if (to == ReconfigPhase.Idle)
                 {
-                    // Home exactly: no creep left from the steps.
+                    // Home exactly: no creep left from the steps. The rooms are together again: the walls come back.
                     foreach (RoomPlatform platform in platforms)
                     {
                         if (platform != null)
                         {
                             platform.SnapHome();
+                        }
+                    }
+
+                    moves = new RoomMove[0];
+                    RoomEdgeApplier.CloseWalls(map);
+                    // Nobody planned a route during the move; the navigation built from props and walls is read again, and the onis start over.
+                    map.RebuildAfterMove();
+                    foreach (OniController oni in game.Onis)
+                    {
+                        if (oni != null)
+                        {
+                            oni.ForgetRoute();
                         }
                     }
                 }
@@ -175,7 +366,7 @@ namespace HideNSeek
         /// <summary>A faint tremor under the warning, a steady one while the rooms move.</summary>
         private void ShakeViews(GrayboxGame game, ReconfigPhase phase)
         {
-            if (phase == ReconfigPhase.Idle || phase == ReconfigPhase.Holding || Time.time < nextShakeAt)
+            if (phase == ReconfigPhase.Idle || (phase == ReconfigPhase.Swapping && moves.Count == 0) || Time.time < nextShakeAt)
             {
                 return;
             }

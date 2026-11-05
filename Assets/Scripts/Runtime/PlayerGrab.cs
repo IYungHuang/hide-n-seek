@@ -318,7 +318,7 @@ namespace HideNSeek
             holdOffset = -PullDirection * HoldDistanceTo(oni, -PullDirection);
             oniLast = oni.transform.position;
             playerLast = transform.position;
-            floorSeparationAtGrab = FloorSeparation(oni);
+            NoteFloorsAtGrab(oni);
             oni.BeginHolding(player);
             IsPullingDown = FeetOverOniFloor(oni) > RigidCharacter.MaxStep;
             pullDownUntil = Time.time + PullDownSeconds;
@@ -967,28 +967,80 @@ namespace HideNSeek
 
         private const float LetGoDistance = 3.0f;
 
-        private Vector3 floorSeparationAtGrab;
-
-        /// <summary>How far the room the oni stands on is from the one the player stands on (the offsets of their platforms; none on a still floor).</summary>
-        private Vector3 FloorSeparation(OniController oni)
+        /// <summary>A point on the floor under someone: the room it is on and its place in that room, with where it was in the world.</summary>
+        private struct FloorAnchor
         {
-            RoomPlatform theirs = oni.FloorPlatform;
-            RoomPlatform mine = Rig.Controller.FloorPlatform;
-            Vector3 separation = (theirs != null ? theirs.Offset : Vector3.zero) - (mine != null ? mine.Offset : Vector3.zero);
-            separation.y = 0f;
-            return separation;
+            public RoomPlatform Platform;
+            public Vector3 Local;
+            public Vector3 World;
+
+            /// <summary>Where the spot is now, carried by its room (still where it was on a floor that does not move).</summary>
+            public Vector3 Carried => Platform == null ? World : Platform.ToWorld(Local);
+        }
+
+        private FloorAnchor mineAtGrab;
+        private FloorAnchor theirsAtGrab;
+        private float anchorsApartAtGrab;
+
+        private static FloorAnchor AnchorUnder(RoomPlatform platform, Vector3 world)
+        {
+            return platform == null
+                ? new FloorAnchor { World = world }
+                : new FloorAnchor { Platform = platform, Local = platform.ToLocal(world), World = world };
+        }
+
+        /// <summary>
+        /// The room the feet are on now: asked of the floor under them (a body put down this very frame has not had a physics step to find
+        /// it, so the last floor it knew can be another room's); a body a hair above the floor, in a jump or just set down, is on the
+        /// room it is in (the nearest middle); else the last floor it knew.
+        /// </summary>
+        private RoomPlatform PlatformUnder(RoomPlatform known, Rigidbody rigid, CapsuleCollider capsule, Vector3 position)
+        {
+            Physics.SyncTransforms();
+            RigidCharacter.GroundVelocity(rigid, capsule, out RoomPlatform platform);
+            if (platform != null)
+            {
+                return platform;
+            }
+
+            Room room = Rig != null && Rig.Map != null ? Rig.Map.Nearest(position) : null;
+            return room != null && room.Platform != null ? room.Platform : known;
+        }
+
+        private static float FlatDistance(Vector3 a, Vector3 b)
+        {
+            a.y = 0f;
+            b.y = 0f;
+            return Vector3.Distance(a, b);
+        }
+
+        /// <summary>Notes the floor under each of the two now, to measure how far the rooms they stand on part from here on.</summary>
+        private void NoteFloorsAtGrab(OniController oni)
+        {
+            PlayerController me = Rig.Controller;
+            mineAtGrab = AnchorUnder(PlatformUnder(me.FloorPlatform, me.Rigid, me.Capsule, transform.position), transform.position);
+            theirsAtGrab = AnchorUnder(PlatformUnder(oni.FloorPlatform, oni.Rigid, oni.Capsule, oni.transform.position), oni.transform.position);
+            anchorsApartAtGrab = FlatDistance(theirsAtGrab.World, mineAtGrab.World);
         }
 
         /// <summary>
         /// The two stand on rooms that have moved apart since the grab (moving rooms): the oni's hand holds the player at the bent arm
         /// (<see cref="GrabGeometry.ReachBend"/> of its reach) and can straighten it to the whole reach, no more. Past that it lets
-        /// go instead of dragging the player off their floor over the gap. Two bodies on the same room, or on still floors, never trip it.
+        /// go instead of dragging the player off their floor over the gap. The measure is how much farther apart the spots they stood
+        /// on at the grab are now, each carried by its own room (turned, moved or come home to another place): two bodies on one
+        /// room, however it turns, and two on still floors never trip it.
         /// </summary>
         private bool FloorsMovedApart(OniController oni)
         {
             float slack = oni.Body.ArmReach * (1f - GrabGeometry.ReachBend);
-            return (FloorSeparation(oni) - floorSeparationAtGrab).magnitude > slack;
+            return FloorStretch > slack;
         }
+
+        /// <summary>How much farther apart than at the grab the spots the two stood on are now, each carried by its own room (m).</summary>
+        public float FloorStretch => FlatDistance(theirsAtGrab.Carried, mineAtGrab.Carried) - anchorsApartAtGrab;
+
+        /// <summary>The rooms the two stood on at the grab (for tests): the player's, then the oni's.</summary>
+        public (RoomPlatform Mine, RoomPlatform Theirs) FloorsAtGrab => (mineAtGrab.Platform, theirsAtGrab.Platform);
 
         private float FlatDistanceTo(OniController oni)
         {

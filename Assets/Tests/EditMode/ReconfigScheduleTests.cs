@@ -34,14 +34,14 @@ namespace HideNSeek.Tests
         public void TheSecondComesTwoMinutesAfterTheFirstHasClosed()
         {
             ReconfigSchedule s = new ReconfigSchedule(6);
-            s.Tick(60f + ReconfigRules.SpreadSeconds + ReconfigRules.HoldSeconds + ReconfigRules.CloseSeconds + 0.01f);
+            s.Tick(60f + ReconfigRules.SpreadSeconds + ReconfigRules.SwapSeconds + ReconfigRules.CloseSeconds + 0.01f);
             Assert.AreEqual(ReconfigPhase.Idle, s.Phase);
             Assert.AreEqual(1, s.Done);
             s.Tick(109.9f);
             Assert.AreEqual(ReconfigPhase.Idle, s.Phase);
             s.Tick(0.2f);
             Assert.AreEqual(ReconfigPhase.Warning, s.Phase);
-            s.Tick(10f + ReconfigRules.SpreadSeconds + ReconfigRules.HoldSeconds + ReconfigRules.CloseSeconds);
+            s.Tick(10f + ReconfigRules.SpreadSeconds + ReconfigRules.SwapSeconds + ReconfigRules.CloseSeconds);
             Assert.AreEqual(2, s.Done);
             s.Tick(100000f);
             Assert.AreEqual(ReconfigPhase.Idle, s.Phase);
@@ -67,9 +67,9 @@ namespace HideNSeek.Tests
             Assert.AreEqual(ReconfigPhase.Spreading, s.Phase);
             Assert.IsTrue(s.IsMoving && s.IsApart);
             s.Tick(3.01f);
-            Assert.AreEqual(ReconfigPhase.Holding, s.Phase);
+            Assert.AreEqual(ReconfigPhase.Swapping, s.Phase);
             Assert.AreEqual(1f, s.Spread01, 1e-4f);
-            s.Tick(4f + 6f);
+            s.Tick(ReconfigRules.SwapSeconds + 6f);
             Assert.AreEqual(0f, s.Spread01);
             Assert.IsFalse(s.IsApart);
         }
@@ -109,6 +109,26 @@ namespace HideNSeek.Tests
         {
             float a = BalanceRules.TopplingAccel(BodySpec.Player(), 9.81f);
             Assert.That(a, Is.InRange(1.3f, 1.8f));
+        }
+
+        [Test]
+        public void TheSwapReplacesTheHold()
+        {
+            ReconfigSchedule s = new ReconfigSchedule(3);
+            s.Tick(60f);
+            Assert.AreEqual(ReconfigPhase.Spreading, s.Phase);
+            s.Tick(ReconfigRules.SpreadSeconds);
+            Assert.AreEqual(ReconfigPhase.Swapping, s.Phase);
+            Assert.AreEqual(1f, s.Spread01, 1e-4f, "apart all through the swap");
+            Assert.AreEqual(6f, ReconfigRules.SwapSeconds);
+            s.Tick(ReconfigRules.SwapSeconds * 0.5f);
+            Assert.AreEqual(ReconfigPhase.Swapping, s.Phase);
+            s.Tick(ReconfigRules.SwapSeconds * 0.5f);
+            Assert.AreEqual(ReconfigPhase.Closing, s.Phase);
+            Assert.AreEqual(0, s.Done);
+            s.Tick(ReconfigRules.CloseSeconds);
+            Assert.AreEqual(ReconfigPhase.Idle, s.Phase);
+            Assert.AreEqual(1, s.Done);
         }
     }
 }

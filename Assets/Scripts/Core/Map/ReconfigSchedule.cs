@@ -7,7 +7,7 @@ namespace HideNSeek.Core
         Idle,
         Warning,
         Spreading,
-        Holding,
+        Swapping,
         Closing
     }
 
@@ -20,7 +20,8 @@ namespace HideNSeek.Core
         public const float NextDelay = 120f;
         public const float WarningSeconds = 10f;
         public const float SpreadSeconds = 6f;
-        public const float HoldSeconds = 4f;
+        /// <summary>The rooms that change place move while the floor is spread apart.</summary>
+        public const float SwapSeconds = 6f;
         public const float CloseSeconds = 6f;
         /// <summary>Gap between neighbouring rooms when fully apart, metres.</summary>
         public const float SpreadGap = 4.4f;
@@ -114,7 +115,7 @@ namespace HideNSeek.Core
                 {
                     case ReconfigPhase.Spreading:
                         return ReconfigRules.Travel01(ReconfigRules.SpreadSeconds - clock, ReconfigRules.SpreadSeconds);
-                    case ReconfigPhase.Holding:
+                    case ReconfigPhase.Swapping:
                         return 1f;
                     case ReconfigPhase.Closing:
                         return 1f - ReconfigRules.Travel01(ReconfigRules.CloseSeconds - clock, ReconfigRules.CloseSeconds);
@@ -175,10 +176,10 @@ namespace HideNSeek.Core
                     clock = ReconfigRules.SpreadSeconds;
                     break;
                 case ReconfigPhase.Spreading:
-                    Phase = ReconfigPhase.Holding;
-                    clock = ReconfigRules.HoldSeconds;
+                    Phase = ReconfigPhase.Swapping;
+                    clock = ReconfigRules.SwapSeconds;
                     break;
-                case ReconfigPhase.Holding:
+                case ReconfigPhase.Swapping:
                     Phase = ReconfigPhase.Closing;
                     clock = ReconfigRules.CloseSeconds;
                     break;

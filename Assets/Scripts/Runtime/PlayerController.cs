@@ -233,7 +233,24 @@ namespace HideNSeek
         public RoomPlatform FloorPlatform => floorPlatform;
 
         /// <summary>The acceleration of the room the body stands on (zero on a still floor): what its balance answers to.</summary>
-        public Vector3 GroundAcceleration => groundPlatform != null ? new Vector3(groundPlatform.Acceleration.x, 0f, groundPlatform.Acceleration.z) : Vector3.zero;
+        public Vector3 GroundAcceleration
+        {
+            get
+            {
+                if (groundPlatform == null)
+                {
+                    return Vector3.zero;
+                }
+
+                // The floor at the feet, not at the middle of the room: a room turning about its middle speeds up and slows down
+                // by more the further out one stands.
+                Vector3 a = groundPlatform.PointAcceleration(Rigid != null ? Rigid.position : transform.position);
+                return new Vector3(a.x, 0f, a.z);
+            }
+        }
+
+        /// <summary>How fast the floor under the feet is turning (degrees per second, Unity's yaw sign); the body turns with it.</summary>
+        public float GroundYawRate => groundPlatform != null ? groundPlatform.YawRate : 0f;
 
         Vector3 IDoorBody.Position => this != null ? PhysicalPosition : Vector3.zero;
         Vector3 IDoorBody.Velocity => this != null ? PlanarVelocity : Vector3.zero;
@@ -353,6 +370,12 @@ namespace HideNSeek
         /// </summary>
         private void LateUpdate()
         {
+            // Standing on a room that turns, the feet carry the body round: the facing turns with the floor (the view with it).
+            if (GrayboxGame.Instance == null || GrayboxGame.Instance.IsSimulationRunning)
+            {
+                transform.Rotate(Vector3.up, GroundYawRate * Time.deltaTime, Space.World);
+            }
+
             RigidCharacter.TakeFacing(Rigid, transform);
         }
 

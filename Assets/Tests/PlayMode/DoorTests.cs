@@ -110,18 +110,14 @@ namespace HideNSeek.Tests
         public IEnumerator EveryNeighborPairHasADoor()
         {
             yield return Setup();
-            int openDoorsInLayout = 0;
-            if (map.Layout is MazeTopology maze)
+            // Every open edge of the layout (each counted from both rooms, so halved) has exactly one door in play.
+            int neighbourCount = 0;
+            foreach (RoomId room in map.Layout.Rooms)
             {
-                foreach (var edge in maze.Edges)
-                {
-                    if (edge.Value == MazeEdgeKind.OpenDoor) openDoorsInLayout++;
-                }
+                neighbourCount += map.Layout.Neighbors(room).Count;
             }
-            else
-            {
-                openDoorsInLayout = 33;
-            }
+
+            int openDoorsInLayout = neighbourCount / 2;
             Assert.Greater(map.Doors.Count, 0);
             Assert.AreEqual(openDoorsInLayout, map.Doors.Count);
         }
