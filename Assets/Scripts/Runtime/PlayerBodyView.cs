@@ -372,6 +372,7 @@ namespace HideNSeek
                 }
             }
 
+            BuildShadowCopies();
             // Nobody sees a lone player's whole body, and the map must not show a floating head.
             headRenderer.enabled = showToOthers;
             // The owner's copy casts no shadow of its own (B-022 is not in scope); the whole body does for the others.
@@ -419,11 +420,37 @@ namespace HideNSeek
                 armsRenderer.gameObject.layer = selfLayer;
             }
 
+            foreach (SkinnedMeshRenderer shadow in shadowCopies)
+            {
+                shadow.gameObject.layer = selfLayer;
+            }
+
             if (armsOthersRenderer != null)
             {
                 armsOthersRenderer.gameObject.layer = GrayboxLayers.OthersArms + rig.Id;
             }
         }
+
+        /// <summary>
+        /// The body's shadow as its owner sees it: a whole body that only casts, on the owner's layer (an engine camera takes shadow casters
+        /// through its own culling mask, so the others' copies, which this camera skips, cast nothing here; and the others' cameras skip this one).
+        /// </summary>
+        private void BuildShadowCopies()
+        {
+            foreach (SkinnedMeshRenderer source in new[] { selfRenderer, headRenderer, armsRenderer })
+            {
+                SkinnedMeshRenderer copy = CopyRenderer(source, "Shadow_" + source.name);
+                copy.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.ShadowsOnly;
+                copy.receiveShadows = false;
+                copy.updateWhenOffscreen = true;
+                shadowCopies.Add(copy);
+            }
+        }
+
+        private readonly System.Collections.Generic.List<SkinnedMeshRenderer> shadowCopies = new System.Collections.Generic.List<SkinnedMeshRenderer>();
+
+        /// <summary>The copies that only cast the body's shadow, for tests.</summary>
+        public System.Collections.Generic.IReadOnlyList<SkinnedMeshRenderer> ShadowCopies => shadowCopies;
 
         private SkinnedMeshRenderer CopyRenderer(SkinnedMeshRenderer source, string copyName)
         {

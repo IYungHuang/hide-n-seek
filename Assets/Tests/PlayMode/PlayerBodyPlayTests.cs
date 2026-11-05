@@ -986,6 +986,24 @@ namespace HideNSeek.Tests
             Assert.Greater(GrabPushRules.Reach(0.8f, 1f), GrabPushRules.Reach(0.1f, 1f), "and farther as the escape advances");
         }
 
+        [UnityTest]
+        public IEnumerator TheOwnerSeesAWholeBodysShadow([Values(1, 2)] int players)
+        {
+            yield return Load(players);
+            for (int i = 0; i < players; i++)
+            {
+                PlayerRig who = GrayboxGame.Instance.Players[i];
+                Assert.AreEqual(3, who.BodyView.ShadowCopies.Count, "body, head and arms");
+                foreach (SkinnedMeshRenderer shadow in who.BodyView.ShadowCopies)
+                {
+                    Assert.IsTrue(shadow.enabled);
+                    Assert.AreEqual(UnityEngine.Rendering.ShadowCastingMode.ShadowsOnly, shadow.shadowCastingMode);
+                    Assert.AreEqual(GrayboxLayers.SelfBody + i, shadow.gameObject.layer);
+                    Assert.AreNotEqual(0, who.Camera.cullingMask & (1 << shadow.gameObject.layer), "on a layer the owner's camera takes");
+                }
+            }
+        }
+
         /// <summary>Runs after every LateUpdate of a frame, where the camera and the bones really are (a coroutine sees the controller's camera).</summary>
         [DefaultExecutionOrder(11000)]
         private sealed class FrameEndProbe : MonoBehaviour

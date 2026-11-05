@@ -129,14 +129,59 @@ namespace HideNSeek.Tests
             Shoot(folder, kind + "_above", at + new Vector3(-1.5f, 7.5f, 1.5f), at);
         }
 
-        private static void Shoot(string folder, string name, Vector3 from, Vector3 to)
+        [UnityTest, Explicit]
+        public IEnumerator PlayersOwnShadow()
+        {
+            string folder = System.Environment.GetEnvironmentVariable("HIDENSEEK_SHOTS");
+            yield return PropArena(1);
+            rig.Pressure.SetSafeSeconds(1000000f);
+            oni.gameObject.SetActive(false);
+            Room room = map.Nearest(game.SpawnPosition);
+            Teleport(rig.Controller, room.Center + new Vector3(0f, 0.05f, -1f));
+            // The sun goes toward -x, +z: the shadow lies ahead of a player facing that way.
+            rig.Controller.FaceToward(new Vector3(-0.57f, 0f, 0.82f));
+            Physics.SyncTransforms();
+            yield return new WaitForSeconds(0.4f);
+            int mask = rig.Camera.cullingMask;
+            foreach (float pitch in new[] { 20f, 45f, 65f })
+            {
+                rig.Camera.transform.localEulerAngles = new Vector3(pitch, 0f, 0f);
+                yield return new WaitForSeconds(0.1f);
+                ShootMain(folder, "own_view_" + pitch);
+            }
+
+            Vector3 feet = rig.Controller.PhysicalPosition;
+            Shoot(folder, "from_the_side", feet + new Vector3(-4f, 2.6f, -1f), feet + new Vector3(-0.3f, 0.5f, 0.5f), mask);
+            input.Current.MoveY = 1f;
+            yield return new WaitForSeconds(0.7f);
+            Shoot(folder, "walking_from_the_side", rig.Controller.PhysicalPosition + new Vector3(-4f, 2.6f, -1f), rig.Controller.PhysicalPosition + new Vector3(-0.3f, 0.5f, 0.5f), mask);
+        }
+
+        private void ShootMain(string folder, string name)
+        {
+            Camera camera = rig.Camera;
+            RenderTexture target = new RenderTexture(960, 540, 24);
+            camera.targetTexture = target;
+            camera.Render();
+            camera.targetTexture = null;
+            RenderTexture.active = target;
+            Texture2D image = new Texture2D(960, 540, TextureFormat.RGB24, false);
+            image.ReadPixels(new Rect(0, 0, 960, 540), 0, 0);
+            image.Apply();
+            RenderTexture.active = null;
+            File.WriteAllBytes(Path.Combine(folder, name + ".jpg"), image.EncodeToJPG(90));
+            Object.Destroy(target);
+            Object.Destroy(image);
+        }
+
+        private static void Shoot(string folder, string name, Vector3 from, Vector3 to, int mask = 0)
         {
             GameObject go = new GameObject("DiagCam");
             Camera camera = go.AddComponent<Camera>();
             go.transform.position = from;
             go.transform.rotation = Quaternion.LookRotation(to - from);
             camera.fieldOfView = 60f;
-            camera.cullingMask = ~((1 << GrayboxLayers.MapWall) | (1 << GrayboxLayers.FirstViewmodel) | (1 << (GrayboxLayers.FirstViewmodel + 1)));
+            camera.cullingMask = mask != 0 ? mask : ~((1 << GrayboxLayers.MapWall) | (1 << GrayboxLayers.FirstViewmodel) | (1 << (GrayboxLayers.FirstViewmodel + 1)));
             RenderTexture target = new RenderTexture(960, 540, 24);
             camera.targetTexture = target;
             camera.Render();
