@@ -229,7 +229,7 @@ namespace HideNSeek.Tests
             }
 
             // The oni touches nobody for a second after the body is up: long enough to see what it does with itself.
-            yield return Hold(0.9f);
+            yield return Hold(1.2f);
             chaser.enabled = false;
             chaser.gameObject.SetActive(false);
         }
@@ -278,6 +278,7 @@ namespace HideNSeek.Tests
         }
 
         private FrameShooter shooter;
+        private readonly MaterialPropertyBlock noHole = new MaterialPropertyBlock();
 
         private IEnumerator Frame()
         {
@@ -308,6 +309,17 @@ namespace HideNSeek.Tests
 
             follow.transform.position = lookAt + away * length;
             follow.transform.rotation = Quaternion.LookRotation(lookAt - follow.transform.position);
+            // The owner's copy has a hole cut around the lens, for the view from inside the head; a body seen from out here has none.
+            foreach (SkinnedMeshRenderer skinned in rig.BodyView.GetComponentsInChildren<SkinnedMeshRenderer>())
+            {
+                if (skinned.name == "Body" || skinned.name == "Body_Arms")
+                {
+                    skinned.GetPropertyBlock(noHole);
+                    noHole.SetFloat("_EyeClip", 0f);
+                    skinned.SetPropertyBlock(noHole);
+                }
+            }
+
             follow.Render();
             RenderTexture.active = target;
             image.ReadPixels(new Rect(0, 0, W, H), 0, 0);

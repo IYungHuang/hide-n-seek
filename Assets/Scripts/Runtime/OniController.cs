@@ -206,6 +206,61 @@ namespace HideNSeek
             }
         }
 
+        /// <summary>On its guard: it has thrown this body and walks slowly around it, eyes on it, until it may touch it again.</summary>
+        public void WatchFor(PlayerRig target, float seconds)
+        {
+            HoldOff(seconds);
+            watchTarget = target;
+            watchUntil = Time.time + seconds;
+            Vector3 to = target.Controller.PhysicalPosition - PhysicalPosition;
+            watchSide = Vector3.Cross(transform.forward, to).y >= 0f ? 1 : -1;
+            nextWatchTurnAt = 0f;
+        }
+
+        /// <summary>It is on its guard (<see cref="WatchFor"/>).</summary>
+        public bool IsWatching => watchTarget != null && watchTarget.IsInPlay && Time.time < watchUntil;
+
+        private PlayerRig watchTarget;
+        private float watchUntil;
+        private int watchSide = 1;
+        private float nextWatchTurnAt;
+
+        /// <summary>How far ahead a wall or prop turns it back the other way round (m).</summary>
+        private const float WatchLookAhead = 1.2f;
+
+        private void Watch()
+        {
+            Vector3 to = watchTarget.Controller.PhysicalPosition - PhysicalPosition;
+            to.y = 0f;
+            Planar way = WatchRules.Heading(to.x, to.z, watchSide);
+            Vector3 heading = new Vector3(way.X, 0f, way.Z);
+            if (Time.time >= nextWatchTurnAt && SomethingFixedAhead(heading))
+            {
+                watchSide = -watchSide;
+                nextWatchTurnAt = Time.time + 1f;
+                way = WatchRules.Heading(to.x, to.z, watchSide);
+                heading = new Vector3(way.X, 0f, way.Z);
+            }
+
+            pressing = heading * WatchRules.Speed;
+            transform.rotation = Quaternion.Slerp(transform.rotation, Quaternion.LookRotation(heading), TurnSharpness * Time.deltaTime);
+        }
+
+        private bool SomethingFixedAhead(Vector3 heading)
+        {
+            RaycastHit[] hits = Physics.SphereCastAll(PhysicalPosition, Body.Radius * 0.8f, heading, WatchLookAhead, GrayboxLayers.Queries, QueryTriggerInteraction.Ignore);
+            foreach (RaycastHit hit in hits)
+            {
+                // Characters and what they can shove are no reason to turn back; walls, posts and bolted-down props are.
+                if (hit.rigidbody == null || hit.rigidbody.isKinematic)
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
         /// <summary>No catch and no graze for <paramref name="seconds"/> (it is steadying itself after a throw).</summary>
         public void HoldOff(float seconds)
         {
@@ -281,6 +336,16 @@ namespace HideNSeek
         {
             get
             {
+                if (IsWatching)
+                {
+                    Vector3 toBody = watchTarget.Controller.PhysicalPosition - PhysicalPosition;
+                    toBody.y = 0f;
+                    if (toBody.sqrMagnitude > 1e-4f)
+                    {
+                        return toBody.normalized;
+                    }
+                }
+
                 Vector3 velocity = PlanarVelocity;
                 Vector3 facing = transform.forward;
                 facing.y = 0f;
@@ -707,6 +772,7 @@ namespace HideNSeek
             IsAtAmbushSpot = false;
             LastIntent = default;
             nextCatchAt = 0f;
+            watchTarget = null;
             Holding = null;
             LastShover = null;
             nextShoveAt.Clear();
@@ -832,7 +898,8 @@ namespace HideNSeek
             brain.AtAmbushSpot = IsAtAmbushSpot;
             OniIntent intent = brain.Tick(Time.deltaTime, RoomMap.ToId(CurrentRoom), observations, doorNoises);
 
-            if (brain.TakeAlert())
+            // On its guard it knows where the body is: nothing new to scream about.
+            if (brain.TakeAlert() && !IsWatching)
             {
                 if (GrayboxAudio.Instance != null)
                 {
@@ -849,7 +916,7 @@ namespace HideNSeek
 
             LastIntent = intent;
 
-            Endurance.Tick(Time.deltaTime, intent.State == OniState.Chase ? Exertion.Chase
+            Endurance.Tick(Time.deltaTime, intent.State == OniState.Chase && !IsWatching ? Exertion.Chase
                 : PlanarVelocity.sqrMagnitude > 0.01f ? Exertion.Walk : Exertion.Rest);
 
             if (SpikeSlowTimer > 0f)
@@ -871,10 +938,14 @@ namespace HideNSeek
 
             pressing = Vector3.zero;
             bool wasScanning = IsScanning;
-            IsScanning = intent.Scan;
-            IsHolding = intent.Hold;
+            IsScanning = intent.Scan && !IsWatching;
+            IsHolding = intent.Hold && !IsWatching;
 
-            if (unstickTimer > 0f)
+            if (IsWatching)
+            {
+                Watch();
+            }
+            else if (unstickTimer > 0f)
             {
                 unstickTimer -= Time.deltaTime;
                 pressing = unstickDir * (PatrolSpeed * 0.9f);

@@ -166,6 +166,61 @@ namespace HideNSeek.Tests
         }
 
         [UnityTest]
+        public IEnumerator AfterAThrowTheOniWalksSlowlyWatchingThenComesBack()
+        {
+            yield return Grab(1);
+            Room here = GrayboxGame.Instance.Map.Nearest(oni.PhysicalPosition);
+            Room target = here.Neighbors[0];
+            oni.enabled = true;
+            oni.LastIntent = new OniIntent { State = OniState.Patrol, NextRoom = RoomMap.ToId(target) };
+            Assert.IsTrue(rig.Grab.Begin(oni, 0f));
+            float begun = Time.time;
+            while (!oni.IsWatching && Time.time - begun < 4f)
+            {
+                yield return null;
+            }
+
+            Assert.IsTrue(oni.IsWatching, "on its guard after the throw");
+            float fastest = 0f;
+            float walked = 0f;
+            float sightOff = 0f;
+            Vector3 last = oni.PhysicalPosition;
+            int frames = 0;
+            yield return new WaitForSeconds(0.6f);
+            while (oni.IsWatching)
+            {
+                yield return null;
+                if (!oni.IsWatching)
+                {
+                    break;
+                }
+
+                Vector3 step = oni.PhysicalPosition - last;
+                step.y = 0f;
+                walked += step.magnitude;
+                last = oni.PhysicalPosition;
+                fastest = Mathf.Max(fastest, oni.PlanarVelocity.magnitude);
+                Vector3 to = rig.Controller.PhysicalPosition - oni.PhysicalPosition;
+                to.y = 0f;
+                sightOff = Mathf.Max(sightOff, Vector3.Angle(oni.SightDirection, to));
+                frames++;
+                Assert.IsFalse(oni.IsGrabbing, "it does not take hold while on its guard");
+            }
+
+            Debug.Log($"WATCH walked {walked:F2} m in {frames} frames, fastest {fastest:F2} m/s, sight off by at most {sightOff:F1} deg");
+            Assert.Greater(walked, 1f, "it keeps walking");
+            Assert.Less(fastest, WatchRules.Speed + 0.3f, "slowly");
+            Assert.Less(sightOff, 1f, "its eyes on the body");
+            float chaseStart = Time.time;
+            while (!rig.Grab.IsHolding && Time.time - chaseStart < 5f)
+            {
+                yield return null;
+            }
+
+            Assert.IsTrue(rig.Grab.IsHolding, "and then it comes back for the body");
+        }
+
+        [UnityTest]
         public IEnumerator LetGoTheBodyWalksAgain()
         {
             yield return Grab(0);

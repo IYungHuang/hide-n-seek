@@ -634,7 +634,7 @@ namespace HideNSeek
             // The throw costs the oni its footing: no touch at all (not even a graze) until the player has got up and had
             // FlingRecoverSeconds on its feet (the same head start as before the body fell down; without it the oni standing by took
             // the player again the moment it stood).
-            GrabbedBy.HoldOff(FlingRules.DownSeconds + FlingRules.RiseSeconds + FlingRecoverSeconds);
+            GrabbedBy.WatchFor(player, FlingRules.DownSeconds + FlingRules.RiseSeconds + FlingRecoverSeconds);
             DamageEvent blow = DamageEvent.FromContact(DamageTier.Hit, grabMomentum, "oni", GrabbedBy.DamageTuning);
             if (tutorialGrab)
             {
