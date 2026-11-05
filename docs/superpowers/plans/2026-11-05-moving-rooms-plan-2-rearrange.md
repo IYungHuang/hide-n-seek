@@ -15,7 +15,7 @@
 - 鬼的認知地圖（計畫 3）。**本計畫結束時鬼讀的是真實新地圖，等於知道新配置**，這是規格列的失敗樣子之一，要到計畫 3 才解決。鬼的信念地圖以 `RoomId` 為鍵，所以「它記得的房間」會跟著房間移動，不用清。
 - 配置道具（計畫 4）。
 
-## 開工前要使用者點頭的事
+## 使用者已同意的三點（2026-11-05，「照做，開工」）
 
 1. **第 3 層起沒有破門**（牆上破洞＋倒地門框）。破洞 3.6 m 寬，對面的開口只有 2.3 m，換位後對不起來。建議先拿掉，要保留就得讓每條邊都能開 3.6 m 的洞。第 1–2 層不變。
 2. **有低矮通道（`PassageInfo`）的房間可以換位，不旋轉**：通道資料和格子都是沿世界軸算的，旋轉要另外重寫。
@@ -174,7 +174,7 @@ Run: `Unity -batchmode -nographics -projectPath "$(pwd)" -runTests -testPlatform
 - 開著的邊，兩側塞子都關；門、門框掛在 `RoomDoors` 說有門的那一側。第 1–2 層 `FromTopology`；第 3 層起 `RoomDoorPlanner.Plan`，再用 `ArrangementConnectivity.Repair`。
 - `FindExitPerimeterEdge` 在 `Plan` 之後找；出口邊標 `EdgeDoorKind.Exit`。
 - 特殊門的選法沿用今天的候選程式碼，選中後把該門房的 `EdgeDoorKind` 改掉；單向閘掛在入口房。
-- 第 3 層起不做破門（使用者點頭後）。
+- 第 3 層起不做破門。
 - 重組樓層上**固定家具和冷卻塔不能擋任何一條邊的門軸**，因為任一條邊之後都可能變門：`PlaceCoolingTower`、`PropPlanner` 的固定家具對全部 6 條邊檢查 `DoorwayClearance`，不只現有的門。
 - 蓋完呼叫 `ArrangedLayout.Refresh`，朝外的門 `SetSealed(true)`。
 
@@ -325,9 +325,9 @@ Run: `Unity -batchmode -nographics -projectPath "$(pwd)" -runTests -testPlatform
 
 ### Task 9: 收尾
 
-- [ ] **Step 1: 錄影。** 擴充 `ThirdPersonRecordingTests` 或新增 `ReconfigSwapRecordingTests`（`[Explicit]`，要圖形）：第 6 層上方鏡頭拍整層拉開、繞環、旋轉、收攏；第一人稱拍站在旋轉房間上。給使用者看視角轉動（開工前第 3 點）。
+- [ ] **Step 1: 錄影。** 擴充 `ThirdPersonRecordingTests` 或新增 `ReconfigSwapRecordingTests`（`[Explicit]`，要圖形）：第 6 層上方鏡頭拍整層拉開、繞環、旋轉、收攏；第一人稱拍站在旋轉房間上。給使用者看視角轉動（上面第 3 點，使用者要看過才算）。
 
-- [ ] **Step 2: 文件。** `CLAUDE.md` 的 Moving rooms 段更新（`RoomId` 只代表身分、`FloorArrangement`、`RoomEdge`、`RoomEdgeApplier`、換位流程、不再有 Holding）；`docs/design/decisions.md` 新增 D-080（草案，列出開工前三點與 Claude 的預設）；`.opencode/skills/unity-graybox/SKILL.md` 若有房間固定不動的合約就更新。
+- [ ] **Step 2: 文件。** `CLAUDE.md` 的 Moving rooms 段更新（`RoomId` 只代表身分、`FloorArrangement`、`RoomEdge`、`RoomEdgeApplier`、換位流程、不再有 Holding）；`docs/design/decisions.md` 新增 D-080（草案，列出上面三點與 Claude 的預設）；`.opencode/skills/unity-graybox/SKILL.md` 若有房間固定不動的合約就更新。
 
 - [ ] **Step 3: 全部測試。** EditMode、PlayMode 各跑完整一次，貼結果。第 1 層的測試不應因本計畫改寫（除了 `Holding` 改名）。
 
