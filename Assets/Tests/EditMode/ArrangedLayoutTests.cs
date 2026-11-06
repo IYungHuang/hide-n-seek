@@ -162,8 +162,8 @@ namespace HideNSeek.Tests
             doors[a, 3] = EdgeDoorKind.Swing;
             doors[a, 1] = EdgeDoorKind.Exit;
             ArrangedLayout layout = new ArrangedLayout(new FloorArrangement(new[] { a }), doors);
-            Assert.AreEqual(EdgeState.Sealed, layout.Edges(a)[3].State);
-            Assert.AreEqual(EdgeState.Sealed, layout.Edges(a)[1].State, "an exit gate is not a way into a room");
+            Assert.AreEqual(EdgeState.FacesNothing, layout.Edges(a)[3].State);
+            Assert.AreEqual(EdgeState.FacesNothing, layout.Edges(a)[1].State, "an exit gate is not a way into a room");
             Assert.AreEqual(EdgeState.Wall, layout.Edges(a)[0].State);
             Assert.AreEqual(0, layout.Neighbors(a).Count);
             Assert.IsFalse(layout.TryGetNeighbor(a, 3, out _));

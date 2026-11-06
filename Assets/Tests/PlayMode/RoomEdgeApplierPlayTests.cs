@@ -187,31 +187,22 @@ namespace HideNSeek.Tests
         }
 
         [UnityTest]
-        public IEnumerator ADoorTurnedOutIsSealed()
+        public IEnumerator ADoorTurnedOutStillOpensButIsNoWayForAnOni()
         {
             yield return LoadFloor(41UL);
             var found = FindTurn((id, before, after) =>
-                after.State == EdgeState.Sealed && map.RoomDoors[id, after.LocalEdge] == EdgeDoorKind.Swing && before.State != EdgeState.Sealed);
+                after.State == EdgeState.FacesNothing && map.RoomDoors[id, after.LocalEdge] == EdgeDoorKind.Swing && before.State != EdgeState.FacesNothing);
             Assert.IsTrue(found.HasValue, "the floor should have a door that can be turned out");
             Room a = found.Value.Room;
             RoomId aId = RoomMap.ToId(a);
             Turn(a, found.Value.Steps);
             Door door = a.Edges[map.Arrangement.LocalEdge(aId, found.Value.WorldEdge)].Door;
-            Assert.IsTrue(door.IsSealed);
-            Assert.IsFalse(map.Doors.Contains(door));
+            Assert.IsTrue(door.FacesNothing);
+            Assert.IsTrue(map.Doors.Contains(door));
             Assert.IsFalse(door.CanOniPass());
             yield return Seconds(0.3f);
             yield return WalkThrough(door, door.Normal * -2.5f, door.Normal, 2f);
-            Assert.Less(Mathf.Abs(door.Angle), 2f, "locked: it does not give");
-
-            RoomEdgeApplier.UnsealAll(map);
-            Assert.IsFalse(door.IsSealed);
-            Assert.IsTrue(map.Doors.Contains(door));
-            yield return WalkThrough(door, door.Normal * -2.5f, door.Normal, 2f);
-            Assert.Greater(Mathf.Abs(door.Angle) + Vector3.Dot(player.Controller.PhysicalPosition - door.Midpoint, door.Normal) * 10f, 5f, "unlocked it gives way");
-
-            RoomEdgeApplier.Refresh(map, false);
-            Assert.IsTrue(door.IsSealed, "docking locks it again");
+            Assert.Greater(Mathf.Abs(door.Angle) + Vector3.Dot(player.Controller.PhysicalPosition - door.Midpoint, door.Normal) * 10f, 5f, "it gives way, abyss or not");
         }
 
         [UnityTest]
@@ -282,12 +273,11 @@ namespace HideNSeek.Tests
             yield return Seconds(0.6f);
             Assert.IsTrue(player.Peek.IsPeeking, "peeking at the door");
 
-            // The room across goes elsewhere: the door faces nothing and is locked.
+            // The room across goes elsewhere: the door faces nothing now, and the hand on it does not notice.
             Place(across, new HexCell(60, 60), 0);
             yield return Seconds(0.4f);
-            Assert.IsTrue(door.IsSealed);
-            Assert.IsFalse(player.Peek.IsPeeking, "the hand lets go of a sealed door");
-            Assert.Less(Mathf.Abs(door.Angle), 2f);
+            Assert.IsTrue(door.FacesNothing);
+            Assert.IsTrue(player.Peek.IsPeeking, "still holding the door");
             scripted.Current = default;
             Assert.IsNotNull(host);
         }

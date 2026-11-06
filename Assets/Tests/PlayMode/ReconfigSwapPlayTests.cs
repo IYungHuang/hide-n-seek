@@ -195,7 +195,7 @@ namespace HideNSeek.Tests
                 }
 
                 Assert.Less(Time.time - start, seconds, "timed out walking to " + what + "; player at " + player.transform.position + " target " + target
-                    + (door != null ? "; door " + door.name + " angle " + door.Angle + " jammed " + door.IsJammed + " solid " + door.LeavesBlockMovement + " sealed " + door.IsSealed + " at " + door.Midpoint + " normal " + door.Normal + " repair " + door.GetComponentInParent<Room>().Edges.Any(e => e != null && e.Door == door && e.DoorBuiltLater) : ""));
+                    + (door != null ? "; door " + door.name + " angle " + door.Angle + " jammed " + door.IsJammed + " solid " + door.LeavesBlockMovement + " at " + door.Midpoint + " normal " + door.Normal + " repair " + door.GetComponentInParent<Room>().Edges.Any(e => e != null && e.Door == door && e.DoorBuiltLater) : ""));
                 Assert.Greater(player.Rigid.position.y, -1f, "the player fell on the way to " + what);
                 player.transform.rotation = Quaternion.LookRotation(flat.normalized);
                 scripted.Current = new PlayerInputFrame { MoveY = 1f };

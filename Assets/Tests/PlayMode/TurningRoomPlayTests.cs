@@ -119,7 +119,7 @@ namespace HideNSeek.Tests
             foreach (Door each in map.Doors.OrderBy(d => d.Midpoint.x).ThenBy(d => d.Midpoint.z))
             {
                 Room room = each.GetComponentInParent<Room>();
-                if (each.Kind == DoorKind.StandardSwing && room != null && room.Platform != null)
+                if (each.Kind == DoorKind.StandardSwing && !each.FacesNothing && room != null && room.Platform != null)
                 {
                     door = each;
                     owner = room;

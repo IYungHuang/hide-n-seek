@@ -10,8 +10,8 @@ namespace HideNSeek.Core
         Wall,
         /// <summary>A door on at least one side and a room across: the way is open.</summary>
         Open,
-        /// <summary>A door on this side and no room across (the outer rim, a hole in the floor, or the exit): the door stays shut.</summary>
-        Sealed
+        /// <summary>A door on this side and no room across (the outer rim, a hole in the floor, or the exit): no way to a room; through that door is the abyss.</summary>
+        FacesNothing
     }
 
     /// <summary>One of a room's own edges, resolved against the rooms it meets.</summary>
@@ -114,7 +114,7 @@ namespace HideNSeek.Core
             EdgeDoorKind mine = doors[room, local];
             if (!arrangement.TryRoomAt(cell, out RoomId across))
             {
-                return new ResolvedEdge(room, local, null, -1, mine != EdgeDoorKind.None ? EdgeState.Sealed : EdgeState.Wall, mine != EdgeDoorKind.None);
+                return new ResolvedEdge(room, local, null, -1, mine != EdgeDoorKind.None ? EdgeState.FacesNothing : EdgeState.Wall, mine != EdgeDoorKind.None);
             }
 
             int acrossLocal = arrangement.LocalEdge(across, (world + 3) % 6);
@@ -122,7 +122,7 @@ namespace HideNSeek.Core
             if (mine == EdgeDoorKind.Exit || theirs == EdgeDoorKind.Exit)
             {
                 // An exit gate never opens onto a room (the planner keeps a room off the cell it faces).
-                return new ResolvedEdge(room, local, across, acrossLocal, mine == EdgeDoorKind.Exit ? EdgeState.Sealed : EdgeState.Wall, mine == EdgeDoorKind.Exit);
+                return new ResolvedEdge(room, local, across, acrossLocal, mine == EdgeDoorKind.Exit ? EdgeState.FacesNothing : EdgeState.Wall, mine == EdgeDoorKind.Exit);
             }
 
             if (mine == EdgeDoorKind.None && theirs == EdgeDoorKind.None)

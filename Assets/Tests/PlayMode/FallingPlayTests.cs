@@ -40,7 +40,7 @@ namespace HideNSeek.Tests
 
         private static Door FirstSwingDoor(GrayboxGame game)
         {
-            return game.Map.Doors.First(d => d.Kind == DoorKind.StandardSwing);
+            return game.Map.Doors.First(d => d.Kind == DoorKind.StandardSwing && !d.FacesNothing);
         }
 
         private IEnumerator Apart()

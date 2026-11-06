@@ -78,7 +78,7 @@
 - Test: `Assets/Tests/EditMode/DoorFatesTests.cs`；修改 `ArrangedLayoutTests.cs` 中斷言「換成普通門」的測試
 
 **Interfaces — Produces:**
-- `EdgeDoorKind.Hole`：單向閘倒下後留下的洞。`ArrangedLayout.Rank(Hole)` = 0（對面有真門就用真門）；其他判斷與有門相同（對面有房 `Open`，朝空格 `Sealed`）。
+- `EdgeDoorKind.Hole`：單向閘倒下後留下的洞。`ArrangedLayout.Rank(Hole)` = 0（對面有真門就用真門）；其他判斷與有門相同（對面有房 `Open`，朝空格 `FacesNothing`）。
 - `RoomDoors.StuckOpen(RoomId, int)` / `SetStuckOpen(RoomId, int, bool)`，`CopyFrom`、`Clone` 都要帶。
 - `ArrangementConnectivity.CanWalk`：`Hole` 雙向可走；`StuckOpen` 的防爆門可走（不看 `Locked`）。
 - `ArrangementConnectivity.Repair`：`convert` 分支不再改成 `Swing`，改為：`Turnstile` → `Hole`；`Bulkhead` → `SetStuckOpen(true)` 且 `SetLocked(false)`。回傳值只含新建的普通門。
@@ -129,9 +129,9 @@
 - `void SetStuckOpenNow()`：無演出直接常開（開局用）。
 - `bool IsCycling`、`bool IsStuckOpen`。
 - `void ResetCycle(bool stuckAtStart)`：回到開局狀態，無演出。
-- `CanOniPass()`：`IsStuckOpen` 且非 `IsSealed` 回傳 true；循環中維持現有判斷（門全開才過）。
-- 朝外或朝空格、處於封死狀態的門也參與循環：`BeginAutoOpen` 照開（壞掉才會變成通往深淵的洞）。這代表警報那 10 秒、散開前，這些門就會露出深淵，這是刻意的。
-- `SetSealed` 只影響 `CanOniPass`，不得改變捲門或防爆門的開合進度（目前 `ForceClose` 只處理擺動門，要維持如此）。
+- `CanOniPass()`：`IsStuckOpen` 且非 `FacesNothing` 回傳 true；循環中維持現有判斷（門全開才過）。
+- 朝外或朝空格的門也參與循環：`BeginAutoOpen` 照開，壞掉就是通往深淵的洞。警報那 10 秒、散開前就會露出深淵，這是刻意的。
+- 已無鎖門機制（使用者 2026-11-06 取消，`SetSealed`/`IsSealed`/`UnsealAll` 已移除）；`Door.FacesNothing` 只讓 `CanOniPass` 為假。
 - `GrayboxAudio.PlayDoorJam()`：程序合成的金屬卡死聲。
 
 **規定：**
@@ -147,7 +147,7 @@
 - `AClosingGrateStopsAtAHeadAndFinishesWhenItLeaves`：站立玩家在門下，踏板底 > 頭高、HP 不變；`MoveTo` 離開後 3 s 內全關。
 - `AClosingBulkheadWaitsForTheBodyInTheDoorway`：同上。
 - `AJammedDoorEndsWideOpenAndAnOniCanPass`：Breaker 身體通得過，`CanOniPass` 為真。
-- `AJammedDoorFacingNothingStaysOpenWhenSealed`
+- `AJammedDoorFacingNothingStaysOpenAndIsNoWayForAnOni`
 - `InteractingDuringTheCycleChangesNothing`、`ADoorThePlayerOpenedSitsOutTheCycle`
 - `ResetCycleLeavesNoDoorHalfOpen`
 
@@ -169,7 +169,7 @@
 - `Door.Collapse(bool outward)`：演出倒下。`outward` 為朝門外（朝向空格）；否則由 `CollapseSide()` 決定倒向。
 - `int Door.CollapseSide()`：回傳 +1 / -1（沿 `Normal`）。先試門所屬房間；該側 2.1 × 2.9 m 的倒下範圍內有固定碰撞體（非本門與本邊的牆）就試對側；兩側都有就倒向門所屬房間。
 - `Door.LayDown()`：無演出，直接成為倒地殘骸（開局用）。
-- `bool Door.IsCollapsed`；`CanOniPass()` 在 `IsCollapsed` 且非 `IsSealed` 時為真。
+- `bool Door.IsCollapsed`；`CanOniPass()` 在 `IsCollapsed` 且非 `FacesNothing` 時為真。
 - `Door.ResetCollapse()`：銷毀殘骸，單向閘恢復。
 - `GrayboxAudio.PlayTurnstileCollapse()`。
 
@@ -205,7 +205,7 @@
 **Interfaces：**
 - Consumes：Task 1 的 `DoorFates`，Task 2、3 的 `Door` 方法。
 - Produces：
-  - `RoomEdgeApplier.ApplyFates(RoomMap map)`：依 `RoomDoors` 同步實體門。`Hole` 且未 `IsCollapsed` → `Collapse(outward: 該邊 Sealed)`；`StuckOpen` 且未 `IsStuckOpen` → 在循環中 `JamOpen()`，否則先開再卡。之後 `layout.Refresh()`、`Refresh(map, false)`。
+  - `RoomEdgeApplier.ApplyFates(RoomMap map)`：依 `RoomDoors` 同步實體門。`Hole` 且未 `IsCollapsed` → `Collapse(outward: 該邊 FacesNothing)`；`StuckOpen` 且未 `IsStuckOpen` → 在循環中 `JamOpen()`，否則先開再卡。之後 `layout.Refresh()`、`Refresh(map, false)`。
 
 **流程：**
 - `to == Warning`：每道顯示中的 `Rollup` / `Bulkhead` 呼叫 `BeginAutoOpen()`，回傳 true 的記入 `cycled`（`(RoomId, localEdge)`）。

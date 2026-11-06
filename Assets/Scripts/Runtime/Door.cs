@@ -159,8 +159,8 @@ namespace HideNSeek
             normalLocal = transform.InverseTransformDirection(normal.normalized);
         }
 
-        /// <summary>A sealed door is locked shut: its leaves cannot swing and nothing opens it (a door that faces the abyss).</summary>
-        public bool IsSealed { get; private set; }
+        /// <summary>No room across (the outer rim or a hole): it opens like any door, onto the abyss. No way for an oni.</summary>
+        public bool FacesNothing => RoomA.Equals(RoomB);
 
         /// <summary>Which rooms the door joins now: A is the room that owns it, B the one across (the same room while nothing is across).</summary>
         public void Reassign(RoomId a, RoomId b)
@@ -195,31 +195,6 @@ namespace HideNSeek
         /// Locks the door shut (a closed leaf stays closed, hinge limits of zero) or lets it swing again. A sealed door lets go of whoever
         /// was peeking or pushing it, and the oni cannot pass it.
         /// </summary>
-        public void SetSealed(bool sealedShut)
-        {
-            if (IsSealed == sealedShut)
-            {
-                return;
-            }
-
-            IsSealed = sealedShut;
-            if (sealedShut)
-            {
-                ForceClose();
-            }
-
-            if (Kind != DoorKind.StandardSwing)
-            {
-                return;
-            }
-
-            float max = sealedShut ? 0f : Definition.MaxAngle;
-            foreach (Leaf leaf in leaves)
-            {
-                leaf.Joint.limits = new JointLimits { min = -max, max = max, bounciness = 0f };
-            }
-        }
-
         public Vector3 Midpoint => transform.position;
         public bool IsJammed => Model != null && Model.IsJammed;
 
@@ -262,7 +237,7 @@ namespace HideNSeek
         /// </summary>
         public bool CanOniPass()
         {
-            if (IsSealed)
+            if (FacesNothing)
             {
                 return false;
             }
@@ -637,12 +612,6 @@ namespace HideNSeek
             }
 
             LinkFrame();
-            if (IsSealed)
-            {
-                // Locked shut: the hinge limits hold the leaves, so no rule turns them and nobody pushes or peeks.
-                return;
-            }
-
             PruneDeadBodies();
 
             DoorPush push = FindPush(out IDoorBody pusher);

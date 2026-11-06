@@ -86,8 +86,9 @@ namespace HideNSeek.Tests
             });
 
             int open = maze.Edges.Count(e => e.Value == MazeEdgeKind.OpenDoor);
-            Assert.AreEqual(open, map.Doors.Count);
-            foreach (Door door in map.Doors)
+            Door[] ways = map.Doors.Where(d => !d.FacesNothing).ToArray();
+            Assert.AreEqual(open, ways.Length);
+            foreach (Door door in ways)
             {
                 Assert.IsTrue(maze.HasDoor(door.RoomA, door.RoomB), door.RoomA + "-" + door.RoomB);
                 Vector3 mid = (map.Get(door.RoomA).Center + map.Get(door.RoomB).Center) * 0.5f;
@@ -160,43 +161,81 @@ namespace HideNSeek.Tests
         }
 
         [UnityTest]
-        public IEnumerator ADoorFacingOutIsSealedAndDoesNotOpen()
+        public IEnumerator ADoorFacingOutOpensAndWhoGoesThroughFalls()
         {
             yield return LoadFloor(3, 41UL);
             GrayboxGame game = GrayboxGame.Instance;
             RoomMap map = game.Map;
             ArrangedLayout layout = LayoutOf(map);
-            Door sealedDoor = null;
+            Door outerDoor = null;
             Room owner = null;
             foreach (Room each in Object.FindObjectsOfType<Room>().OrderBy(r => r.Coord.x).ThenBy(r => r.Coord.y))
             {
-                for (int e = 0; e < 6 && sealedDoor == null; e++)
+                for (int e = 0; e < 6 && outerDoor == null; e++)
                 {
-                    if (!each.Edges[e].IsExit && layout.Edges(RoomMap.ToId(each))[e].State == EdgeState.Sealed && each.Edges[e].Door != null)
+                    if (!each.Edges[e].IsExit && layout.Edges(RoomMap.ToId(each))[e].State == EdgeState.FacesNothing && each.Edges[e].Door != null)
                     {
-                        sealedDoor = each.Edges[e].Door;
+                        outerDoor = each.Edges[e].Door;
                         owner = each;
                     }
                 }
             }
 
-            Assert.IsNotNull(sealedDoor, "the floor should have a door facing out");
-            Assert.IsTrue(sealedDoor.IsSealed);
-            Assert.IsFalse(map.Doors.Contains(sealedDoor));
-            Assert.IsFalse(sealedDoor.CanOniPass());
+            Assert.IsNotNull(outerDoor, "the floor should have a door facing out");
+            Assert.IsTrue(map.Doors.Contains(outerDoor), "a door like any other");
+            Assert.IsFalse(outerDoor.CanOniPass(), "no way for an oni");
 
             PlayerRig rig = game.Players[0];
             ScriptedPlayerInput scripted = new ScriptedPlayerInput();
             rig.Controller.InputSource = scripted;
-            Vector3 start = sealedDoor.Midpoint - sealedDoor.Normal * 2.5f;
+            Vector3 start = outerDoor.Midpoint - outerDoor.Normal * 2.5f;
             rig.Controller.MoveTo(new Vector3(start.x, 0.1f, start.z));
-            rig.transform.rotation = Quaternion.LookRotation(sealedDoor.Normal);
+            rig.transform.rotation = Quaternion.LookRotation(outerDoor.Normal);
             Physics.SyncTransforms();
             scripted.Current = new PlayerInputFrame { MoveY = 1f, Sprint = true };
-            yield return Seconds(2f);
-            Assert.Less(Mathf.Abs(sealedDoor.Angle), 2f, "the leaf stays shut");
-            Assert.Less(Vector3.Dot(rig.transform.position - sealedDoor.Midpoint, sealedDoor.Normal), 0.3f, "nobody gets out through it");
+            float start2 = Time.time;
+            while (rig.Controller.Rigid.position.y > -1f && Time.time - start2 < 6f)
+            {
+                yield return null;
+            }
+
+            Assert.Less(rig.Controller.Rigid.position.y, -1f, "through the door is the abyss");
             Assert.IsNotNull(owner);
+        }
+
+        [UnityTest]
+        public IEnumerator ARimDoorOnFloorOneDropsYouAndTheFloorStartsOverOnANewMap()
+        {
+            GrayboxBootstrap.PropsEnabled = true;
+            yield return LoadFloor(1, 41UL);
+            GrayboxBootstrap.PropsEnabled = false;
+            GrayboxGame game = GrayboxGame.Instance;
+            foreach (OniController oni in Object.FindObjectsOfType<OniController>())
+            {
+                oni.gameObject.SetActive(false);
+            }
+
+            Door outer = game.Map.Doors.FirstOrDefault(d => d.FacesNothing);
+            Assert.IsNotNull(outer, "floor one has doors on its rim too");
+            Assert.IsFalse(outer.CanOniPass());
+            int falls = game.Run.Rerolls;
+
+            PlayerRig rig = game.Players[0];
+            ScriptedPlayerInput scripted = new ScriptedPlayerInput();
+            rig.Controller.InputSource = scripted;
+            Vector3 start = outer.Midpoint - outer.Normal * 2.5f;
+            rig.Controller.MoveTo(new Vector3(start.x, 0.1f, start.z));
+            rig.transform.rotation = Quaternion.LookRotation(outer.Normal);
+            Physics.SyncTransforms();
+            scripted.Current = new PlayerInputFrame { MoveY = 1f, Sprint = true };
+            float begin = Time.time;
+            while (game.Run.Rerolls == falls && Time.time - begin < 12f)
+            {
+                yield return null;
+            }
+
+            Assert.AreEqual(falls + 1, game.Run.Rerolls, "the fall starts the floor over");
+            Assert.AreEqual(1, game.Run.CurrentFloor);
         }
 
         public static ulong[] Seeds => MapDoorwayPlayTests.Seeds;

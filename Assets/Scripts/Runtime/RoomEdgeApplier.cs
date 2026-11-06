@@ -6,7 +6,7 @@ namespace HideNSeek
 {
     /// <summary>
     /// Makes the rooms' walls and doors match what the layout says (moving rooms, D-080): after rooms have changed cells or turned,
-    /// each edge is a wall, an opening with one room's door in use, or a door that faces nothing and is locked. Nothing is built or
+    /// each edge is a wall, an opening with one room's door in use, or a door that faces nothing (and opens onto the abyss). Nothing is built or
     /// destroyed but the few swing doors a repair opens; everything else is switched.
     /// <para>
     /// Openings and doors apply at once. A wall coming back (the plug of an edge that is no longer open) waits until
@@ -57,35 +57,6 @@ namespace HideNSeek
         }
 
         /// <summary>
-        /// A floor is about to spread: doors that face nothing can be pushed open (the abyss is outside), so they unlock and come into
-        /// play like any door. The next <see cref="Refresh"/> locks them again where they still face nothing.
-        /// </summary>
-        public static void UnsealAll(RoomMap map)
-        {
-            foreach (Room room in map.Rooms)
-            {
-                foreach (RoomEdge edge in room.Edges)
-                {
-                    if (edge == null || edge.Door == null || !edge.Door.IsSealed)
-                    {
-                        continue;
-                    }
-
-                    edge.Door.SetSealed(false);
-                    if (!map.Doors.Contains(edge.Door))
-                    {
-                        map.Doors.Add(edge.Door);
-                    }
-
-                    foreach (IDoorBody body in map.DoorBodies)
-                    {
-                        edge.Door.AddBody(body);
-                    }
-                }
-            }
-        }
-
-        /// <summary>
         /// Sets every edge to what the layout says. A wall that is due comes on at once when <paramref name="wallsNow"/> (a floor being
         /// built), else it is queued for <see cref="CloseWalls"/>; a plug that is on but no longer due goes off at once.
         /// </summary>
@@ -106,7 +77,7 @@ namespace HideNSeek
 
                     ResolvedEdge resolved = layout.Edges(id)[e];
                     bool plugDue = resolved.State == EdgeState.Wall;
-                    bool shown = edge.Door != null && (resolved.State == EdgeState.Sealed || (resolved.State == EdgeState.Open && resolved.HostsDoor));
+                    bool shown = edge.Door != null && (resolved.State == EdgeState.FacesNothing || (resolved.State == EdgeState.Open && resolved.HostsDoor));
                     bool plugOn = edge.PlugOn;
                     if (plugDue && !plugOn && edge.Plug != null)
                     {
@@ -132,10 +103,8 @@ namespace HideNSeek
                         continue;
                     }
 
-                    bool sealedShut = resolved.State == EdgeState.Sealed;
                     edge.Door.Reassign(id, resolved.Across ?? id);
-                    edge.Door.SetSealed(sealedShut);
-                    if (shown && !sealedShut)
+                    if (shown)
                     {
                         map.Doors.Add(edge.Door);
                         foreach (IDoorBody body in map.DoorBodies)

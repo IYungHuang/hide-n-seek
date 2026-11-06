@@ -1640,7 +1640,7 @@ namespace HideNSeek
             RoomId? heading = null;
             foreach (Door door in map.Doors)
             {
-                if (door == null || (door.RoomA != at && door.RoomB != at))
+                if (door == null || door.FacesNothing || (door.RoomA != at && door.RoomB != at))
                 {
                     continue;
                 }

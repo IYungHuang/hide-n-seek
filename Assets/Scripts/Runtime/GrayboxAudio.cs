@@ -108,6 +108,7 @@ namespace HideNSeek
             shoveThud = CreateShoveThud();
             reconfigAlarm = CreateReconfigAlarm();
             roomRumble = CreateRoomRumble();
+            AbyssWindClip = CreateAbyssWind();
             roomDock = CreateRoomDock();
             earSource = gameObject.AddComponent<AudioSource>();
             earSource.playOnAwake = false;
@@ -730,6 +731,39 @@ namespace HideNSeek
                 float gate = Mathf.Clamp01(pulse * 60f) * Mathf.Clamp01((0.7f - pulse) * 60f);
                 float wave = Mathf.Sin(2f * Mathf.PI * tone * time) + 0.35f * Mathf.Sin(2f * Mathf.PI * tone * 3f * time);
                 return wave * 0.4f * gate;
+            });
+        }
+
+        /// <summary>The wind at a door that opens onto the abyss (AbyssDraft plays it, a loop).</summary>
+        public AudioClip AbyssWindClip { get; private set; }
+
+        private static AudioClip CreateAbyssWind()
+        {
+            // Three seconds, looped: every component is a whole number of cycles in it, so the loop has no seam.
+            const float duration = 3f;
+            System.Random rand = new System.Random(731);
+            const int partials = 36;
+            float[] freq = new float[partials];
+            float[] phase = new float[partials];
+            float[] gain = new float[partials];
+            for (int i = 0; i < partials; i++)
+            {
+                freq[i] = Mathf.Round((180f + 620f * (float)rand.NextDouble()) * duration) / duration;
+                phase[i] = (float)(rand.NextDouble() * 2.0 * Mathf.PI);
+                gain[i] = 200f / freq[i];
+            }
+
+            return CreateClip("AbyssWind", duration, time =>
+            {
+                // A slow gust, one and two cycles in the loop.
+                float gust = 0.7f + 0.2f * Mathf.Sin(2f * Mathf.PI * time / duration) + 0.1f * Mathf.Sin(4f * Mathf.PI * time / duration + 1f);
+                float sum = 0f;
+                for (int i = 0; i < partials; i++)
+                {
+                    sum += gain[i] * Mathf.Sin(2f * Mathf.PI * freq[i] * time + phase[i]);
+                }
+
+                return sum * 0.14f * gust;
             });
         }
 

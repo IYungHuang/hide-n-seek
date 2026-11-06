@@ -107,7 +107,7 @@ namespace HideNSeek.Core
                             continue;
                         }
 
-                        if (doors[room, local] == EdgeDoorKind.None && edge.State != EdgeState.Sealed)
+                        if (doors[room, local] == EdgeDoorKind.None && edge.State != EdgeState.FacesNothing)
                         {
                             fresh.Add((room, local));
                         }

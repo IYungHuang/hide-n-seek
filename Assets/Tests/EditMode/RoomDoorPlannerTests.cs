@@ -260,5 +260,53 @@ namespace HideNSeek.Tests
                 ArrangedLayoutTests.AssertAnswersLikeTheMaze(maze, new ArrangedLayout(new FloorArrangement(maze.Rooms), doors));
             }
         }
+
+        [Test]
+        public void RimDoorsOnAStillFloorAddNoWay()
+        {
+            ProceduralHoneycombGenerator generator = new ProceduralHoneycombGenerator();
+            for (ulong seed = 1; seed <= 20; seed++)
+            {
+                MazeTopology maze = generator.Generate(MazeGenParams.Default(4, 4, seed));
+                RoomDoors doors = RoomDoorPlanner.FromTopology(maze);
+                RoomDoorPlanner.AddRimDoors(doors, maze, SeededRandom.Derive(seed, 3UL));
+                ArrangedLayoutTests.AssertAnswersLikeTheMaze(maze, new ArrangedLayout(new FloorArrangement(maze.Rooms), doors));
+            }
+        }
+
+        [Test]
+        public void RimDoorsComeAtTheSameChanceAndOnlyWhereNoRoomIs()
+        {
+            MazeTopology maze = new ProceduralHoneycombGenerator().Generate(MazeGenParams.Default(4, 4, 5UL));
+            int rim = 0;
+            int doorsOnRim = 0;
+            for (ulong seed = 1; seed <= 200; seed++)
+            {
+                RoomDoors doors = RoomDoorPlanner.FromTopology(maze);
+                RoomDoors same = RoomDoorPlanner.FromTopology(maze);
+                RoomDoorPlanner.AddRimDoors(doors, maze, SeededRandom.Derive(seed, 3UL));
+                RoomDoorPlanner.AddRimDoors(same, maze, SeededRandom.Derive(seed, 3UL));
+                RoomDoors plain = RoomDoorPlanner.FromTopology(maze);
+                foreach (RoomId room in maze.Rooms)
+                {
+                    for (int edge = 0; edge < 6; edge++)
+                    {
+                        Assert.AreEqual(doors[room, edge], same[room, edge], "the seed decides");
+                        (int dq, int dr) = MazeTopology.EdgeOffsets[edge];
+                        if (maze.Contains(new RoomId(room.Q + dq, room.R + dr)))
+                        {
+                            Assert.AreEqual(plain[room, edge], doors[room, edge], "an edge with a room across is the maze's");
+                        }
+                        else
+                        {
+                            rim++;
+                            doorsOnRim += doors[room, edge] != EdgeDoorKind.None ? 1 : 0;
+                        }
+                    }
+                }
+            }
+
+            Assert.AreEqual(RoomDoorPlanner.DoorChance, (float)doorsOnRim / rim, 0.03f);
+        }
     }
 }

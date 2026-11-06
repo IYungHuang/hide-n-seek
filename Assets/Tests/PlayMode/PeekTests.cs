@@ -66,6 +66,7 @@ namespace HideNSeek.Tests
         public IEnumerator HoldingPeekOpensACrackAndReleasingClosesIt()
         {
             yield return Setup();
+            Assert.Less(door.HeldPeekAngle, door.Definition.NoiseThresholdAngle, "a peek stays quiet");
             yield return StandBeforeDoor(1.2f);
 
             input.Current = new PlayerInputFrame { Peek = true };

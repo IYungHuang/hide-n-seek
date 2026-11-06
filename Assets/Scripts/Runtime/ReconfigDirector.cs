@@ -256,10 +256,9 @@ namespace HideNSeek
             return still;
         }
 
-        /// <summary>Start of the spread: unlocks the doors that face nothing and decides who changes place in this move.</summary>
+        /// <summary>Start of the spread: decides who changes place in this move.</summary>
         private void BeginMove()
         {
-            RoomEdgeApplier.UnsealAll(map);
             moves = ReconfigPlanner.Plan(map.Arrangement, exitRoom, exitLocalEdge, RoomsThatCannotTurn(), ReconfigAmount.For(floor),
                 SeededRandom.Derive(floorSeed, 0x5E0000UL + (ulong)schedule.Done));
         }

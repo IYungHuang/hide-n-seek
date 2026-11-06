@@ -353,6 +353,11 @@ namespace HideNSeek
             else
             {
                 roomDoors = RoomDoorPlanner.FromTopology(mazeTopology);
+                if (PropsEnabled)
+                {
+                    // Like the special doors, these are the furnished floor's; tests on the bare map set their own doors up.
+                    RoomDoorPlanner.AddRimDoors(roomDoors, mazeTopology, SeededRandom.Derive(runSeed, 0xD00D0003UL));
+                }
             }
 
             arranged = new ArrangedLayout(arrangement, roomDoors);
@@ -1099,6 +1104,7 @@ namespace HideNSeek
                     break;
             }
 
+            door.gameObject.AddComponent<AbyssDraft>();
             return door;
         }
 
@@ -2141,7 +2147,7 @@ namespace HideNSeek
                     for (int k = 0; k < 6; k++)
                     {
                         // A floor that moves rooms may put a door on any edge, so all six are kept free of spikes.
-                        if (!Reconfigures && layout != null && !layout.TryGetNeighbor(roomId, k, out _))
+                        if (!Reconfigures && layout != null && !layout.TryGetNeighbor(roomId, k, out _) && roomDoors[roomId, k] == EdgeDoorKind.None)
                         {
                             continue;
                         }

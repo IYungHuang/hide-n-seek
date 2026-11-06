@@ -7,7 +7,7 @@ namespace HideNSeek
     /// One of a room's six edges (moving rooms, D-080), indexed by the room's own edge number from the way it was built. The room
     /// owns all of it and carries it: a wall in three pieces (left, right and the plug that closes the opening between them), the
     /// door and its frame when the room has a door on this edge, and the knee-high map copy of the plug. Whether the edge is a wall,
-    /// an opening or a locked door is switched with <see cref="SetState"/>; nothing is built or destroyed to change it.
+    /// an opening or a door facing nothing is switched with <see cref="SetState"/>; nothing is built or destroyed to change it.
     /// </summary>
     public sealed class RoomEdge
     {

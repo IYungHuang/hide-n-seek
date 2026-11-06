@@ -10,7 +10,11 @@ namespace HideNSeek.Core
         public float MaxAngle = 90f;
         public float OpenSpeed = 240f;
         public float CloseSpeed = 120f;
-        public float PeekAngle = 20f;
+        /// <summary>
+        /// Where a peeker's hand wants the leaves (degrees). The closer's spring sags the hold to about 24 (Door.HeldPeekAngle), under
+        /// <see cref="NoiseThresholdAngle"/>, where the two leaves' thick tips leave a crack about 4 cm wide (D-027).
+        /// </summary>
+        public float PeekAngle = 26f;
         public float PeekNoise = 0.05f;
         public float NoiseThresholdAngle = 25f;
 

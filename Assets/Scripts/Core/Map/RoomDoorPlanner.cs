@@ -54,5 +54,24 @@ namespace HideNSeek.Core
 
             return doors;
         }
+
+        /// <summary>
+        /// Rolls a door on every edge of a still floor that faces no room, at the same <see cref="DoorChance"/> as a floor that moves: a door
+        /// is no promise of a room behind it, on any floor. The maze's own ways are untouched.
+        /// </summary>
+        public static void AddRimDoors(RoomDoors doors, MazeTopology topology, IRandom random)
+        {
+            foreach (RoomId room in topology.Rooms)
+            {
+                for (int edge = 0; edge < 6; edge++)
+                {
+                    (int dq, int dr) = MazeTopology.EdgeOffsets[edge];
+                    if (!topology.Contains(new RoomId(room.Q + dq, room.R + dr)) && random.NextFloat() < DoorChance)
+                    {
+                        doors[room, edge] = EdgeDoorKind.Swing;
+                    }
+                }
+            }
+        }
     }
 }

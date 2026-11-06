@@ -24,10 +24,10 @@ namespace HideNSeek
         public ReconfigDirector Reconfig;
 
         /// <summary>
-        /// Whether there is an abyss to fall into: only on a floor whose rooms move apart (floors 1-2 play as they always did, and a
-        /// body parked outside the maze there is not in the gap between rooms).
+        /// Whether there is an abyss to fall into: on a floor whose rooms move apart, or that has a door opening onto nothing. A bare map
+        /// (tests) has neither, and a body parked outside the maze there has not fallen.
         /// </summary>
-        public bool HasAbyss => Reconfig != null;
+        public bool HasAbyss => Reconfig != null || (Map != null && Map.Doors.Exists(door => door.FacesNothing));
         public string Message = "";
         public bool RoundOver { get; private set; }
 

@@ -44,7 +44,7 @@ namespace HideNSeek.Tests
                 foreach (Door door in map.Doors)
                 {
                     Room other = RoomMap.ToId(spawn).Equals(door.RoomA) ? map.Get(door.RoomB) : RoomMap.ToId(spawn).Equals(door.RoomB) ? map.Get(door.RoomA) : null;
-                    if (other == null || door.Kind != DoorKind.StandardSwing)
+                    if (other == null || door.Kind != DoorKind.StandardSwing || door.FacesNothing)
                     {
                         continue;
                     }
