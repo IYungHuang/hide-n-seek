@@ -5,8 +5,30 @@ namespace HideNSeek
 {
     public class PlayerPressure : MonoBehaviour
     {
-        public float SafeSeconds = 16f;
-        public float RaisedSeconds = 2f;
+        private readonly SpikeTiming timing = new SpikeTiming(16f, 2f);
+
+        /// <summary>Seconds in a room before the spikes rise, with every source's change. Setting it sets the base.</summary>
+        public float SafeSeconds
+        {
+            get => timing.SafeSeconds;
+            set
+            {
+                timing.BaseSafeSeconds = value;
+                ApplyTiming();
+            }
+        }
+
+        /// <summary>Seconds the spikes stay up, with every source's change. Setting it sets the base.</summary>
+        public float RaisedSeconds
+        {
+            get => timing.RaisedSeconds;
+            set
+            {
+                timing.BaseRaisedSeconds = value;
+                ApplyTiming();
+            }
+        }
+
         public float DamageInterval = 1.5f;
         public int DamagePerTick = 15;
 
@@ -128,14 +150,35 @@ namespace HideNSeek
             ReleaseCurrentRoom();
         }
 
+        /// <summary>The round is over: the clock stops and every source's change ends with it (what lasts a run comes back through GrayboxGame.ApplyFloorStart, D-016).</summary>
         public void ResetAll()
         {
             ReleaseCurrentRoom();
+            timing.ClearAll();
+            ApplyTiming();
         }
+
+        /// <summary>
+        /// The way for the game to change the room timer (a card, an item, a room's state): <paramref name="source"/> adds these seconds
+        /// (negative to take away) until <see cref="ClearTiming"/> or the round's end. The running clock keeps its place.
+        /// </summary>
+        public void AdjustTiming(object source, float safeDelta, float raisedDelta = 0f)
+        {
+            timing.Adjust(source, safeDelta, raisedDelta);
+            ApplyTiming();
+        }
+
+        public void ClearTiming(object source)
+        {
+            timing.Clear(source);
+            ApplyTiming();
+        }
+
+        private void ApplyTiming() => cycle?.SetDurations(timing.SafeSeconds, timing.RaisedSeconds);
 
         public void SetSafeSeconds(float seconds)
         {
-            SafeSeconds = seconds;
+            timing.BaseSafeSeconds = seconds;
             cycle = new SpikeCycle(SafeSeconds, RaisedSeconds);
         }
 

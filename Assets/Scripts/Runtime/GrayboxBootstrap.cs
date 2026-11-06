@@ -2498,16 +2498,6 @@ namespace HideNSeek
                 }
 
                 // Update players
-                float spikePerkBonus = 0f;
-                if (game.Run != null)
-                {
-                    CardDefinition perk = game.Run.ActiveCards.Find(c => c.EffectKind == CardEffectKind.SpikeSafeBonus);
-                    if (perk != null)
-                    {
-                        spikePerkBonus = perk.BonusValue;
-                    }
-                }
-
                 foreach (PlayerRig rig in game.Players)
                 {
                     rig.Map = roomMap;
@@ -2523,7 +2513,7 @@ namespace HideNSeek
                     if (rig.Pressure != null)
                     {
                         rig.Pressure.ResetAll();
-                        rig.Pressure.SetSafeSeconds(floor.SpikeSafeSeconds + spikePerkBonus);
+                        rig.Pressure.SetSafeSeconds(floor.SpikeSafeSeconds);
                     }
 
                     rig.Spawn = game.SpawnPosition;

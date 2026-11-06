@@ -75,5 +75,44 @@ namespace HideNSeek.Tests
             RunFor(cycle, 5.5f, out _);
             Assert.AreEqual(5f, cycle.StayTime);
         }
+
+        [Test]
+        public void NewDurationsKeepTheClocksPlace()
+        {
+            SpikeCycle cycle = new SpikeCycle(16f, 2f);
+            RunFor(cycle, 5f, out _);
+            float at = cycle.StayTime;
+            cycle.SetDurations(20f, 2f);
+            Assert.AreEqual(at, cycle.StayTime, 1e-4f);
+
+            cycle.SetDurations(3f, 2f);
+            Assert.IsTrue(cycle.Tick(0.1f), "a shorter wait already passed rises on the next tick");
+        }
+
+        [Test]
+        public void TimingAddsEverySourceAndTakesEachBack()
+        {
+            SpikeTiming timing = new SpikeTiming(16f, 2f);
+            object card = new object();
+            object item = new object();
+            timing.Adjust(card, 1.5f);
+            timing.Adjust(item, -4f, 1f);
+            Assert.AreEqual(13.5f, timing.SafeSeconds, 1e-4f);
+            Assert.AreEqual(3f, timing.RaisedSeconds, 1e-4f);
+
+            timing.Adjust(card, 3f);
+            Assert.AreEqual(15f, timing.SafeSeconds, 1e-4f, "a source's second change replaces its first");
+
+            timing.Clear(item);
+            Assert.AreEqual(19f, timing.SafeSeconds, 1e-4f);
+            Assert.AreEqual(2f, timing.RaisedSeconds, 1e-4f);
+
+            timing.Adjust(item, -100f, -100f);
+            Assert.AreEqual(0f, timing.SafeSeconds);
+            Assert.AreEqual(0f, timing.RaisedSeconds);
+
+            timing.ClearAll();
+            Assert.AreEqual(16f, timing.SafeSeconds);
+        }
     }
 }

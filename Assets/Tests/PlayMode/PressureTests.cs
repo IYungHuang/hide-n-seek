@@ -1,4 +1,5 @@
 using System.Collections;
+using HideNSeek.Core;
 using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.TestTools;
@@ -149,6 +150,59 @@ namespace HideNSeek.Tests
 
             Assert.NotNull(pressure.CurrentRoom, "CurrentRoom self-heals and is never null while inside the maze");
             Assert.AreEqual(initial, pressure.CurrentRoom);
+        }
+
+        [UnityTest]
+        public IEnumerator AnAdjustmentMovesTheRiseAndEndsWithTheRound()
+        {
+            EditorSceneManager.LoadSceneInPlayMode(
+                "Assets/Scenes/Graybox.unity",
+                new UnityEngine.SceneManagement.LoadSceneParameters(UnityEngine.SceneManagement.LoadSceneMode.Single));
+            yield return null;
+            yield return null;
+            foreach (OniController oni in Object.FindObjectsOfType<OniController>())
+            {
+                oni.enabled = false;
+            }
+
+            PlayerPressure pressure = Object.FindObjectOfType<PlayerPressure>();
+            object source = new object();
+            float start = Time.time;
+            while (Time.time - start < 0.5f)
+            {
+                yield return null;
+            }
+
+            pressure.AdjustTiming(source, -15.9f);
+            Assert.AreEqual(0.1f, pressure.SafeSeconds, 1e-3f);
+            yield return null;
+            yield return null;
+            Assert.IsTrue(pressure.IsOverstay, "the clock was already past the shorter wait");
+
+            pressure.ClearTiming(source);
+            Assert.AreEqual(16f, pressure.SafeSeconds, 1e-3f);
+
+            pressure.AdjustTiming(source, 5f);
+            GrayboxGame.Instance.ResetRound();
+            yield return null;
+            Assert.AreEqual(16f, pressure.SafeSeconds, 1e-3f, "it ends with the round");
+        }
+
+        [UnityTest]
+        public IEnumerator ATakenCardKeepsItsSecondsAcrossARoundReset()
+        {
+            EditorSceneManager.LoadSceneInPlayMode(
+                "Assets/Scenes/Graybox.unity",
+                new UnityEngine.SceneManagement.LoadSceneParameters(UnityEngine.SceneManagement.LoadSceneMode.Single));
+            yield return null;
+            yield return null;
+            GrayboxGame game = GrayboxGame.Instance;
+            PlayerPressure pressure = game.Players[0].Pressure;
+            game.Run.ActiveCards.Add(new CardDefinition("Test", "t", "", CardEffectKind.SpikeSafeBonus, bonusValue: 1.5f));
+
+            game.ResetRound();
+            yield return null;
+            Assert.AreEqual(17.5f, pressure.SafeSeconds, 1e-3f);
         }
     }
 }

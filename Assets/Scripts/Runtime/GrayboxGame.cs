@@ -724,6 +724,16 @@ namespace HideNSeek
             }
 
             FloorStart.Apply(rig.Stamina.Modifiers, Run, rig.CarriedInjuries);
+            if (rig.Pressure != null && Run != null)
+            {
+                foreach (CardDefinition card in Run.ActiveCards)
+                {
+                    if (card.EffectKind == CardEffectKind.SpikeSafeBonus)
+                    {
+                        rig.Pressure.AdjustTiming(card, card.BonusValue);
+                    }
+                }
+            }
         }
 
         public void PrepareFloorPreview()

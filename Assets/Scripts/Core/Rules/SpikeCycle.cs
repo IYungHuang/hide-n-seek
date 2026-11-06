@@ -6,8 +6,8 @@ namespace HideNSeek.Core
     /// </summary>
     public sealed class SpikeCycle
     {
-        private readonly float safeSeconds;
-        private readonly float raisedSeconds;
+        private float safeSeconds;
+        private float raisedSeconds;
         private float phaseTime;
 
         public bool Raised { get; private set; }
@@ -19,6 +19,13 @@ namespace HideNSeek.Core
         {
             this.safeSeconds = safeSeconds;
             this.raisedSeconds = raisedSeconds;
+        }
+
+        /// <summary>New durations for the running cycle; the clock keeps its place, so a shorter wait already passed rises on the next tick.</summary>
+        public void SetDurations(float safe, float raised)
+        {
+            safeSeconds = safe;
+            raisedSeconds = raised;
         }
 
         public void Reset()

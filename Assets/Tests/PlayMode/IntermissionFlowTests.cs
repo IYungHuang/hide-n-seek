@@ -112,6 +112,23 @@ namespace HideNSeek.Tests
         }
 
         [UnityTest]
+        public IEnumerator TheNextFloorStillAllowsSixteenSecondsInARoom()
+        {
+            yield return Load(1);
+            GrayboxGame game = GrayboxGame.Instance;
+            PlayerRig rig = game.Players[0];
+            Assert.AreEqual(16f, rig.Pressure.SafeSeconds, "the floor the game opens on");
+
+            game.Win();
+            Assert.IsTrue(game.PickPerk(StatCardIndex(game.Run)));
+            Assert.IsTrue(game.AdvanceFromIntermission());
+            yield return null;
+
+            Assert.AreEqual(2, game.Run.CurrentFloor);
+            Assert.AreEqual(16f, rig.Pressure.SafeSeconds, 1e-4f, "a rebuilt floor allows the same (D-041)");
+        }
+
+        [UnityTest]
         public IEnumerator CoopSuccessAlsoGoesThroughTheIntermission()
         {
             yield return Load(2);
