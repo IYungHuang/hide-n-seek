@@ -711,6 +711,14 @@ namespace HideNSeek
             // Leaning out is standing still and looking: the feet stay put (inertia still brakes the body).
             float x = leaning ? 0f : frame.MoveX;
             float z = leaning ? 0f : frame.MoveY;
+            if (peek != null && peek.IsSteppingIn && z >= 0f)
+            {
+                z = Mathf.Max(z, peek.StepPress);
+            }
+            else if (peek != null && peek.StepPress < 0f && frame.MoveX == 0f && frame.MoveY == 0f)
+            {
+                z = peek.StepPress;
+            }
 
             Vector3 input = new Vector3(x, 0f, z);
             if (input.sqrMagnitude > 1f)

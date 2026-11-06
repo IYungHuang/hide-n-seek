@@ -104,7 +104,13 @@ namespace HideNSeek.Tests
             Physics.SyncTransforms();
             yield return null;
             scripted.Current = new PlayerInputFrame { MoveY = 1f };
-            yield return Seconds(seconds);
+            // Until it is clear of the door: a run of the whole time can reach the next door along.
+            float begun = Time.time;
+            while (Time.time - begun < seconds && Vector3.Dot(player.Controller.PhysicalPosition - door.Midpoint, along) < 1.5f)
+            {
+                yield return null;
+            }
+
             scripted.Current = default;
         }
 
@@ -143,9 +149,10 @@ namespace HideNSeek.Tests
             Turn(a, found.Value.Steps);
             ResolvedEdge edge = Layout.Edges(aId)[map.Arrangement.LocalEdge(aId, found.Value.WorldEdge)];
             Assert.AreEqual(EdgeState.Wall, edge.State);
-            yield return Seconds(0.3f);
             RoomEdge own = a.Edges[edge.LocalEdge];
-            Assert.IsTrue(own.PlugOn, "the wall is back");
+            Assert.IsTrue(own.PlugOn, "the wall is closing");
+            yield return Until(() => own.PlugFullyShut, 3f);
+            Assert.IsTrue(own.PlugFullyShut, "the wall is back");
             NavBlocks.EdgeAxis(a, edge.LocalEdge, out Vector3 mid, out Vector3 axis);
             Assert.IsTrue(Physics.Linecast(mid - axis * 3f + Vector3.up, mid + axis * 3f + Vector3.up, out RaycastHit hit, 1 << GrayboxLayers.TallWall, QueryTriggerInteraction.Ignore));
             Assert.AreEqual("Wall", hit.collider.name);
@@ -176,8 +183,8 @@ namespace HideNSeek.Tests
             Door theirs = b.Edges[edge.AcrossLocalEdge].Door;
             Door shown = edge.HostsDoor ? mine : theirs;
             Door hidden = edge.HostsDoor ? theirs : mine;
-            Assert.IsTrue(shown.gameObject.activeSelf);
-            Assert.IsFalse(hidden.gameObject.activeSelf, "the other room's door is hidden");
+            Assert.IsFalse(shown.IsWithdrawn);
+            Assert.IsTrue(hidden.IsWithdrawn, "the other room's door has slid into the wall");
             Assert.IsTrue(map.Doors.Contains(shown));
             Assert.IsFalse(map.Doors.Contains(hidden));
             yield return Seconds(0.3f);
@@ -206,7 +213,7 @@ namespace HideNSeek.Tests
         }
 
         [UnityTest]
-        public IEnumerator AWallReturningOnSomeoneInAnOpeningPutsThemInTheRoom()
+        public IEnumerator AWallReturningOnSomeoneInAnOpeningWaitsForThemToLeave()
         {
             yield return LoadFloor(41UL);
             var found = FindTurn((id, before, after) =>
@@ -221,23 +228,27 @@ namespace HideNSeek.Tests
             Teleport(player.Controller, new Vector3(centre.x, 0.1f, centre.z));
             Physics.SyncTransforms();
             yield return Seconds(0.3f);
+            int hp = player.Health.CurrentHealth;
             Turn(a, found.Value.Steps);
-            float start = Time.time;
-            float fastest = 0f;
-            while (Time.time - start < 1f)
-            {
-                fastest = Mathf.Max(fastest, player.Controller.Rigid.linearVelocity.magnitude);
-                yield return null;
-            }
-
-            Vector3 at = player.Controller.PhysicalPosition;
-            Assert.Less(fastest, 2f, "carried out at a walking pace, not thrown");
-            int wallMask = 1 << GrayboxLayers.TallWall;
-            Assert.AreEqual(0, Physics.OverlapCapsule(at + Vector3.up * 0.35f, at + Vector3.up * 1.4f, 0.25f, wallMask, QueryTriggerInteraction.Ignore).Length, "nobody is in the wall");
             ResolvedEdge edge = Layout.Edges(aId)[map.Arrangement.LocalEdge(aId, found.Value.WorldEdge)];
-            Assert.IsTrue(a.Edges[edge.LocalEdge].PlugOn && map.Get(edge.Across.Value).Edges[edge.AcrossLocalEdge].PlugOn, "both walls are back");
-            Room inRoom = map.Nearest(at);
-            Assert.IsTrue(inRoom == a || inRoom == map.Get(edge.Across.Value));
+            RoomEdge own = a.Edges[edge.LocalEdge];
+            RoomEdge theirs = map.Get(edge.Across.Value).Edges[edge.AcrossLocalEdge];
+            Assert.IsTrue(own.PlugOn && theirs.PlugOn, "both walls are due");
+            // The room itself has turned under them at once (the test's way of moving it); what the panels do is measured from after that.
+            yield return Seconds(0.5f);
+            Vector3 before = player.Controller.PhysicalPosition;
+            yield return Seconds(3f);
+            Assert.IsFalse(own.PlugFullyShut && theirs.PlugFullyShut, "the wall waits where somebody stands in it");
+            Assert.AreEqual(hp, player.Health.CurrentHealth, "nobody is hurt");
+            Assert.Less(Vector3.Distance(player.Controller.PhysicalPosition, before), 0.05f, "and nobody is pushed");
+
+            Vector3 intoTheRoom = a.Center - centre;
+            intoTheRoom.y = 0f;
+            Vector3 away = centre + intoTheRoom.normalized * 3f;
+            Teleport(player.Controller, new Vector3(away.x, 0.1f, away.z));
+            Physics.SyncTransforms();
+            yield return Until(() => own.PlugFullyShut && theirs.PlugFullyShut, 4f);
+            Assert.IsTrue(own.PlugFullyShut && theirs.PlugFullyShut, "and closes when they have gone");
         }
 
         [UnityTest]

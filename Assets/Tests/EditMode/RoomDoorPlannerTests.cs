@@ -169,9 +169,11 @@ namespace HideNSeek.Tests
             ArrangedLayout layout = new ArrangedLayout(new FloorArrangement(new[] { a, b }), doors);
             Assert.AreEqual(1, ArrangementConnectivity.RoomsThatReach(layout, doors, a).Count);
             IReadOnlyList<(RoomId, int)> opened = ArrangementConnectivity.Repair(layout, doors, a, new SeededRandom(1));
-            Assert.AreEqual(1, opened.Count);
+            Assert.AreEqual(0, opened.Count, "the door that stopped the way is broken, not replaced by a new one");
             Assert.AreEqual(2, ArrangementConnectivity.RoomsThatReach(layout, doors, a).Count);
-            Assert.AreEqual(EdgeDoorKind.Swing, doors[opened[0].Item1, opened[0].Item2]);
+            Assert.AreEqual(EdgeDoorKind.Bulkhead, doors[a, 5]);
+            Assert.IsTrue(doors.StuckOpen(a, 5));
+            Assert.IsFalse(doors.Locked(a, 5));
 
             // Once opened it is a way.
             RoomDoors unlocked = new RoomDoors(new[] { a, b });
@@ -198,8 +200,9 @@ namespace HideNSeek.Tests
             backward[a, 5] = EdgeDoorKind.Turnstile;
             layout = new ArrangedLayout(arrangement, backward);
             Assert.AreEqual(1, ArrangementConnectivity.RoomsThatReach(layout, backward, a).Count);
-            Assert.AreEqual(1, ArrangementConnectivity.Repair(layout, backward, a, new SeededRandom(1)).Count);
+            Assert.AreEqual(0, ArrangementConnectivity.Repair(layout, backward, a, new SeededRandom(1)).Count);
             Assert.AreEqual(2, ArrangementConnectivity.RoomsThatReach(layout, backward, a).Count);
+            Assert.AreEqual(EdgeDoorKind.Hole, backward[a, 5], "the turnstile that stopped the way fell");
         }
 
         [Test]

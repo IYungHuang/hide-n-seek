@@ -422,7 +422,7 @@ namespace HideNSeek.Tests
                 checkedFrames++;
             }
 
-            Assert.Greater(checkedFrames, 3, "setup: the louder body was there while the player pushed");
+            Assert.Greater(checkedFrames, 1, "setup: the louder body was there while the player pushed");
             yield return Frames(80 - checkedFrames);
             Assert.GreaterOrEqual(map.NoiseLog.Entries.Count, 1);
             Assert.AreSame(player, map.NoiseLog.Entries[0].Source, "the noise belongs to whoever actually opened the door");

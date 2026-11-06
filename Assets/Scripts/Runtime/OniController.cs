@@ -535,6 +535,8 @@ namespace HideNSeek
 
         float IPushSource.HoldForce => Body.Strength.HoldForce;
 
+        float IDoorBody.DoorHandReach => Body.PushesDoorsWithHands ? PushHands.DoorFront(Body) : 0f;
+
         /// <summary>For tests: when set, the oni presses this velocity every frame instead of what its brain wants (it still drives, pushes and catches).</summary>
         public Vector3? ScriptedPress;
 
@@ -561,6 +563,9 @@ namespace HideNSeek
         private Vector3 doorwayMid;
         private Vector3 doorwayAxis;
         private bool inDoorwayTransit;
+
+        /// <summary>How far ahead on the door's axis a body going through aims (m).</summary>
+        private const float DoorAxisLookAhead = 0.6f;
 
         /// <summary>Seconds between route updates while props are in the way.</summary>
         public float ReplanInterval = 0.2f;
@@ -1940,7 +1945,9 @@ namespace HideNSeek
                 }
                 else
                 {
-                    target = doorwayMid + doorwayAxis * 1.0f;
+                    // Back onto the axis at once (the leaf's push sends a frictionless body 0.3-0.5 m aside, and a Breaker has 0.11 m a side): a point on
+                    // the axis a little ahead, not the far side, which only straightens it when it is too late and its shoulders are on the post.
+                    target = doorwayMid + doorwayAxis * Mathf.Min(1.0f, dot + DoorAxisLookAhead);
                 }
             }
 
@@ -2213,9 +2220,10 @@ namespace HideNSeek
                 pressing = direction.normalized * speed;
             }
 
+            // Square to the door while going through: its boxes do not fit the opening turned.
             transform.rotation = Quaternion.Slerp(
                 transform.rotation,
-                Quaternion.LookRotation(direction.normalized),
+                Quaternion.LookRotation(inDoorwayTransit ? doorwayAxis : direction.normalized),
                 TurnSharpness * Time.deltaTime
             );
         }
@@ -2550,6 +2558,14 @@ namespace HideNSeek
             Vector3 toOni = transform.position - rig.transform.position;
             // A grab closes where this oni's hand meets this player's chest, not at a fixed distance.
             ContactTuning.SolidGrabDistance = GrabGeometry.HoldDistance(Body, rig.Controller.Body);
+
+            // Someone standing on a block cannot be closed with: the block keeps the body off, so the hold's distance is never reached and a
+            // short-armed oni grazed for ever (the user's recording, 2026-11-06). The hand takes the shin wherever it reaches, and hauls (PlayerGrab.IsPullingDown).
+            if (playerFeetRel > RigidCharacter.MaxStep)
+            {
+                ContactTuning.SolidGrabDistance = Body.CatchReach;
+            }
+
             return ContactRules.Classify(
                 FlatDistance(rig.transform.position), Body.CatchReach,
                 Body.GrabLow * scale, Body.GrabHigh * scale,

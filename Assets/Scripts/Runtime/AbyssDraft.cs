@@ -119,7 +119,7 @@ namespace HideNSeek
         {
             GrayboxGame game = GrayboxGame.Instance;
             bool apart = game != null && game.Reconfig != null && game.Reconfig.IsApart;
-            IsDrawing = door != null && (door.FacesNothing || apart) && game != null && NearAPlayer(game);
+            IsDrawing = door != null && !door.IsWithdrawn && (door.FacesNothing || apart) && game != null && NearAPlayer(game);
             Strength = IsDrawing ? AbyssDraftRules.Strength(OpenDegrees()) : 0f;
 
             AimDust();

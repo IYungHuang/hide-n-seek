@@ -24,6 +24,31 @@ namespace HideNSeek
         public float GrateLiftProgress => grateLiftProgress;
         public bool IsBulkheadOpen => Kind == DoorKind.BulkheadDoor && bulkheadSlideProgress >= 0.95f;
         public float BulkheadSlideProgress => bulkheadSlideProgress;
+
+        /// <summary>The alarm has opened this grate or bulkhead door and it has not yet closed again or broken (D-081).</summary>
+        public bool IsCycling => cyclePhase != CyclePhase.None;
+
+        /// <summary>A move broke this grate or bulkhead door: it stays open for good.</summary>
+        public bool IsStuckOpen => stuckOpen;
+
+        /// <summary>The turnstile has fallen (or lies fallen since the floor began): its wreck is on the floor, or gone into the abyss.</summary>
+        public bool IsCollapsed { get; private set; }
+
+        /// <summary>The lights flash and the bolts groan: this turnstile is one of those that will fall when the rooms dock.</summary>
+        public bool IsCollapseWarning => collapseWarning;
+
+        /// <summary>The wreck of the frame (posts, comb, header) and of the cage with the rotor; null before the fall and after a reset.</summary>
+        public GameObject FrameWreck { get; private set; }
+
+        public GameObject CageWreck { get; private set; }
+
+        /// <summary>The room edge this door stands on (its wall pieces and frame parts are the colliders a falling turnstile ignores).</summary>
+        public RoomEdge Edge { get; set; }
+
+        /// <summary>The map the door belongs to (where its wreck registers; the running game's map when not set).</summary>
+        public RoomMap Map { get; set; }
+
+        private bool IsCycleKind => Kind == DoorKind.RollupGrate || Kind == DoorKind.BulkheadDoor;
         public PickupType RequiredKeycard { get; private set; } = PickupType.BlueKeycard;
         public bool RequiresFuse { get; private set; } = false;
         public bool HasPower { get; private set; } = true;
@@ -48,6 +73,12 @@ namespace HideNSeek
             public HingeJoint Joint;
             public LeafContacts Contacts;
             public Collider Collider;
+
+            /// <summary>The slab you see (and whose collider this is) and where it sits in the pivot's frame when the leaf is in the opening.</summary>
+            public Transform Visual;
+
+            public Vector3 VisualHome;
+
             /// <summary>The door this leaf hangs on; its root moves with the room that owns the door.</summary>
             public Door Owner;
 
@@ -137,6 +168,61 @@ namespace HideNSeek
         private bool lastBulkheadInteract = false;
         private BoxCollider bulkheadSolidBarrier;
 
+        // The alarm cycle of a grate or bulkhead door (D-081): the reconfiguration alarm opens it by itself, a move leaves it shut again
+        // or broken. The phases: Opening, Held (open, waiting for the move), Closing (waits for any body in the way), Jamming (the
+        // door catches while closing and springs back); a broken door is stuck open for good.
+        private enum CyclePhase
+        {
+            None,
+            Opening,
+            Held,
+            Closing,
+            Jamming
+        }
+
+        private CyclePhase cyclePhase;
+        private bool stuckOpen;
+        private bool jamWhenOpen;
+        private float cycleReturnTo;
+        private float jamClock;
+        private Material grateLampMat;
+        private ParticleSystem sparks;
+
+        // Collapse (D-081): a turnstile on a room that changed place is shorn off its bolts and falls.
+        private Material turnstileGreenLed;
+        private Material turnstileRedLed;
+        private bool collapseWarning;
+        private float nextCreakAt;
+        private Rigidbody platformBody;
+        private readonly List<GameObject> hiddenByCollapse = new List<GameObject>();
+
+        // Sliding into the wall (D-081): on a floor that moves rooms a swing door that is not the one its edge uses slides its leaves
+        // into the wall beside the doorway, and slides them out again when it is. 0 = in the opening, 1 = in the wall.
+        private float slide;
+        private float slideTarget;
+        private bool leavesSolid = true;
+
+        /// <summary>How far a grate rises (m) from shut to fully lifted.</summary>
+        private const float GrateLift = 1.35f;
+
+        /// <summary>The leaves count as shut for the barrier slab when they are this close (progress); a body is checked for before the slab comes on.</summary>
+        private const float BulkheadBarrierProgress = 0.05f;
+
+        /// <summary>How far a leaf's inner edge moves per unit of slide progress (m).</summary>
+        private const float BulkheadTravel = 0.95f;
+
+        /// <summary>The jam: how far the grate drops (m) and how much of the slide the bulkhead leaves close (progress) at the worst of it.</summary>
+        private const float GrateJamDrop = 0.2f;
+
+        private const float BulkheadJamDrop = 0.15f;
+
+        // Shape of the jam over time, 0 = open, 1 = the furthest it gets: a drop and two rattles, then it springs back (seconds, 0..1).
+        private static readonly float[] JamTimes = { 0f, 0.25f, 0.40f, 0.55f, 0.70f, 0.85f, 1.10f };
+        private static readonly float[] JamShape = { 0f, 1f, 0.5f, 1f, 0.5f, 1f, 0f };
+
+        private static readonly Color LampOff = new Color(0.14f, 0.11f, 0.05f);
+        private static readonly Color ScreenDead = new Color(0.04f, 0.04f, 0.04f);
+
         public RoomId RoomA { get; private set; }
         public RoomId RoomB { get; private set; }
         public DoorDefinition Definition { get; private set; }
@@ -212,6 +298,7 @@ namespace HideNSeek
         /// </summary>
         public void RideOn(Rigidbody platform)
         {
+            platformBody = platform;
             foreach (Leaf leaf in leaves)
             {
                 leaf.Body.interpolation = RigidbodyInterpolation.Interpolate;
@@ -240,6 +327,11 @@ namespace HideNSeek
             if (FacesNothing)
             {
                 return false;
+            }
+
+            if (IsCollapsed)
+            {
+                return true;
             }
 
             switch (Kind)
@@ -421,6 +513,8 @@ namespace HideNSeek
                 Joint = joint,
                 Contacts = contacts,
                 Collider = cube.GetComponent<Collider>(),
+                Visual = cube.transform,
+                VisualHome = cube.transform.localPosition,
                 Owner = this,
                 HingeLocal = transform.InverseTransformPoint(hinge),
                 ClosedDirLocal = transform.InverseTransformDirection(closedDir),
@@ -569,6 +663,15 @@ namespace HideNSeek
             if (GrayboxGame.Instance != null && GrayboxGame.Instance.IsPaused)
             {
                 return;
+            }
+
+            if (Kind == DoorKind.StandardSwing)
+            {
+                UpdateSlide();
+                if (slide > 0f || slideTarget > 0f || !leavesSolid)
+                {
+                    return;
+                }
             }
 
             UpdateSwing();
@@ -1082,6 +1185,45 @@ namespace HideNSeek
         /// for the leaf's own inertia, 2 sqrt(k I). A peeker holds its leaf at the crack with a hand spring (the grip's, critically damped over
         /// <see cref="GripSpring.Seconds"/>) limited to the hand's hold force times its arm from the hinge.
         /// </summary>
+        /// <summary>
+        /// The torque a hand on the leaf adds against the closer while its body goes through: someone who pushes a door with the hands keeps a hand
+        /// on the leaf until past it. Without it the leaf came back onto a wide body's shoulders (a Breaker's are 1.58 m of a 1.8 m opening), so close to
+        /// the hinge that the legs could hardly turn it (0.3-0.5 m/s, a door taking over 3 s). No more than the hold force at half the leaf's length.
+        /// </summary>
+        private float HandOnLeaf(float closing, float spin, float yaw)
+        {
+            if (spin * yaw > 0f || closing * yaw >= 0f)
+            {
+                return 0f;
+            }
+
+            foreach (IDoorBody body in bodies)
+            {
+                if (!IsAlive(body) || body.DoorHandReach <= 0f)
+                {
+                    continue;
+                }
+
+                Vector3 toBody = body.Position - Midpoint;
+                float across = Mathf.Abs(Vector3.Dot(toBody, Direction));
+                float going = Vector3.Dot(body.Pressing, Normal);
+                if (Mathf.Abs(going) < 0.1f || across > Definition.OpeningWidth * 0.5f)
+                {
+                    continue;
+                }
+
+                // Along the way it is going: from a hand's reach before the door to its own back past it.
+                float along = Vector3.Dot(toBody, Normal) * Mathf.Sign(going);
+                if (along >= -body.DoorHandReach && along <= body.Radius)
+                {
+                    float limit = (body as IPushSource)?.HoldForce * leafLength * 0.5f ?? 0f;
+                    return Mathf.Clamp(-closing, -limit, limit);
+                }
+            }
+
+            return 0f;
+        }
+
         private void DriveLeaves(IDoorBody pusher, DoorPush push)
         {
             bool barricaded = Model.IsBarricaded;
@@ -1117,8 +1259,11 @@ namespace HideNSeek
 
                 float yaw = Mathf.DeltaAngle(transform.eulerAngles.y, leaf.Body.rotation.eulerAngles.y) * Mathf.Deg2Rad;
                 float c = 2f * Mathf.Sqrt(k * leaf.Inertia);
-                float closing = -k * yaw - c * leaf.Body.angularVelocity.y;
-                leaf.Body.AddTorque(Vector3.up * closing, ForceMode.Force);
+                float spin = leaf.Body.angularVelocity.y;
+                // A door closer's oil resists the leaf going shut, hardly its opening: with the damping both ways a push spent itself on the oil, the leaf
+                // hung half open and a wide body met it again with its shoulders (a Breaker fell from 2.15 to about 1.1 m/s at each door).
+                float closing = -k * yaw - (spin * yaw < 0f ? c * spin : 0f);
+                leaf.Body.AddTorque(Vector3.up * (closing + HandOnLeaf(closing, spin, yaw)), ForceMode.Force);
 
                 // The hand: the same critically damped spring as every grip (GripSpring.Seconds), about the hinge, its torque no more
                 // than the hold force times the arm.
@@ -1236,7 +1381,7 @@ namespace HideNSeek
 
         public void BuildTurnstile(
             DoorDefinition definition, RoomId a, RoomId b, Vector3 midpoint, Vector3 direction, Vector3 normal,
-            float wallHeight, DoorNoiseLog log)
+            float wallHeight, DoorNoiseLog log, float headerDepth = 0.6f)
         {
             Kind = DoorKind.TurnstileGate;
             Definition = definition;
@@ -1250,6 +1395,8 @@ namespace HideNSeek
             Material steelMat = MakeSteelMaterial("Mat_TurnstileSteel", new Color(0.22f, 0.25f, 0.28f));
             Material greenLed = MakeEmissiveMaterial("Mat_TurnstileGreen", new Color(0.1f, 0.95f, 0.3f));
             Material redLed = MakeEmissiveMaterial("Mat_TurnstileRed", new Color(0.95f, 0.15f, 0.15f));
+            turnstileGreenLed = greenLed;
+            turnstileRedLed = redLed;
 
             float halfWidth = 0.95f;
             float height = 2.4f;
@@ -1259,13 +1406,15 @@ namespace HideNSeek
             CreateCylinder("Post_R", new Vector3(halfWidth, height * 0.5f, 0f), new Vector3(0.1f, height * 0.5f, 0.1f), steelMat, true, default, transform);
 
             // Overhead Ratchet Housing Box
-            CreateCube("HeaderBox", new Vector3(0f, height + 0.15f, 0f), new Vector3(halfWidth * 2f + 0.1f, 0.3f, 0.6f), steelMat, true, default, transform);
+            // A floor that moves rooms makes the header shallower (0.3 m): the frame lies on its back when the turnstile falls, and
+            // must then be no higher than a step (D-081).
+            CreateCube("HeaderBox", new Vector3(0f, height + 0.15f, 0f), new Vector3(halfWidth * 2f + 0.1f, 0.3f, headerDepth), steelMat, true, default, transform);
 
             // Status LED indicators
             // Entrance (Room A side, -Z in local coords since forward = +Normal = +Z)
-            CreateCube("Indicator_Entry", new Vector3(0f, height + 0.15f, -0.31f), new Vector3(0.32f, 0.14f, 0.02f), greenLed, false, default, transform);
+            CreateCube("Indicator_Entry", new Vector3(0f, height + 0.15f, -(headerDepth * 0.5f + 0.01f)), new Vector3(0.32f, 0.14f, 0.02f), greenLed, false, default, transform);
             // Exit (Room B side, +Z in local coords)
-            CreateCube("Indicator_ExitLocked", new Vector3(0f, height + 0.15f, 0.31f), new Vector3(0.32f, 0.14f, 0.02f), redLed, false, default, transform);
+            CreateCube("Indicator_ExitLocked", new Vector3(0f, height + 0.15f, headerDepth * 0.5f + 0.01f), new Vector3(0.32f, 0.14f, 0.02f), redLed, false, default, transform);
 
             // Stationary Comb Barrier on -X side (blocks non-transit half of doorway)
             float combWidth = 0.82f;
@@ -1330,6 +1479,16 @@ namespace HideNSeek
 
         private void UpdateTurnstile()
         {
+            if (collapseWarning)
+            {
+                FlashCollapseWarning();
+            }
+
+            if (IsCollapsed)
+            {
+                return;
+            }
+
             PruneDeadBodies();
             UpdateTurnstilePassage();
 
@@ -1461,6 +1620,590 @@ namespace HideNSeek
             }
         }
 
+        // ---- Sliding into the wall (D-081) ----------------------------------------------------------------------------------
+
+        /// <summary>Seconds to slide the leaves the whole way.</summary>
+        public const float SlideSeconds = 1.5f;
+
+        /// <summary>The leaves have slid, or are sliding, into the wall: this door is not in play (a standard swing door only).</summary>
+        public bool IsWithdrawn => Kind == DoorKind.StandardSwing && slideTarget >= 1f;
+
+        /// <summary>How far a leaf slides along the wall (m): its own length and a little more, so it is wholly inside the wall beyond the post.</summary>
+        private float SlideDistance => leafLength + 0.35f;
+
+        /// <summary>The leaves slide into the wall beside the doorway (1.5 s). They are not solid from the start and nobody can push them.</summary>
+        public void Withdraw()
+        {
+            if (Kind != DoorKind.StandardSwing || leaves.Count == 0 || IsWithdrawn)
+            {
+                return;
+            }
+
+            ForceClose();
+            slideTarget = 1f;
+            SetLeavesSolid(false);
+        }
+
+        /// <summary>The leaves slide out of the wall back onto their hinges, shut (1.5 s). They turn solid at the end, once nobody stands where they are.</summary>
+        public void Restore()
+        {
+            if (Kind != DoorKind.StandardSwing || leaves.Count == 0 || !IsWithdrawn)
+            {
+                return;
+            }
+
+            ForceClose();
+            slideTarget = 0f;
+        }
+
+        /// <summary>At once and without sliding: in the wall, or on the hinges shut and solid.</summary>
+        public void SnapWithdrawn(bool withdrawn)
+        {
+            if (Kind != DoorKind.StandardSwing || leaves.Count == 0)
+            {
+                return;
+            }
+
+            ForceClose();
+            slide = withdrawn ? 1f : 0f;
+            slideTarget = slide;
+            ApplySlide();
+            SetLeavesSolid(!withdrawn);
+        }
+
+        private void SetLeavesSolid(bool solidNow)
+        {
+            leavesSolid = solidNow;
+            foreach (Leaf leaf in leaves)
+            {
+                leaf.Collider.enabled = solidNow;
+            }
+
+            Physics.SyncTransforms();
+        }
+
+        private void UpdateSlide()
+        {
+            if (leaves.Count == 0)
+            {
+                return;
+            }
+
+            if (!Mathf.Approximately(slide, slideTarget))
+            {
+                slide = Mathf.MoveTowards(slide, slideTarget, Time.fixedDeltaTime / SlideSeconds);
+                ApplySlide();
+            }
+            else if (!leavesSolid && slideTarget <= 0f && !LeavesHaveABodyInThem())
+            {
+                // Back on the hinges: solid again once nobody is standing where a leaf is (the engine would throw them out of it).
+                SetLeavesSolid(true);
+            }
+        }
+
+        private void ApplySlide()
+        {
+            for (int i = 0; i < leaves.Count; i++)
+            {
+                Leaf leaf = leaves[i];
+                Vector3 home = leaf.Pivot.TransformPoint(leaf.VisualHome);
+                Vector3 direction = i == 0 ? -Direction : Direction;
+                leaf.Visual.position = home + direction * (SlideDistance * slide);
+            }
+        }
+
+        private bool LeavesHaveABodyInThem()
+        {
+            foreach (Leaf leaf in leaves)
+            {
+                Vector3 half = Vector3.Scale(leaf.Collider is BoxCollider box ? box.size : Vector3.one, leaf.Visual.lossyScale) * 0.5f + Vector3.one * ClosingGuard.Clearance * 0.5f;
+                if (ClosingGuard.BodyIn(leaf.Visual.position, half, leaf.Visual.rotation))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        // ---- Collapse (D-081) ----------------------------------------------------------------------------------------------
+        //
+        // The model. Two masses are set values, not measurements: the frame (two posts, the comb, the header: 2.0 m wide, 2.7 m tall)
+        // is 250 kg, the cage with its rotor is 60 kg (PropCatalog). The frame stands on its base; the bolts shear and it tips over
+        // the base edge on the side it falls to (a HingeJoint to the room's body, the shearing bolt's last hold), started at 0.5 rad/s so
+        // it cannot balance, and let go at 70 degrees from the vertical, after which it falls free under gravity and the engine decides
+        // everything else (what it lands on, who it hits: the existing prop impact grading, momentum = mass x closing speed). Its depth
+        // on floors that move rooms is 0.3 m, so lying on its back it is lower than a step (RigidCharacter.MaxStep) and stays a sill
+        // to walk over. The cage and rotor are one upright round shell (a capsule, radius 0.72 m, 2.4 m) pushed out at 2 m/s and started over sideways at 1.2 rad/s; it topples
+        // and rolls with the prop rolling resistance, a loose heavy thing to shove aside. Once the frame has been still for a while it
+        // becomes part of the room it lies on (its colliders join the room's body, like a wall) and stops being a prop.
+
+        /// <summary>How long the frame's fall is held on its hinge: it lets go when it is this far from standing (degrees).</summary>
+        public const float CollapseReleaseDegrees = 70f;
+
+        /// <summary>The speed the frame starts to tip at (rad/s) and the speed the cage is pushed out at (m/s).</summary>
+        public const float CollapseStartRate = 0.5f;
+
+        public const float CageShoveSpeed = 2f;
+
+        /// <summary>The rate the cage starts to go over sideways (rad/s), a set value like its shove.</summary>
+        public const float CageToppleRate = 1.2f;
+
+        private const float CollapseZoneWidth = 2.1f;
+        private const float CollapseZoneLength = 2.9f;
+
+        /// <summary>The lights flash and the bolts groan: this turnstile is going to fall when the rooms dock.</summary>
+        public void StartCollapseWarning()
+        {
+            if (Kind != DoorKind.TurnstileGate || IsCollapsed)
+            {
+                return;
+            }
+
+            collapseWarning = true;
+            nextCreakAt = Time.time + 0.2f + (Mathf.Abs(Midpoint.x + Midpoint.z) * 0.1f) % 0.6f;
+        }
+
+        public void StopCollapseWarning()
+        {
+            if (!collapseWarning)
+            {
+                return;
+            }
+
+            collapseWarning = false;
+            Glow(turnstileGreenLed, new Color(0.1f, 0.95f, 0.3f));
+            Glow(turnstileRedLed, new Color(0.95f, 0.15f, 0.15f));
+        }
+
+        private void FlashCollapseWarning()
+        {
+            bool phase = ((int)(Time.time * 6f) & 1) == 0;
+            Glow(turnstileGreenLed, phase ? TacticalUI.Danger : LampOff);
+            Glow(turnstileRedLed, phase ? LampOff : TacticalUI.Danger);
+            if (Time.time >= nextCreakAt)
+            {
+                nextCreakAt = Time.time + 1.1f + 0.1f * (Mathf.Abs(Midpoint.x * 7f + Midpoint.z * 3f) % 4f);
+                GrayboxAudio.Instance?.PlayTurnstileCreak();
+            }
+        }
+
+        /// <summary>
+        /// Which side the turnstile falls to, +1 along <see cref="Normal"/> or -1. First the room that owns the door (against the
+        /// normal, which points to the room across); a fixed collider (a wall, a prop that does not move; not this door or this edge)
+        /// in the 2.1 x 2.9 m it would fall onto sends it to the other side; blocked on both sides, it falls into its own room.
+        /// </summary>
+        public int CollapseSide()
+        {
+            HashSet<Collider> ignored = CollapseIgnored(true);
+            if (!FallZoneBlocked(-1, ignored))
+            {
+                return -1;
+            }
+
+            return FallZoneBlocked(1, ignored) ? -1 : 1;
+        }
+
+        private bool FallZoneBlocked(int side, HashSet<Collider> ignored)
+        {
+            float floorTop = Midpoint.y + 0.06f;
+            Vector3 centre = transform.TransformPoint(new Vector3(0f, (floorTop - Midpoint.y + 2.8f) * 0.5f, side * CollapseZoneLength * 0.5f));
+            Vector3 half = new Vector3(CollapseZoneWidth * 0.5f, (2.8f - (floorTop - Midpoint.y)) * 0.5f, CollapseZoneLength * 0.5f);
+            Collider[] found = Physics.OverlapBox(centre, half, transform.rotation, GrayboxLayers.Queries, QueryTriggerInteraction.Ignore);
+            foreach (Collider each in found)
+            {
+                if (ignored.Contains(each) || each.bounds.max.y <= floorTop)
+                {
+                    continue;
+                }
+
+                Rigidbody body = each.attachedRigidbody;
+                if (body == null || body.isKinematic)
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        /// <summary>This door's own colliders and the wall pieces and frame parts of its edge: what a falling turnstile does not meet. With <paramref name="withFloors"/> also the room floors, which are no obstacle to choosing a side.</summary>
+        private HashSet<Collider> CollapseIgnored(bool withFloors)
+        {
+            HashSet<Collider> ignored = new HashSet<Collider>(GetComponentsInChildren<Collider>(true));
+            if (Edge != null)
+            {
+                foreach (GameObject piece in new[] { Edge.WallLeft, Edge.WallRight, Edge.Plug })
+                {
+                    if (piece != null)
+                    {
+                        ignored.UnionWith(piece.GetComponentsInChildren<Collider>(true));
+                    }
+                }
+
+                foreach (GameObject part in Edge.FrameParts)
+                {
+                    if (part != null)
+                    {
+                        ignored.UnionWith(part.GetComponentsInChildren<Collider>(true));
+                    }
+                }
+
+                // The neighbour's half of the same doorway stands in the same place: its posts held a frame upright in the opening.
+                RoomEdge across = EdgeAcross();
+                if (across != null)
+                {
+                    foreach (GameObject piece in new[] { across.WallLeft, across.WallRight, across.Plug })
+                    {
+                        if (piece != null)
+                        {
+                            ignored.UnionWith(piece.GetComponentsInChildren<Collider>(true));
+                        }
+                    }
+
+                    foreach (GameObject part in across.FrameParts)
+                    {
+                        if (part != null)
+                        {
+                            ignored.UnionWith(part.GetComponentsInChildren<Collider>(true));
+                        }
+                    }
+                }
+            }
+
+            if (withFloors && Floors != null)
+            {
+                ignored.UnionWith(Floors);
+            }
+
+            return ignored;
+        }
+
+        /// <summary>The edge of the room across this door's own edge, as the layout stands now; null when it faces nothing.</summary>
+        private RoomEdge EdgeAcross()
+        {
+            RoomMap map = Map != null ? Map : (GrayboxGame.Instance != null ? GrayboxGame.Instance.Map : null);
+            if (Edge == null || map == null || !(map.Layout is ArrangedLayout layout))
+            {
+                return null;
+            }
+
+            Room own = map.Get(RoomA);
+            for (int local = 0; own != null && local < 6; local++)
+            {
+                if (own.Edges[local] == Edge)
+                {
+                    ResolvedEdge resolved = layout.Edges(RoomA)[local];
+                    return resolved.Across.HasValue ? map.Get(resolved.Across.Value).Edges[resolved.AcrossLocalEdge] : null;
+                }
+            }
+
+            return null;
+        }
+
+        /// <summary>
+        /// A lying frame is 0.31 m high and door leaves hang down to the floor: a leaf meeting it could only open away from it, and the door
+        /// would be a one-way door from where the frame lies. Leaves pass over it as they pass over a floor: an openly stated cheat of the look
+        /// (a leaf's foot goes through the bars), kept because a wreck must never take a way away.
+        /// </summary>
+        private static void LetLeavesPass(RoomMap map, GameObject frame)
+        {
+            if (map == null)
+            {
+                return;
+            }
+
+            Collider[] bars = frame.GetComponentsInChildren<Collider>();
+            map.FloorColliders.AddRange(bars);
+            foreach (Room room in map.Rooms)
+            {
+                foreach (RoomEdge edge in room.Edges)
+                {
+                    if (edge?.Door == null)
+                    {
+                        continue;
+                    }
+
+                    foreach (Leaf leaf in edge.Door.leaves)
+                    {
+                        foreach (Collider bar in bars)
+                        {
+                            Physics.IgnoreCollision(leaf.Collider, bar, true);
+                        }
+                    }
+                }
+            }
+        }
+
+        /// <summary>The turnstile falls: the frame tips over onto its side (<see cref="CollapseSide"/>, or out of the room when <paramref name="outward"/>, where it drops into the abyss) and the cage is pushed out after it.</summary>
+        public void Collapse(bool outward)
+        {
+            if (Kind != DoorKind.TurnstileGate || IsCollapsed)
+            {
+                return;
+            }
+
+            StopCollapseWarning();
+            int side = outward ? 1 : CollapseSide();
+            BuildWreck(side, outward, false);
+            // The last bolt shears: a groan now, the crash when it lands (CollapseLanded).
+            GrayboxAudio.Instance?.PlayTurnstileCreak();
+        }
+
+        /// <summary>The falling frame has come down (<see cref="TurnstileWreck"/>): the crash, the only noise a move makes, and the jolt of whoever stands near.</summary>
+        public void CollapseLanded()
+        {
+            noiseLog?.Add(RoomA, RoomB, 1f, Midpoint, null);
+            GrayboxAudio.Instance?.PlayTurnstileCollapse();
+            GrayboxGame game = GrayboxGame.Instance;
+            if (game != null)
+            {
+                foreach (PlayerRig rig in game.Players)
+                {
+                    if (rig != null && rig.IsInPlay && rig.Controller != null)
+                    {
+                        float distance = Vector3.Distance(rig.transform.position, Midpoint);
+                        if (distance < 8f)
+                        {
+                            rig.Controller.Jolt(Mathf.Lerp(0.6f, 0.15f, distance / 8f), 0.45f);
+                        }
+                    }
+                }
+            }
+        }
+
+        /// <summary>A turnstile that was down from the start of the floor: the wreck already lies on the floor (none if it fell outward), with no show and no noise.</summary>
+        public void LayDown()
+        {
+            if (Kind != DoorKind.TurnstileGate || IsCollapsed)
+            {
+                return;
+            }
+
+            StopCollapseWarning();
+            BuildWreck(FacesNothing ? 1 : CollapseSide(), FacesNothing, true);
+        }
+
+        /// <summary>The floor starts over: the wreck is gone and the turnstile stands again.</summary>
+        public void ResetCollapse()
+        {
+            StopCollapseWarning();
+            if (FrameWreck != null)
+            {
+                RoomMap map = Map != null ? Map : (GrayboxGame.Instance != null ? GrayboxGame.Instance.Map : null);
+                if (map != null)
+                {
+                    foreach (Collider bar in FrameWreck.GetComponentsInChildren<Collider>())
+                    {
+                        map.FloorColliders.Remove(bar);
+                    }
+                }
+
+                Destroy(FrameWreck);
+            }
+
+            if (CageWreck != null)
+            {
+                Destroy(CageWreck);
+            }
+
+            FrameWreck = null;
+            CageWreck = null;
+            foreach (GameObject part in hiddenByCollapse)
+            {
+                if (part != null)
+                {
+                    part.SetActive(true);
+                }
+            }
+
+            hiddenByCollapse.Clear();
+            IsCollapsed = false;
+            turnstileAngle = 0f;
+            lastRatchetClickAngle = 0f;
+            turnstilePassing.Clear();
+            if (turnstileRotor != null)
+            {
+                turnstileRotor.localRotation = Quaternion.identity;
+            }
+        }
+
+        private void BuildWreck(int side, bool outward, bool laid)
+        {
+            List<Transform> frameParts = new List<Transform>();
+            List<Transform> cageParts = new List<Transform>();
+            foreach (Transform child in transform)
+            {
+                string n = child.name;
+                if (n.StartsWith("Post_") || n.StartsWith("Comb_Bar_") || n.StartsWith("Indicator_") || n == "HeaderBox")
+                {
+                    frameParts.Add(child);
+                }
+                else if (n.StartsWith("Cage_Bar_") || n == "TurnstileRotor")
+                {
+                    cageParts.Add(child);
+                }
+            }
+
+            HashSet<Collider> ignored = CollapseIgnored(false);
+            ignored.RemoveWhere(each => each == null);
+            Vector3 normal = Normal;
+            Vector3 along = Direction;
+            RoomMap map = Map != null ? Map : (GrayboxGame.Instance != null ? GrayboxGame.Instance.Map : null);
+
+            GameObject frame = MakeWreckRoot("TurnstileFrameWreck", frameParts);
+            GameObject cage = MakeWreckRoot("TurnstileCageWreck", cageParts);
+
+            // The comb's thin bars bend flat under a foot: lying half across the way, as solid bars they tripped everyone who walked the hole
+            // (a sprinting body went 0.6 m up and lost half its speed).
+            foreach (Collider each in frame.GetComponentsInChildren<Collider>())
+            {
+                if (each.name.StartsWith("Comb_Bar_"))
+                {
+                    DestroyImmediate(each);
+                }
+            }
+
+            foreach (Collider each in cage.GetComponentsInChildren<Collider>())
+            {
+                DestroyImmediate(each);
+            }
+
+            CapsuleCollider shell = cage.AddComponent<CapsuleCollider>();
+            shell.direction = 1;
+            shell.radius = PropShapes.TurnstileCageRadius;
+            shell.height = PropShapes.TurnstileCageHeight;
+            shell.center = new Vector3(0f, PropShapes.TurnstileCageHeight * 0.5f, 0f);
+
+            // The originals are out of play (and out of sight); the door's own colliders no longer count.
+            hiddenByCollapse.Clear();
+            foreach (Transform part in frameParts)
+            {
+                hiddenByCollapse.Add(part.gameObject);
+            }
+
+            foreach (Transform part in cageParts)
+            {
+                hiddenByCollapse.Add(part.gameObject);
+            }
+
+            Transform blocker = transform.Find("Wall_OniTurnstileBarrier");
+            if (blocker != null)
+            {
+                hiddenByCollapse.Add(blocker.gameObject);
+            }
+
+            foreach (GameObject part in hiddenByCollapse)
+            {
+                part.SetActive(false);
+            }
+
+            IsCollapsed = true;
+            turnstilePassing.Clear();
+            FrameWreck = frame;
+            CageWreck = cage;
+
+            Vector3 fall = normal * side;
+            Vector3 axis = side * Vector3.Cross(Vector3.up, normal).normalized;
+            Vector3 pivot = Midpoint + fall * PropShapes.TurnstileFrameHalfZ;
+            if (laid)
+            {
+                if (outward)
+                {
+                    Destroy(frame);
+                    Destroy(cage);
+                    FrameWreck = null;
+                    CageWreck = null;
+                    return;
+                }
+
+                // Lying on its back where it would have landed, and the cage beyond the tip of it, to one side of the way through.
+                frame.transform.RotateAround(pivot, axis, 90f);
+                cage.transform.rotation = Quaternion.AngleAxis(90f, normal) * cage.transform.rotation;
+                Vector3 cageCentre = Midpoint + fall * (PropShapes.TurnstileFrameHeight + PropShapes.TurnstileFrameHalfZ * 2f + PropShapes.TurnstileCageRadius + 0.1f)
+                                     + along * 1.5f + Vector3.up * PropShapes.TurnstileCageRadius;
+                // A capsule on its side lies along the wall; the shell's own centre is 1.2 m above the root, so put the root where that centre lands.
+                cage.transform.position = cageCentre - cage.transform.rotation * shell.center;
+            }
+
+            Physics.SyncTransforms();
+            IgnoreAll(frame, ignored);
+            IgnoreAll(cage, ignored);
+            IgnoreBetween(frame, cage);
+            LetLeavesPass(map, frame);
+
+            PhysicalProp cageProp = PhysicalProp.Attach(cage, PropCatalog.For(PropKind.TurnstileCage), map);
+            PhysicalProp frameProp = PhysicalProp.Attach(frame, PropCatalog.For(PropKind.TurnstileFrame), map);
+            if (laid)
+            {
+                // Still. The frame is part of the room it lies in at once.
+                TurnstileWreck.Settle(frame, frameProp, map);
+                cageProp.Body.Sleep();
+                return;
+            }
+
+            // The cage goes over sideways, so it lies across the way and rolls out into the room instead of lying on the doorway's axis.
+            Vector3 topple = fall * CageToppleRate;
+            cageProp.Body.angularVelocity = topple;
+            cageProp.Body.linearVelocity = fall * CageShoveSpeed + Vector3.Cross(topple, cageProp.Body.worldCenterOfMass - cage.transform.position);
+            // Turning about the base edge: the centre of mass moves as the turn says (v = w x r), else the hinge would take the turn back.
+            Vector3 spin = axis * CollapseStartRate;
+            frameProp.Body.angularVelocity = spin;
+            frameProp.Body.linearVelocity = Vector3.Cross(spin, frameProp.Body.worldCenterOfMass - pivot);
+            HingeJoint hinge = frame.AddComponent<HingeJoint>();
+            hinge.autoConfigureConnectedAnchor = false;
+            hinge.anchor = frame.transform.InverseTransformPoint(pivot);
+            hinge.axis = frame.transform.InverseTransformDirection(axis);
+            hinge.connectedBody = platformBody;
+            hinge.connectedAnchor = platformBody != null ? platformBody.transform.InverseTransformPoint(pivot) : pivot;
+            TurnstileWreck wreck = frame.AddComponent<TurnstileWreck>();
+            wreck.Begin(this, hinge, frameProp, map, CollapseReleaseDegrees);
+        }
+
+        private GameObject MakeWreckRoot(string name, List<Transform> parts)
+        {
+            GameObject root = new GameObject(name);
+            root.transform.SetPositionAndRotation(transform.position, transform.rotation);
+            root.layer = GrayboxLayers.TallWall;
+            foreach (Transform part in parts)
+            {
+                GameObject copy = Instantiate(part.gameObject, root.transform, true);
+                copy.name = part.name;
+                copy.SetActive(true);
+                foreach (Transform each in copy.GetComponentsInChildren<Transform>(true))
+                {
+                    each.gameObject.layer = GrayboxLayers.TallWall;
+                }
+            }
+
+            return root;
+        }
+
+        private static void IgnoreAll(GameObject wreck, HashSet<Collider> ignored)
+        {
+            foreach (Collider mine in wreck.GetComponentsInChildren<Collider>())
+            {
+                foreach (Collider other in ignored)
+                {
+                    if (other != null)
+                    {
+                        Physics.IgnoreCollision(mine, other, true);
+                    }
+                }
+            }
+        }
+
+        private static void IgnoreBetween(GameObject a, GameObject b)
+        {
+            foreach (Collider ca in a.GetComponentsInChildren<Collider>())
+            {
+                foreach (Collider cb in b.GetComponentsInChildren<Collider>())
+                {
+                    Physics.IgnoreCollision(ca, cb, true);
+                }
+            }
+        }
+
         public void BuildRollupGrate(
             DoorDefinition definition, RoomId a, RoomId b, Vector3 midpoint, Vector3 direction, Vector3 normal,
             float wallHeight, DoorNoiseLog log)
@@ -1494,6 +2237,11 @@ namespace HideNSeek
             // Brass crank sockets on both sides
             CreateCylinder("Gearbox_Socket_A", new Vector3(halfWidth + 0.08f, 1.05f, -0.14f), new Vector3(0.06f, 0.02f, 0.06f), brassMat, false, Quaternion.Euler(90f, 0f, 0f), transform);
             CreateCylinder("Gearbox_Socket_B", new Vector3(halfWidth + 0.08f, 1.05f, 0.14f), new Vector3(0.06f, 0.02f, 0.06f), brassMat, false, Quaternion.Euler(90f, 0f, 0f), transform);
+
+            // The lamp on the gearbox: amber while the alarm cycle runs or the grate is broken.
+            grateLampMat = MakeEmissiveMaterial("Mat_GrateLamp", LampOff);
+            grateLampMat.SetColor("_EmissionColor", Color.black);
+            CreateCube("Cycle_Lamp", new Vector3(halfWidth + 0.08f, 1.235f, 0f), new Vector3(0.09f, 0.05f, 0.09f), grateLampMat, false, default, transform);
 
             // 4. Moving Grate Root
             GameObject movingObj = new GameObject("Grate_MovingRoot");
@@ -1532,7 +2280,13 @@ namespace HideNSeek
 
         private void UpdateRollupGrate()
         {
-            if (IsGrateLifted) return;
+            if (cyclePhase != CyclePhase.None)
+            {
+                UpdateGrateCycle();
+                return;
+            }
+
+            if (stuckOpen || IsGrateLifted) return;
 
             PlayerRig closestRig = null;
             PlayerController closestPc = null;
@@ -1744,6 +2498,17 @@ namespace HideNSeek
 
         private void UpdateBulkheadDoor()
         {
+            // The alarm cycle and a broken door take no card, no fuse and no reader: they only slide.
+            if (cyclePhase == CyclePhase.None && !stuckOpen)
+            {
+                UpdateBulkheadInteraction();
+            }
+
+            AnimateBulkhead();
+        }
+
+        private void UpdateBulkheadInteraction()
+        {
             PlayerRig closestRig = null;
             PlayerController closestPc = null;
             float closestDist = float.MaxValue;
@@ -1842,27 +2607,451 @@ namespace HideNSeek
             {
                 lastBulkheadInteract = false;
             }
+        }
 
-            // Slide Animation
-            float targetProgress = bulkheadTargetOpen ? 1.0f : 0.0f;
-            if (Mathf.Abs(bulkheadSlideProgress - targetProgress) > 0.001f)
+        private void AnimateBulkhead()
+        {
+            if (cyclePhase == CyclePhase.Jamming)
             {
-                bulkheadSlideProgress = Mathf.MoveTowards(bulkheadSlideProgress, targetProgress, Time.deltaTime * BulkheadSlideSpeed);
-                float slideOffset = bulkheadSlideProgress * 0.95f;
-                if (bulkheadLeftLeaf != null)
+                AdvanceJam(Time.deltaTime);
+                return;
+            }
+
+            float targetProgress = bulkheadTargetOpen ? 1.0f : 0.0f;
+            if (Mathf.Abs(bulkheadSlideProgress - targetProgress) <= 0.001f)
+            {
+                return;
+            }
+
+            float next = Mathf.MoveTowards(bulkheadSlideProgress, targetProgress, Time.deltaTime * BulkheadSlideSpeed);
+            if (cyclePhase == CyclePhase.Closing && BulkheadBlocked(bulkheadSlideProgress, next))
+            {
+                return;
+            }
+
+            bulkheadSlideProgress = next;
+            ApplyBulkhead(next);
+            if (cyclePhase == CyclePhase.Closing && next <= 0.001f)
+            {
+                EndCycle();
+            }
+            else if (cyclePhase == CyclePhase.Opening && next >= 0.999f)
+            {
+                ArriveOpen();
+            }
+        }
+
+        /// <summary>
+        /// Puts the leaves where progress <paramref name="progress"/> says. The barrier slab (the solid across the whole opening) is on
+        /// while the leaves are not open (below 0.95); during the alarm cycle, once it is closing, broken or held, it comes on only
+        /// when the leaves have all but met (<see cref="BulkheadBarrierProgress"/>), after <see cref="BulkheadBlocked"/> has found nobody in it.
+        /// </summary>
+        private void ApplyBulkhead(float progress)
+        {
+            float slideOffset = progress * BulkheadTravel;
+            if (bulkheadLeftLeaf != null)
+            {
+                bulkheadLeftLeaf.localPosition = new Vector3(-0.47f - slideOffset, 1.25f, 0f);
+            }
+
+            if (bulkheadRightLeaf != null)
+            {
+                bulkheadRightLeaf.localPosition = new Vector3(0.47f + slideOffset, 1.25f, 0f);
+            }
+
+            if (bulkheadSolidBarrier != null)
+            {
+                bool byCycle = (cyclePhase != CyclePhase.None && cyclePhase != CyclePhase.Opening) || stuckOpen;
+                bulkheadSolidBarrier.enabled = byCycle ? progress < BulkheadBarrierProgress : progress < 0.95f;
+            }
+
+            Physics.SyncTransforms();
+        }
+
+        /// <summary>
+        /// Whether the closing leaves must wait. The leaves' inner edges are 0.95 x progress either side of the middle and move in; a body
+        /// stops them when it is in the strip they are about to sweep, <see cref="ClosingGuard.Clearance"/> short of where they will be.
+        /// Before the barrier slab comes on, nobody may be inside the whole slab (it is thicker than the leaves).
+        /// </summary>
+        private bool BulkheadBlocked(float progress, float next)
+        {
+            float now = progress * BulkheadTravel;
+            float inner = Mathf.Max(0f, next * BulkheadTravel - ClosingGuard.Clearance);
+            Vector3 half = new Vector3(0f, 1.225f, 0.2f);
+            if (inner <= 0f)
+            {
+                half.x = now;
+                if (ClosingGuard.BodyIn(transform, new Vector3(0f, 1.25f, 0f), half))
                 {
-                    bulkheadLeftLeaf.localPosition = new Vector3(-0.47f - slideOffset, 1.25f, 0f);
+                    return true;
                 }
-                if (bulkheadRightLeaf != null)
+            }
+            else
+            {
+                half.x = (now - inner) * 0.5f;
+                float centre = (now + inner) * 0.5f;
+                if (ClosingGuard.BodyIn(transform, new Vector3(centre, 1.25f, 0f), half) || ClosingGuard.BodyIn(transform, new Vector3(-centre, 1.25f, 0f), half))
                 {
-                    bulkheadRightLeaf.localPosition = new Vector3(0.47f + slideOffset, 1.25f, 0f);
+                    return true;
                 }
-                if (bulkheadSolidBarrier != null)
-                {
-                    bulkheadSolidBarrier.enabled = bulkheadSlideProgress < 0.95f;
-                }
+            }
+
+            if (progress >= BulkheadBarrierProgress && next < BulkheadBarrierProgress)
+            {
+                return ClosingGuard.BodyIn(transform, new Vector3(0f, 1.25f, 0f), new Vector3(1.03f, 1.25f, 0.4f));
+            }
+
+            return false;
+        }
+
+        private void UpdateGrateCycle()
+        {
+            switch (cyclePhase)
+            {
+                case CyclePhase.Opening:
+                    grateLiftProgress = Mathf.MoveTowards(grateLiftProgress, 1f, Time.deltaTime / CrankDuration);
+                    ApplyGrate(grateLiftProgress, 0f);
+                    if (grateLiftProgress >= 1f)
+                    {
+                        ArriveOpen();
+                    }
+
+                    break;
+                case CyclePhase.Closing:
+                    float next = Mathf.MoveTowards(grateLiftProgress, cycleReturnTo, Time.deltaTime / CrankDuration);
+                    if (!GrateBlocked(grateLiftProgress, next))
+                    {
+                        grateLiftProgress = next;
+                        ApplyGrate(next, 0f);
+                    }
+
+                    if (grateLiftProgress <= cycleReturnTo + 1e-5f)
+                    {
+                        EndCycle();
+                    }
+
+                    break;
+                case CyclePhase.Jamming:
+                    AdvanceJam(Time.deltaTime);
+                    break;
+            }
+        }
+
+        private void ApplyGrate(float progress, float extraLift)
+        {
+            if (grateMovingRoot != null)
+            {
+                grateMovingRoot.localPosition = Vector3.up * (progress * GrateLift + extraLift);
                 Physics.SyncTransforms();
             }
+        }
+
+        /// <summary>
+        /// Whether the closing grate must wait. Its footer beam hangs 1.45 m + the lift over the floor and comes down: a body whose top is
+        /// between where the footer will be (less <see cref="ClosingGuard.Clearance"/>) and where it is stops it, so a head is never touched.
+        /// A crouched or sliding body below the footer's lowest point is passed over.
+        /// </summary>
+        private bool GrateBlocked(float progress, float next)
+        {
+            float low = 1.45f + GrateLift * next - ClosingGuard.Clearance;
+            float high = 1.45f + GrateLift * progress;
+            return ClosingGuard.BodyIn(transform, new Vector3(0f, (low + high) * 0.5f, 0f), new Vector3(0.9f, (high - low) * 0.5f, 0.25f));
+        }
+
+        private void ArriveOpen()
+        {
+            if (jamWhenOpen)
+            {
+                StartJam();
+            }
+            else
+            {
+                cyclePhase = CyclePhase.Held;
+            }
+        }
+
+        /// <summary>Opens the door by itself, as the reconfiguration alarm does (no crank, card, fuse or power). Does nothing, and says so, for a door that is open already (the player's) or broken.</summary>
+        public bool BeginAutoOpen()
+        {
+            if (!IsCycleKind || stuckOpen || cyclePhase != CyclePhase.None)
+            {
+                return false;
+            }
+
+            if (Kind == DoorKind.RollupGrate)
+            {
+                if (IsGrateLifted)
+                {
+                    return false;
+                }
+
+                cycleReturnTo = grateLiftProgress;
+            }
+            else
+            {
+                if (bulkheadTargetOpen || bulkheadSlideProgress >= 0.95f)
+                {
+                    return false;
+                }
+
+                cycleReturnTo = 0f;
+                bulkheadTargetOpen = true;
+            }
+
+            jamWhenOpen = false;
+            cyclePhase = CyclePhase.Opening;
+            ShowCycleLights(true);
+            return true;
+        }
+
+        /// <summary>The move is over and this door is sound: it closes again (waiting for anybody in the way), with its lock as before.</summary>
+        public void CloseAfterCycle()
+        {
+            if (!IsCycleKind || cyclePhase == CyclePhase.None || cyclePhase == CyclePhase.Jamming)
+            {
+                return;
+            }
+
+            jamWhenOpen = false;
+            cyclePhase = CyclePhase.Closing;
+            if (Kind == DoorKind.BulkheadDoor)
+            {
+                bulkheadTargetOpen = false;
+            }
+        }
+
+        /// <summary>The move broke this door: it tries to close, catches, rattles and springs back open, and stays open.</summary>
+        public void JamOpen()
+        {
+            if (!IsCycleKind || stuckOpen || cyclePhase == CyclePhase.Jamming)
+            {
+                return;
+            }
+
+            if (cyclePhase == CyclePhase.None && !BeginAutoOpen())
+            {
+                // Open already (the player's): it simply stays so.
+                SetStuckOpenNow();
+                return;
+            }
+
+            if (cyclePhase == CyclePhase.Closing)
+            {
+                cyclePhase = CyclePhase.Opening;
+                if (Kind == DoorKind.BulkheadDoor)
+                {
+                    bulkheadTargetOpen = true;
+                }
+            }
+
+            jamWhenOpen = true;
+            if (cyclePhase == CyclePhase.Held)
+            {
+                StartJam();
+            }
+        }
+
+        /// <summary>A door broken from the start of the floor: open, with no show.</summary>
+        public void SetStuckOpenNow()
+        {
+            if (!IsCycleKind)
+            {
+                return;
+            }
+
+            cyclePhase = CyclePhase.None;
+            jamWhenOpen = false;
+            stuckOpen = true;
+            if (Kind == DoorKind.RollupGrate)
+            {
+                grateLiftProgress = 1f;
+                crankInteractionTimer = CrankDuration;
+                ApplyGrate(1f, 0f);
+            }
+            else
+            {
+                bulkheadTargetOpen = true;
+                bulkheadSlideProgress = 1f;
+                ApplyBulkhead(1f);
+            }
+
+            ShowBrokenLights();
+        }
+
+        /// <summary>The floor starts over: shut as it was built (no show), or broken open if it began that way.</summary>
+        public void ResetCycle(bool stuckAtStart)
+        {
+            if (!IsCycleKind)
+            {
+                return;
+            }
+
+            cyclePhase = CyclePhase.None;
+            jamWhenOpen = false;
+            stuckOpen = false;
+            jamClock = 0f;
+            if (Kind == DoorKind.RollupGrate)
+            {
+                grateLiftProgress = 0f;
+                crankInteractionTimer = 0f;
+                ApplyGrate(0f, 0f);
+            }
+            else
+            {
+                bulkheadTargetOpen = false;
+                bulkheadSlideProgress = 0f;
+                lastBulkheadInteract = false;
+                ApplyBulkhead(0f);
+            }
+
+            ShowCycleLights(false);
+            if (stuckAtStart)
+            {
+                SetStuckOpenNow();
+            }
+        }
+
+        private void EndCycle()
+        {
+            cyclePhase = CyclePhase.None;
+            if (Kind == DoorKind.RollupGrate)
+            {
+                // The crank counts from where the grate stands again.
+                crankInteractionTimer = grateLiftProgress * CrankDuration;
+            }
+            else
+            {
+                bulkheadTargetOpen = false;
+            }
+
+            ShowCycleLights(false);
+        }
+
+        private void StartJam()
+        {
+            cyclePhase = CyclePhase.Jamming;
+            jamClock = 0f;
+            jamWhenOpen = false;
+            GrayboxAudio.Instance?.PlayDoorJam();
+            EmitSparks();
+        }
+
+        private void AdvanceJam(float dt)
+        {
+            jamClock += dt;
+            float shape = JamAt(jamClock);
+            if (Kind == DoorKind.RollupGrate)
+            {
+                ApplyGrate(1f, -GrateJamDrop * shape);
+            }
+            else
+            {
+                bulkheadSlideProgress = 1f - BulkheadJamDrop * shape;
+                ApplyBulkhead(bulkheadSlideProgress);
+            }
+
+            if (jamClock >= JamTimes[JamTimes.Length - 1])
+            {
+                SetStuckOpenNow();
+            }
+        }
+
+        /// <summary>The jam's shape at <paramref name="t"/> seconds (0 open .. 1 worst), eased between its marks.</summary>
+        private static float JamAt(float t)
+        {
+            for (int i = 1; i < JamTimes.Length; i++)
+            {
+                if (t <= JamTimes[i])
+                {
+                    float f = Mathf.InverseLerp(JamTimes[i - 1], JamTimes[i], t);
+                    return Mathf.Lerp(JamShape[i - 1], JamShape[i], f * f * (3f - 2f * f));
+                }
+            }
+
+            return JamShape[JamShape.Length - 1];
+        }
+
+        private void EmitSparks()
+        {
+            if (sparks == null)
+            {
+                GameObject host = new GameObject("JamSparks");
+                host.transform.SetParent(transform, false);
+                host.transform.localPosition = new Vector3(0f, Kind == DoorKind.RollupGrate ? 1.7f : 1.25f, 0f);
+                sparks = host.AddComponent<ParticleSystem>();
+                ParticleSystem.MainModule main = sparks.main;
+                main.playOnAwake = false;
+                main.loop = false;
+                main.startLifetime = 0.45f;
+                main.startSpeed = new ParticleSystem.MinMaxCurve(1.5f, 4f);
+                main.startSize = 0.05f;
+                main.startColor = TacticalUI.Notice;
+                main.gravityModifier = 1f;
+                main.simulationSpace = ParticleSystemSimulationSpace.World;
+                ParticleSystem.EmissionModule emission = sparks.emission;
+                emission.enabled = false;
+                ParticleSystem.ShapeModule shape = sparks.shape;
+                shape.shapeType = ParticleSystemShapeType.Box;
+                shape.scale = new Vector3(1.6f, 0.05f, 0.1f);
+                ParticleSystemRenderer particleRenderer = host.GetComponent<ParticleSystemRenderer>();
+                particleRenderer.material = new Material(Shader.Find("Sprites/Default")) { name = "JamSparks" };
+            }
+
+            sparks.Emit(30);
+        }
+
+        private static void Glow(Material material, Color color)
+        {
+            if (material == null)
+            {
+                return;
+            }
+
+            material.color = color;
+            material.SetColor("_EmissionColor", color * 2.2f);
+        }
+
+        /// <summary>Amber while the alarm cycle runs (the grate's lamp, the bulkhead's reader and fuse lamp); back to the lock's own lights when it ends.</summary>
+        private void ShowCycleLights(bool cycling)
+        {
+            if (Kind == DoorKind.RollupGrate)
+            {
+                if (cycling)
+                {
+                    Glow(grateLampMat, TacticalUI.Notice);
+                }
+                else if (grateLampMat != null)
+                {
+                    grateLampMat.color = LampOff;
+                    grateLampMat.SetColor("_EmissionColor", Color.black);
+                }
+
+                return;
+            }
+
+            Glow(rfidScreenMat, cycling ? TacticalUI.Notice : RfidIdleColor());
+            Glow(fuseIndicatorMat, cycling ? TacticalUI.Notice : (HasPower ? new Color(0.2f, 1f, 0.4f) : new Color(0.9f, 0.15f, 0.15f)));
+        }
+
+        /// <summary>A broken door: the grate's lamp stays amber, the bulkhead's reader is dead.</summary>
+        private void ShowBrokenLights()
+        {
+            if (Kind == DoorKind.RollupGrate)
+            {
+                Glow(grateLampMat, TacticalUI.Notice);
+                return;
+            }
+
+            if (rfidScreenMat != null)
+            {
+                rfidScreenMat.color = ScreenDead;
+                rfidScreenMat.SetColor("_EmissionColor", Color.black);
+            }
+        }
+
+        private Color RfidIdleColor()
+        {
+            return !HasPower ? new Color(0.85f, 0.45f, 0.05f) : (RequiredKeycard == PickupType.RedKeycard ? new Color(1f, 0.2f, 0.25f) : new Color(0.1f, 0.8f, 1f));
         }
 
         private static GameObject CreateCylinder(string name, Vector3 localPos, Vector3 localScale, Material mat, bool addCollider = false, Quaternion localRot = default, Transform parent = null)

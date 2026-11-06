@@ -296,7 +296,9 @@ namespace HideNSeek
             int blockers = Physics.OverlapCapsuleNonAlloc(bottom, topSphere, radius * 0.95f, overlaps, GrayboxLayers.Queries, QueryTriggerInteraction.Ignore);
             for (int i = 0; i < blockers; i++)
             {
-                if (!overlaps[i].transform.IsChildOf(owner))
+                // Something loose over the edge is no reason not to step up: the body shoves it as it goes (a fallen turnstile's cage lying over its bars).
+                Rigidbody loose = overlaps[i].attachedRigidbody;
+                if (!overlaps[i].transform.IsChildOf(owner) && (loose == null || loose.isKinematic))
                 {
                     return 0f;
                 }
@@ -357,7 +359,8 @@ namespace HideNSeek
             int found = Physics.OverlapBoxNonAlloc(standAt + offset, half, overlapsArmour, rigid.rotation, GrayboxLayers.Queries, QueryTriggerInteraction.Ignore);
             for (int i = 0; i < found; i++)
             {
-                if (!overlapsArmour[i].transform.IsChildOf(owner))
+                Rigidbody loose = overlapsArmour[i].attachedRigidbody;
+                if (!overlapsArmour[i].transform.IsChildOf(owner) && (loose == null || loose.isKinematic))
                 {
                     return false;
                 }

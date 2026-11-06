@@ -58,6 +58,24 @@ namespace HideNSeek.Core
             Mass = 15f, CenterOfMassHeight = 0.20f, Friction = 0.5f, Restitution = 0.2f, Anchored = false
         };
 
+        // The mass of a fallen turnstile's frame and cage are set values, not measurements (D-081): a steel frame of two posts, a comb and a
+        // header 2.0 m wide, and a thin-barred cage with its rotor. The frame lies on its back and is low enough to step over.
+        private static readonly PhysicalPropSpec TurnstileFrame = new PhysicalPropSpec
+        {
+            Kind = PropKind.TurnstileFrame,
+            HalfX = PropShapes.TurnstileFrameHalfX, HalfZ = PropShapes.TurnstileFrameHalfZ, Height = PropShapes.TurnstileFrameHeight,
+            Mass = 250f, CenterOfMassHeight = PropShapes.TurnstileFrameHeight * 0.5f, Friction = 0.5f, Restitution = 0.1f,
+            Anchored = false, StepOver = true
+        };
+
+        private static readonly PhysicalPropSpec TurnstileCage = new PhysicalPropSpec
+        {
+            Kind = PropKind.TurnstileCage,
+            HalfX = PropShapes.TurnstileCageRadius, HalfZ = PropShapes.TurnstileCageRadius, Height = PropShapes.TurnstileCageHeight,
+            Mass = 60f, CenterOfMassHeight = PropShapes.TurnstileCageHeight * 0.5f, Friction = 0.4f, Restitution = 0.2f,
+            RollingResistance = 0.02f, Anchored = false
+        };
+
         /// <summary>The cooling tower (D-045) has no <see cref="PropKind"/> of its own; it is a bolted-down column, listed under Pillar.</summary>
         public static readonly PhysicalPropSpec CoolingTower = new PhysicalPropSpec
         {
@@ -77,6 +95,8 @@ namespace HideNSeek.Core
                 case PropKind.RoboticArm: return RoboticArm;
                 case PropKind.SingleCylinder: return SingleCylinder;
                 case PropKind.SmallCrate: return SmallCrate;
+                case PropKind.TurnstileFrame: return TurnstileFrame;
+                case PropKind.TurnstileCage: return TurnstileCage;
                 default: throw new ArgumentOutOfRangeException(nameof(kind), kind, "No physical data for this prop kind");
             }
         }

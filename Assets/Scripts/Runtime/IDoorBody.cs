@@ -21,6 +21,9 @@ namespace HideNSeek
 
         float Radius { get; }
 
+        /// <summary>How far ahead of itself this body keeps a hand on a door leaf as it goes through (m); 0 = it does not.</summary>
+        float DoorHandReach => 0f;
+
         /// <summary>The door's kick when this body shoulders it open; the body loses speed by its own mass.</summary>
         void TakeDoorImpulse(float newtonSeconds);
     }

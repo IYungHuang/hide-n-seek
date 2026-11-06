@@ -259,6 +259,52 @@ namespace HideNSeek.Tests
         }
 
         /// <summary>Diagnostic: can each oni take a player standing on the crate? Logs the first touch and how close it got.</summary>
+        [UnityTest]
+        public IEnumerator AnOniBesideTheCrateTakesHoldOfSomeoneStandingOnIt([Values(OniArchetype.Breaker, OniArchetype.Stalker)] OniArchetype kind)
+        {
+            GrayboxBootstrap.ArchetypesEnabled = true;
+            yield return Load(1);
+            GrayboxBootstrap.ArchetypesEnabled = false;
+            GrayboxGame game = GrayboxGame.Instance;
+            game.Run.MarkGrabbed();
+            rig = game.Players[0];
+            rig.Pressure.SetSafeSeconds(100000f);
+            input = new ScriptedPlayerInput();
+            rig.Controller.InputSource = input;
+            OniController oni = null;
+            foreach (OniController each in game.Onis)
+            {
+                each.gameObject.SetActive(oni == null && each.Archetype == kind);
+                if (each.gameObject.activeSelf)
+                {
+                    oni = each;
+                }
+            }
+
+            Room room = game.Map.Nearest(rig.Controller.PhysicalPosition);
+            GameObject crate = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            crate.transform.localScale = Vector3.one * PropShapes.CrateSize;
+            crate.transform.position = room.Center + Vector3.up * PropShapes.CrateSize * 0.5f;
+            rig.Controller.MoveTo(room.Center + Vector3.up * (PropShapes.CrateSize + 0.02f));
+            // Already standing at the crate, facing the body on it: no closing speed to carry the hand there (the user's recording, 2026-11-06).
+            float beside = PropShapes.CrateSize * 0.5f + oni.Body.ClearanceRadius(0f, PropShapes.CrateSize, false) + 0.03f;
+            oni.MoveTo(room.Center + new Vector3(beside, oni.Body.Height * 0.5f + 0.05f, 0f));
+            oni.transform.rotation = Quaternion.LookRotation(Vector3.left);
+            oni.Rigid.linearVelocity = Vector3.zero;
+            Physics.SyncTransforms();
+            float hp = rig.Health.CurrentHealth;
+            float start = Time.time;
+            while (Time.time - start < 6f && !rig.Grab.IsBusy)
+            {
+                yield return null;
+            }
+
+            Debug.Log($"CRATEGRAB {kind} after {Time.time - start:F1} s busy {rig.Grab.IsBusy} hp {hp} -> {rig.Health.CurrentHealth} flat {new Vector2(oni.PhysicalPosition.x - room.Center.x, oni.PhysicalPosition.z - room.Center.z).magnitude:F2}");
+            Assert.IsTrue(rig.Grab.IsBusy, "a hand that reaches a body on the crate takes hold of it, it does not only graze");
+            Assert.Greater(rig.Health.CurrentHealth, hp - 10f, "not chipped away on the way");
+            Object.Destroy(crate);
+        }
+
         [UnityTest, Explicit]
         public IEnumerator WhatAnOniDoesToSomeoneOnTheCrate([Values(0, 1)] int which, [Values(false, true)] bool crouched)
         {

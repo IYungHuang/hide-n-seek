@@ -113,7 +113,10 @@ namespace HideNSeek.Tests
         [UnityTest]
         public IEnumerator ADoorTurnsWithItsRoom()
         {
+            // This room turns alone with its neighbours still touching it: a seed whose first door turns into a neighbour's wall (seed 1) wedges the leaf there; in a real move the rooms have spread apart first.
+            GrayboxBootstrap.SeedOverride = 2UL;
             yield return OnFloor(3);
+            GrayboxBootstrap.SeedOverride = null;
             Door door = null;
             Room owner = null;
             foreach (Door each in map.Doors.OrderBy(d => d.Midpoint.x).ThenBy(d => d.Midpoint.z))

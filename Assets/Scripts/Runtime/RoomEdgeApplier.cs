@@ -6,24 +6,23 @@ namespace HideNSeek
 {
     /// <summary>
     /// Makes the rooms' walls and doors match what the layout says (moving rooms, D-080): after rooms have changed cells or turned,
-    /// each edge is a wall, an opening with one room's door in use, or a door that faces nothing (and opens onto the abyss). Nothing is built or
-    /// destroyed but the few swing doors a repair opens; everything else is switched.
+    /// each edge is a wall, an opening with one room's door in use, or a door that faces nothing (and opens onto the abyss).
     /// <para>
-    /// Openings and doors apply at once. A wall coming back (the plug of an edge that is no longer open) waits until
-    /// <see cref="CloseWalls"/> is called, which the director does when the rooms have closed up: before that the gap is still there. A
-    /// plug does not come on over a body (physics would throw it any way it likes): whoever stands where it goes is first carried out of
-    /// it at <see cref="PlugClearSpeed"/>, along the edge's normal to the side its middle is on, and the plug comes on when nothing is in it.
+    /// On a floor that moves rooms nothing blinks (D-081). The wall piece of an edge is two panels that slide apart into the walls
+    /// beside the opening (<see cref="RoomEdgePanels"/>); a swing door that is not the one its edge uses has slid its leaves into the
+    /// wall (<see cref="Door.Withdraw"/>), and slides them out when it is. An opening opens, and a door comes into play, as soon as
+    /// the layout says so; a wall that is due waits until <see cref="CloseWalls"/> is called, which the director does when the
+    /// rooms have docked. A door that has slid away leaves its frame in place until then (<see cref="HideSpentFrames"/>): while the rooms are
+    /// apart each room has a frame of its own, and the two lie exactly on one another when they touch. Special doors (turnstile, grate,
+    /// bulkhead door) are switched on and off at once.
     /// </para>
     /// </summary>
     public static class RoomEdgeApplier
     {
-        /// <summary>Speed (m/s) at which a body in the way of a returning wall is carried out of it: a walking pace, so nobody is flung.</summary>
-        public const float PlugClearSpeed = 1.5f;
-
         /// <summary>
         /// Applies the layout (already refreshed) and opens <paramref name="newDoors"/> (rooms and own edges; from
-        /// <see cref="ArrangementConnectivity.Repair"/>): an edge with no door gets an ordinary swing door and frame, built as it stands now;
-        /// one whose door is of another kind has that door replaced by a swing door.
+        /// <see cref="ArrangementConnectivity.Repair"/>, which only ever builds ordinary doors): an edge with no door gets a swing door
+        /// and frame, built as it stands now.
         /// </summary>
         public static void Apply(RoomMap map, IReadOnlyList<(RoomId Room, int LocalEdge)> newDoors)
         {
@@ -35,8 +34,7 @@ namespace HideNSeek
                     continue;
                 }
 
-                RoomEdge edge = room.Edges[local];
-                if (edge.Door == null || edge.Door.Kind != DoorKind.StandardSwing)
+                if (room.Edges[local].Door == null)
                 {
                     map.EdgeDoorBuilder(room, local, EdgeDoorKind.Swing);
                 }
@@ -45,20 +43,107 @@ namespace HideNSeek
             Refresh(map, false);
         }
 
-        /// <summary>The rooms have closed up: the walls that are due come on (each once nothing stands in it).</summary>
-        public static void CloseWalls(RoomMap map)
+        /// <summary>
+        /// Makes the doors match what a move did to them (<see cref="DoorFates"/>, already written into the map's <see cref="RoomDoors"/>):
+        /// a turnstile that is a hole now falls (out of the room, into the abyss, when its edge faces nothing), a grate or bulkhead door that
+        /// is stuck open jams (an open one that was never cycled, or one that is not in play, is simply left open). Only doors in play
+        /// are shown doing it.
+        /// </summary>
+        public static void ApplyFates(RoomMap map)
         {
-            foreach (PendingPlug pending in map.PendingPlugs)
+            ArrangedLayout layout = (ArrangedLayout)map.Layout;
+            layout.Refresh();
+            foreach (Room room in map.Rooms)
             {
-                map.EnsurePlugCloser().Add(pending);
+                RoomId id = RoomMap.ToId(room);
+                for (int e = 0; e < 6; e++)
+                {
+                    RoomEdge edge = room.Edges[e];
+                    if (edge == null || edge.Door == null)
+                    {
+                        continue;
+                    }
+
+                    Door door = edge.Door;
+                    EdgeDoorKind kind = map.RoomDoors[id, e];
+                    if (kind == EdgeDoorKind.Hole && door.Kind == DoorKind.TurnstileGate && !door.IsCollapsed)
+                    {
+                        if (edge.DoorShown)
+                        {
+                            door.Collapse(layout.Edges(id)[e].State == EdgeState.FacesNothing);
+                        }
+                    }
+                    else if ((kind == EdgeDoorKind.Rollup || kind == EdgeDoorKind.Bulkhead) && map.RoomDoors.StuckOpen(id, e) && !door.IsStuckOpen)
+                    {
+                        if (edge.DoorShown)
+                        {
+                            door.JamOpen();
+                        }
+                        else
+                        {
+                            door.SetStuckOpenNow();
+                        }
+                    }
+                }
             }
 
-            map.PendingPlugs.Clear();
+            Refresh(map, false);
+        }
+
+        /// <summary>The rooms have closed up: the walls that are due close (each stops short of anybody in its way and goes on when they have left).</summary>
+        public static void CloseWalls(RoomMap map)
+        {
+            foreach (Room room in map.Rooms)
+            {
+                for (int e = 0; e < 6; e++)
+                {
+                    RoomEdgePanels panels = room.Edges[e]?.Panels;
+                    if (panels != null && panels.ShutDue)
+                    {
+                        panels.ShutDue = false;
+                        panels.Close();
+                    }
+                }
+            }
+        }
+
+        /// <summary>The rooms are about to part: each door that has slid into the wall shows its frame again (it lies exactly on the neighbour's, so nothing seems to appear).</summary>
+        public static void ShowLosingFrames(RoomMap map)
+        {
+            ArrangedLayout layout = (ArrangedLayout)map.Layout;
+            foreach (Room room in map.Rooms)
+            {
+                RoomId id = RoomMap.ToId(room);
+                for (int e = 0; e < 6; e++)
+                {
+                    RoomEdge edge = room.Edges[e];
+                    if (edge != null && edge.Door != null && !edge.FrameShown && layout.Edges(id)[e].State == EdgeState.Open)
+                    {
+                        edge.SetFrameShown(true);
+                    }
+                }
+            }
+        }
+
+        /// <summary>The rooms have docked: a door that is not in play leaves no frame behind (the other room's frame is where it was).</summary>
+        public static void HideSpentFrames(RoomMap map)
+        {
+            foreach (Room room in map.Rooms)
+            {
+                for (int e = 0; e < 6; e++)
+                {
+                    RoomEdge edge = room.Edges[e];
+                    if (edge != null && edge.Door != null && !edge.DoorShown)
+                    {
+                        edge.SetFrameShown(false);
+                    }
+                }
+            }
         }
 
         /// <summary>
-        /// Sets every edge to what the layout says. A wall that is due comes on at once when <paramref name="wallsNow"/> (a floor being
-        /// built), else it is queued for <see cref="CloseWalls"/>; a plug that is on but no longer due goes off at once.
+        /// Sets every edge to what the layout says. With <paramref name="wallsNow"/> (a floor being built or put back) everything is where it
+        /// belongs at once; otherwise openings open and doors slide in or out now, and a wall that is due is left for <see cref="CloseWalls"/>.
         /// </summary>
         public static void Refresh(RoomMap map, bool wallsNow)
         {
@@ -77,34 +162,67 @@ namespace HideNSeek
 
                     ResolvedEdge resolved = layout.Edges(id)[e];
                     bool plugDue = resolved.State == EdgeState.Wall;
-                    bool shown = edge.Door != null && (resolved.State == EdgeState.FacesNothing || (resolved.State == EdgeState.Open && resolved.HostsDoor));
-                    bool plugOn = edge.PlugOn;
-                    if (plugDue && !plugOn && edge.Plug != null)
+                    bool inPlay = edge.Door != null && (resolved.State == EdgeState.FacesNothing || (resolved.State == EdgeState.Open && resolved.HostsDoor));
+                    if (edge.Panels != null)
                     {
                         if (wallsNow)
                         {
-                            plugOn = true;
+                            edge.Panels.ShutDue = false;
+                            edge.Panels.Snap(!plugDue);
                         }
-                        else if (!map.PendingPlugs.Exists(p => p.Edge == edge) && !map.IsClosing(edge))
+                        else if (plugDue)
                         {
-                            map.PendingPlugs.Add(new PendingPlug(room, edge));
+                            edge.Panels.ShutDue = !edge.Panels.TargetShut;
+                        }
+                        else
+                        {
+                            edge.Panels.ShutDue = false;
+                            edge.Panels.Open();
+                        }
+
+                        if (edge.Door != null)
+                        {
+                            if (edge.Door.Kind == DoorKind.StandardSwing)
+                            {
+                                if (wallsNow)
+                                {
+                                    edge.Door.SnapWithdrawn(!inPlay);
+                                }
+                                else if (inPlay)
+                                {
+                                    edge.Door.Restore();
+                                }
+                                else
+                                {
+                                    edge.Door.Withdraw();
+                                }
+
+                                // A frame comes with its door at once; it stays after the door has slid away until the rooms dock.
+                                if (wallsNow || inPlay)
+                                {
+                                    edge.SetFrameShown(inPlay);
+                                }
+                            }
+                            else
+                            {
+                                edge.Door.SetShown(inPlay);
+                                edge.SetFrameShown(inPlay);
+                            }
                         }
                     }
-                    else if (!plugDue)
+                    else
                     {
-                        plugOn = false;
-                        map.PendingPlugs.RemoveAll(p => p.Edge == edge);
-                        map.PlugCloser?.Remove(edge);
+                        // A floor that stays still: one block of wall and a door that are switched.
+                        edge.SetState(plugDue, inPlay);
                     }
 
-                    edge.SetState(plugOn, shown);
                     if (edge.Door == null)
                     {
                         continue;
                     }
 
                     edge.Door.Reassign(id, resolved.Across ?? id);
-                    if (shown)
+                    if (inPlay)
                     {
                         map.Doors.Add(edge.Door);
                         foreach (IDoorBody body in map.DoorBodies)
@@ -129,93 +247,6 @@ namespace HideNSeek
             }
 
             Physics.SyncTransforms();
-        }
-    }
-
-    /// <summary>A wall that is due to come back: the room it belongs to and the edge.</summary>
-    public readonly struct PendingPlug
-    {
-        public PendingPlug(Room room, RoomEdge edge)
-        {
-            Room = room;
-            Edge = edge;
-        }
-
-        public Room Room { get; }
-        public RoomEdge Edge { get; }
-    }
-
-    /// <summary>Brings returning wall plugs on once nothing stands in them, carrying out whoever does (see <see cref="RoomEdgeApplier"/>).</summary>
-    public sealed class PlugCloser : MonoBehaviour
-    {
-        private readonly List<PendingPlug> closing = new List<PendingPlug>();
-        private RoomMap map;
-        private static readonly Collider[] hits = new Collider[64];
-        private static readonly HashSet<Rigidbody> inside = new HashSet<Rigidbody>();
-
-        public void Setup(RoomMap roomMap) => map = roomMap;
-
-        public bool IsClosing(RoomEdge edge) => closing.Exists(p => p.Edge == edge);
-
-        public void Add(PendingPlug plug)
-        {
-            if (!IsClosing(plug.Edge))
-            {
-                closing.Add(plug);
-            }
-        }
-
-        public void Remove(RoomEdge edge) => closing.RemoveAll(p => p.Edge == edge);
-
-        private void FixedUpdate()
-        {
-            for (int i = closing.Count - 1; i >= 0; i--)
-            {
-                RoomEdge edge = closing[i].Edge;
-                if (edge.Plug == null)
-                {
-                    closing.RemoveAt(i);
-                    continue;
-                }
-
-                BoxCollider box = edge.Plug.GetComponent<BoxCollider>();
-                Transform t = edge.Plug.transform;
-                Vector3 centre = t.TransformPoint(box.center);
-                Vector3 half = Vector3.Scale(box.size, t.lossyScale) * 0.5f + Vector3.one * 0.02f;
-                int count = Physics.OverlapBoxNonAlloc(centre, half, hits, t.rotation, GrayboxLayers.Queries, QueryTriggerInteraction.Ignore);
-                inside.Clear();
-                for (int h = 0; h < count; h++)
-                {
-                    Rigidbody body = hits[h].attachedRigidbody;
-                    if (body != null && !body.isKinematic && !hits[h].isTrigger)
-                    {
-                        inside.Add(body);
-                    }
-                }
-
-                if (inside.Count == 0)
-                {
-                    edge.SetState(true, edge.DoorShown);
-                    closing.RemoveAt(i);
-                    Physics.SyncTransforms();
-                    continue;
-                }
-
-                // Out of the plug along the edge's normal, to the side the body's middle is on.
-                Vector3 outward = t.forward;
-                outward.y = 0f;
-                outward.Normalize();
-                foreach (Rigidbody body in inside)
-                {
-                    // Out of the plug into the room the body is in: inward (away from the edge) if that is the plug's own room, else the
-                    // other way. Both plugs of one edge send it the same way, so it is never held between them.
-                    Room mine = map != null ? map.Nearest(body.position) : null;
-                    float side = mine == closing[i].Room ? -1f : 1f;
-                    body.position += outward * (side * RoomEdgeApplier.PlugClearSpeed * Time.fixedDeltaTime);
-                }
-
-                Physics.SyncTransforms();
-            }
         }
     }
 }

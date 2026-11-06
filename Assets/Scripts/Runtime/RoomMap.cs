@@ -56,33 +56,6 @@ namespace HideNSeek
         /// <summary>Builds a swing (or other) door on a room's own edge as the room stands now, with its frame; set by the builder of the floor.</summary>
         public System.Func<Room, int, EdgeDoorKind, RoomEdge> EdgeDoorBuilder;
 
-        /// <summary>Walls that are due to come back when the rooms have closed (see <see cref="RoomEdgeApplier"/>).</summary>
-        public List<PendingPlug> PendingPlugs { get; } = new List<PendingPlug>();
-
-        public PlugCloser PlugCloser { get; private set; }
-
-        public bool IsClosing(RoomEdge edge) => PlugCloser != null && PlugCloser.IsClosing(edge);
-
-        public PlugCloser EnsurePlugCloser()
-        {
-            if (PlugCloser == null)
-            {
-                Room any = null;
-                foreach (Room room in byId.Values)
-                {
-                    any = room;
-                    break;
-                }
-
-                GameObject host = new GameObject("PlugCloser");
-                host.transform.SetParent(any != null ? any.transform.parent : null, false);
-                PlugCloser = host.AddComponent<PlugCloser>();
-                PlugCloser.Setup(this);
-            }
-
-            return PlugCloser;
-        }
-
         public void SetDoorBodies(IEnumerable<IDoorBody> bodies)
         {
             doorBodies.Clear();

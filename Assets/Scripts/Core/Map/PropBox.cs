@@ -82,7 +82,7 @@ namespace HideNSeek.Core
         }
     }
 
-    public enum PropKind { Crate, Pillar, LowPassage, GasCylinder, RoboticArm, SingleCylinder, SmallCrate }
+    public enum PropKind { Crate, Pillar, LowPassage, GasCylinder, RoboticArm, SingleCylinder, SmallCrate, TurnstileFrame, TurnstileCage }
 
     /// <summary>The blocks each kind of prop is made of. Heights are what the rules care about, so they live here.</summary>
     public static class PropShapes
@@ -111,6 +111,13 @@ namespace HideNSeek.Core
         public const float SmallCrateHalfZ = 0.20f;
         public const float SmallCrateHeight = 0.40f;
 
+        // The wreck of a turnstile (D-081): its frame (posts, comb, header) and its cage with the rotor. Never placed by the planner.
+        public const float TurnstileFrameHalfX = 1.05f;
+        public const float TurnstileFrameHalfZ = 0.15f;
+        public const float TurnstileFrameHeight = 2.7f;
+        public const float TurnstileCageRadius = 0.72f;
+        public const float TurnstileCageHeight = 2.4f;
+
         // Doubled in size (scale 2.0: 3.72m x 3.68m footprint, 5.2m height)
         public const float CoolingTowerHalfX = 1.86f;
         public const float CoolingTowerHalfZ = 1.84f;
@@ -136,6 +143,10 @@ namespace HideNSeek.Core
                     return new[] { new PropBox(x, z, SingleCylinderRadius, SingleCylinderRadius, 0f, SingleCylinderHeight) };
                 case PropKind.SmallCrate:
                     return new[] { new PropBox(x, z, SmallCrateHalfX, SmallCrateHalfZ, 0f, SmallCrateHeight) };
+                case PropKind.TurnstileFrame:
+                    return new[] { new PropBox(x, z, TurnstileFrameHalfX, TurnstileFrameHalfZ, 0f, TurnstileFrameHeight) };
+                case PropKind.TurnstileCage:
+                    return new[] { new PropBox(x, z, TurnstileCageRadius, TurnstileCageRadius, 0f, TurnstileCageHeight) };
                 default:
                     float halfLength = PassageLength * 0.5f;
                     float halfWall = PassageWallThickness * 0.5f;

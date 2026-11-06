@@ -58,6 +58,9 @@ namespace HideNSeek
         private AudioClip reconfigAlarm;
         private AudioClip roomRumble;
         private AudioClip roomDock;
+        private AudioClip doorJam;
+        private AudioClip turnstileCreak;
+        private AudioClip turnstileCollapse;
         private float nextFootstepAt;
 
         private void Awake()
@@ -110,6 +113,9 @@ namespace HideNSeek
             roomRumble = CreateRoomRumble();
             AbyssWindClip = CreateAbyssWind();
             roomDock = CreateRoomDock();
+            doorJam = CreateDoorJam();
+            turnstileCreak = CreateTurnstileCreak();
+            turnstileCollapse = CreateTurnstileCollapse();
             earSource = gameObject.AddComponent<AudioSource>();
             earSource.playOnAwake = false;
             earSource.spatialBlend = 0f;
@@ -199,6 +205,9 @@ namespace HideNSeek
             DestroyClip(reconfigAlarm);
             DestroyClip(roomRumble);
             DestroyClip(roomDock);
+            DestroyClip(doorJam);
+            DestroyClip(turnstileCreak);
+            DestroyClip(turnstileCollapse);
         }
 
         public void PlayFootstep(bool sprinting)
@@ -288,6 +297,24 @@ namespace HideNSeek
         public void PlayRoomDock()
         {
             Play(roomDock, 0.9f);
+        }
+
+        /// <summary>A grate or blast door catches while it tries to close: a grinding scrape, a hard clank, two rattles.</summary>
+        public void PlayDoorJam()
+        {
+            Play(doorJam, 0.8f);
+        }
+
+        /// <summary>A turnstile's bolts groan as the rooms move: a rising and falling metal squeal.</summary>
+        public void PlayTurnstileCreak()
+        {
+            Play(turnstileCreak, 0.35f);
+        }
+
+        /// <summary>A turnstile frame comes down: a heavy crash with a long clatter of bars.</summary>
+        public void PlayTurnstileCollapse()
+        {
+            Play(turnstileCollapse, 1f);
         }
 
         public void PlayAlarmSiren()
@@ -806,6 +833,73 @@ namespace HideNSeek
                     + Mathf.Sin(2f * Mathf.PI * 517f * time) * Mathf.Exp(-time * 12f) * 0.25f;
                 float burst = (float)(rand.NextDouble() * 2.0 - 1.0) * Mathf.Exp(-time * 30f) * 0.5f;
                 return (thud * 0.9f + clank + burst) * 0.8f;
+            });
+        }
+
+        private static AudioClip CreateDoorJam()
+        {
+            const float duration = 1.2f;
+            System.Random rand = new System.Random(917);
+            return CreateClip("DoorJam", duration, time =>
+            {
+                // A scrape that dies as the door catches (0 to 0.3 s), then a clank at 0.3 s and two smaller ones.
+                float scrape = (float)(rand.NextDouble() * 2.0 - 1.0) * Mathf.Clamp01(1f - time / 0.3f) * 0.45f * (0.5f + 0.5f * Mathf.Sin(2f * Mathf.PI * 38f * time));
+                float sound = scrape;
+                float[] hits = { 0.3f, 0.55f, 0.8f };
+                float[] gains = { 1f, 0.55f, 0.35f };
+                for (int i = 0; i < hits.Length; i++)
+                {
+                    float t = time - hits[i];
+                    if (t >= 0f)
+                    {
+                        sound += (Mathf.Sin(2f * Mathf.PI * 190f * t) * 0.6f + Mathf.Sin(2f * Mathf.PI * 463f * t) * 0.3f) * Mathf.Exp(-t * 14f) * gains[i];
+                    }
+                }
+
+                return sound * 0.8f;
+            });
+        }
+
+        private static AudioClip CreateTurnstileCreak()
+        {
+            const float duration = 0.9f;
+            System.Random rand = new System.Random(731);
+            return CreateClip("TurnstileCreak", duration, time =>
+            {
+                float env = Mathf.Sin(Mathf.PI * time / duration);
+                float pitch = 210f + 70f * Mathf.Sin(2f * Mathf.PI * 2.2f * time) + 40f * time;
+                float tone = Mathf.Sin(2f * Mathf.PI * pitch * time) * 0.5f + Mathf.Sin(2f * Mathf.PI * pitch * 2.03f * time) * 0.25f;
+                float grit = (float)(rand.NextDouble() * 2.0 - 1.0) * 0.18f;
+                return (tone + grit) * env * 0.6f;
+            });
+        }
+
+        private static AudioClip CreateTurnstileCollapse()
+        {
+            const float duration = 1.8f;
+            System.Random rand = new System.Random(733);
+            return CreateClip("TurnstileCollapse", duration, time =>
+            {
+                // Groan of the bolts (0 to 0.7 s), the frame hitting the floor at 0.7 s, then bars clattering as it settles.
+                float groan = Mathf.Sin(2f * Mathf.PI * (150f + 40f * time) * time) * Mathf.Clamp01(1f - time / 0.7f) * 0.35f;
+                float t = time - 0.7f;
+                float crash = 0f;
+                if (t >= 0f)
+                {
+                    crash = Mathf.Sin(2f * Mathf.PI * 46f * t) * Mathf.Exp(-t * 5f) * 1.1f
+                            + (float)(rand.NextDouble() * 2.0 - 1.0) * Mathf.Exp(-t * 9f) * 0.7f;
+                    float[] hits = { 0.18f, 0.32f, 0.5f, 0.66f };
+                    for (int i = 0; i < hits.Length; i++)
+                    {
+                        float h = t - hits[i];
+                        if (h >= 0f)
+                        {
+                            crash += Mathf.Sin(2f * Mathf.PI * (260f + 90f * i) * h) * Mathf.Exp(-h * 16f) * 0.35f;
+                        }
+                    }
+                }
+
+                return (groan + crash) * 0.8f;
             });
         }
 

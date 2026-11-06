@@ -31,6 +31,12 @@ namespace HideNSeek.Core
         /// <summary>Rolling resistance coefficient (force / weight) for a prop that rolls once it lies down; 0 = nothing extra.</summary>
         public float RollingResistance { get; set; }
 
+        /// <summary>
+        /// Lies low enough to step over once it is down (the wreck of a turnstile frame, lying under <c>RigidCharacter.MaxStep</c>): the oni's
+        /// navigation does not file it as a block. Only meant for a prop whose lying height is at most a step.
+        /// </summary>
+        public bool StepOver { get; set; }
+
         /// <summary>Bolted down: infinite mass, never moves.</summary>
         public bool Anchored { get; set; }
 

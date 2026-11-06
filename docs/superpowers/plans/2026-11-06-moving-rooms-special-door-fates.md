@@ -26,6 +26,12 @@
 - 玩家已經打開的門不參與開關，也不擲損壞。
 - 朝向空格的門壞掉就是通往深淵的洞。
 
+**牆段與門不再瞬間切換（使用者 2026-11-06 同意併入）**
+- 移動樓層的牆段（`Plug`）改成左右兩片，滑進兩旁的牆裡，也滑回來，像電梯門。
+- 對面的門要接上時：靠攏一開始就滑開（1.5 s），玩家看到對面的門靠過來。要補回的牆：靠攏停穩後滑回。
+- 滑回時碰到身體就停，等人走開再繼續，不造成傷害、不推人。原本以 1.5 m/s 把人帶走的 `PlugCloser` 移除。
+- 兩邊都有門、只留一道時：輸掉那道的門板滑進牆裡；門框留到靠攏停穩才隱藏（兩個門框剛好重疊，看不出少一個）。分開時反過來。捲門和防爆門循環中本來就開著，停穩時隱藏即可。
+
 **保底**
 - 擲完後若鬼的路仍不通，挑一道這次開過的門判定損壞（外觀相同）；沒有這種門才讓單向閘倒下。
 - 開局路就不通的，那道門從一開始就是壞的（捲門、防爆門常開；單向閘是倒地殘骸）。
@@ -34,8 +40,8 @@
 
 ## 不做的事
 
-- 普通門和牆段的瞬切（靠攏開始時鄰房牆段消失、門和門框出現，靠攏後牆段出現）：使用者同意這次不動，實玩後再決定。
-- 走不到出口時新建普通門（`Repair` 的第一選擇）：這次不動，同屬上一條。
+- 走不到出口時新建普通門（`Repair` 的第一選擇）：這次不動，之後由另一份計畫的裂牆取代（使用者 2026-11-06 的方向）。
+- 兩邊都是特殊門、輸掉的單向閘在沒移動的房間上：維持瞬間切換；Task 0 的掃描要印出頻率。
 - 第 1、2 層：不做自動開關、倒下和損壞，單向閘外形不變；只做上面的開局保底。
 - 邊緣攀住對面地板：只量，不改規則（Task 5）。
 
@@ -56,6 +62,7 @@
 3. 第 6 層兩次移動：已壞的不再擲，空門洞留著，殘骸跟著房間走。→ Task 4 `TheSecondMoveLeavesBrokenDoorsBrokenAndWrecksOnTheirRoom`
 4. 玩家在循環中刷卡或搖搖桿，或循環前已打開門：循環不被打斷，已開的門原樣留著且不擲。→ Task 2 `InteractingDuringTheCycleChangesNothing`、`ADoorThePlayerOpenedSitsOutTheCycle`
 5. 殘骸擋住路或倒向固定道具：Breaker 仍能通過，倒向另一側。→ Task 3 `ABreakerWalksThroughAfterACollapse`、`ATurnstileFallsAwayFromAFixedProp`
+6. 牆段滑到一半時死亡重置或摔落、或有人站在牆段位置：重置無動畫回到開局，碰到人就停且不傷人。→ Task 4b `ResettingMidSlideLeavesEveryWallAsTheFloorBegan`、`AClosingWallStopsAtABodyAndFinishesWhenItLeaves`
 
 ---
 
@@ -237,6 +244,44 @@
 
 ---
 
+### Task 4b: 滑動牆段與退場的門
+
+**Files:**
+- Create: `Assets/Scripts/Runtime/RoomEdgePanels.cs`
+- Modify: `Assets/Scripts/Runtime/RoomEdge.cs`、`RoomEdgeApplier.cs`、`RoomMap.cs`（移除 `PendingPlugs`、`PlugCloser` 相關）、`GrayboxBootstrap.cs`、`Door.cs`、`ReconfigDirector.cs`、`NavBlocks.cs`（若讀 `Plug`）
+- Test: `Assets/Tests/PlayMode/RoomEdgeSlidePlayTests.cs`；改寫 `RoomEdgeApplierPlayTests.AWallReturningOnSomeoneInAnOpeningPutsThemInTheRoom` 與其他讀 `PlugOn`／`PlugCloser` 的測試
+
+**Interfaces — Produces：**
+- `RoomEdgePanels`（`Reconfigures` 樓層每條有 `Plug` 的邊一個）：兩片各 1.15 m 寬的牆，碰撞體屬於房間複合剛體，合起來與舊 `Plug` 同位置同大小；打開時各往外滑 1.15 m，藏進 `WallLeft/WallRight` 內（厚度比牆略薄 1 cm，避免 z-fighting）。
+  - `float Progress`（0 關、1 開）、`void Open()`、`void Close()`、`void Snap(bool open)`、`bool IsMoving`。`Seconds` = 1.5。
+  - 在 `FixedUpdate` 移動。關閉時用 `GrayboxLayers.Queries` 查兩片之間與前方：有 `Rigidbody` 非 kinematic 的身體就停在原處，身體離開才繼續（和 Task 2 捲門同一套判斷，抽成共用方法）。
+- `RoomEdge.PlugOn` 改為「目標是關」；新增 `RoomEdge.PlugFullyShut`。靜止樓層（1、2 層）牆段維持一整塊，行為不變。
+- `RoomEdgeApplier.Refresh(map, false)`：開牆改呼叫 `Open()`；要補回的牆留到 `CloseWalls` 才 `Close()`。`Refresh(map, true)`（建樓層）和重置用 `Snap`。`PlugClearSpeed`、`PlugCloser`、`PendingPlug` 全部移除。
+- `Door.Withdraw()`／`Door.Restore()`（只對 `StandardSwing`）：門板設 kinematic、碰撞體關閉，畫面上 1.5 s 沿自己的方向滑進牆裡；`Restore` 反向，結束時回到鉸鏈上關著。`bool IsWithdrawn`。`DoorShown` 為假的門，開局就在 withdrawn 狀態。
+- `RoomEdge.SetState` 的門框分開：`SetFrameShown(bool)` 與門板狀態各自控制。
+
+**流程（`ReconfigDirector`）：**
+- `BeginMove`：輸掉的門的門框顯示（此時兩框重疊，無跳動），門板仍 withdrawn。
+- `CommitMove`（靠攏開始）：`Refresh` → 這次要開的牆 `Open()`；這次輸掉的擺動門 `Withdraw()`；這次贏回來或朝空格的門 `Restore()`。
+- `Closing → Idle`：輸掉的門隱藏門框；`CloseWalls` → 要補回的牆 `Close()`。`RebuildAfterMove` 的導航依目標狀態（`PlugOn`）建，不等滑完。
+- `ResetFloor`：全部 `Snap` / 無動畫回到開局。
+
+**Test（PlayMode，第 3 或第 6 層）：**
+- `AWallSlidesOpenAsTheRoomsClose`：靠攏開始後 2 s 內 `Progress` = 1，途中可取到 0 與 1 之間的值。
+- `AClosingWallStopsAtABodyAndFinishesWhenItLeaves`：玩家站在牆段位置，HP 不變、位置不被移動超過 5 cm；`MoveTo` 離開後 3 s 內全關。鬼也一樣。
+- `ALosingDoorsLeavesSlideAwayAndItsFrameStaysUntilTheRoomsDock`
+- `ANewWinnerDoorSlidesBackAndWorks`：玩家能推開走過。
+- `ABreakerWalksThroughAfterAWallSlidOpen`
+- `TheFloorStartsWithWallsInPlaceWithNoAnimation`：開局第一幀 `Progress` 已到位。
+- `ResettingMidSlideLeavesEveryWallAsTheFloorBegan`
+- `StillFloorsKeepOnePieceWalls`：第 1、2 層牆段仍是一整塊。
+
+- [ ] 寫測試，跑 `-testFilter RoomEdgeSlidePlayTests`，確認失敗。
+- [ ] 實作，跑 `-testFilter "RoomEdge|Reconfig|TurningRoom|Falling"`，確認通過。
+- [ ] 若 `ReconfigSwapPlayTests.EveryRoomReachesTheExitAfterAMove` 或 `ARealFloorComesThroughAMove` 因滑動時間失敗，查明原因；不得把滑動時間改短來過關，回報 `BLOCKED:`。
+
+---
+
 ### Task 5: 跳門實測、文件與全套驗證
 
 **Files:**
@@ -252,9 +297,9 @@
 **錄影（`[Explicit]`，圖形，`HIDENSEEK_SHOTS`）：** `RecordACollapse`、`RecordAJam`（第一人稱＋旁觀）。
 
 - [ ] 跑兩個實測和 Task 0 的掃描，把結果貼進最終回報。
-- [ ] `CLAUDE.md`：在 D-080 之後加一段「特殊門的命運（D-081，草案）」，寫規則、`DoorFates`、`Hole`、`StuckOpen`、倒下模型、第 1、2 層的開局保底；更新 `ArrangementConnectivity` 舊敘述（換成普通門、`Stashed`）。
+- [ ] `CLAUDE.md`：在 D-080 之後加一段「特殊門的命運（D-081，草案）」，寫規則、`DoorFates`、`Hole`、`StuckOpen`、倒下模型、第 1、2 層的開局保底、滑動牆段與退場的門（`RoomEdgePanels`、`Door.Withdraw`）；更新 `ArrangementConnectivity` 舊敘述（換成普通門、`Stashed`）。
 - [ ] `decisions.md`：加 D-081，**狀態為草案**，引用使用者的選擇（2026-11-06）；同步修改 D-080 中「改成普通門」的句子，註明已被取代。
 - [ ] `SKILL.md`：同步門的行為。
 - [ ] 跑全套 EditMode、PlayMode。已知不穩定測試失敗時單獨重跑並回報；其他失敗要查。
-- [ ] 重新產生場景（`GrayboxSceneBuilder.Build`）、重建 Mac app（`GrayboxMacBuilder.Build`），確認 `Build Finished, Result: Success`。
+- [ ] 重新產生場景（`GrayboxSceneBuilder.Build`）。Mac app 由主持人重建，實作者不跑（玩家可能正在玩）。
 - [ ] 確認工作區沒有 `Assets/InitTestScene*.unity`。最終回報列出：實際行為、偏離計畫之處與玩家看得到的後果、未驗證項目。

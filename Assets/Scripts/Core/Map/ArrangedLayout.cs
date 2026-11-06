@@ -135,8 +135,8 @@ namespace HideNSeek.Core
             return new ResolvedEdge(room, local, across, acrossLocal, EdgeState.Open, hosts);
         }
 
-        /// <summary>A special door (turnstile, roll-up grate, bulkhead) outranks a swing door, so a swing door never hides one.</summary>
-        private static int Rank(EdgeDoorKind kind) => kind == EdgeDoorKind.Swing ? 1 : 2;
+        /// <summary>A special door (turnstile, roll-up grate, bulkhead) outranks a swing door, so a swing door never hides one; the hole a fallen turnstile leaves ranks below it, so a real door across is the one used.</summary>
+        private static int Rank(EdgeDoorKind kind) => kind == EdgeDoorKind.Hole ? 0 : kind == EdgeDoorKind.Swing ? 1 : 2;
 
         /// <summary>Which of two rooms comes first in the hosting order: Q, then R (the order of <see cref="MazeEdge"/>).</summary>
         public static bool IsLower(RoomId a, RoomId b) => a.Q < b.Q || (a.Q == b.Q && a.R < b.R);

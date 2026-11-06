@@ -930,6 +930,18 @@ namespace HideNSeek
 
             arranged.Refresh();
 
+            // The oni must have a way to every room (D-081). A floor that moves rooms begins with the door that cuts it off already
+            // broken (a grate or bulkhead door jammed open, else a turnstile lying down); a floor that stays still has an ordinary door there.
+            // Both before any door or prop is built, so what a replaced door needs (crank, card, fuse) is not made.
+            if (Reconfigures)
+            {
+                DoorFates.AtFloorStart(arranged, roomDoors, runSeed);
+            }
+            else
+            {
+                DoorFates.OpenWaysOnAStillFloor(arranged, roomDoors, runSeed);
+            }
+
             foreach (Room room in rooms.Values)
             {
                 RoomId id = ToRoomId(room.Coord);
@@ -976,7 +988,20 @@ namespace HideNSeek
 
                     roomEdge.WallLeft = BuildOwnedWall(a, midpoint - direction * gap, normal, room, thickness, inset, isPerimeter, false, out _);
                     roomEdge.WallRight = BuildOwnedWall(midpoint + direction * gap, b, normal, room, thickness, inset, isPerimeter, false, out _);
-                    if (!isBreached)
+                    if (!isBreached && Reconfigures)
+                    {
+                        // Two halves that slide into the walls beside the opening and back (D-081), a centimetre thinner than the wall
+                        // pieces they hide in.
+                        GameObject plugRoot = new GameObject("Plug");
+                        plugRoot.transform.SetParent(room.transform, false);
+                        GameObject leftHalf = BuildOwnedWall(midpoint - direction * gap, midpoint, normal, room, thickness - 0.01f, inset, isPerimeter, true, out GameObject leftMap);
+                        GameObject rightHalf = BuildOwnedWall(midpoint, midpoint + direction * gap, normal, room, thickness - 0.01f, inset, isPerimeter, false, out GameObject rightMap);
+                        leftMap.transform.SetParent(leftHalf.transform, true);
+                        rightMap.transform.SetParent(rightHalf.transform, true);
+                        roomEdge.Plug = plugRoot;
+                        roomEdge.Panels = RoomEdgePanels.Create(plugRoot, leftHalf, rightHalf, direction, gap);
+                    }
+                    else if (!isBreached)
                     {
                         roomEdge.Plug = BuildOwnedWall(midpoint - direction * gap, midpoint + direction * gap, normal, room, thickness, inset, isPerimeter, true, out GameObject plugMap);
                         roomEdge.PlugMap = plugMap;
@@ -993,6 +1018,11 @@ namespace HideNSeek
                         RoomId across = resolved.Across ?? id;
                         roomEdge.FrameParts.AddRange(BuildHexDoorFrame(midpoint, direction, normal, room.transform));
                         roomEdge.Door = CreateEdgeDoor(kind, id, across, midpoint, direction, normal, room.transform, rng);
+                        roomEdge.Door.Edge = roomEdge;
+                        if (roomDoors.StuckOpen(id, edgeIndex))
+                        {
+                            roomEdge.Door.SetStuckOpenNow();
+                        }
                     }
 
                     builtEdges.Add(edgeKey);
@@ -1000,6 +1030,20 @@ namespace HideNSeek
             }
 
             ApplyEdgeStates();
+
+            // A turnstile that is down from the start of the floor lies where it fell, before props and navigation are made.
+            foreach (Room room in rooms.Values)
+            {
+                RoomId id = ToRoomId(room.Coord);
+                for (int edgeIndex = 0; edgeIndex < 6; edgeIndex++)
+                {
+                    RoomEdge edge = room.Edges[edgeIndex];
+                    if (edge != null && edge.DoorShown && roomDoors[id, edgeIndex] == EdgeDoorKind.Hole)
+                    {
+                        edge.Door.LayDown();
+                    }
+                }
+            }
         }
 
         /// <summary>Of two neighbouring rooms the one whose door the edge between them uses now.</summary>
@@ -1029,26 +1073,8 @@ namespace HideNSeek
             Vector3 direction = t.TransformDirection((b - a).normalized);
             Vector3 normal = t.TransformDirection(localNormal);
             RoomId id = ToRoomId(room.Coord);
-            if (edge.Door != null)
-            {
-                // The floor's own door is kept out of sight so a reset can put it back; one a repair built is just dropped.
-                Door old = edge.Door;
-                old.gameObject.SetActive(false);
-                if (edge.DoorBuiltLater || edge.Stashed != null)
-                {
-                    Destroy(old.gameObject);
-                }
-                else
-                {
-                    edge.Stashed = old;
-                }
-
-                edge.Door = null;
-            }
-            else
-            {
-                edge.FrameParts.AddRange(BuildHexDoorFrame(midpoint, direction, normal, t));
-            }
+            // A repair builds only on an edge with no door, so there is none to replace; the frame is new too.
+            edge.FrameParts.AddRange(BuildHexDoorFrame(midpoint, direction, normal, t));
 
             if (roomDoors[id, e] != kind)
             {
@@ -1056,6 +1082,7 @@ namespace HideNSeek
             }
 
             edge.Door = CreateEdgeDoor(kind, id, id, midpoint, direction, normal, t, new SeededRandom(runSeed));
+            edge.Door.Edge = edge;
             edge.DoorBuiltLater = true;
             if (room.Platform != null)
             {
@@ -1072,11 +1099,16 @@ namespace HideNSeek
             switch (kind)
             {
                 case EdgeDoorKind.Turnstile:
+                case EdgeDoorKind.Hole:
+                    // A hole is a turnstile that has fallen: it is built whole and laid down once the edges are set (LayDown).
                     doorObject = new GameObject("Turnstile_" + a + "_" + b);
                     doorObject.transform.SetParent(parent, true);
                     door = doorObject.AddComponent<Door>();
                     // The turnstile's frame has the entry side (room A) at local -Z and its own tangent: forward is the way in.
-                    door.BuildTurnstile(doorDefinition, a, b, midpoint, Vector3.Cross(Vector3.up, normal), normal, WallHeight, roomMap.NoiseLog);
+                    door.Floors = roomMap.FloorColliders;
+                    // A floor that moves rooms drops its turnstiles: the frame lies on its back, so its header is shallow enough to step over (D-081).
+                    door.BuildTurnstile(doorDefinition, a, b, midpoint, Vector3.Cross(Vector3.up, normal), normal, WallHeight, roomMap.NoiseLog,
+                        Reconfigures ? 0.3f : 0.6f);
                     break;
                 case EdgeDoorKind.Rollup:
                     doorObject = new GameObject("RollupGrate_" + a + "_" + b);
@@ -1104,6 +1136,7 @@ namespace HideNSeek
                     break;
             }
 
+            door.Map = roomMap;
             door.gameObject.AddComponent<AbyssDraft>();
             return door;
         }
@@ -2609,7 +2642,7 @@ namespace HideNSeek
             }
 
             // 2. Spawn Tactical Items (varied across jammers, smoke grenades, flashlights, decoys, injectors, adrenaline, toolkit, manual crank)
-            bool hasRollupGrate = roomMap != null && roomMap.Doors != null && roomMap.Doors.Exists(d => d.Kind == DoorKind.RollupGrate);
+            bool hasRollupGrate = roomMap != null && roomMap.Doors != null && roomMap.Doors.Exists(d => d.Kind == DoorKind.RollupGrate && !d.IsStuckOpen);
             if (hasRollupGrate && candidates.Count > 0)
             {
                 int crankIdx = rng.NextInt(candidates.Count);
@@ -2618,7 +2651,7 @@ namespace HideNSeek
                 PickupItem.Create(crankRoom.Center + Vector3.right * 1.5f, PickupType.ManualCrank, crankRoom.transform);
             }
 
-            Door bulkhead = roomMap?.Doors?.Find(d => d.Kind == DoorKind.BulkheadDoor);
+            Door bulkhead = roomMap?.Doors?.Find(d => d.Kind == DoorKind.BulkheadDoor && !d.IsStuckOpen);
             if (bulkhead != null && candidates.Count > 0)
             {
                 int cardIdx = rng.NextInt(candidates.Count);
@@ -2643,9 +2676,13 @@ namespace HideNSeek
                 PickupType.TacticalFlashlight,
                 PickupType.DecoyBeacon,
                 PickupType.MedicalInjector,
-                PickupType.AdrenalineShot,
-                PickupType.ManualCrank
+                PickupType.AdrenalineShot
             };
+            if (hasRollupGrate)
+            {
+                // A crank is only worth finding where a grate is left to lift.
+                availableTypes.Add(PickupType.ManualCrank);
+            }
 
             for (int i = 0; i < count && candidates.Count > 0; i++)
             {

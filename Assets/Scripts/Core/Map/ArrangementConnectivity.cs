@@ -6,7 +6,8 @@ namespace HideNSeek.Core
     /// <summary>
     /// Whether a floor can be walked to its exit after rooms have moved, and the doors to open when it cannot. Only the player's
     /// way is judged (the oni may not be able to follow). A door counts as a way according to its kind: swing doors and roll-up grates
-    /// both ways, a turnstile only from the room that hosts it, a bulkhead door not while it is locked.
+    /// both ways, a hole (where a turnstile fell) both ways, a turnstile only from the room that hosts it, a bulkhead door not while it is
+    /// locked (a jammed one is a way).
     /// </summary>
     public static class ArrangementConnectivity
     {
@@ -24,11 +25,12 @@ namespace HideNSeek.Core
             {
                 case EdgeDoorKind.Swing:
                 case EdgeDoorKind.Rollup:
+                case EdgeDoorKind.Hole:
                     return true;
                 case EdgeDoorKind.Turnstile:
                     return edge.HostsDoor;
                 case EdgeDoorKind.Bulkhead:
-                    return !doors.Locked(host, hostEdge);
+                    return !doors.Locked(host, hostEdge) || doors.StuckOpen(host, hostEdge);
                 default:
                     return false;
             }
@@ -66,15 +68,16 @@ namespace HideNSeek.Core
         }
 
         /// <summary>
-        /// Opens ordinary swing doors until every room reaches <paramref name="exitRoom"/>; returns the doors it opened (written into
+        /// Opens new ordinary swing doors until every room reaches <paramref name="exitRoom"/>; returns the doors it opened (written into
         /// <paramref name="doors"/>, and <paramref name="layout"/> refreshed). Rooms are tried in layout order and edges 0..5, the
         /// choice among them is the random source's.
         /// <para>
         /// First choice: a wall (or an edge whose door stops that way) between a room that cannot reach the exit and one that can,
         /// opened with a swing door on the stranded room's side. Where the door that stops the way is on the other side (a turnstile
         /// the wrong way round, a locked bulkhead door, or the neighbouring room's door being the one the edge uses) and a new door
-        /// would not be the one the edge uses, that stopping door becomes a swing door instead. The list is shorter than needed
-        /// only when the rooms do not touch in one piece.
+        /// would not be the one the edge uses, that stopping door is broken instead (D-081): a turnstile becomes a <see cref="EdgeDoorKind.Hole"/>
+        /// (it fell), a bulkhead door is unlocked and stuck open. Those are not in the returned list, which holds only the doors it built.
+        /// The list is shorter than needed only when the rooms do not touch in one piece.
         /// </para>
         /// </summary>
         public static IReadOnlyList<(RoomId Room, int LocalEdge)> Repair(ArrangedLayout layout, RoomDoors doors, RoomId exitRoom, IRandom random)
@@ -145,10 +148,17 @@ namespace HideNSeek.Core
                     int pick = random.NextInt(convert.Count);
                     (RoomId room, int local) = convert[pick];
                     convert.RemoveAt(pick);
-                    doors[room, local] = EdgeDoorKind.Swing;
+                    if (doors[room, local] == EdgeDoorKind.Bulkhead)
+                    {
+                        doors.SetStuckOpen(room, local, true);
+                    }
+                    else
+                    {
+                        doors[room, local] = EdgeDoorKind.Hole;
+                    }
+
                     doors.SetLocked(room, local, false);
                     layout.Refresh();
-                    opened.Add((room, local));
                     done = true;
                 }
 

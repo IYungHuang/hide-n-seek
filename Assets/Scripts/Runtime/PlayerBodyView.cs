@@ -22,7 +22,7 @@ namespace HideNSeek
         /// The twelve authored arm poses (<c>ArmPoses.fbx</c>). Push, Aim and their variants pose both arms, the others only the right.
         /// PushFar / PushPulled / AimStart are blend ends of Push and Aim (never the <see cref="Pose"/> itself); AimRelease is the throw.
         /// </summary>
-        public enum ArmPose { None, Flashlight, Push, Syringe, Canister, Bar, Penknife, Card, Aim, PushFar, PushPulled, AimStart, AimRelease, Sprint, Sprint0, Sprint1, Sprint2, Sprint3, Sprint4, Sprint5, Sprint6, Sprint7, Carry, Lean, ClimbGrab, ClimbPress }
+        public enum ArmPose { None, Flashlight, Push, Syringe, Canister, Bar, Penknife, Card, Aim, PushFar, PushPulled, AimStart, AimRelease, Sprint, Sprint0, Sprint1, Sprint2, Sprint3, Sprint4, Sprint5, Sprint6, Sprint7, Carry, Lean, ClimbGrab, ClimbPress, Peek }
 
         /// <summary>
         /// Sprint with empty hands pumps both fists up into the bottom of the view. The eight takes <c>sprint_0</c>..<c>sprint_7</c> are the
@@ -144,7 +144,7 @@ namespace HideNSeek
             public readonly Quaternion?[] Rotation = new Quaternion?[PoseCount];
         }
 
-        private const int PoseCount = 26;
+        private const int PoseCount = 27;
         private readonly System.Collections.Generic.List<ArmBone> armBones = new System.Collections.Generic.List<ArmBone>();
         private ArmPose previousPose;
         private float stridePhase;
@@ -789,6 +789,7 @@ namespace HideNSeek
                 }
             }
 
+            SolvePeekHand();
             SwitchArmsLayer();
             clipBlock ??= new MaterialPropertyBlock();
             selfRenderer.GetPropertyBlock(clipBlock);
@@ -1013,10 +1014,13 @@ namespace HideNSeek
             }
 
             bool active = wanted != ArmPose.None;
+            bool peekWanted = rig.Peek != null && rig.Peek.IsPeeking;
             bool bothArms = wanted == ArmPose.ClimbGrab || wanted == ArmPose.Push || wanted == ArmPose.Aim || wanted == ArmPose.AimRelease || wanted == ArmPose.Sprint || wanted == ArmPose.Carry || wanted == ArmPose.Lean;
             float blend = dt > 0f ? dt / IkBlendSeconds : 1f;
             rightWeight = Mathf.MoveTowards(rightWeight, active && !bothArms ? 1f : 0f, blend);
             bothWeight = Mathf.MoveTowards(bothWeight, bothArms ? 1f : 0f, blend);
+            // The left hand on the door; a two-arm pose has that arm already.
+            peekWeight = Mathf.MoveTowards(peekWeight, peekWanted && !bothArms ? 1f : 0f, blend);
             if (!active && rightWeight <= 0f && bothWeight <= 0f)
             {
                 Pose = ArmPose.None;
@@ -1464,6 +1468,100 @@ namespace HideNSeek
         /// way the body faces finds the nearest face of a prop or a door leaf within reach (0.3 m behind to 0.4 m ahead of it), and
         /// the hand is laid there a palm's depth off it. Nothing there (a prop lower than the hands), the pose stays.
         /// </summary>
+        private void SolvePeekHand()
+        {
+            if (Parts != null)
+            {
+                Parts.HeldDoor = peekWeight > 0f && rig.Peek != null ? rig.Peek.Current : null;
+            }
+
+            if (peekWeight <= 0f || rig.Peek == null)
+            {
+                return;
+            }
+
+            EnsurePinBones();
+            foreach (ArmBone arm in armBones)
+            {
+                Quaternion? posed = arm.Rotation[(int)ArmPose.Peek];
+                if (arm.Left && !arm.Torso && posed != null)
+                {
+                    arm.Bone.localRotation = Quaternion.Slerp(arm.Bone.localRotation, posed.Value, peekWeight);
+                }
+            }
+
+            Door door = rig.Peek.Current;
+            Transform upper = pinBones[3];
+            Transform lower = pinBones[4];
+            Transform hand = pinBones[5];
+            if (door == null || upper == null || lower == null || hand == null)
+            {
+                return;
+            }
+
+            Vector3 forward = rig.transform.forward;
+            forward.y = 0f;
+            forward.Normalize();
+            // Where the hand goes is fixed from the lens, where the draft has it, so it is the same in the view standing or crouched.
+            Vector3 from = rig.Camera.transform.position + rig.transform.right * -PeekHandAside + Vector3.up * -PeekHandBelow;
+            int count = Physics.RaycastNonAlloc(from - forward * 0.3f, forward, leanHits, 1.2f, GrayboxLayers.Queries, QueryTriggerInteraction.Ignore);
+            float best = float.MaxValue;
+            RaycastHit face = default;
+            for (int i = 0; i < count; i++)
+            {
+                Collider c = leanHits[i].collider;
+                if (c != null && c.name.StartsWith("Leaf") && c.transform.IsChildOf(door.transform) && leanHits[i].distance < best)
+                {
+                    best = leanHits[i].distance;
+                    face = leanHits[i];
+                }
+            }
+
+            if (best == float.MaxValue)
+            {
+                return;
+            }
+
+            Quaternion rotation = hand.rotation;
+            Vector3 flat = new Vector3(face.normal.x, 0f, face.normal.z).normalized;
+            SolveTwoBone(upper, lower, hand, Vector3.Lerp(hand.position, face.point + flat * PeekPalmDepth, peekWeight));
+
+            // Square to the leaf, however the animated trunk has carried the arm: the palm (from its knuckles) goes flat on the face, the fingers
+            // up and leaning a little toward the crack as in the draft. The knuckles are read after the solve, which moved the hand as a whole.
+            rotation = hand.rotation;
+            Vector3 knuckles = animator.GetBoneTransform(HumanBodyBones.LeftMiddleProximal).position - hand.position;
+            Vector3 across = animator.GetBoneTransform(HumanBodyBones.LeftIndexProximal).position - animator.GetBoneTransform(HumanBodyBones.LeftLittleProximal).position;
+            Vector3 palm = Vector3.Cross(knuckles, across).normalized;
+            if (Vector3.Dot(palm, forward) < 0f)
+            {
+                palm = -palm;
+            }
+
+            Vector3 fingers = Vector3.up + rig.transform.right * PeekFingerLean;
+            Quaternion square = Quaternion.LookRotation(-flat, fingers) * Quaternion.Inverse(Quaternion.LookRotation(palm, knuckles));
+            hand.rotation = Quaternion.Slerp(rotation, square * rotation, peekWeight);
+        }
+
+        /// <summary>
+        /// Holding a door ajar the left hand lies on the leaf (the take <c>peek</c>, the user's pick of the drafts, 2026-11-07, source
+        /// <c>tools/blender/peek_arm_pose.py</c>; the right hand keeps its item): from the hand's place in the pose a ray along the way the
+        /// body faces finds the leaf and the wrist goes <see cref="PeekPalmDepth"/> off its face, the hand turned square to it.
+        /// </summary>
+        private const float PeekPalmDepth = 0.022f;
+
+        /// <summary>How far the fingers lean toward the crack, as the tangent of 25 degrees (the user's pick of the shots, 2026-11-07; straighter looked posed).</summary>
+        private const float PeekFingerLean = 0.466f;
+
+        /// <summary>The wrist in the draft, from the lens (m): to the left and below (the wrist at (0.17, 1.52), the lens at (0, 1.66)).</summary>
+        private const float PeekHandAside = 0.17f;
+
+        private const float PeekHandBelow = 0.14f;
+
+        private float peekWeight;
+
+        /// <summary>How far the left hand is laid on the door (0 to 1).</summary>
+        public float PeekWeight => peekWeight;
+
         private void SolveLeanHands()
         {
             Vector3 forward = rig.transform.forward;
@@ -2138,7 +2236,7 @@ namespace HideNSeek
         private void SwitchArmsLayer()
         {
             UpdateHeldProxy();
-            bool handMode = rightWeight > 0f || bothWeight > 0f;
+            bool handMode = rightWeight > 0f || bothWeight > 0f || peekWeight > 0f;
             int layer = handMode ? ViewmodelCamera.HandsLayerFor(rig.Id) : GrayboxLayers.SelfBody + rig.Id;
             if (armsRenderer.gameObject.layer != layer)
             {

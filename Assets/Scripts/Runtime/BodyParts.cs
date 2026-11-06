@@ -66,6 +66,9 @@ namespace HideNSeek
         /// <summary>The body this one holds or is held by: their arms may meet (a grip is contact), so the limb push leaves those arms alone.</summary>
         public BodyParts GripPartner { get; set; }
 
+        /// <summary>The door this body's hand lies on (holding it ajar): its leaves do not push the limbs.</summary>
+        public Door HeldDoor { get; set; }
+
         /// <summary>The hips: where the character is, for the range check.</summary>
         public Transform Hips { get; private set; }
 

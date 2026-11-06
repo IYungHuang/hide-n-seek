@@ -15,19 +15,22 @@ namespace HideNSeek
         public GameObject WallLeft;
         public GameObject WallRight;
 
-        /// <summary>The wall piece that closes the opening (named "Wall" like the rest). Null on a breached doorway.</summary>
+        /// <summary>
+        /// The wall piece that closes the opening (named "Wall" like the rest). Null on a breached doorway. On a floor that moves rooms it
+        /// is the root of the two halves of <see cref="Panels"/>, and always active.
+        /// </summary>
         public GameObject Plug;
 
-        /// <summary>The map camera's knee-high copy of <see cref="Plug"/>; it goes and comes with it.</summary>
+        /// <summary>The map camera's knee-high copy of <see cref="Plug"/>; it goes and comes with it. None where the plug is panels (their copies slide with them).</summary>
         public GameObject PlugMap;
+
+        /// <summary>The plug as two sliding halves (floors that move rooms); null on a floor that stays still, where the plug is one block that is switched.</summary>
+        public RoomEdgePanels Panels;
 
         /// <summary>This room's door on the edge, if it has one (it may be hidden because the neighbour's door is the one in use).</summary>
         public Door Door;
 
-        /// <summary>The floor's own door that a door opened later (a repair) replaced, kept hidden so a reset can put it back.</summary>
-        public Door Stashed;
-
-        /// <summary>The door in <see cref="Door"/> was built after the floor was, to open a way.</summary>
+        /// <summary>The door in <see cref="Door"/> was built after the floor was, by a repair that opened a way here.</summary>
         public bool DoorBuiltLater;
 
         /// <summary>The door posts, beam, frame model and their map copies; each hangs directly under the room.</summary>
@@ -36,12 +39,32 @@ namespace HideNSeek
         /// <summary>The edge is the exit gate (it has no walls of its own).</summary>
         public bool IsExit;
 
-        /// <summary>The plug is in place (the edge is a wall). Always false where there is no plug.</summary>
-        public bool PlugOn => Plug != null && Plug.activeSelf;
+        /// <summary>The edge is, or is closing to, a wall: the plug is in place (its panels shut or shutting). Always false where there is no plug.</summary>
+        public bool PlugOn => Panels != null ? Panels.TargetShut : Plug != null && Plug.activeSelf;
 
-        /// <summary>The door and its frame are in play.</summary>
-        public bool DoorShown => Door != null && Door.gameObject.activeSelf;
+        /// <summary>The wall is there in full (its panels have finished closing).</summary>
+        public bool PlugFullyShut => Panels != null ? Panels.IsFullyShut : PlugOn;
 
+        /// <summary>The door is in play: drawn, not slid into the wall.</summary>
+        public bool DoorShown => Door != null && Door.gameObject.activeSelf && !Door.IsWithdrawn;
+
+        /// <summary>The frame of the doorway is drawn.</summary>
+        public bool FrameShown { get; private set; } = true;
+
+        /// <summary>Shows or hides the doorway's frame on its own (a door that has slid into the wall leaves its frame until the rooms dock).</summary>
+        public void SetFrameShown(bool shown)
+        {
+            FrameShown = shown;
+            foreach (GameObject part in FrameParts)
+            {
+                if (part != null)
+                {
+                    part.SetActive(shown);
+                }
+            }
+        }
+
+        /// <summary>For a floor that stays still: a wall block that is on or off, and a door and frame that are in play or not.</summary>
         public void SetState(bool plugOn, bool doorShown)
         {
             if (Plug != null)
@@ -59,13 +82,7 @@ namespace HideNSeek
                 Door.SetShown(doorShown);
             }
 
-            foreach (GameObject part in FrameParts)
-            {
-                if (part != null)
-                {
-                    part.SetActive(doorShown);
-                }
-            }
+            SetFrameShown(doorShown);
         }
     }
 }

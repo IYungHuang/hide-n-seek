@@ -9,7 +9,12 @@ namespace HideNSeek.Core
         Turnstile,
         Rollup,
         Bulkhead,
-        Exit
+        Exit,
+        /// <summary>
+        /// What a turnstile that fell leaves: an empty doorway, walked both ways by people and onis. It ranks below a swing door, so
+        /// a swing door on the other side is the door the edge uses; facing nothing it is a hole in the floor's rim.
+        /// </summary>
+        Hole
     }
 
     /// <summary>
@@ -22,6 +27,7 @@ namespace HideNSeek.Core
         private readonly List<RoomId> rooms;
         private readonly Dictionary<RoomId, EdgeDoorKind[]> kinds = new Dictionary<RoomId, EdgeDoorKind[]>();
         private readonly HashSet<(RoomId Room, int Edge)> locked = new HashSet<(RoomId, int)>();
+        private readonly HashSet<(RoomId Room, int Edge)> stuckOpen = new HashSet<(RoomId, int)>();
 
         public RoomDoors(IEnumerable<RoomId> roomIds)
         {
@@ -56,6 +62,21 @@ namespace HideNSeek.Core
             }
         }
 
+        /// <summary>A roll-up grate or bulkhead door that jammed open for good (a move broke it): a way through for everyone, whatever its lock.</summary>
+        public bool StuckOpen(RoomId room, int localEdge) => stuckOpen.Contains((room, localEdge));
+
+        public void SetStuckOpen(RoomId room, int localEdge, bool value)
+        {
+            if (value)
+            {
+                stuckOpen.Add((room, localEdge));
+            }
+            else
+            {
+                stuckOpen.Remove((room, localEdge));
+            }
+        }
+
         /// <summary>Makes this the same as <paramref name="other"/> (same rooms): a floor put back as it started.</summary>
         public void CopyFrom(RoomDoors other)
         {
@@ -68,6 +89,12 @@ namespace HideNSeek.Core
             foreach ((RoomId room, int edge) in other.locked)
             {
                 locked.Add((room, edge));
+            }
+
+            stuckOpen.Clear();
+            foreach ((RoomId room, int edge) in other.stuckOpen)
+            {
+                stuckOpen.Add((room, edge));
             }
         }
 
@@ -82,6 +109,11 @@ namespace HideNSeek.Core
             foreach ((RoomId room, int edge) in locked)
             {
                 copy.locked.Add((room, edge));
+            }
+
+            foreach ((RoomId room, int edge) in stuckOpen)
+            {
+                copy.stuckOpen.Add((room, edge));
             }
 
             return copy;

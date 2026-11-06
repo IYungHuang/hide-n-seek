@@ -2,14 +2,46 @@ using UnityEngine;
 
 namespace HideNSeek
 {
-    /// <summary>Lets the player hold a nearby door ajar to look through the crack. Release (or step away) and it springs shut.</summary>
+    /// <summary>
+    /// Lets the player hold a nearby door ajar to look through the crack. Release (or step away) and it springs shut. The door is held with
+    /// the hand (the user's pick, 2026-11-07), so it opens only once the hand is on it: farther off the body first steps up to the door.
+    /// </summary>
     public class PlayerPeek : MonoBehaviour
     {
         public RoomMap Map;
         public float MaxDistance = 1.5f;
         public float MaxAngleDegrees = 45f;
 
+        /// <summary>How close to the door's plane the body must be for the hand to be on the leaf (m).</summary>
+        public const float HandReach = 0.55f;
+
+        /// <summary>
+        /// Where the body stops (m from the plane): the leaf under the hand has swung about 0.2 m past the plane by then, so a 0.25 m capsule stands
+        /// a little into the opening's depth and the arm (about 0.44 m from the axis) reaches it. It comes this last part slowly, so the leaf has gone.
+        /// </summary>
+        public const float StandAt = 0.20f;
+
+        /// <summary>How hard the stick is pressed for the last steps under the hand (of a full press).</summary>
+        private const float SlowPress = 0.25f;
+
+        private const float CrouchStandAt = 0.12f;
+
+        /// <summary>Out to here (m from the plane) it steps back when it lets go: clear of the shut leaf.</summary>
+        private const float StepBackTo = 0.33f;
+
+        private Door lastDoor;
+
+        /// <summary>The forward press the body walks up with this frame (0 = none).</summary>
+        public float StepPress { get; private set; }
+
+        /// <summary>A door is being held ajar with the hand.</summary>
         public bool IsPeeking => current != null;
+
+        /// <summary>The door being held ajar, or null.</summary>
+        public Door Current => current;
+
+        /// <summary>The key is held and the body is walking up to the door.</summary>
+        public bool IsSteppingIn { get; private set; }
 
         private Door current;
         private IDoorBody self;
@@ -20,6 +52,39 @@ namespace HideNSeek
         public bool Tick(bool held)
         {
             Door target = held ? FindDoor() : null;
+            IsSteppingIn = false;
+            StepPress = 0f;
+            if (target != null)
+            {
+                lastDoor = target;
+            }
+            else if (lastDoor != null)
+            {
+                // Let go: it stands where the shut leaf will be, so it steps back out of the way.
+                if (Mathf.Abs(Vector3.Dot(transform.position - lastDoor.Midpoint, lastDoor.Normal)) < StepBackTo)
+                {
+                    StepPress = -SlowPress * 2f;
+                }
+                else
+                {
+                    lastDoor = null;
+                }
+            }
+
+            if (target != null)
+            {
+                float toPlane = Mathf.Abs(Vector3.Dot(transform.position - target.Midpoint, target.Normal));
+                // Crouched the shoulders sit further back, so the body comes closer.
+                PlayerController body = Self as PlayerController;
+                IsSteppingIn = toPlane > (body != null && body.Posture == HideNSeek.Core.Posture.Crouch ? CrouchStandAt : StandAt);
+                StepPress = !IsSteppingIn ? 0f : toPlane > HandReach ? 1f : SlowPress;
+                float reach = target == current ? HandReach + 0.1f : HandReach;
+                if (toPlane > reach)
+                {
+                    SetFar();
+                    return true;
+                }
+            }
 
             if (current != null && current != target)
             {
@@ -35,6 +100,16 @@ namespace HideNSeek
             }
 
             return current != null;
+        }
+
+        /// <summary>Not in reach yet: whatever was held is let go, and the door wanted is only walked up to.</summary>
+        private void SetFar()
+        {
+            if (current != null)
+            {
+                current.SetPeek(Self, 0, false);
+                current = null;
+            }
         }
 
         public Door FindDoor()

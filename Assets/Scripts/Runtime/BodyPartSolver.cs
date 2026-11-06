@@ -371,6 +371,12 @@ namespace HideNSeek
                 return false;
             }
 
+            // The hand lies on the door it holds ajar: its capsule is rounder than a palm, and pushed clear it stood 15 cm off the leaf.
+            if (character.HeldDoor != null && collider.transform.IsChildOf(character.HeldDoor.transform))
+            {
+                return false;
+            }
+
             return character.Own == null || !Physics.GetIgnoreCollision(character.Own, collider);
         }
 

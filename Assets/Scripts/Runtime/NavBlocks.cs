@@ -25,6 +25,18 @@ namespace HideNSeek
             {
                 if (wallHits[i] is BoxCollider box && (box.name == "Wall" || box.name == "DoorPost" || box.name == "Prop_CoolingTower"))
                 {
+                    // Panels that slide are read from where they are going (D-081): an open pair is no wall, a closing one is a wall now.
+                    RoomEdgePanels panels = box.GetComponentInParent<RoomEdgePanels>();
+                    if (panels != null)
+                    {
+                        if (panels.TargetShut && panels.TryClosedPose(box, out Vector3 closedCentre, out Quaternion closedRotation))
+                        {
+                            walls.Add(Block(box, closedCentre, closedRotation));
+                        }
+
+                        continue;
+                    }
+
                     walls.Add(Block(box));
                 }
                 else if (wallHits[i] is BoxCollider corner && corner.name.StartsWith("BreachedCorner_") && corner.bounds.min.y - room.Center.y < RigidCharacter.MaxStep)
@@ -44,14 +56,19 @@ namespace HideNSeek
         /// <summary>A box collider's footprint as turned in the world (its long side as the axis).</summary>
         public static WallBlock Block(BoxCollider box)
         {
+            return Block(box, box.transform.TransformPoint(box.center), box.transform.rotation);
+        }
+
+        /// <summary>The same for a box standing at <paramref name="centre"/> turned <paramref name="rotation"/> (where it will be, not where it is).</summary>
+        public static WallBlock Block(BoxCollider box, Vector3 centre, Quaternion rotation)
+        {
             Transform t = box.transform;
-            Vector3 centre = t.TransformPoint(box.center);
             Vector3 size = Vector3.Scale(box.size, t.lossyScale);
-            Vector3 axis = t.right;
+            Vector3 axis = rotation * Vector3.right;
             float halfLength = size.x * 0.5f, halfWidth = size.z * 0.5f;
             if (size.z > size.x)
             {
-                axis = t.forward;
+                axis = rotation * Vector3.forward;
                 halfLength = size.z * 0.5f;
                 halfWidth = size.x * 0.5f;
             }

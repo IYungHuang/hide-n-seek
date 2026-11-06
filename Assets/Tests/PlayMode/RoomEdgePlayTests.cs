@@ -58,8 +58,21 @@ namespace HideNSeek.Tests
                     Assert.IsNotNull(edge.WallLeft, room.Coord + " edge " + e);
                     Assert.IsNotNull(edge.WallRight);
                     Assert.IsNotNull(edge.Plug);
-                    Assert.AreEqual(resolved.State == EdgeState.Wall, edge.Plug.activeSelf, room.Coord + " edge " + e + " " + resolved.State);
-                    Assert.AreEqual(resolved.State == EdgeState.Wall, edge.PlugMap.activeSelf);
+                    if (floor == 3)
+                    {
+                        // A floor that moves rooms: the plug is two panels, shut or open, already there on the first frame.
+                        Assert.IsNotNull(edge.Panels, room.Coord + " edge " + e);
+                        Assert.AreEqual(resolved.State == EdgeState.Wall, edge.PlugOn, room.Coord + " edge " + e + " " + resolved.State);
+                        Assert.AreEqual(resolved.State == EdgeState.Wall, edge.PlugFullyShut);
+                        Assert.IsFalse(edge.Panels.IsMoving);
+                    }
+                    else
+                    {
+                        Assert.IsNull(edge.Panels, "a floor that stays still keeps one block of wall");
+                        Assert.AreEqual(resolved.State == EdgeState.Wall, edge.Plug.activeSelf, room.Coord + " edge " + e + " " + resolved.State);
+                        Assert.AreEqual(resolved.State == EdgeState.Wall, edge.PlugMap.activeSelf);
+                    }
+
                     walls += resolved.State == EdgeState.Wall ? 1 : 0;
                     openings += resolved.State == EdgeState.Open ? 1 : 0;
                     if (resolved.State == EdgeState.Wall)
@@ -145,7 +158,7 @@ namespace HideNSeek.Tests
             }
 
             RoomEdge edge = room.Edges[local];
-            edge.SetState(false, false);
+            edge.Panels.Snap(true);
             Physics.SyncTransforms();
             foreach (float offset in new[] { -3f, -2.1f, 2.1f, 3f })
             {

@@ -51,8 +51,8 @@ namespace HideNSeek.Tests
             yield return Seconds(1.8f);
             Vector3 now = rig.transform.position;
             float after = Vector3.Distance(new Vector3(now.x, 0f, now.z), new Vector3(target.Center.x, 0f, target.Center.z));
-            // 0.8 s at 2 m/s after the 1 s tell, less the start and the angle between the drag and the line to the room's centre.
-            Assert.GreaterOrEqual(before - after, 0.8f, "dragged toward the oni's own next room");
+            // 0.8 s toward 2 m/s after the 1 s tell (the pair takes about 0.6 s to get up to speed), less the angle between the drag and the line to the room's centre.
+            Assert.GreaterOrEqual(before - after, 0.6f, "dragged toward the oni's own next room");
         }
 
         [UnityTest]

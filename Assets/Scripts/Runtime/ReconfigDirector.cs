@@ -35,6 +35,11 @@ namespace HideNSeek
         private IReadOnlyList<RoomMove> moves = new RoomMove[0];
         private IReadOnlyList<(RoomId Room, int LocalEdge)> repairs = new (RoomId, int)[0];
 
+        // The doors the current move works on (D-081): the turnstiles that will fall, the grates and bulkhead doors the alarm opened.
+        private IReadOnlyList<(RoomId Room, int LocalEdge)> falling = new (RoomId, int)[0];
+        private readonly List<(RoomId Room, int LocalEdge)> cycled = new List<(RoomId, int)>();
+        private int moveIndex;
+
         /// <summary>How the floor stood when it was built: a reset puts it back.</summary>
         public FloorArrangement FirstArrangement { get; private set; }
 
@@ -120,12 +125,8 @@ namespace HideNSeek
         {
             moves = new RoomMove[0];
             repairs = new (RoomId, int)[0];
-            map.PendingPlugs.Clear();
-            if (map.PlugCloser != null)
-            {
-                Destroy(map.PlugCloser.gameObject);
-            }
-
+            falling = new (RoomId, int)[0];
+            cycled.Clear();
             map.RoomDoors.CopyFrom(firstDoors);
             List<(RoomId, HexCell, int)> back = new List<(RoomId, HexCell, int)>();
             foreach (RoomId id in FirstArrangement.Rooms)
@@ -146,18 +147,8 @@ namespace HideNSeek
                         continue;
                     }
 
-                    if (edge.Stashed != null)
-                    {
-                        if (edge.Door != null)
-                        {
-                            Destroy(edge.Door.gameObject);
-                        }
-
-                        edge.Door = edge.Stashed;
-                        edge.Stashed = null;
-                        edge.DoorBuiltLater = false;
-                    }
-                    else if (edge.DoorBuiltLater && edge.Door != null)
+                    // A door a repair opened is gone with its frame.
+                    if (edge.DoorBuiltLater && edge.Door != null)
                     {
                         Destroy(edge.Door.gameObject);
                         edge.Door = null;
@@ -174,12 +165,37 @@ namespace HideNSeek
 
             ((ArrangedLayout)map.Layout).Refresh();
             RoomEdgeApplier.Refresh(map, true);
+            ResetDoorFates();
             // The fixed blocks and low passages were filed where the last move left them: back with their rooms.
             map.RebuildAfterMove();
             schedule = new ReconfigSchedule(floor);
             lastPhase = schedule.Phase;
             lastSpread = 0f;
             SetMovingSound(false);
+        }
+
+        /// <summary>Every grate, bulkhead door and turnstile as the floor began: shut or broken open as it was dealt, wrecks gone, the turnstiles that began down lying down.</summary>
+        private void ResetDoorFates()
+        {
+            foreach (Room room in map.Rooms)
+            {
+                RoomId id = RoomMap.ToId(room);
+                for (int e = 0; e < 6; e++)
+                {
+                    RoomEdge edge = room.Edges[e];
+                    if (edge == null || edge.Door == null)
+                    {
+                        continue;
+                    }
+
+                    edge.Door.ResetCollapse();
+                    edge.Door.ResetCycle(firstDoors.StuckOpen(id, e));
+                    if (firstDoors[id, e] == EdgeDoorKind.Hole && edge.DoorShown)
+                    {
+                        edge.Door.LayDown();
+                    }
+                }
+            }
         }
 
         private void FixedUpdate()
@@ -259,8 +275,63 @@ namespace HideNSeek
         /// <summary>Start of the spread: decides who changes place in this move.</summary>
         private void BeginMove()
         {
+            moveIndex = schedule.Done;
             moves = ReconfigPlanner.Plan(map.Arrangement, exitRoom, exitLocalEdge, RoomsThatCannotTurn(), ReconfigAmount.For(floor),
-                SeededRandom.Derive(floorSeed, 0x5E0000UL + (ulong)schedule.Done));
+                SeededRandom.Derive(floorSeed, 0x5E0000UL + (ulong)moveIndex));
+
+            // The doors that will lose their place to a neighbour's have a frame of their own again, lying on that neighbour's frame.
+            RoomEdgeApplier.ShowLosingFrames(map);
+
+            // The turnstiles that will fall creak and flash for the whole move; they are the ones that fall (the list is not made again).
+            falling = DoorFates.TurnstilesThatWillFall(map.Arrangement, map.RoomDoors, moves);
+            foreach ((RoomId room, int local) in falling)
+            {
+                map.Get(room).Edges[local].Door?.StartCollapseWarning();
+            }
+        }
+
+        /// <summary>The alarm: every grate and bulkhead door in play that is shut opens by itself (not the ones the player has opened, nor broken ones).</summary>
+        private void OpenSpecialDoors()
+        {
+            cycled.Clear();
+            foreach (Room room in map.Rooms.OrderBy(r => r.Coord.x).ThenBy(r => r.Coord.y))
+            {
+                RoomId id = RoomMap.ToId(room);
+                for (int e = 0; e < 6; e++)
+                {
+                    RoomEdge edge = room.Edges[e];
+                    if (edge != null && edge.DoorShown && edge.Door.BeginAutoOpen())
+                    {
+                        cycled.Add((id, e));
+                    }
+                }
+            }
+        }
+
+        /// <summary>
+        /// The rooms have docked: the fates of the doors (<see cref="DoorFates"/>) are written and shown; what is not broken closes again.
+        /// </summary>
+        private void SettleDoors()
+        {
+            ArrangedLayout layout = (ArrangedLayout)map.Layout;
+            DoorFates.AfterMove(layout, map.RoomDoors, falling, cycled, floorSeed, moveIndex);
+            RoomEdgeApplier.ApplyFates(map);
+            foreach ((RoomId room, int local) in cycled)
+            {
+                RoomEdge edge = map.Get(room).Edges[local];
+                if (edge.DoorShown)
+                {
+                    edge.Door.CloseAfterCycle();
+                }
+                else
+                {
+                    // Not in play any more (the other side's door is the one the edge uses): nobody sees it close.
+                    edge.Door.ResetCycle(map.RoomDoors.StuckOpen(room, local));
+                }
+            }
+
+            falling = new (RoomId, int)[0];
+            cycled.Clear();
         }
 
         /// <summary>
@@ -305,6 +376,11 @@ namespace HideNSeek
 
         private void OnPhaseChanged(GrayboxGame game, ReconfigPhase from, ReconfigPhase to)
         {
+            if (to == ReconfigPhase.Warning)
+            {
+                OpenSpecialDoors();
+            }
+
             if (from == ReconfigPhase.Warning && to == ReconfigPhase.Spreading)
             {
                 BeginMove();
@@ -348,6 +424,8 @@ namespace HideNSeek
                     }
 
                     moves = new RoomMove[0];
+                    SettleDoors();
+                    RoomEdgeApplier.HideSpentFrames(map);
                     RoomEdgeApplier.CloseWalls(map);
                     // Nobody planned a route during the move; the navigation built from props and walls is read again, and the onis start over.
                     map.RebuildAfterMove();

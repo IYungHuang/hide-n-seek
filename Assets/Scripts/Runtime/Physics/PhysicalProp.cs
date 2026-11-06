@@ -97,13 +97,24 @@ namespace HideNSeek
             Physics.SyncTransforms();
             spawn = Capture();
             spawnBlocks = CurrentBlocks();
-            map?.SetPropBlocks(this, spawnBlocks);
+            FileBlocks(spawnBlocks);
+        }
+
+        /// <summary>Tells the room where the prop's blocks are, unless it lies low enough to step over (a fallen turnstile frame is no obstacle for the navigation).</summary>
+        private void FileBlocks(PropBox[] blocks)
+        {
+            if (Spec.StepOver)
+            {
+                return;
+            }
+
+            map?.SetPropBlocks(this, blocks);
         }
 
         /// <summary>Files the prop's blocks where it is now (its room has moved it): the nav grids read them.</summary>
         public void RefileBlocks()
         {
-            map?.SetPropBlocks(this, CurrentBlocks());
+            FileBlocks(CurrentBlocks());
         }
 
         private void OnEnable()
@@ -162,7 +173,7 @@ namespace HideNSeek
         {
             Apply(spawn);
             LastTouchedBy = null;
-            map?.SetPropBlocks(this, spawnBlocks);
+            FileBlocks(spawnBlocks);
         }
 
         public Vector3 ClosestPoint(Vector3 point) => ClosestOn(colliders, point);
@@ -307,7 +318,7 @@ namespace HideNSeek
             if (restTime >= SettleSeconds)
             {
                 unsettled = false;
-                map?.SetPropBlocks(this, CurrentBlocks());
+                FileBlocks(CurrentBlocks());
             }
         }
 

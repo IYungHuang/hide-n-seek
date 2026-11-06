@@ -234,8 +234,11 @@ namespace HideNSeek.Tests
             Assert.IsFalse(grid.IsBlocked(oldCentre.x, oldCentre.z, false), "and not where it used to stand");
         }
 
+        /// <summary>Seeds 1 to 8; floor 3 seed 7 is the one the earlier run left with an oni shut in Room_1_2 (D-081).</summary>
+        public static ulong[] OniSeeds => new ulong[] { 1UL, 2UL, 3UL, 4UL, 5UL, 6UL, 7UL, 8UL };
+
         [UnityTest]
-        public IEnumerator OnisNeverStandInARoomTheyCannotLeave([Values(3, 6)] int floor, [Values(1UL, 2UL, 3UL)] ulong seed)
+        public IEnumerator OnisNeverStandInARoomTheyCannotLeave([Values(3, 6)] int floor, [ValueSource(nameof(OniSeeds))] ulong seed)
         {
             GrayboxBootstrap.PropsEnabled = true;
             GrayboxBootstrap.ArchetypesEnabled = true;

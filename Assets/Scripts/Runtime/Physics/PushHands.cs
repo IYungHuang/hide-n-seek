@@ -153,6 +153,9 @@ namespace HideNSeek
 
         private static readonly Collider[] leafOverlaps = new Collider[16];
 
+        /// <summary>How far ahead of the axis the nearest leaf in reach is (m), from <see cref="DoorWithinReach"/>.</summary>
+        private float nearestLeaf = float.MaxValue;
+
         /// <summary>How far ahead of the body's axis the hands' front face is toward a door: the player's arms rule (a torso half depth and a bent arm, <see cref="GrabGeometry.ReachBend"/>), from the measured body.</summary>
         public static float DoorFront(BodySpec spec) => spec.ArmsFront;
 
@@ -164,7 +167,9 @@ namespace HideNSeek
         private void SizeForDoor()
         {
             float height = bodyHeight > 0f ? bodyHeight : spec.Height;
-            float front = DoorFront(spec);
+            // The hands stop at the leaf: put out at their full reach past a leaf already nearer (a body turning to the door close by), they
+            // came out on the far side of it and shoved it back at the body, which bounced off.
+            float front = Mathf.Max(Depth, Mathf.Min(DoorFront(spec), nearestLeaf));
             box.size = new Vector3(2f * spec.Radius, Thickness, Depth);
             box.center = new Vector3(0f, -height * 0.5f + spec.ShoulderHeight * spec.Scale(height), front - Depth * 0.5f);
         }
@@ -181,6 +186,7 @@ namespace HideNSeek
             Vector3 half = new Vector3(spec.Radius, Thickness * 0.5f, front * 0.5f);
             int count = Physics.OverlapBoxNonAlloc(centre + forward * (front * 0.5f), half, leafOverlaps, Quaternion.LookRotation(forward), GrayboxLayers.Queries, QueryTriggerInteraction.Ignore);
             bool leaf = false;
+            nearestLeaf = float.MaxValue;
             for (int i = 0; i < count; i++)
             {
                 // Arms do not reach through a wall or a door post: solid hands out there held a Breaker walking along a wall (its reach is
@@ -191,7 +197,11 @@ namespace HideNSeek
                     return false;
                 }
 
-                leaf |= leafOverlaps[i].name.StartsWith("Leaf") && leafOverlaps[i].GetComponentInParent<Door>() != null;
+                if (leafOverlaps[i].name.StartsWith("Leaf") && leafOverlaps[i].GetComponentInParent<Door>() != null)
+                {
+                    leaf = true;
+                    nearestLeaf = Mathf.Min(nearestLeaf, Vector3.Dot(leafOverlaps[i].ClosestPoint(centre) - centre, forward));
+                }
             }
 
             return leaf;

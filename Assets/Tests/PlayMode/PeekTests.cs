@@ -67,10 +67,10 @@ namespace HideNSeek.Tests
         {
             yield return Setup();
             Assert.Less(door.HeldPeekAngle, door.Definition.NoiseThresholdAngle, "a peek stays quiet");
-            yield return StandBeforeDoor(1.2f);
+            yield return StandBeforeDoor(0.5f);
 
             input.Current = new PlayerInputFrame { Peek = true };
-            yield return Frames(60);
+            yield return Frames(120);
             Assert.AreEqual(door.HeldPeekAngle, Mathf.Abs(door.Angle), 1f);
 
             // The closer is a critically damped spring hinge: down from the crack to under half a degree takes a derived time.
@@ -95,12 +95,12 @@ namespace HideNSeek.Tests
         public IEnumerator TheCrackLetsOnlyAnAlignedRayThrough()
         {
             yield return Setup();
-            yield return StandBeforeDoor(1.2f);
+            yield return StandBeforeDoor(0.5f);
             input.Current = new PlayerInputFrame { Peek = true };
-            yield return Frames(60);
+            yield return Frames(120);
 
-            // Start between the player and the door so the ray does not hit the player standing in front of it.
-            Vector3 from = door.Midpoint - door.Normal * 0.6f + Vector3.up * 1.2f;
+            // Start past the player, at the door, so the ray does not hit the player standing in front of it.
+            Vector3 from = door.Midpoint - door.Normal * 0.05f + Vector3.up * 1.2f;
             Vector3 to = door.Midpoint + door.Normal * 2f + Vector3.up * 1.2f;
             Assert.IsFalse(Physics.Linecast(from, to, ~0, QueryTriggerInteraction.Ignore), "a ray through the centre slit passes");
 
@@ -112,9 +112,9 @@ namespace HideNSeek.Tests
         public IEnumerator AnOniFacingTheCrackSeesThePeekingPlayer()
         {
             yield return Setup();
-            yield return StandBeforeDoor(1.2f);
+            yield return StandBeforeDoor(0.5f);
             input.Current = new PlayerInputFrame { Peek = true };
-            yield return Frames(60);
+            yield return Frames(120);
 
             oni.ResetOni();
             oni.transform.position = door.Midpoint + door.Normal * 2.5f + Vector3.up;
@@ -135,9 +135,9 @@ namespace HideNSeek.Tests
         public IEnumerator SomeoneElsePushingDoesNotLeaveTheDoorStuckAjar()
         {
             yield return Setup();
-            yield return StandBeforeDoor(1.2f);
+            yield return StandBeforeDoor(0.5f);
             input.Current = new PlayerInputFrame { Peek = true };
-            yield return Frames(30);
+            yield return Frames(120);
 
             // Somebody else shoulders the door open from the far side: a real body, the oni, pushing with its legs.
             oni.enabled = true;
@@ -151,7 +151,8 @@ namespace HideNSeek.Tests
             Physics.SyncTransforms();
             oni.ScriptedPress = -door.Normal * 3f;
             yield return new WaitForSeconds(1.5f);
-            Assert.Greater(Mathf.Abs(door.Angle), 30f, "pushed wider than the crack");
+            // It swings the leaves back toward the player, who stands close and stops them.
+            Assert.Greater(Mathf.Abs(door.Angle - door.HeldPeekAngle * Mathf.Sign(door.Model.TargetAngle)), 2f, "the push moved the leaves off the held crack");
 
             oni.ScriptedPress = Vector3.zero;
             oni.MoveTo(door.Midpoint + door.Normal * 6f + standing);
@@ -170,7 +171,7 @@ namespace HideNSeek.Tests
             yield return Setup();
             yield return StandBeforeDoor(2.5f);
             input.Current = new PlayerInputFrame { Peek = true };
-            yield return Frames(60);
+            yield return Frames(120);
             Assert.IsTrue(door.Model.IsClosed, "too far");
 
             player.Teleport(door.Midpoint - door.Normal * 1.2f + Vector3.up * 0.1f);

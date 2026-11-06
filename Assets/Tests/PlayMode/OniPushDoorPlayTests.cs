@@ -232,7 +232,10 @@ namespace HideNSeek.Tests
                     Assert.AreEqual(PushHands.Thickness, box.size.y, 1e-4f, "as thick as an arm");
                     Assert.AreEqual(PushHands.Depth, box.size.z, 1e-4f);
                     Assert.AreEqual(body.ShoulderHeight, box.center.y - feet, 1e-3f, "at the measured shoulder height");
-                    Assert.AreEqual(body.TorsoHalfDepth + body.ArmReach * GrabGeometry.ReachBend, box.center.z + box.size.z * 0.5f, 1e-4f, "front face: a torso half depth and a bent arm");
+                    // No further than a torso half depth and a bent arm, and a step short of it when it has just met the leaf (the hands stop at the leaf).
+                    float reach = body.TorsoHalfDepth + body.ArmReach * GrabGeometry.ReachBend;
+                    Assert.LessOrEqual(box.center.z + box.size.z * 0.5f, reach + 1e-4f, "front face: at most a torso half depth and a bent arm");
+                    Assert.Greater(box.center.z + box.size.z * 0.5f, reach - 0.1f, "front face: at the first touch of a leaf that was out of reach");
                     Assert.Greater(box.center.z + box.size.z * 0.5f, body.ArmourFront, "in front of the chest armour");
                     Assert.AreSame(oni.Rigid, box.attachedRigidbody, "part of the oni's rigid body");
                     sized = true;

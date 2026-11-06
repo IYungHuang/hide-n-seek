@@ -95,6 +95,46 @@ namespace HideNSeek.Tests
 
         /// <summary>Pulling up onto the 1.2 m crate: the player's own view and from the side at moments of the climb.</summary>
         [UnityTest, Explicit]
+        public IEnumerator PeekShots([Values(false, true)] bool crouched, [Values(false, true)] bool flashlight)
+        {
+            yield return Load(1);
+            rig.Pressure.SetSafeSeconds(100000f);
+            Door door = GrayboxGame.Instance.Map.Doors.Find(d => d.Kind == DoorKind.StandardSwing && !d.FacesNothing);
+            rig.Controller.MoveTo(door.Midpoint - door.Normal * 0.8f + Vector3.up * 0.1f);
+            rig.transform.rotation = Quaternion.LookRotation(door.Normal, Vector3.up);
+            Physics.SyncTransforms();
+            if (crouched)
+            {
+                rig.Controller.PostureState.Set(Posture.Crouch);
+            }
+
+            if (flashlight)
+            {
+                rig.Inventory.TryEquip(PickupType.TacticalFlashlight);
+            }
+
+            yield return Seconds(0.6f);
+            input.Current = new PlayerInputFrame { Peek = true };
+            yield return Seconds(2.5f);
+            string tag = "peek" + (crouched ? "_crouch" : "_stand") + (flashlight ? "_torch" : "");
+            bool done = false;
+            LateProbe probe = new GameObject("LateProbe").AddComponent<LateProbe>();
+            probe.Act = () =>
+            {
+                if (!done)
+                {
+                    done = true;
+                    Shot(rig, tag + "_own");
+                    Vector3 at = rig.Controller.PhysicalPosition;
+                    Vector3 right = Vector3.Cross(Vector3.up, door.Normal);
+                    ShotFrom(at - right * 1.6f + door.Normal * 0.2f + Vector3.up * 1.3f, at + door.Normal * 0.45f + Vector3.up * 1.1f, tag + "_side");
+                }
+            };
+            yield return Seconds(0.1f);
+            Object.Destroy(probe.gameObject);
+        }
+
+        [UnityTest, Explicit]
         public IEnumerator ClimbShots()
         {
             yield return Load(1);
