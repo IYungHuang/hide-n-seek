@@ -535,7 +535,7 @@ namespace HideNSeek
                     {
                         Vector3 camPos = Camera != null ? Camera.transform.position : (transform.position + Vector3.up * 1.5f);
                         Vector3 camFwd = Camera != null ? Camera.transform.forward : transform.forward;
-                        Vector3 vel = camFwd * 13f + Vector3.up * 3.2f;
+                        Vector3 vel = camFwd * 13f + Vector3.up * 3.2f + (Controller != null ? Controller.PlanarVelocity : Vector3.zero);
                         ThrowableCanister.Launch(camPos + camFwd * 0.4f, vel, Map, ThrownPayload.Decoy, transform);
                     }
                     break;

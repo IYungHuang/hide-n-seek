@@ -75,6 +75,31 @@ namespace HideNSeek.Tests
         }
 
         [UnityTest]
+        public IEnumerator AThrowOnTheMoveCarriesTheThrowersSpeedAndTheArcShowsIt()
+        {
+            yield return Setup(PickupType.DecoyBeacon);
+            Vector3 right = rig.Camera.transform.right;
+
+            // Strafing right while aiming: the drawn arc bends the same way.
+            input.Current.MoveX = 1f;
+            input.Current.UseItemHeld = true;
+            yield return Seconds(0.6f);
+            Vector3 carried = rig.Controller.PlanarVelocity;
+            Assert.Greater(Vector3.Dot(carried, right), 1f, "moving sideways");
+            Assert.GreaterOrEqual(rig.ThrowAim.ArcPoints.Count, 2);
+            Vector3 drawn = rig.ThrowAim.ArcPoints[rig.ThrowAim.ArcPoints.Count - 1] - rig.ThrowAim.ArcPoints[0];
+            Assert.Greater(Vector3.Dot(drawn, right), 0.3f, "the arc leans with the run");
+
+            // Released while still moving: the throw is the aimed one plus the runner's own velocity.
+            input.Current.UseItemHeld = false;
+            yield return null;
+            Vector3 aimed = rig.ThrowAim.LastVelocity - rig.Controller.PlanarVelocity;
+            Assert.Greater(Vector3.Dot(rig.ThrowAim.LastVelocity, right), 1f, "the runner's speed is in the throw");
+            Assert.Less(Mathf.Abs(Vector3.Dot(aimed, right)), 0.5f, "beyond the run, the throw goes where the camera looks");
+            Assert.NotNull(Object.FindObjectOfType<ThrowableCanister>());
+        }
+
+        [UnityTest]
         public IEnumerator HoldingShowsAnArcAndThrowsFarther()
         {
             yield return Setup(PickupType.DecoyBeacon);

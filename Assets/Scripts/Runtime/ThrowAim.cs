@@ -49,12 +49,17 @@ namespace HideNSeek
 
         private PlayerRig Rig => rig != null ? rig : (rig = GetComponent<PlayerRig>());
 
-        /// <summary>The velocity a throw would have right now: camera forward at the strength for the time held.</summary>
+        /// <summary>
+        /// The velocity a throw would have right now: camera forward at the strength for the time held, plus the
+        /// thrower's own planar velocity (a running throw carries the runner's speed). The arc is drawn from the same
+        /// velocity, so it stays true on the move.
+        /// </summary>
         public Vector3 CurrentVelocity(float heldSeconds)
         {
             Transform cam = Rig.Camera != null ? Rig.Camera.transform : transform;
             float speed = ThrowRules.Speed(heldSeconds, Tuning);
-            return cam.forward * speed + Vector3.up * ThrowRules.Lift(speed, Tuning);
+            Vector3 carried = Rig.Controller != null ? Rig.Controller.PlanarVelocity : Vector3.zero;
+            return cam.forward * speed + Vector3.up * ThrowRules.Lift(speed, Tuning) + carried;
         }
 
         /// <summary>One frame of the use button. <paramref name="canAim"/> is whether a throwable may be raised right now.</summary>
