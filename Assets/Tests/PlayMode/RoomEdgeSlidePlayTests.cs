@@ -91,6 +91,32 @@ namespace HideNSeek.Tests
             Time.timeScale = 1f;
         }
 
+        /// <summary>The user's recording, 2026-11-07: a panel's sign, slid into the wall with it, lay exactly on the wall's face and flickered.</summary>
+        [UnityTest]
+        public IEnumerator NoSlidingPanelCarriesASign()
+        {
+            yield return LoadFloor(3, 1UL);
+            int panels = 0;
+            foreach (Room room in map.Rooms)
+            {
+                foreach (RoomEdge edge in room.Edges)
+                {
+                    if (edge?.Panels == null)
+                    {
+                        continue;
+                    }
+
+                    panels++;
+                    foreach (Renderer each in edge.Plug.GetComponentsInChildren<Renderer>(true))
+                    {
+                        StringAssert.DoesNotStartWith("Decal_", each.name);
+                    }
+                }
+            }
+
+            Assert.Greater(panels, 0, "setup: a floor that moves has panels");
+        }
+
         [UnityTest]
         public IEnumerator TheFloorStartsWithWallsInPlaceWithNoAnimation()
         {
