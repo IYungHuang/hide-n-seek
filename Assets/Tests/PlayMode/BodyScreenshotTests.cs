@@ -243,6 +243,34 @@ namespace HideNSeek.Tests
         }
 
         [UnityTest, Explicit]
+        public IEnumerator PickupShots()
+        {
+            yield return Load(1);
+            rig.Pressure.SetSafeSeconds(100000f);
+            rig.Controller.Frozen = true;
+            Vector3 at = rig.Controller.PhysicalPosition + Vector3.up * 40f;
+            PickupType[] items = { PickupType.TacticalFlashlight, PickupType.SmokeGrenade, PickupType.DecoyBeacon, PickupType.MedicalInjector, PickupType.AdrenalineShot, PickupType.LockpickKit, PickupType.FuseCell, PickupType.DoorJammer, PickupType.ManualCrank, PickupType.BlueKeycard, PickupType.RedKeycard };
+            for (int i = 0; i < items.Length; i++)
+            {
+                PickupItem.Create(at + Vector3.right * ((i - 5) * 0.3f), items[i], null);
+            }
+
+            yield return Seconds(0.3f);
+            bool done = false;
+            LateProbe probe = new GameObject("LateProbe").AddComponent<LateProbe>();
+            probe.Act = () =>
+            {
+                if (!done)
+                {
+                    done = true;
+                    ShotFrom(at + new Vector3(0f, 0.55f, -1.6f), at + Vector3.up * 0.4f, "pickups");
+                }
+            };
+            yield return Seconds(0.1f);
+            Object.Destroy(probe.gameObject);
+        }
+
+        [UnityTest, Explicit]
         public IEnumerator ClimbShots()
         {
             yield return Load(1);

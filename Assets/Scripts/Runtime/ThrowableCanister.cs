@@ -29,9 +29,9 @@ namespace HideNSeek
         /// <summary>End-over-end spin per m/s of throw speed (a 13 m/s tap turns about 2.5 times a second).</summary>
         public const float SpinPerSpeed = 1.2f;
 
-        /// <summary>A real smoke grenade: 6 cm across, 15 cm tall, half a kilogram.</summary>
-        public const float Diameter = 0.06f;
-        public const float Height = 0.15f;
+        /// <summary>The body of the can in the hand (<see cref="ItemGrips"/>, sized to the model's hand), half a kilogram. Its height is its model's.</summary>
+        public const float Diameter = 0.055f;
+        public const float Height = 0.137f;
         public const float Mass = 0.5f;
 
         /// <summary>
@@ -123,12 +123,21 @@ namespace HideNSeek
             rb.collisionDetectionMode = CollisionDetectionMode.Continuous;
             rb.interpolation = RigidbodyInterpolation.Interpolate;
 
-            GameObject cyl = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
-            cyl.transform.SetParent(transform, false);
-            // The primitive is 1 wide and 2 tall.
-            cyl.transform.localScale = new Vector3(Diameter, Height * 0.5f, Diameter);
+            // What was in the hand flies: the same model, its origin on the can's axis. Without one, a plain can.
+            ItemModel? look = ItemGrips.Model(payload == ThrownPayload.Smoke ? PickupType.SmokeGrenade : PickupType.DecoyBeacon);
+            Mesh mesh = look != null ? Resources.Load<Mesh>("Items/" + look.Value.Mesh) : null;
+            Material material = look != null ? Resources.Load<Material>("Items/" + look.Value.Material) : null;
+            float height = mesh != null ? mesh.bounds.size.y : Height;
+            float middle = mesh != null ? mesh.bounds.center.y : 0f;
 
-            // A real cylinder (flat ends, rolls only on its side), not the primitive's capsule or a ball.
+            GameObject cyl = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+            cyl.name = "CanisterBody";
+            cyl.transform.SetParent(transform, false);
+            cyl.transform.localPosition = new Vector3(0f, middle, 0f);
+            // The primitive is 1 wide and 2 tall.
+            cyl.transform.localScale = new Vector3(Diameter, height * 0.5f, Diameter);
+
+            // A real cylinder (flat ends, rolls only on its side), not the primitive's capsule or a ball; the lever and the ring are only looks.
             DestroyImmediate(cyl.GetComponent<Collider>());
             MeshCollider col = cyl.AddComponent<MeshCollider>();
             col.sharedMesh = cyl.GetComponent<MeshFilter>().sharedMesh;
@@ -136,26 +145,14 @@ namespace HideNSeek
             col.sharedMaterial = MetalMaterial;
             Body = col;
 
-            Material mat = new Material(Shader.Find("Standard"))
+            if (mesh != null && material != null)
             {
-                name = "CanisterMat",
-                color = payload == ThrownPayload.Smoke ? new Color(0.45f, 0.5f, 0.45f) : new Color(0.8f, 0.82f, 0.85f)
-            };
-            mat.SetFloat("_Metallic", 0.9f);
-            mat.SetFloat("_Glossiness", 0.75f);
-            cyl.GetComponent<MeshRenderer>().sharedMaterial = mat;
-
-            // Yellow warning band
-            GameObject band = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
-            band.transform.SetParent(transform, false);
-            band.transform.localScale = new Vector3(Diameter * 1.04f, Height * 0.14f, Diameter * 1.04f);
-            DestroyImmediate(band.GetComponent<Collider>());
-            Material bandMat = new Material(Shader.Find("Standard"))
-            {
-                name = "BandMat",
-                color = new Color(1f, 0.75f, 0.1f)
-            };
-            band.GetComponent<MeshRenderer>().sharedMaterial = bandMat;
+                cyl.GetComponent<MeshRenderer>().enabled = false;
+                GameObject shown = new GameObject("CanisterModel");
+                shown.transform.SetParent(transform, false);
+                shown.AddComponent<MeshFilter>().sharedMesh = mesh;
+                shown.AddComponent<MeshRenderer>().sharedMaterial = material;
+            }
 
             Destroy(gameObject, 6f);
         }

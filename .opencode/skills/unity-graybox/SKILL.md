@@ -120,4 +120,4 @@ grep -n 'Maze layout: 16 hexagonal cells.' "$LOG"
 - The macOS app is windowed/resizable at 1280x720 with product name `Hide-n-Seek`.
 - Keep the Beat Attack repo untouched.
 - Oni locomotion (D-062, 2026-11-03): moving backwards plays `HeavyOni_WalkBack`/`HeavyOni_RunBack` (measured by hips travel; download Mixamo clips without "In Place" to measure them); the Stalker uses the same direct blend with `OniLocomotion.Stalker` speeds and the heavy oni's side steps, backward clips and push pose (`Rebuild Stalker Animator`). The head leads and the trunk follows (`HeadTurn.FollowTrunk`, 0.6 s). Verify: `OniLocomotionTests`, `HeadTurnTests`, `OniPushDoorPlayTests.TheStalkerPushesADoorWithItsHandsInTheHeavyOnisPose`.
-- Thrown can (`ThrowableCanister`): 6 x 15 cm, 0.5 kg, tumbles and rolls as metal; a throw carries the thrower's planar speed (`ThrowAim.CurrentVelocity`).
+- Thrown can (`ThrowableCanister`): the hand's model, 5.5 cm across, 0.5 kg, tumbles and rolls as metal; a throw carries the thrower's planar speed (`ThrowAim.CurrentVelocity`).

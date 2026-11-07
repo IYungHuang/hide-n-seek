@@ -24,6 +24,41 @@ namespace HideNSeek.Tests
             }
         }
 
+        /// <summary>What was in the hand flies: the same model, and a body that fits it.</summary>
+        [Test]
+        public void TheThrownCanIsTheModelFromTheHand([Values(ThrownPayload.Smoke, ThrownPayload.Decoy)] ThrownPayload payload)
+        {
+            ThrowableCanister can = ThrowableCanister.Launch(new Vector3(0f, -48.5f, -20f), Vector3.forward, null, payload);
+            string expected = payload == ThrownPayload.Smoke ? "Smoke" : "Beacon";
+            MeshFilter shown = can.transform.Find("CanisterModel").GetComponent<MeshFilter>();
+            Assert.AreEqual(Resources.Load<Mesh>("Items/" + expected), shown.sharedMesh);
+            Assert.IsFalse(can.Body.GetComponent<MeshRenderer>().enabled, "the body is only a collider");
+            Assert.AreEqual(shown.sharedMesh.bounds.size.y, can.Body.transform.localScale.y * 2f, 1e-4f, "as tall as the model");
+            Assert.AreEqual(ThrowableCanister.Diameter, can.Body.transform.localScale.x, 1e-4f);
+        }
+
+        /// <summary>What lies on the floor is what will be in the hand: every item has its model and no placeholder parts.</summary>
+        [Test]
+        public void APickupOnTheFloorIsTheModelFromTheHand([Values] HideNSeek.Core.PickupType item)
+        {
+            if (item == HideNSeek.Core.PickupType.None)
+            {
+                return;
+            }
+
+            PickupItem pickup = PickupItem.Create(new Vector3(0f, -48.5f, -20f), item, null);
+            try
+            {
+                MeshFilter[] shown = pickup.GetComponentsInChildren<MeshFilter>();
+                Assert.AreEqual(1, shown.Length, "the model and nothing else");
+                Assert.AreEqual(Resources.Load<Mesh>("Items/" + ItemGrips.Model(item).Value.Mesh), shown[0].sharedMesh);
+            }
+            finally
+            {
+                Object.DestroyImmediate(pickup.gameObject);
+            }
+        }
+
         [UnityTest]
         public IEnumerator ATappedCanTumblesBouncesAndComesToRest()
         {
