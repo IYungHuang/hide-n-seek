@@ -201,6 +201,9 @@ namespace HideNSeek
             ThrowAim.Cancel();
             Grip.Release();
             Controller.Climb.Cancel();
+            bool alreadyDown = Grab != null && Grab.IsKnockedDown;
+            bool fell = Controller.PhysicalPosition.y < AbyssRules.FallY;
+            Vector3 fallVelocity = Controller.Rigid != null ? Controller.Rigid.linearVelocity : Vector3.zero;
             Grab?.Clear();
             if (Peek != null)
             {
@@ -214,6 +217,19 @@ namespace HideNSeek
             if (KeepBodyWhenOut && BodyView != null)
             {
                 BodyView.PlayCollapse();
+            }
+            else if (status == PlayerStatus.Out && BodyView != null && GrayboxGame.Instance != null && GrayboxGame.Instance.Players.Count > 1)
+            {
+                // A teammate is watching: nobody vanishes on the spot. Alone nobody sees the body, and a clip falling forward would take it through the toppling eyes.
+                KeepBodyWhenOut = true;
+                if (fell)
+                {
+                    BodyView.KeepFalling(fallVelocity);
+                }
+                else
+                {
+                    BodyView.DieOnFloor(alreadyDown);
+                }
             }
             else if (Body != null)
             {
@@ -383,16 +399,17 @@ namespace HideNSeek
             Stamina.ResetStamina();
             HairpinCount = 0;
             Flashlight?.ResetCharges();
+            if (Body != null)
+            {
+                Body.SetActive(true);
+            }
+
             if (KeepBodyWhenOut && BodyView != null)
             {
                 BodyView.ClearCollapse();
             }
 
             KeepBodyWhenOut = false;
-            if (Body != null)
-            {
-                Body.SetActive(true);
-            }
 
             if (Map != null)
             {

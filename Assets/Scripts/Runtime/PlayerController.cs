@@ -453,14 +453,44 @@ namespace HideNSeek
         /// drive, the brake and what the soles grip (<see cref="BodyMotion.LegForce"/>). Everything else — gravity, walls,
         /// props, other characters — is the physics engine's.
         /// </summary>
+        /// <summary>Going down with no floor anywhere under the feet: the abyss, as opposed to a jump or a drop off a crate. Looks read it, no rule does.</summary>
+        public bool IsPlunging { get; private set; }
+
+        /// <summary>How far under the feet a floor still means this is only a drop (m), and how fast it must be going down.</summary>
+        private const float PlungeProbe = 3f;
+
+        private const float PlungeSpeed = 1f;
+
+        private bool NothingUnderTheFeet()
+        {
+            if (Rigid.linearVelocity.y > -PlungeSpeed || IsGrounded)
+            {
+                return false;
+            }
+
+            Vector3 from = Rigid.position + Vector3.up * Body.Radius;
+            foreach (RaycastHit hit in Physics.SphereCastAll(from, Body.Radius, Vector3.down, PlungeProbe, GrayboxLayers.Queries, QueryTriggerInteraction.Ignore))
+            {
+                if (!hit.collider.transform.IsChildOf(transform))
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
         private void FixedUpdate()
         {
             if (Rigid == null || Rigid.isKinematic)
             {
+                IsPlunging = false;
                 groundVelocity = Vector3.zero;
                 groundPlatform = null;
                 return;
             }
+
+            IsPlunging = NothingUnderTheFeet();
 
             groundVelocity = RigidCharacter.GroundVelocity(Rigid, Capsule, out groundPlatform, out bool onFloor);
             if (groundPlatform != null || onFloor)

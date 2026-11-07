@@ -57,6 +57,130 @@ namespace HideNSeek.Tests
             who.Controller.MoveTo(who.Controller.PhysicalPosition + Vector3.down * 12f);
         }
 
+        private static bool InState(PlayerRig who, string state)
+        {
+            AnimatorStateInfo now = who.Body.GetComponentInChildren<Animator>().GetCurrentAnimatorStateInfo(0);
+            return now.IsName(state);
+        }
+
+        /// <summary>With a teammate there a body does not vanish at the abyss line: it goes on down at its speed until the fog has it, and is back for the next round.</summary>
+        [UnityTest]
+        public IEnumerator ABodyThatFellGoesOnDownOutOfSight()
+        {
+            GrayboxBootstrap.BodiesEnabled = true;
+            yield return OnFloorThree(2);
+            // Well outside the floor and already falling, as a real fall comes to the line.
+            rig.Controller.MoveTo(rig.Controller.PhysicalPosition + new Vector3(90f, -1f, 0f));
+            yield return Until(() => !rig.IsActive, 5f);
+            Assert.IsFalse(rig.IsActive);
+            float at = rig.Body.transform.position.y;
+            Assert.IsTrue(rig.Body.activeSelf, "still there at the line");
+            yield return Seconds(0.5f);
+            Assert.IsTrue(rig.Body.activeSelf, "still there half a second on");
+            Assert.Less(rig.Body.transform.position.y, at - 5f, "going fast");
+            Assert.IsTrue(InState(rig, "Plunge") || InState(rig, "PlungeStart"), "still falling, not walking on air");
+            yield return Until(() => !rig.Body.activeSelf, 8f);
+            Assert.IsFalse(rig.Body.activeSelf, "gone in the end");
+            game.ResetRound();
+            yield return null;
+            yield return null;
+            Assert.IsTrue(rig.Body.activeSelf);
+            Assert.Less(Vector3.Distance(rig.Body.transform.position, rig.transform.position), 1f, "back on its capsule");
+            Assert.IsFalse(InState(rig, "Plunge"));
+        }
+
+        /// <summary>Dead on the floor with a teammate there: it falls, it stays, it rides its room, and the next round it stands up from nothing.</summary>
+        [UnityTest]
+        public IEnumerator ABodyLiesWhereItDiedAndRidesItsRoom()
+        {
+            GrayboxBootstrap.BodiesEnabled = true;
+            yield return OnFloorThree(2);
+            yield return Seconds(0.3f);
+            Vector3 feet = rig.transform.position;
+            Room room = game.Map.Nearest(feet);
+            game.OnPlayerDown(rig, "test");
+            yield return Seconds(0.5f);
+            Assert.IsTrue(rig.Body.activeSelf, "a teammate sees it");
+            Assert.IsTrue(InState(rig, "DieOnFloor"));
+            Vector3 inRoom = room.transform.InverseTransformPoint(rig.Body.transform.position);
+            Assert.Less(Mathf.Abs(rig.Body.transform.position.y - feet.y), 0.05f, "on the floor");
+            Vector3 home = room.Center;
+            yield return Apart();
+            Assert.Greater(Vector3.Distance(room.Center, home), 1f, "setup: the room moved");
+            // The body follows in LateUpdate; before it this frame's step of the room is not on it yet. Held still for a frame, it has caught up.
+            Time.timeScale = 0f;
+            yield return null;
+            yield return null;
+            Assert.Less(Vector3.Distance(room.transform.InverseTransformPoint(rig.Body.transform.position), inRoom), 0.01f, "the body went with the floor");
+            Time.timeScale = 1f;
+            game.ResetRound();
+            yield return null;
+            yield return null;
+            Assert.IsFalse(InState(rig, "DieOnFloor"));
+            Assert.Less(Vector3.Distance(rig.Body.transform.position, rig.transform.position), 1f, "back on its capsule");
+        }
+
+        /// <summary>Alone nobody sees the body, and a clip falling forward would take it through the toppling eyes.</summary>
+        [UnityTest]
+        public IEnumerator DyingAloneDoesNotPlayTheDeathClip()
+        {
+            GrayboxBootstrap.BodiesEnabled = true;
+            yield return OnFloorThree();
+            game.OnPlayerDown(rig, "test");
+            yield return Seconds(0.5f);
+            Assert.IsFalse(rig.BodyView.GetComponentInChildren<Animator>().GetCurrentAnimatorStateInfo(0).IsName("DieOnFloor"));
+        }
+
+        /// <summary>Dying alone the eyes go to the floor first, and only then does the tube go dark and the defeat screen come.</summary>
+        [UnityTest]
+        public IEnumerator DyingAloneTheViewGoesDownBeforeTheScreenGoesDark()
+        {
+            PlayerCameraBob.Enabled = true;
+            bool screenWas = CrtScreen.Enabled;
+            CrtScreen.Enabled = true;
+            try
+            {
+                yield return OnFloorThree();
+                float standing = rig.Camera.transform.position.y;
+                game.OnPlayerDown(rig, "test");
+                yield return Seconds(PlayerCameraBob.ToppleSeconds * 0.7f);
+                Assert.AreEqual(CrtPowerPhase.On, rig.Screen.Phase, "still looking");
+                Assert.Less(rig.Camera.transform.position.y, standing - 0.3f, "the eyes are going down");
+                yield return Seconds(PlayerCameraBob.ToppleSeconds * 0.4f);
+                Assert.AreNotEqual(CrtPowerPhase.On, rig.Screen.Phase, "then the tube goes");
+                Assert.Less(rig.Camera.transform.position.y, standing - 1f, "from the floor");
+            }
+            finally
+            {
+                PlayerCameraBob.Enabled = false;
+                CrtScreen.Enabled = screenWas;
+            }
+        }
+
+        /// <summary>The fall's look starts where nothing is under the feet: not on a jump, not on a drop with a floor below.</summary>
+        [UnityTest]
+        public IEnumerator OnlyNothingUnderTheFeetIsAPlunge()
+        {
+            yield return OnFloorThree();
+            rig.Pressure.SetSafeSeconds(100000f);
+            Vector3 onFloor = rig.Controller.PhysicalPosition;
+            rig.Controller.MoveTo(onFloor + Vector3.up * 2f);
+            bool dropped = false;
+            float start = Time.time;
+            while (Time.time - start < 1f)
+            {
+                dropped |= rig.Controller.IsPlunging;
+                yield return null;
+            }
+
+            Assert.IsFalse(dropped, "a 2 m drop onto a floor");
+            Assert.IsFalse(rig.Controller.IsPlunging);
+            rig.Controller.MoveTo(onFloor + new Vector3(-80f, 0f, -80f));
+            Physics.SyncTransforms();
+            yield return Seconds(0.5f);
+            Assert.IsTrue(rig.Controller.IsPlunging, "out over nothing");
+        }
+
         [UnityTest]
         public IEnumerator WalkingOutOfAnOpenDoorWhileApartFalls()
         {

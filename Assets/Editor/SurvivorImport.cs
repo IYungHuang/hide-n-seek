@@ -19,7 +19,7 @@ namespace HideNSeek.EditorTools
         public const string MaterialP1Path = MaterialFolder + "/Mat_Survivor_P1.mat";
         public const string MaterialP2Path = MaterialFolder + "/Mat_Survivor_P2.mat";
 
-        public static readonly string[] LoopClips = { "Idle", "Walking", "Running", "FastRun", "CrouchedWalking", "CrouchIdle", "InjuredStumbleIdle", "InjuredWalk", "InjuredIdle", "PullHeavy", "PushHeavy", "HeldStruggle", "DraggedForward", "DraggedBack" };
+        public static readonly string[] LoopClips = { "Falling", "FallingIdle", "Idle", "Walking", "Running", "FastRun", "CrouchedWalking", "CrouchIdle", "InjuredStumbleIdle", "InjuredWalk", "InjuredIdle", "PullHeavy", "PushHeavy", "HeldStruggle", "DraggedForward", "DraggedBack" };
         public static readonly string[] OneShotClips = { "RunningSlide", "StumbleBackwards", "Dying", "GettingUp", "GettingUp2", HideNSeek.Core.LiftRules.Clip, HideNSeek.Core.ClimbRules.Clip, "HeldYank", "HeldCollapse", "DragStumbleForward", "DragStumbleBack" };
 
         /// <summary>One-shot clips played in place (their travel left to the physics).</summary>
@@ -395,6 +395,8 @@ namespace HideNSeek.EditorTools
             controller.AddParameter("KnockedDown", AnimatorControllerParameterType.Trigger);
             controller.AddParameter("Held", AnimatorControllerParameterType.Bool);
             controller.AddParameter("Flung", AnimatorControllerParameterType.Trigger);
+            controller.AddParameter("Plunging", AnimatorControllerParameterType.Bool);
+            controller.AddParameter("PlungeBegan", AnimatorControllerParameterType.Trigger);
             controller.AddParameter("Rising", AnimatorControllerParameterType.Bool);
             controller.AddParameter("Unsteady", AnimatorControllerParameterType.Bool);
             controller.AddParameter("Dragging", AnimatorControllerParameterType.Bool);
@@ -468,6 +470,28 @@ namespace HideNSeek.EditorTools
             getUp.hasExitTime = true;
             getUp.exitTime = 0.4f;
             getUp.duration = 0.25f;
+
+            // Over the abyss (the user's clips, 2026-11-08): "Falling Idle" is the step into nothing, upright and leaning back with an arm thrown up; then it tips into "Falling", face down with the arms going.
+            AnimatorState plungeStart = machine.AddState("PlungeStart");
+            plungeStart.motion = LoadClip("FallingIdle");
+            AnimatorState plunge = machine.AddState("Plunge");
+            plunge.motion = LoadClip("Falling");
+            AnimatorStateTransition intoPlunge = machine.AddAnyStateTransition(plungeStart);
+            intoPlunge.hasExitTime = false;
+            intoPlunge.duration = 0.15f;
+            // A trigger, not the bool: an Any State transition on the bool also fired from "Plunge" and threw the body back into "PlungeStart".
+            intoPlunge.AddCondition(AnimatorConditionMode.If, 0, "PlungeBegan");
+            AnimatorStateTransition plungeTips = plungeStart.AddTransition(plunge);
+            plungeTips.hasExitTime = true;
+            plungeTips.exitTime = 1.2f;
+            plungeTips.duration = 0.6f;
+            foreach (AnimatorState from in new[] { plungeStart, plunge })
+            {
+                AnimatorStateTransition back = from.AddTransition(locomotion);
+                back.hasExitTime = false;
+                back.duration = 0.2f;
+                back.AddCondition(AnimatorConditionMode.IfNot, 0, "Plunging");
+            }
 
             // Thrown (D-067): the fall (face first, it then holds the last frame lying), the rise from lying face down, and the
             // unsteady stand and walk after it. The fall and rise play faster than authored (FlingRules.FallPlayback / RisePlayback);
@@ -594,6 +618,8 @@ namespace HideNSeek.EditorTools
             AnimatorState collapse = machine.AddState("HeldCollapse");
             collapse.motion = LoadClip("HeldCollapse");
             collapse.speed = 1.5f;
+            // Dead with a teammate watching (PlayerBodyView.DieOnFloor): down at the clip's own pace, then its last frame; no way out but the round's reset.
+            machine.AddState("DieOnFloor").motion = LoadClip("Dying");
 
             AnimatorStateTransition intoYank = machine.AddAnyStateTransition(yank);
             intoYank.hasExitTime = false;

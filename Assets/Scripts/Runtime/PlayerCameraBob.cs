@@ -38,6 +38,60 @@ namespace HideNSeek
         /// </summary>
         public float EyeDrop;
 
+        /// <summary>How far the view is tipped up on top of where the player looks (degrees, looks only): falling, the eyes go back to the light they are leaving.</summary>
+        public float LookUp;
+
+        private float lookUpShown;
+
+        /// <summary>The time the eyes take to go to the floor when the player dies alone (s), before the tube goes dark.</summary>
+        public const float ToppleSeconds = 0.9f;
+
+        private const float ToppleRollDegrees = 78f;
+        private const float TopplePitchDegrees = 14f;
+
+        /// <summary>The lens stops this far above the floor (m).</summary>
+        private const float ToppleEyeHeight = 0.2f;
+
+        private float toppleStart = -1f;
+        private CrtScreen toppleScreen;
+
+        /// <summary>
+        /// Dead and alone, the view goes down with the body: the eyes drop to the floor and roll onto their side, and only then does the tube go dark. With the bob off (tests) the tube goes dark at once.
+        /// </summary>
+        public void Topple(CrtScreen screen)
+        {
+            if (!Enabled || Pivot == null)
+            {
+                screen?.BeginCollapse();
+                return;
+            }
+
+            toppleStart = Time.time;
+            toppleScreen = screen;
+        }
+
+        private void ApplyTopple(ref CameraBobPose pose, float scale)
+        {
+            if (toppleStart < 0f)
+            {
+                return;
+            }
+
+            float t = Mathf.Clamp01((Time.time - toppleStart) / ToppleSeconds);
+            if (t >= 1f && toppleScreen != null)
+            {
+                toppleScreen.BeginCollapse();
+                toppleScreen = null;
+            }
+
+            // A body folding: slow to go, then all at once, with a small bounce where the head meets the floor.
+            float fall = t * t * (3f - 2f * t) * t;
+            float height = controller != null && controller.Cam != null ? controller.Cam.transform.localPosition.y : 1.6f;
+            EyeDrop = Mathf.Max(0f, height - ToppleEyeHeight) * fall;
+            pose.Roll += ToppleRollDegrees * fall * scale;
+            pose.Pitch += TopplePitchDegrees * fall * scale;
+        }
+
         public CameraBobTuning Tuning = new CameraBobTuning();
 
         /// <summary>The camera's parent; moved here, never the camera itself.</summary>
@@ -128,6 +182,10 @@ namespace HideNSeek
             HeldTremor = 0f;
             dazeStart = -999f;
             EyeDrop = 0f;
+            LookUp = 0f;
+            lookUpShown = 0f;
+            toppleStart = -1f;
+            toppleScreen = null;
             Bob.Reset();
             hasYaw = false;
             pullShown = Vector3.zero;
@@ -186,6 +244,9 @@ namespace HideNSeek
             pose.X = pose.X * scale + pullShown.x;
             pose.Y *= scale;
             pose.Pitch *= scale;
+            lookUpShown = Mathf.MoveTowards(lookUpShown, LookUp, LookUpRate * dt);
+            pose.Pitch -= lookUpShown;
+            ApplyTopple(ref pose, scale);
             pose.Roll *= scale;
             // Shakes are irregular (noise), not a sine: a swing reads as rocking, noise reads as being jarred.
             float left = ShakeLeft();
@@ -212,6 +273,9 @@ namespace HideNSeek
             Pivot.localPosition = new Vector3(pose.X, pose.Y - EyeDrop, pullShown.z) + eyes - turn * eyes;
             KeepLensOutOfThings();
         }
+
+        /// <summary>How fast the view tips up (degrees per second).</summary>
+        private const float LookUpRate = 180f;
 
         private static readonly RaycastHit[] lensHits = new RaycastHit[16];
 

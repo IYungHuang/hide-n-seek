@@ -659,6 +659,13 @@ namespace HideNSeek
             climbingBefore = climbing;
             bool dragging = rig != null && rig.Grip != null && rig.Grip.Mode == GripMode.Drag;
             animator.SetBool("Dragging", dragging);
+            animator.SetBool("Plunging", Plunging || afterlife == Afterlife.Falling);
+            if (Plunging && !plungeCued)
+            {
+                animator.SetTrigger("PlungeBegan");
+            }
+
+            plungeCued = Plunging;
             float back = controller != null && rig != null ? -Vector3.Dot(controller.PlanarVelocity, rig.transform.forward) : 0f;
             animator.SetFloat("DragRate", dragging ? Mathf.Max(0f, back) / PullClipSpeed : 1f);
             // Leaning on a prop to shove it (the arms box out for it, or gripped to push): the legs push too. Not a door: a leaf is
@@ -719,6 +726,74 @@ namespace HideNSeek
             }
 
             heldBefore = false;
+            afterlife = Afterlife.None;
+            lyingOn = null;
+        }
+
+        private enum Afterlife { None, Lying, Falling }
+
+        private Afterlife afterlife;
+
+        /// <summary>
+        /// Below the floor the body is hidden this far down (m): the fog (exp2, density 0.012) has taken about 96 % of it there, so it is gone into the dark before it goes.
+        /// Falling in vacuum down to here: at 150 m about 54 m/s, with no drag (a stated look, no rule reads it).
+        /// </summary>
+        public const float FallGoneBelow = 150f;
+
+        private Vector3 fallVelocity;
+        private Quaternion afterlifeTurn;
+
+        /// <summary>The room a dead body lies in, and where in it: rooms move, a body on the floor goes with its floor.</summary>
+        private Room lyingOn;
+
+        private Vector3 lyingAt;
+
+        /// <summary>Out over the abyss: past the line the rules stop caring, but a teammate still sees the body go on down, with the fall's own speed.</summary>
+        public void KeepFalling(Vector3 velocity)
+        {
+            afterlife = Afterlife.Falling;
+            fallVelocity = velocity;
+            afterlifeTurn = transform.rotation;
+        }
+
+        /// <summary>
+        /// Dead on the floor with a teammate to see it: the body falls where it stood and lies there until the round is reset. It has no collider: nobody trips on it.
+        /// One already down lies down at once.
+        /// </summary>
+        public void DieOnFloor(bool alreadyDown)
+        {
+            afterlife = Afterlife.Lying;
+            if (animator != null && animator.runtimeAnimatorController != null)
+            {
+                animator.CrossFade("DieOnFloor", 0.2f, 0, alreadyDown ? 0.99f : 0f);
+            }
+
+            transform.position = new Vector3(transform.position.x, rig.transform.position.y, transform.position.z);
+            lyingOn = rig.Map != null ? rig.Map.Nearest(rig.transform.position) : null;
+            if (lyingOn != null)
+            {
+                lyingAt = lyingOn.transform.InverseTransformPoint(transform.position);
+                afterlifeTurn = Quaternion.Inverse(lyingOn.transform.rotation) * transform.rotation;
+            }
+        }
+
+        private void UpdateAfterlife(float dt)
+        {
+            if (afterlife == Afterlife.Falling)
+            {
+                fallVelocity += Physics.gravity * dt;
+                transform.position += fallVelocity * dt;
+                transform.rotation = afterlifeTurn;
+                if (transform.position.y < -FallGoneBelow && rig.Body != null)
+                {
+                    rig.Body.SetActive(false);
+                }
+            }
+            else if (lyingOn != null)
+            {
+                transform.position = lyingOn.transform.TransformPoint(lyingAt);
+                transform.rotation = lyingOn.transform.rotation * afterlifeTurn;
+            }
         }
 
         /// <summary>
@@ -730,6 +805,13 @@ namespace HideNSeek
         {
             if (rig == null || rig.Camera == null || head == null)
             {
+                return;
+            }
+
+            if (afterlife != Afterlife.None)
+            {
+                UpdateAfterlife(Time.deltaTime);
+                UpdateHeld();
                 return;
             }
 
@@ -840,6 +922,7 @@ namespace HideNSeek
 
             FollowSprintHead(cam, dt);
             FollowHeadWhileDown(cam, floor, dt);
+            FollowLensWhilePlunging(cam, dt);
             if (Mode == HandMode.Drag)
             {
                 SolveDragHands();
@@ -884,6 +967,12 @@ namespace HideNSeek
         private HandMode ReadMode()
         {
             if (rig == null || !rig.IsActive)
+            {
+                return HandMode.None;
+            }
+
+            // Falling the arms are the clip's, whatever they held.
+            if (Plunging)
             {
                 return HandMode.None;
             }
@@ -1062,7 +1151,7 @@ namespace HideNSeek
             Mode = ReadMode();
             float planarSpeed = controller != null ? controller.PlanarVelocity.magnitude : 0f;
             // Leaning the trunk keeps the pose's own angle, walking or not; held it is the clip's, leaning back from the hand.
-            float leanWanted = Picking || Held ? 1f : Mode == HandMode.Lean ? 0f : Mathf.Clamp01(planarSpeed / FullLeanSpeed);
+            float leanWanted = Picking || Held || Plunging ? 1f : Mode == HandMode.Lean ? 0f : Mathf.Clamp01(planarSpeed / FullLeanSpeed);
             leanBlend = Mathf.MoveTowards(leanBlend, leanWanted, dt / LeanBlendSeconds);
             Grip = WantedGrip();
             ArmPose wanted = PoseFor(Mode, Grip, !aim.IsAiming);
@@ -2075,6 +2164,54 @@ namespace HideNSeek
         private bool heldEyeWasSet;
 
         private bool Held => rig != null && rig.IsActive && rig.Grab != null && rig.Grab.HandOn;
+
+        private bool Plunging => controller != null && controller.IsPlunging;
+        private bool plungeCued;
+
+        /// <summary>
+        /// How far the view tips as the body goes (degrees): up to the floor just left when the eyes face it, back over the top when they face away (walked out of a door they
+        /// look into black): a body falling backwards, the lit room it left going up and away.
+        /// </summary>
+        public const float PlungeLookUpFacing = 35f;
+
+        public const float PlungeLookUpAway = 135f;
+
+        private float plungeLookUp;
+        private bool plungedBefore;
+
+        private float plungeWeight;
+
+        /// <summary>
+        /// Falling, the body is the clip's and hangs from the lens by the head, so the thrown-up arms come through the view; there is no floor for its feet to be on.
+        /// </summary>
+        private void FollowLensWhilePlunging(Transform cam, float dt)
+        {
+            plungeWeight = Mathf.MoveTowards(plungeWeight, Plunging ? 1f : 0f, dt / HeadCameraFadeSeconds);
+            PlayerCameraBob viewBob = bob != null ? bob : bob = rig.GetComponent<PlayerCameraBob>();
+            if (viewBob != null)
+            {
+                if (Plunging && !plungedBefore && rig.Map != null)
+                {
+                    Room left = rig.Map.Nearest(transform.position);
+                    Vector3 toRoom = left != null ? Vector3.ProjectOnPlane(left.Center - transform.position, Vector3.up).normalized : Vector3.zero;
+                    float away = (1f - Vector3.Dot(rig.transform.forward, toRoom)) * 0.5f;
+                    plungeLookUp = Mathf.Lerp(PlungeLookUpFacing, PlungeLookUpAway, away);
+                }
+
+                plungedBefore = Plunging;
+                viewBob.LookUp = Plunging ? plungeLookUp : 0f;
+            }
+
+            if (plungeWeight > 0f && head != null)
+            {
+                Vector3 wanted = cam.position - Vector3.up * HeadBelowLens - cam.forward * HeadBehindLens;
+                transform.position += (wanted - head.position) * plungeWeight;
+            }
+        }
+
+        private const float HeadBelowLens = 0.08f;
+
+        private const float HeadBehindLens = 0.12f;
 
         private void FollowHeadWhileDown(Transform cam, Transform floor, float dt)
         {

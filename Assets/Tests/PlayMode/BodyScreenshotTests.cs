@@ -242,6 +242,216 @@ namespace HideNSeek.Tests
             Object.Destroy(probe.gameObject);
         }
 
+        /// <summary>Stepping off a floor that moves: what the eyes see and what a teammate would, as the body goes down.</summary>
+        [UnityTest, Explicit]
+        public IEnumerator FallShots()
+        {
+            GrayboxBootstrap.StartFloor = 3;
+            PlayerCameraBob.Enabled = true;
+            yield return Load(1);
+            GrayboxBootstrap.StartFloor = 1;
+            rig.Pressure.SetSafeSeconds(100000f);
+            Door door = GrayboxGame.Instance.Map.Doors.Find(d => d.FacesNothing);
+            Vector3 outward = door != null ? door.Normal : Vector3.forward;
+            Vector3 edge = door != null ? door.Midpoint : rig.Controller.PhysicalPosition;
+            Room room = GrayboxGame.Instance.Map.Nearest(edge);
+            if (Vector3.Dot(outward, edge - room.Center) < 0f)
+            {
+                outward = -outward;
+            }
+
+            rig.Controller.MoveTo(edge + outward * 2f + Vector3.up * 0.3f);
+            rig.transform.rotation = Quaternion.LookRotation(outward);
+            Physics.SyncTransforms();
+            float start = Time.time;
+            foreach (float at in new[] { 0.3f, 0.6f, 0.9f, 1.1f })
+            {
+                yield return new WaitUntil(() => Time.time - start >= at);
+                bool done = false;
+                string tag = "fall_" + Mathf.RoundToInt(at * 100f);
+                LateProbe probe = new GameObject("LateProbe").AddComponent<LateProbe>();
+                probe.Act = () =>
+                {
+                    if (!done)
+                    {
+                        done = true;
+                        Debug.Log($"FALLSHOT {tag} plunging {rig.Controller.IsPlunging} y {rig.Controller.PhysicalPosition.y:F2}");
+                        Shot(rig, tag + "_own");
+                        Vector3 from = rig.Controller.PhysicalPosition;
+                        ShotFrom(from + rig.transform.right * 2.6f + Vector3.up * 1.2f, from + Vector3.up * 0.8f, tag + "_side");
+                    }
+                };
+                yield return null;
+                yield return null;
+                Object.Destroy(probe.gameObject);
+            }
+
+            PlayerCameraBob.Enabled = false;
+        }
+
+        /// <summary>Dying alone: the eyes go to the floor before the tube goes dark.</summary>
+        [UnityTest, Explicit]
+        public IEnumerator DeathShots()
+        {
+            PlayerCameraBob.Enabled = true;
+            yield return Load(1);
+            GrayboxGame.Instance.OnPlayerDown(rig, "test");
+            float start = Time.time;
+            foreach (float at in new[] { 0.25f, 0.5f, 0.7f, 0.88f, 1.15f })
+            {
+                yield return new WaitUntil(() => Time.time - start >= at);
+                bool done = false;
+                string tag = "death_" + Mathf.RoundToInt(at * 100f);
+                LateProbe probe = new GameObject("LateProbe").AddComponent<LateProbe>();
+                probe.Act = () =>
+                {
+                    if (!done)
+                    {
+                        done = true;
+                        Shot(rig, tag);
+                    }
+                };
+                yield return null;
+                yield return null;
+                Object.Destroy(probe.gameObject);
+            }
+
+            PlayerCameraBob.Enabled = false;
+        }
+
+        /// <summary>
+        /// A fall and a death as a teammate would see them: the whole person. The real fall (out of a door, gone at the abyss line) from beside it,
+        /// a staged long fall from high up that shows both clips, and a spike death in front of the teammate's real camera.
+        /// </summary>
+        [UnityTest, Explicit]
+        public IEnumerator FallAndDeathFromOutside()
+        {
+            GrayboxBootstrap.StartFloor = 3;
+            yield return Load(2);
+            GrayboxBootstrap.StartFloor = 1;
+            PlayerRig mate = GrayboxGame.Instance.Players[1];
+            rig.Pressure.SetSafeSeconds(100000f);
+            mate.Pressure.SetSafeSeconds(100000f);
+            int mask = ~0;
+            foreach (int layer in new[] { GrayboxLayers.MapWall, 15, 16, GrayboxLayers.SelfBody, GrayboxLayers.SelfBody + 1, GrayboxLayers.SelfHands, GrayboxLayers.SelfHands + 1 })
+            {
+                mask &= ~(1 << layer);
+            }
+
+            Door door = GrayboxGame.Instance.Map.Doors.Find(d => d.FacesNothing);
+            Vector3 edge = door != null ? door.Midpoint : rig.Controller.PhysicalPosition;
+            Vector3 outward = door != null ? door.Normal : Vector3.forward;
+            Room room = GrayboxGame.Instance.Map.Nearest(edge);
+            if (Vector3.Dot(outward, edge - room.Center) < 0f)
+            {
+                outward = -outward;
+            }
+
+            Vector3 side = Vector3.Cross(Vector3.up, outward);
+            // The long fall first: the round goes on, and the body is still there afterwards.
+            Vector3 high = edge + outward * 8f + Vector3.up * 30f;
+            rig.Controller.MoveTo(high);
+            rig.transform.rotation = Quaternion.LookRotation(outward);
+            Physics.SyncTransforms();
+            float start = Time.time;
+            foreach (float at in new[] { 0.2f, 0.5f, 0.9f, 1.3f, 1.7f, 2.1f, 2.5f })
+            {
+                yield return new WaitUntil(() => Time.time - start >= at);
+                yield return ShootOutside("long_" + Mathf.RoundToInt(at * 100f), side * 3.2f + Vector3.up * 0.4f, mask);
+            }
+
+            yield return new WaitUntil(() => rig.Status != PlayerStatus.Alive || Time.time - start > 6f);
+            Debug.Log($"FALLOUT long fall ended status {rig.Status}");
+            GrayboxGame.Instance.ResetRound();
+            yield return Seconds(0.3f);
+            rig.Pressure.SetSafeSeconds(100000f);
+            mate.Pressure.SetSafeSeconds(100000f);
+
+            // The real one: out of the doorway and down past the abyss line, the camera staying put.
+            rig.Controller.MoveTo(edge + outward * 2f + Vector3.up * 0.3f);
+            rig.transform.rotation = Quaternion.LookRotation(outward);
+            Physics.SyncTransforms();
+            Vector3 stand = edge + outward * 10f + side * 2f + Vector3.up * 1f;
+            Vector3 aim = edge + outward * 2f + Vector3.down * 2f;
+            start = Time.time;
+            foreach (float at in new[] { 0.3f, 0.6f, 0.9f, 1.05f, 1.25f, 1.6f, 2.2f, 3.2f })
+            {
+                yield return new WaitUntil(() => Time.time - start >= at);
+                bool done = false;
+                string tag = "real_" + Mathf.RoundToInt(at * 100f);
+                LateProbe probe = new GameObject("LateProbe").AddComponent<LateProbe>();
+                probe.Act = () =>
+                {
+                    if (!done)
+                    {
+                        done = true;
+                        Debug.Log($"FALLOUT {tag} y {rig.Controller.PhysicalPosition.y:F2} status {rig.Status} plunging {rig.Controller.IsPlunging}");
+                        ShotFrom(stand, aim, tag, mask);
+                    }
+                };
+                yield return null;
+                yield return null;
+                Object.Destroy(probe.gameObject);
+            }
+
+            GrayboxGame.Instance.ResetRound();
+            yield return Seconds(0.3f);
+            rig.Pressure.SetSafeSeconds(100000f);
+            mate.Pressure.SetSafeSeconds(100000f);
+
+            // A death on the floor, through the teammate's own eyes.
+            Vector3 centre = GrayboxGame.Instance.Map.Nearest(GrayboxGame.Instance.SpawnPosition).Center;
+            rig.Controller.MoveTo(new Vector3(centre.x, rig.Controller.PhysicalPosition.y, centre.z) + Vector3.up * 0.3f);
+            mate.Controller.MoveTo(new Vector3(centre.x + 3.2f, rig.Controller.PhysicalPosition.y, centre.z));
+            mate.transform.rotation = Quaternion.LookRotation(Vector3.left);
+            Physics.SyncTransforms();
+            yield return Seconds(0.5f);
+            Shot(mate, "death_mate_before");
+            GrayboxGame.Instance.OnPlayerDown(rig, "test");
+            start = Time.time;
+            foreach (float at in new[] { 0.3f, 0.7f, 1.2f, 2f, 3.5f })
+            {
+                yield return new WaitUntil(() => Time.time - start >= at);
+                bool done = false;
+                string tag = "death_after_" + Mathf.RoundToInt(at * 100f);
+                LateProbe probe = new GameObject("LateProbe").AddComponent<LateProbe>();
+                probe.Act = () =>
+                {
+                    if (!done)
+                    {
+                        done = true;
+                        Shot(mate, tag);
+                    }
+                };
+                yield return null;
+                yield return null;
+                Object.Destroy(probe.gameObject);
+            }
+        }
+
+        private IEnumerator ShootOutside(string tag, Vector3 offset, int mask)
+        {
+            bool done = false;
+            LateProbe probe = new GameObject("LateProbe").AddComponent<LateProbe>();
+            probe.Act = () =>
+            {
+                if (!done)
+                {
+                    done = true;
+                    Vector3 at = rig.Controller.PhysicalPosition;
+                    Animator bones = rig.Body.GetComponentInChildren<Animator>();
+                    Vector3 hips = bones.GetBoneTransform(HumanBodyBones.Hips).position;
+                    Debug.Log($"FALLOUT {tag} y {at.y:F2} plunging {rig.Controller.IsPlunging} transform {rig.transform.position.y - at.y:F2} lens {rig.Camera.transform.position.y - at.y:F2}"
+                        + $" head {bones.GetBoneTransform(HumanBodyBones.Head).position.y - at.y:F2} hips {hips.y - at.y:F2} foot {bones.GetBoneTransform(HumanBodyBones.LeftFoot).position.y - at.y:F2}"
+                        + $" root {rig.Body.transform.position.y - at.y:F2} state {bones.GetCurrentAnimatorStateInfo(0).shortNameHash == Animator.StringToHash("Plunge")}");
+                    ShotFrom(hips + offset, hips, tag, mask);
+                }
+            };
+            yield return null;
+            yield return null;
+            Object.Destroy(probe.gameObject);
+        }
+
         [UnityTest, Explicit]
         public IEnumerator PickupShots()
         {

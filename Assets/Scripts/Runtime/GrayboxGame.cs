@@ -273,11 +273,19 @@ namespace HideNSeek
                 return;
             }
 
+            bool alone = Players.Count <= 1;
+            PlayerCameraBob bob = alone ? rig.GetComponent<PlayerCameraBob>() : null;
+            float topple = bob != null && PlayerCameraBob.Enabled ? PlayerCameraBob.ToppleSeconds : 0f;
             rig.SetOut();
-            if (rig.Screen != null)
+            if (bob != null)
+            {
+                bob.Topple(rig.Screen);
+            }
+            else if (rig.Screen != null)
             {
                 rig.Screen.BeginCollapse();
             }
+
             Round.MarkOut(rig.Id);
             if (Players.Count <= 1)
             {
@@ -287,11 +295,11 @@ namespace HideNSeek
                 if (Run != null)
                 {
                     Run.MarkDefeat();
-                    EndRound(cause + " (Floor " + Run.CurrentFloor + ") — press R to restart", false, DownHoldSeconds(rig));
+                    EndRound(cause + " (Floor " + Run.CurrentFloor + ") — press R to restart", false, topple + DownHoldSeconds(rig));
                 }
                 else
                 {
-                    EndRound(cause + " — press R to restart", false, DownHoldSeconds(rig));
+                    EndRound(cause + " — press R to restart", false, topple + DownHoldSeconds(rig));
                 }
             }
             else if (Round.IsOver)
