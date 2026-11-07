@@ -880,6 +880,60 @@ namespace HideNSeek
             Physics.SyncTransforms();
         }
 
+        /// <summary>Not having gone this far (m) in <see cref="StallSeconds"/> while it is not meant to stand: written to the log, so a stall seen in play can be read afterwards.</summary>
+        private const float StallDistance = 0.5f;
+
+        /// <summary>How long it holds to the straight line for a door the grid shows closed off, long enough for the contacts' back-off to find a way.</summary>
+        private const float StraightForDoorSeconds = 2f;
+
+        private float straightForDoorUntil;
+
+        private const float StallSeconds = 8f;
+        private Vector3 stallFrom;
+        private float stallSince;
+
+        private void NoteStall()
+        {
+            Vector3 here = PhysicalPosition;
+            bool meantToStand = IsHolding || IsScanning || IsStunned || IsGrabbing || IsWatching;
+            if (meantToStand || (here - stallFrom).sqrMagnitude > StallDistance * StallDistance)
+            {
+                stallFrom = here;
+                stallSince = Time.time;
+                return;
+            }
+
+            if (Time.time - stallSince < StallSeconds)
+            {
+                return;
+            }
+
+            stallSince = Time.time;
+            Door near = null;
+            float nearest = float.MaxValue;
+            foreach (Door door in map.Doors)
+            {
+                float d = (door.Midpoint - here).sqrMagnitude;
+                if (d < nearest)
+                {
+                    nearest = d;
+                    near = door;
+                }
+            }
+
+            string touching = "";
+            foreach (Collider c in Physics.OverlapSphere(here, Body.Radius + 0.4f, GrayboxLayers.Queries, QueryTriggerInteraction.Ignore))
+            {
+                if (!c.transform.IsChildOf(transform) && c.name != "FloorCollider")
+                {
+                    touching += c.name + " ";
+                }
+            }
+
+            Vector3 rel = near != null ? here - near.Midpoint : Vector3.zero;
+            Debug.LogWarning($"ONISTALL {Archetype} t {Time.time:F1} state {State} room {RoomMap.ToId(CurrentRoom)} next {LastIntent.NextRoom} direct {LastIntent.PursueDirect} sees {canSeePlayer} pos {here} steer {steerPoint} waypoint {waypoint} pressing {pressing} velocity {Velocity} transit {inDoorwayTransit} unstick {unstickTimer:F2} stuck {stuckSeconds:F2} height {CurrentHeight:F2} door {(near != null ? near.name : "-")} {(near != null ? near.Kind.ToString() : "")} along {(near != null ? Vector3.Dot(rel, near.Normal) : 0f):F2} aside {(near != null ? Vector3.Dot(rel, near.Direction) : 0f):F2} angle {(near != null ? near.Angle : 0f):F0} touching {touching}");
+        }
+
         private void Update()
         {
             // Over the edge of a room into the gap: out of the maze, it comes back later (GrayboxGame.OniFell).
@@ -906,8 +960,11 @@ namespace HideNSeek
             if (GrayboxGame.Instance != null && GrayboxGame.Instance.Reconfig != null && GrayboxGame.Instance.Reconfig.IsApart)
             {
                 legWanted = default;
+                stallSince = Time.time;
                 return;
             }
+
+            NoteStall();
 
             // The room comes from where the oni actually is, never from which waypoint it last reached.
             CurrentRoom = map.Nearest(transform.position);
@@ -2320,6 +2377,19 @@ namespace HideNSeek
                 // No way on in the grid (a pocket it shows closed, the body squeezed in by contact): head straight for the target
                 // and let the contacts and the unstick back-off sort it out, as an empty room does.
                 waypoint = routed ? new Vector3(wx, 0f, wz) : new Vector3(target.x, 0f, target.z);
+                // Going for a door the grid shows closed off from here (a tower beside it): "as close as this body gets" is its own feet, and it stood there with nothing
+                // to press against, so the back-off never came (13 s, floor 3). The door is the way on: straight for it for a while, and the contacts sort it out. Only
+                // for this one plan it paced: a step toward the door, then the grid's nearest cell back, 0.5 m to and fro for 90 s.
+                if (inDoorwayTransit && (new Vector2(waypoint.x - transform.position.x, waypoint.z - transform.position.z)).sqrMagnitude < 0.01f)
+                {
+                    straightForDoorUntil = Time.time + StraightForDoorSeconds;
+                }
+            }
+
+            if (inDoorwayTransit && Time.time < straightForDoorUntil)
+            {
+                steerPoint = target;
+                return steerPoint;
             }
 
             // Passing the waypoint before the next replan: aim straight once the way is clear.

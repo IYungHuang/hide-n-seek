@@ -69,7 +69,29 @@ namespace HideNSeek.Tests
             GrayboxBootstrap.ArchetypesEnabled = false;
             GrayboxBootstrap.PropsEnabled = false;
             GrayboxBootstrap.SeedOverride = null;
+            GrayboxBootstrap.StartFloor = 1;
             Time.timeScale = 1f;
+        }
+
+        /// <summary>The same on a floor that moves (the user's recording, 2026-11-07: a heavy oni stood in a doorway on floor 3 for over 20 s).</summary>
+        public static bool Observe = true;
+
+        [UnityTest, Explicit]
+        public IEnumerator DiagStuckWithThePlayerThere([Values(11UL, 12UL, 13UL, 14UL, 15UL, 16UL)] ulong seed)
+        {
+            GrayboxBootstrap.StartFloor = 3;
+            Observe = false;
+            yield return DiagStuckAtDoors(seed);
+            Observe = true;
+            GrayboxBootstrap.StartFloor = 1;
+        }
+
+        [UnityTest, Explicit]
+        public IEnumerator DiagStuckOnFloorThree([Values(11UL, 12UL, 13UL, 14UL, 15UL, 16UL)] ulong seed)
+        {
+            GrayboxBootstrap.StartFloor = 3;
+            yield return DiagStuckAtDoors(seed);
+            GrayboxBootstrap.StartFloor = 1;
         }
 
         [UnityTest, Explicit]
@@ -85,9 +107,18 @@ namespace HideNSeek.Tests
             rig.Controller.InputSource = input;
             game.Run.MarkGrabbed();
             yield return Seconds(0.5f);
-            // As the user watches: F3 observe, the onis ignore the player and patrol.
-            rig.Observer.Cycle();
-            Assert.IsTrue(rig.Observing, "setup: observing");
+            // As the user watches: F3 observe, the onis ignore the player and patrol. Or the player stands there in play, as in a recording: seen, chased, never caught.
+            if (Observe)
+            {
+                rig.Observer.Cycle();
+                Assert.IsTrue(rig.Observing, "setup: observing");
+            }
+            else
+            {
+                rig.Pressure.SetSafeSeconds(100000f);
+                rig.Controller.Frozen = true;
+            }
+
             OniController[] onis = Object.FindObjectsOfType<OniController>();
             var still = new float[onis.Length];
             var logged = new float[onis.Length];
