@@ -91,14 +91,20 @@ namespace HideNSeek.Tests
             Time.timeScale = 1f;
         }
 
-        /// <summary>The user's recording, 2026-11-07: a panel's sign, slid into the wall with it, lay exactly on the wall's face and flickered.</summary>
+        /// <summary>
+        /// The room's number is a clue the player uses, and only these panels carry it on a floor that moves (the user's playtest, 2026-11-08: taking it off them lost nearly every sign).
+        /// It shows while the panels are shut; slid into the wall it lay exactly on the wall's face and flickered (the user's recording, 2026-11-07).
+        /// </summary>
         [UnityTest]
-        public IEnumerator NoSlidingPanelCarriesASign()
+        public IEnumerator ARoomsSignShowsOnlyWhileItsPanelsAreShut()
         {
             yield return LoadFloor(3, 1UL);
-            int panels = 0;
+            int shown = 0;
+            int hidden = 0;
+            RoomEdge any = null;
             foreach (Room room in map.Rooms)
             {
+                int inRoom = 0;
                 foreach (RoomEdge edge in room.Edges)
                 {
                     if (edge?.Panels == null)
@@ -106,15 +112,31 @@ namespace HideNSeek.Tests
                         continue;
                     }
 
-                    panels++;
                     foreach (Renderer each in edge.Plug.GetComponentsInChildren<Renderer>(true))
                     {
-                        StringAssert.DoesNotStartWith("Decal_", each.name);
+                        if (!each.name.StartsWith("Decal_"))
+                        {
+                            continue;
+                        }
+
+                        any = edge;
+                        Assert.AreEqual(edge.Panels.Progress <= 0f, each.enabled, "only while shut");
+                        shown += each.enabled ? 1 : 0;
+                        hidden += each.enabled ? 0 : 1;
+                        inRoom += each.enabled ? 1 : 0;
                     }
                 }
+
+                Assert.Greater(inRoom, 0, $"room {room.Coord} shows its number somewhere");
             }
 
-            Assert.Greater(panels, 0, "setup: a floor that moves has panels");
+            Debug.Log($"SIGNS shown {shown} hidden {hidden}");
+            Assert.Greater(hidden, 0, "setup: some edges are open");
+            Renderer sign = System.Array.Find(any.Plug.GetComponentsInChildren<Renderer>(true), r => r.name.StartsWith("Decal_"));
+            any.Panels.Snap(true);
+            Assert.IsFalse(sign.enabled, "slid away: hidden");
+            any.Panels.Snap(false);
+            Assert.IsTrue(sign.enabled, "shut again: shown");
         }
 
         [UnityTest]

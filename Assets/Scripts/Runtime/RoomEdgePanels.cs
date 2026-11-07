@@ -19,6 +19,7 @@ namespace HideNSeek
         private Vector3[] closedLocal;
         private Vector3[] slideLocal;
         private float slideLength;
+        private Renderer[] signs;
         private float progress;
         private float target;
 
@@ -57,6 +58,16 @@ namespace HideNSeek
                 panels.closedLocal[i] = panels.pieces[i].localPosition;
             }
 
+            System.Collections.Generic.List<Renderer> signs = new System.Collections.Generic.List<Renderer>();
+            foreach (Renderer each in root.GetComponentsInChildren<Renderer>(true))
+            {
+                if (each.name.StartsWith("Decal_"))
+                {
+                    signs.Add(each);
+                }
+            }
+
+            panels.signs = signs.ToArray();
             return panels;
         }
 
@@ -78,6 +89,12 @@ namespace HideNSeek
             for (int i = 0; i < pieces.Length; i++)
             {
                 pieces[i].localPosition = closedLocal[i] + slideLocal[i] * (slideLength * p);
+            }
+
+            // Slid into the wall, a sign 5 mm off a face 5 mm under the wall's lies exactly on the wall's face and flickers (the user's recording, 2026-11-07).
+            foreach (Renderer sign in signs)
+            {
+                sign.enabled = p <= 0f;
             }
         }
 

@@ -994,8 +994,8 @@ namespace HideNSeek
                         // pieces they hide in.
                         GameObject plugRoot = new GameObject("Plug");
                         plugRoot.transform.SetParent(room.transform, false);
-                        // No sign on them: slid into the wall, a sign 5 mm off a face 5 mm under the wall's lay exactly on the wall's face and flickered (the user's recording, 2026-11-07).
-                        GameObject leftHalf = BuildOwnedWall(midpoint - direction * gap, midpoint, normal, room, thickness - 0.01f, inset, isPerimeter, false, out GameObject leftMap);
+                        // The room's sign is on the left one, as it is on the whole plug of a floor that stays (the only walls that carry one); RoomEdgePanels shows it only while shut.
+                        GameObject leftHalf = BuildOwnedWall(midpoint - direction * gap, midpoint, normal, room, thickness - 0.01f, inset, isPerimeter, true, out GameObject leftMap);
                         GameObject rightHalf = BuildOwnedWall(midpoint, midpoint + direction * gap, normal, room, thickness - 0.01f, inset, isPerimeter, false, out GameObject rightMap);
                         leftMap.transform.SetParent(leftHalf.transform, true);
                         rightMap.transform.SetParent(rightHalf.transform, true);
