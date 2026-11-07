@@ -629,3 +629,10 @@
 - 投擲（使用者提供 Mixamo，2026-11-07）：`~/Downloads/3d準備/reference_grips/Throw.fbx`、`Run And Throw Grenade.fbx`，只參考部分動作。
 - 注射動作（使用者提，2026-11-07）：目前使用注射器沒有動作，要加。小刀、卡片先照握法表做草稿。
 - 注射規則（使用者同意建議，2026-11-07）：按下就生效，同時播約 0.8 秒的動作，可以邊走邊打，平衡不變；試玩覺得太強再改成要花時間。動作先做 Blender 草稿，部位傾向左前臂或胸口。
+
+## B-035：被 Breaker 壓制後的起身動作要一樣
+
+- 日期：2026-11-08
+- 狀態：使用者提出，尚未排入：「被 Breaker 魔王壓制後的起身動作應該要一樣。」
+- 目前差異：被甩出（`Flung`）是 `Fall` → `Rise`（`GettingUp2`）；被壓制倒地（`KnockedDown`）走另一條狀態，用 `StumbleBackwards` 與 `GettingUp`（`SurvivorImport`）。
+- 待確認（我的解讀）：兩者都改用同一段起身，也就是 `GettingUp2`；做之前先和使用者確認是否指這個。
