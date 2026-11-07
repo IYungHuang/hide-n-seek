@@ -1010,8 +1010,12 @@ namespace HideNSeek
                     EdgeDoorKind kind = roomDoors[id, edgeIndex];
                     if (isBreached)
                     {
-                        BuildBreachedOctagonalOpening(midpoint, direction, normal, room.transform);
-                        CreateFallenDoorFrame(midpoint, direction, normal, room.transform);
+                        // The two rooms share this edge, and there is one frame to fall: the first of them builds it.
+                        if (!builtEdges.Contains(edgeKey))
+                        {
+                            BuildBreachedOctagonalOpening(midpoint, direction, normal, room.transform);
+                            CreateFallenDoorFrame(midpoint, direction, normal, room.transform);
+                        }
                     }
                     else if (kind != EdgeDoorKind.None)
                     {

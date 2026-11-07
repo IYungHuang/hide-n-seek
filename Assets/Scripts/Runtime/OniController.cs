@@ -544,8 +544,7 @@ namespace HideNSeek
         public Vector3? ScriptedFacing;
         private PostureState posture;
         private IRandom brainRandom;
-        private readonly Dictionary<Room, RoomNavGrid> grids = new Dictionary<Room, RoomNavGrid>();
-        private int gridVersion = -1;
+        private readonly Dictionary<Room, (RoomNavGrid Grid, (int, int) Version)> grids = new Dictionary<Room, (RoomNavGrid, (int, int))>();
         private float gridRadius;
         private float gridStand;
         private float gridCrouch;
@@ -1968,8 +1967,7 @@ namespace HideNSeek
             MoveToward(target, speed);
         }
 
-        private readonly Dictionary<(RoomId, RoomId), bool> doorFits = new Dictionary<(RoomId, RoomId), bool>();
-        private int doorFitsVersion = -1;
+        private readonly Dictionary<(RoomId, RoomId), (bool Fits, (int, int) From, (int, int) To)> doorFits = new Dictionary<(RoomId, RoomId), (bool, (int, int), (int, int))>();
 
         /// <summary>
         /// This body can walk up to the door between <paramref name="from"/> and <paramref name="to"/> on both sides: in each room the
@@ -1985,20 +1983,15 @@ namespace HideNSeek
                 return true;
             }
 
-            if (doorFitsVersion != map.PropVersion)
+            (int, int) fromVersion = map.PropVersionOf(from), toVersion = map.PropVersionOf(to);
+            if (doorFits.TryGetValue((from, to), out var kept) && kept.From == fromVersion && kept.To == toVersion)
             {
-                doorFits.Clear();
-                doorFitsVersion = map.PropVersion;
-            }
-
-            if (doorFits.TryGetValue((from, to), out bool fits))
-            {
-                return fits;
+                return kept.Fits;
             }
 
             Room a = map.Get(from), b = map.Get(to);
-            fits = a == null || b == null || (SideFits(a, b) && SideFits(b, a));
-            doorFits[(from, to)] = fits;
+            bool fits = a == null || b == null || (SideFits(a, b) && SideFits(b, a));
+            doorFits[(from, to)] = (fits, fromVersion, toVersion);
             return fits;
         }
 
@@ -2446,10 +2439,10 @@ namespace HideNSeek
                 return null;
             }
 
-            if (gridVersion != map.PropVersion || gridRadius != Body.Radius || gridStand != Body.Height || gridCrouch != Body.CrouchHeight || gridDrive != Body.DriveForce || gridSpeed != PatrolSpeed)
+            if (gridRadius != Body.Radius || gridStand != Body.Height || gridCrouch != Body.CrouchHeight || gridDrive != Body.DriveForce || gridSpeed != PatrolSpeed)
             {
                 grids.Clear();
-                gridVersion = map.PropVersion;
+                doorFits.Clear();
                 gridRadius = Body.Radius;
                 gridStand = Body.Height;
                 gridCrouch = Body.CrouchHeight;
@@ -2458,13 +2451,19 @@ namespace HideNSeek
                 waypointRoom = null;
             }
 
-            if (grids.TryGetValue(room, out RoomNavGrid grid))
+            (int, int) version = map.PropVersionOf(RoomMap.ToId(room));
+            if (grids.TryGetValue(room, out var kept) && kept.Version == version)
             {
-                return grid;
+                return kept.Grid;
             }
 
-            grid = NavBlocks.Grid(map, room, Body, PatrolSpeed);
-            grids[room] = grid;
+            RoomNavGrid grid = NavBlocks.Grid(map, room, Body, PatrolSpeed);
+            grids[room] = (grid, version);
+            if (room == waypointRoom)
+            {
+                waypointRoom = null;
+            }
+
             return grid;
         }
 

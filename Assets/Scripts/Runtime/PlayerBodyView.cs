@@ -16,13 +16,13 @@ namespace HideNSeek
     public sealed class PlayerBodyView : MonoBehaviour, ICharacterView
     {
         /// <summary>What the hands are doing; every mode but None puts the right hand somewhere on purpose.</summary>
-        public enum HandMode { None, Hold, Flashlight, Aim, Push, Sprint, Carry, Lean, Drag, Climb }
+        public enum HandMode { None, Hold, Flashlight, Aim, Push, Sprint, Carry, Lean, Drag, Climb, Inject }
 
         /// <summary>
         /// The twelve authored arm poses (<c>ArmPoses.fbx</c>). Push, Aim and their variants pose both arms, the others only the right.
         /// PushFar / PushPulled / AimStart are blend ends of Push and Aim (never the <see cref="Pose"/> itself); AimRelease is the throw.
         /// </summary>
-        public enum ArmPose { None, Flashlight, Push, Syringe, Canister, Bar, Penknife, Card, Aim, PushFar, PushPulled, AimStart, AimRelease, Sprint, Sprint0, Sprint1, Sprint2, Sprint3, Sprint4, Sprint5, Sprint6, Sprint7, Carry, Lean, ClimbGrab, ClimbPress, Peek }
+        public enum ArmPose { None, Flashlight, Push, Syringe, Canister, Bar, Penknife, Card, Aim, PushFar, PushPulled, AimStart, AimRelease, Sprint, Sprint0, Sprint1, Sprint2, Sprint3, Sprint4, Sprint5, Sprint6, Sprint7, Carry, Lean, ClimbGrab, ClimbPress, Peek, InjectRaise, InjectStab }
 
         /// <summary>
         /// Sprint with empty hands pumps both fists up into the bottom of the view. The eight takes <c>sprint_0</c>..<c>sprint_7</c> are the
@@ -122,6 +122,11 @@ namespace HideNSeek
         private GameObject itemBox;
         private GameObject itemCylinder;
         private GameObject torch;
+        private bool torchIsModel;
+        private readonly System.Collections.Generic.Dictionary<PickupType, GameObject> models = new System.Collections.Generic.Dictionary<PickupType, GameObject>();
+        private GameObject heldModel;
+        private Transform modelHand;
+        private int modelLayer;
         private PickupType shownItem = (PickupType)(-1);
         private ItemLook shownLook;
 
@@ -144,7 +149,7 @@ namespace HideNSeek
             public readonly Quaternion?[] Rotation = new Quaternion?[PoseCount];
         }
 
-        private const int PoseCount = 27;
+        private const int PoseCount = 29;
         private readonly System.Collections.Generic.List<ArmBone> armBones = new System.Collections.Generic.List<ArmBone>();
         private ArmPose previousPose;
         private float stridePhase;
@@ -221,7 +226,7 @@ namespace HideNSeek
         /// <summary>The torso copy everyone else draws (same mesh and skeleton as <see cref="SelfRenderer"/>); null for a lone player.</summary>
         public SkinnedMeshRenderer OthersBodyRenderer => othersRenderer;
 
-        public bool ShowsItem => (itemBox != null && itemBox.activeSelf) || (itemCylinder != null && itemCylinder.activeSelf);
+        public bool ShowsItem => (itemBox != null && itemBox.activeSelf) || (itemCylinder != null && itemCylinder.activeSelf) || (heldModel != null && heldModel.activeSelf);
         public bool ShowsTorch => torch != null && torch.activeSelf;
 
         /// <summary>The placeholder in the hand (not the torch): box for cards, cylinder for the rest.</summary>
@@ -229,6 +234,11 @@ namespace HideNSeek
         {
             get
             {
+                if (heldModel != null && heldModel.activeSelf)
+                {
+                    return heldModel.GetComponent<Renderer>();
+                }
+
                 if (itemBox != null && itemBox.activeSelf)
                 {
                     return itemBox.GetComponent<Renderer>();
@@ -516,7 +526,62 @@ namespace HideNSeek
             int layer = ViewmodelCamera.HandsLayerFor(rig.Id);
             itemBox = MakeProp(PrimitiveType.Cube, "HeldItem", hand, layer);
             itemCylinder = MakeProp(PrimitiveType.Cylinder, "HeldCylinder", hand, layer);
-            torch = MakeProp(PrimitiveType.Cylinder, "HeldTorch", hand, layer);
+            modelHand = hand;
+            modelLayer = layer;
+            torch = MakeModel(ItemGrips.Model(PickupType.TacticalFlashlight), "HeldTorch", hand, layer);
+            torchIsModel = torch != null;
+            if (!torchIsModel)
+            {
+                torch = MakeProp(PrimitiveType.Cylinder, "HeldTorch", hand, layer);
+            }
+        }
+
+        /// <summary>A held item's model from <c>Resources/Items</c>, or null when it has none.</summary>
+        private static GameObject MakeModel(ItemModel? model, string propName, Transform hand, int layer)
+        {
+            Mesh mesh = model != null ? Resources.Load<Mesh>("Items/" + model.Value.Mesh) : null;
+            Material material = model != null ? Resources.Load<Material>("Items/" + model.Value.Material) : null;
+            if (mesh == null || material == null)
+            {
+                return null;
+            }
+
+            GameObject prop = new GameObject(propName);
+            prop.transform.SetParent(hand, false);
+            prop.AddComponent<MeshFilter>().sharedMesh = mesh;
+            MeshRenderer renderer = prop.AddComponent<MeshRenderer>();
+            renderer.sharedMaterial = material;
+            renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            renderer.receiveShadows = false;
+            prop.layer = layer;
+            prop.SetActive(false);
+            return prop;
+        }
+
+        /// <summary>The model of an item in the hand, made the first time it is needed; null when it has none.</summary>
+        private GameObject ModelOf(PickupType item)
+        {
+            if (item == PickupType.TacticalFlashlight || item == PickupType.None)
+            {
+                return null;
+            }
+
+            if (!models.TryGetValue(item, out GameObject model))
+            {
+                model = MakeModel(ItemGrips.Model(item), "Held" + item, modelHand, modelLayer);
+                models[item] = model;
+            }
+
+            return model;
+        }
+
+        private void PlaceModel(Transform model, Vector3 center, Vector3 axis, Vector3 front)
+        {
+            // The model is the size it was made: only its turn in the hand is set. The front is in the hand's frame, read from the same bones.
+            Vector3 y = (fistBones[1, 0].position - rightHandBone.position).normalized;
+            Vector3 x = Vector3.ProjectOnPlane(fistBones[0, 0].position - fistBones[3, 0].position, y).normalized;
+            model.SetPositionAndRotation(center, Quaternion.LookRotation(x * front.x + y * front.y + Vector3.Cross(y, x) * front.z, axis));
+            SetWorldScale(model, Vector3.one);
         }
 
         private static GameObject MakeProp(PrimitiveType type, string propName, Transform hand, int layer)
@@ -842,6 +907,11 @@ namespace HideNSeek
                 return HandMode.Aim;
             }
 
+            if (rig.IsInjecting)
+            {
+                return HandMode.Inject;
+            }
+
             // A lifted prop is held in both hands, so the item on the belt does not show (the user's pick of the carry pose, 2026-11-03).
             if (rig.Grip.Mode == GripMode.Carry)
             {
@@ -907,6 +977,7 @@ namespace HideNSeek
                 case HandMode.Carry: return ArmPose.Carry;
                 case HandMode.Lean: return ArmPose.Lean;
                 case HandMode.Climb: return ArmPose.ClimbGrab;
+                case HandMode.Inject: return ArmPose.InjectRaise;
                 case HandMode.Hold:
                     switch (grip)
                     {
@@ -1015,7 +1086,7 @@ namespace HideNSeek
 
             bool active = wanted != ArmPose.None;
             bool peekWanted = rig.Peek != null && rig.Peek.IsPeeking;
-            bool bothArms = wanted == ArmPose.ClimbGrab || wanted == ArmPose.Push || wanted == ArmPose.Aim || wanted == ArmPose.AimRelease || wanted == ArmPose.Sprint || wanted == ArmPose.Carry || wanted == ArmPose.Lean;
+            bool bothArms = wanted == ArmPose.InjectRaise || wanted == ArmPose.ClimbGrab || wanted == ArmPose.Push || wanted == ArmPose.Aim || wanted == ArmPose.AimRelease || wanted == ArmPose.Sprint || wanted == ArmPose.Carry || wanted == ArmPose.Lean;
             float blend = dt > 0f ? dt / IkBlendSeconds : 1f;
             rightWeight = Mathf.MoveTowards(rightWeight, active && !bothArms ? 1f : 0f, blend);
             bothWeight = Mathf.MoveTowards(bothWeight, bothArms ? 1f : 0f, blend);
@@ -1104,6 +1175,16 @@ namespace HideNSeek
                     PlayerClimb climb = controller.Climb;
                     float t = Mathf.InverseLerp(climb.EntrySeconds, ClimbRules.ClipSeconds, climb.ClipSeconds);
                     result = Quaternion.Slerp(result, press.Value, climb.IsClimbing ? t : 1f);
+                }
+            }
+            else if (kind == ArmPose.InjectRaise)
+            {
+                // Raised over the forearm, pressed down on it, and held for the rest of the time (PlayerRig.InjectProgress).
+                Quaternion? stab = arm.Rotation[(int)ArmPose.InjectStab];
+                if (stab != null)
+                {
+                    float t = Mathf.InverseLerp(InjectRaisedShare, InjectPressedShare, rig.InjectProgress);
+                    result = Quaternion.Slerp(result, stab.Value, t * t);
                 }
             }
             else if (kind == ArmPose.Aim)
@@ -1477,6 +1558,7 @@ namespace HideNSeek
 
             if (peekWeight <= 0f || rig.Peek == null)
             {
+                gripLeaf = null;
                 return;
             }
 
@@ -1494,16 +1576,85 @@ namespace HideNSeek
             Transform upper = pinBones[3];
             Transform lower = pinBones[4];
             Transform hand = pinBones[5];
-            if (door == null || upper == null || lower == null || hand == null)
+            if (upper == null || lower == null || hand == null)
             {
                 return;
             }
 
-            Vector3 forward = rig.transform.forward;
-            forward.y = 0f;
-            forward.Normalize();
-            // Where the hand goes is fixed from the lens, where the draft has it, so it is the same in the view standing or crouched.
-            Vector3 from = rig.Camera.transform.position + rig.transform.right * -PeekHandAside + Vector3.up * -PeekHandBelow;
+            // The hand stays where it was laid on the leaf however the body turns (the user's recording, 2026-11-07). A new place only
+            // for a new door or when the arm can no longer reach the old one; letting go, it lifts off from where it was.
+            HoldTrunkToTheDoor();
+            float armLength = (lower.position - upper.position).magnitude + (hand.position - lower.position).magnitude;
+            bool outOfReach = gripLeaf != null && (gripLeaf.TransformPoint(gripPoint) - upper.position).magnitude > armLength;
+            if (door != null && (door != gripDoor || gripLeaf == null || outOfReach))
+            {
+                TakeGrip(door);
+            }
+
+            if (gripLeaf == null)
+            {
+                return;
+            }
+
+            gripShown = Vector3.MoveTowards(gripShown, gripPoint, PeekHandShiftSpeed * Time.deltaTime);
+            Vector3 normal = gripLeaf.TransformDirection(gripNormal);
+            Vector3 flat = new Vector3(normal.x, 0f, normal.z).normalized;
+            SolveTwoBone(upper, lower, hand, Vector3.Lerp(hand.position, gripLeaf.TransformPoint(gripShown) + flat * PeekPalmDepth, peekWeight));
+
+            // Square to the leaf, however the animated trunk has carried the arm: the palm (from its knuckles) goes flat on the face, the fingers
+            // up and leaning a little toward the crack as in the draft. The knuckles are read after the solve, which moved the hand as a whole.
+            Quaternion rotation = hand.rotation;
+            Vector3 knuckles = animator.GetBoneTransform(HumanBodyBones.LeftMiddleProximal).position - hand.position;
+            Vector3 across = animator.GetBoneTransform(HumanBodyBones.LeftIndexProximal).position - animator.GetBoneTransform(HumanBodyBones.LeftLittleProximal).position;
+            Vector3 palm = Vector3.Cross(knuckles, across).normalized;
+            if (Vector3.Dot(palm, flat) > 0f)
+            {
+                palm = -palm;
+            }
+
+            Quaternion square = Quaternion.LookRotation(-flat, gripLeaf.TransformDirection(gripFingers)) * Quaternion.Inverse(Quaternion.LookRotation(palm, knuckles));
+            hand.rotation = Quaternion.Slerp(rotation, square * rotation, peekWeight);
+        }
+
+        /// <summary>
+        /// With a hand on the door the head does the looking: the arm is all but straight, so a shoulder that turned with the view would pull the hand
+        /// off the leaf. The trunk stays as it was when the hand went on, the head keeps the view, and a hand with an item goes back to its place in the view.
+        /// </summary>
+        private void HoldTrunkToTheDoor()
+        {
+            if (gripLeaf == null)
+            {
+                return;
+            }
+
+            Transform spine = animator.GetBoneTransform(HumanBodyBones.Spine);
+            Transform head = animator.GetBoneTransform(HumanBodyBones.Head);
+            float away = Mathf.DeltaAngle(rig.transform.eulerAngles.y, gripYaw) * peekWeight;
+            if (spine == null || head == null || Mathf.Abs(away) < 0.01f)
+            {
+                return;
+            }
+
+            Quaternion headWas = head.rotation;
+            spine.rotation = Quaternion.AngleAxis(away, Vector3.up) * spine.rotation;
+            head.rotation = headWas;
+            if (rightWeight > 0f)
+            {
+                SolveHands();
+            }
+        }
+
+        /// <summary>
+        /// Finds the place for the hand: from where the draft has it (fixed from the lens, so it is the same in the view standing or crouched) a ray
+        /// along the way the body faces, to the leaf. It is kept in the leaf's frame, so it swings with the leaf and not with the body. No leaf there, the old place stays.
+        /// </summary>
+        private void TakeGrip(Door door)
+        {
+            // On the same door the hand moves along with the trunk, which has not turned with the view.
+            Quaternion facing = Quaternion.Euler(0f, door == gripDoor && gripLeaf != null ? gripYaw : rig.transform.eulerAngles.y, 0f);
+            Vector3 forward = facing * Vector3.forward;
+            Vector3 right = facing * Vector3.right;
+            Vector3 from = rig.Camera.transform.position + right * -PeekHandAside + Vector3.up * -PeekHandBelow;
             int count = Physics.RaycastNonAlloc(from - forward * 0.3f, forward, leanHits, 1.2f, GrayboxLayers.Queries, QueryTriggerInteraction.Ignore);
             float best = float.MaxValue;
             RaycastHit face = default;
@@ -1522,25 +1673,26 @@ namespace HideNSeek
                 return;
             }
 
-            Quaternion rotation = hand.rotation;
-            Vector3 flat = new Vector3(face.normal.x, 0f, face.normal.z).normalized;
-            SolveTwoBone(upper, lower, hand, Vector3.Lerp(hand.position, face.point + flat * PeekPalmDepth, peekWeight));
-
-            // Square to the leaf, however the animated trunk has carried the arm: the palm (from its knuckles) goes flat on the face, the fingers
-            // up and leaning a little toward the crack as in the draft. The knuckles are read after the solve, which moved the hand as a whole.
-            rotation = hand.rotation;
-            Vector3 knuckles = animator.GetBoneTransform(HumanBodyBones.LeftMiddleProximal).position - hand.position;
-            Vector3 across = animator.GetBoneTransform(HumanBodyBones.LeftIndexProximal).position - animator.GetBoneTransform(HumanBodyBones.LeftLittleProximal).position;
-            Vector3 palm = Vector3.Cross(knuckles, across).normalized;
-            if (Vector3.Dot(palm, forward) < 0f)
-            {
-                palm = -palm;
-            }
-
-            Vector3 fingers = Vector3.up + rig.transform.right * PeekFingerLean;
-            Quaternion square = Quaternion.LookRotation(-flat, fingers) * Quaternion.Inverse(Quaternion.LookRotation(palm, knuckles));
-            hand.rotation = Quaternion.Slerp(rotation, square * rotation, peekWeight);
+            bool sameLeaf = gripLeaf == face.collider.transform;
+            gripDoor = door;
+            gripLeaf = face.collider.transform;
+            gripPoint = gripLeaf.InverseTransformPoint(face.point);
+            gripShown = sameLeaf ? gripShown : gripPoint;
+            gripNormal = gripLeaf.InverseTransformDirection(face.normal);
+            gripFingers = gripLeaf.InverseTransformDirection(Vector3.up + right * PeekFingerLean);
+            gripYaw = facing.eulerAngles.y;
         }
+
+        private Door gripDoor;
+        private Transform gripLeaf;
+        private Vector3 gripPoint;
+        private Vector3 gripShown;
+        private Vector3 gripNormal;
+        private Vector3 gripFingers;
+        private float gripYaw;
+
+        /// <summary>How fast the hand moves to a new place on the same leaf (m/s).</summary>
+        private const float PeekHandShiftSpeed = 1.5f;
 
         /// <summary>
         /// Holding a door ajar the left hand lies on the leaf (the take <c>peek</c>, the user's pick of the drafts, 2026-11-07, source
@@ -1558,6 +1710,11 @@ namespace HideNSeek
         private const float PeekHandBelow = 0.14f;
 
         private float peekWeight;
+
+        /// <summary>Of an injection's time (<see cref="PlayerRig.InjectSeconds"/>): raised until this share, pressed down by that one.</summary>
+        private const float InjectRaisedShare = 0.3f;
+
+        private const float InjectPressedShare = 0.45f;
 
         /// <summary>How far the left hand is laid on the door (0 to 1).</summary>
         public float PeekWeight => peekWeight;
@@ -2007,40 +2164,23 @@ namespace HideNSeek
                 return false;
             }
 
-            Quaternion frame = PoseFrame();
-            Vector3 fist = FistCenter();
             GripKind grip = torchOn ? GripKind.Reverse : look.Grip;
-            Vector3 centre;
-            Vector3 axis;
-            float length;
-            switch (grip)
-            {
-                case GripKind.Reverse:
-                case GripKind.Syringe:
-                case GripKind.Canister:
-                case GripKind.Bar:
-                    CylinderPlacement(grip, fist, frame, out centre, out axis);
-                    length = look.Size.y;
-                    radius = look.Size.x * 0.5f;
-                    break;
-                case GripKind.Tool:
-                    // A blade along the finger: a little behind the fist to a little past it.
-                    centre = fist + frame * Vector3.forward * 0.05f;
-                    axis = frame * Vector3.forward;
-                    length = look.Size.y;
-                    radius = look.Size.x * 0.5f;
-                    break;
-                default:
-                    // A card: 0.085 deep, held a little ahead of the fist.
-                    centre = fist + frame * Vector3.forward * 0.035f;
-                    axis = frame * Vector3.forward;
-                    length = look.Size.z;
-                    radius = look.Size.y * 0.5f;
-                    break;
-            }
-
+            ItemInHand(grip, out Vector3 centre, out Vector3 axis, out _);
+            // A card: its long edge; anything else: a cylinder.
+            float length = grip == GripKind.Card ? look.Size.z : look.Size.y;
+            radius = (grip == GripKind.Card ? look.Size.y : look.Size.x) * 0.5f;
             a = centre - axis * (length * 0.5f);
             b = centre + axis * (length * 0.5f);
+            GameObject model = torchOn ? (torchIsModel ? torch : null) : ModelOf(slot);
+            if (model != null)
+            {
+                // The model's own reach: its origin is where the hand holds it, not its middle, and its head is wider than its handle.
+                Bounds bounds = model.GetComponent<MeshFilter>().sharedMesh.bounds;
+                radius = Mathf.Max(bounds.extents.x, bounds.extents.z);
+                a = centre + axis * (bounds.min.y + radius);
+                b = centre + axis * (bounds.max.y - radius);
+            }
+
             return true;
         }
 
@@ -2263,28 +2403,6 @@ namespace HideNSeek
             return bone.position + (bone.position - before.position).normalized * 0.02f;
         }
 
-        /// <summary>Mean of the four fingers' knuckle heads and tips: where a closed fist is.</summary>
-        private Vector3 FistCenter()
-        {
-            Vector3 sum = Vector3.zero;
-            int count = 0;
-            for (int f = 0; f < 4; f++)
-            {
-                Transform proximal = fistBones[f, 0];
-                Transform intermediate = fistBones[f, 1];
-                Transform distal = fistBones[f, 2];
-                if (proximal == null || intermediate == null || distal == null)
-                {
-                    continue;
-                }
-
-                sum += proximal.position + BoneEnd(distal, intermediate);
-                count += 2;
-            }
-
-            return count > 0 ? sum / count : rightHandBone.position;
-        }
-
         /// <summary>
         /// Shows the held item (a placeholder until real models) where the approved Blender drafts had it, worked out from the
         /// finger bones: the pose owns the fingers, the item only follows them.
@@ -2306,97 +2424,88 @@ namespace HideNSeek
                 shownLook = ItemGrips.For(slot);
                 foreach (GameObject prop in new[] { itemBox, itemCylinder, torch })
                 {
-                    prop.GetComponent<Renderer>().sharedMaterial.color = shownLook.Tint;
+                    if (prop != torch || !torchIsModel)
+                    {
+                        prop.GetComponent<Renderer>().sharedMaterial.color = shownLook.Tint;
+                    }
                 }
             }
 
             bool holding = first && (mode == HandMode.Hold || aimingItem) && shownLook.Grip != GripKind.None;
             bool torchOn = first && mode == HandMode.Flashlight;
-            itemBox.SetActive(holding && shownLook.Shape == PropShape.Box);
-            itemCylinder.SetActive(holding && shownLook.Shape == PropShape.Cylinder);
+            // The pen has already left the belt: it shows until the injection is over.
+            if (mode == HandMode.Inject)
+            {
+                shownItem = PickupType.None;
+                shownLook = ItemGrips.For(rig.InjectedItem);
+                itemCylinder.GetComponent<Renderer>().sharedMaterial.color = shownLook.Tint;
+                holding = first;
+            }
+
+            PickupType shownFor = mode == HandMode.Inject ? rig.InjectedItem : slot;
+            GameObject model = holding ? ModelOf(shownFor) : null;
+            if (heldModel != null && heldModel != model)
+            {
+                heldModel.SetActive(false);
+            }
+
+            heldModel = model;
+            if (heldModel != null)
+            {
+                heldModel.SetActive(true);
+            }
+
+            itemBox.SetActive(holding && model == null && shownLook.Shape == PropShape.Box);
+            itemCylinder.SetActive(holding && model == null && shownLook.Shape == PropShape.Cylinder);
             torch.SetActive(torchOn);
-            if (!itemBox.activeSelf && !itemCylinder.activeSelf && !torch.activeSelf)
+            if (!itemBox.activeSelf && !itemCylinder.activeSelf && !torch.activeSelf && heldModel == null)
             {
                 return;
             }
 
-            Quaternion frame = PoseFrame();
-            Vector3 forward = frame * Vector3.forward;
-            Vector3 fist = FistCenter();
             Vector3 size = shownLook.Size;
             GripKind grip = torchOn ? GripKind.Reverse : shownLook.Grip;
-            switch (grip)
+            ItemInHand(grip, out Vector3 center, out Vector3 axis, out Vector3 thin);
+            if (torchOn && torchIsModel)
             {
-                case GripKind.Reverse:
-                case GripKind.Syringe:
-                case GripKind.Canister:
-                case GripKind.Bar:
-                    CylinderPlacement(grip, fist, frame, out Vector3 center, out Vector3 axis);
-                    PlaceCylinder(torchOn ? torch.transform : itemCylinder.transform, center, axis, size.x, size.y);
-                    break;
-                case GripKind.Tool:
-                    PlacePenknife(fist, size.x);
-                    break;
-                case GripKind.Card:
-                    Transform intermediate = fistBones[0, 1];
-                    Transform thumbTip = animator.GetBoneTransform(HumanBodyBones.RightThumbDistal);
-                    Vector3 toThumb = intermediate != null && thumbTip != null ? (thumbTip.position - intermediate.position).normalized : Vector3.zero;
-                    Vector3 at = (intermediate != null ? intermediate.position : fist) + toThumb * 0.012f + forward * 0.035f;
-                    itemBox.transform.SetPositionAndRotation(at, frame);
-                    SetWorldScale(itemBox.transform, size);
-                    break;
+                PlaceModel(torch.transform, center, axis, ItemGrips.Model(PickupType.TacticalFlashlight).Value.Front);
+            }
+            else if (heldModel != null)
+            {
+                PlaceModel(heldModel.transform, center, axis, ItemGrips.Model(shownFor).Value.Front);
+            }
+            else if (grip == GripKind.Card)
+            {
+                itemBox.transform.SetPositionAndRotation(center, Quaternion.LookRotation(axis, Vector3.Cross(axis, thin)));
+                SetWorldScale(itemBox.transform, size);
+            }
+            else
+            {
+                PlaceCylinder(torchOn ? torch.transform : itemCylinder.transform, center, axis, size.x, size.y);
             }
         }
 
-        /// <summary>Where the placeholder of a cylinder grip sits against the fist and which way it points (the one table for drawing it and for keeping it out of walls).</summary>
-        private static void CylinderPlacement(GripKind grip, Vector3 fist, Quaternion frame, out Vector3 center, out Vector3 axis)
+        /// <summary>Where the placeholder of a grip lies now: from the hand's own bones and the table the grips were authored with (<see cref="GripPlace"/>).</summary>
+        private void ItemInHand(GripKind grip, out Vector3 center, out Vector3 axis, out Vector3 thin)
         {
-            Vector3 up = frame * Vector3.up;
-            Vector3 forward = frame * Vector3.forward;
-            Vector3 right = frame * Vector3.right;
-            switch (grip)
-            {
-                case GripKind.Reverse:
-                    center = fist + forward * 0.04f;
-                    axis = forward;
-                    break;
-                case GripKind.Syringe:
-                    center = fist - up * 0.02f;
-                    axis = up;
-                    break;
-                case GripKind.Bar:
-                    center = fist;
-                    axis = Quaternion.AngleAxis(-10f, up) * right;
-                    break;
-                default:
-                    center = fist;
-                    axis = up;
-                    break;
-            }
+            Transform index = fistBones[0, 0];
+            Transform middle = fistBones[1, 0];
+            Transform little = fistBones[3, 0];
+            Vector3 wrist = rightHandBone.position;
+            Vector3 y = (middle.position - wrist).normalized;
+            Vector3 x = Vector3.ProjectOnPlane(index.position - little.position, y).normalized;
+            // Blender's frame is right-handed and the game's left-handed: the same palm direction is the other way round here.
+            Vector3 z = Vector3.Cross(y, x);
+            GripPlace place = GripPlace.For(grip);
+            center = wrist + x * place.Center.x + y * place.Center.y + z * place.Center.z;
+            axis = x * place.Axis.x + y * place.Axis.y + z * place.Axis.z;
+            thin = x;
         }
 
         private void PlaceCylinder(Transform t, Vector3 center, Vector3 axis, float diameter, float length)
         {
             t.SetPositionAndRotation(center, Quaternion.FromToRotation(Vector3.up, axis));
             SetWorldScale(t, new Vector3(diameter, length * 0.5f, diameter));
-        }
-
-        /// <summary>A thin blade along the index finger: from a little behind the fist to a little past the fingertip.</summary>
-        private void PlacePenknife(Vector3 fist, float diameter)
-        {
-            Transform proximal = fistBones[0, 0];
-            Transform intermediate = fistBones[0, 1];
-            Transform distal = fistBones[0, 2];
-            if (proximal == null || distal == null)
-            {
-                return;
-            }
-
-            Vector3 tip = BoneEnd(distal, intermediate);
-            Vector3 dir = (tip - proximal.position).normalized;
-            Vector3 a = fist - dir * 0.03f;
-            Vector3 b = tip + dir * 0.05f;
-            PlaceCylinder(itemCylinder.transform, (a + b) * 0.5f, (b - a).normalized, diameter, (b - a).magnitude);
         }
     }
 }

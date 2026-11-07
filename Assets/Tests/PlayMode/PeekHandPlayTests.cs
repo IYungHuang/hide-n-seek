@@ -76,6 +76,92 @@ namespace HideNSeek.Tests
 
         private float PlaneDistance => Mathf.Abs(Vector3.Dot(rig.Controller.PhysicalPosition - door.Midpoint, door.Normal));
 
+        /// <summary>The user's recording, 2026-11-07: E and W held together, the hand let go and took hold again every few frames off the door's middle.</summary>
+        [UnityTest]
+        public IEnumerator PressingForwardWhileHoldingStaysAtTheCrack([Values(0f, 0.3f, -0.3f)] float aside)
+        {
+            yield return Scene(1.2f, false);
+            rig.Controller.MoveTo(door.Midpoint - door.Normal * 1.2f + door.Direction * aside + Vector3.up * 0.1f);
+            Physics.SyncTransforms();
+            yield return Seconds(0.3f);
+            input.Current = new PlayerInputFrame { Peek = true };
+            yield return Seconds(2.5f);
+            Assert.IsTrue(rig.Peek.IsPeeking, "setup: in hand");
+            input.Current = new PlayerInputFrame { Peek = true, MoveY = 1f };
+            int lost = 0;
+            float worstAngle = 0f;
+            float worstStep = 0f;
+            float lastAngle = Mathf.Abs(door.Angle);
+            float worstPlane = 0f;
+            float heldAngle = Mathf.Abs(door.Angle);
+            float start = Time.time;
+            while (Time.time - start < 3f)
+            {
+                yield return null;
+                lost += rig.Peek.IsPeeking ? 0 : 1;
+                worstAngle = Mathf.Max(worstAngle, Mathf.Abs(Mathf.Abs(door.Angle) - heldAngle));
+                worstStep = Mathf.Max(worstStep, Mathf.Abs(Mathf.Abs(door.Angle) - lastAngle));
+                lastAngle = Mathf.Abs(door.Angle);
+                worstPlane = Mathf.Max(worstPlane, Mathf.Abs(PlaneDistance - PlayerPeek.StandAt));
+            }
+
+            Debug.Log($"PEEKWALK aside {aside}: lost {lost} frames, angle off by {worstAngle:F1}, most in a frame {worstStep:F2}, plane off by {worstPlane:F3}");
+            Assert.AreEqual(0, lost, "the hand stays on");
+            Assert.Less(worstAngle, 4f, "the crack stays about as it is");
+            Assert.Less(worstStep, 0.5f, "and does not jump");
+            Assert.Less(worstPlane, 0.08f, "the body stays where it stands");
+        }
+
+        [UnityTest]
+        public IEnumerator WalkingUpWithForwardHeldStopsAtTheCrack()
+        {
+            yield return Scene(1.2f, false);
+            input.Current = new PlayerInputFrame { Peek = true, MoveY = 1f };
+            yield return Seconds(3f);
+            Assert.IsTrue(rig.Peek.IsPeeking);
+            Assert.Less(Vector3.Dot(rig.Controller.PhysicalPosition - door.Midpoint, door.Normal), 0f, "it has not gone through");
+        }
+
+        /// <summary>The hand stays where it lies on the leaf while the body turns under it (the user's recording, 2026-11-07), and comes off past the turn a body can hold.</summary>
+        [UnityTest]
+        public IEnumerator TheHandStaysOnTheLeafWhileTheBodyTurns([Values(-70f, 70f)] float turn)
+        {
+            yield return Scene(0.6f, false);
+            input.Current = new PlayerInputFrame { Peek = true };
+            yield return Seconds(2.5f);
+            PlayerBodyView body = rig.GetComponentInChildren<PlayerBodyView>();
+            Transform wrist = body.GetComponent<Animator>().GetBoneTransform(HumanBodyBones.LeftHand);
+            Vector3 at = Vector3.zero;
+            LateProbe probe = new GameObject("LateProbe").AddComponent<LateProbe>();
+            probe.Act = () => at = wrist.position;
+            yield return null;
+            yield return null;
+            Vector3 before = at;
+            Quaternion square = rig.transform.rotation;
+            Vector3 stood = rig.Controller.PhysicalPosition;
+            float worst = 0f;
+            for (float yaw = 0f; Mathf.Abs(yaw) < Mathf.Abs(turn); yaw += turn / 60f)
+            {
+                rig.transform.rotation = Quaternion.Euler(0f, yaw, 0f) * square;
+                yield return null;
+                worst = Mathf.Max(worst, Vector3.Distance(at, before));
+            }
+
+            yield return Seconds(0.5f);
+            worst = Mathf.Max(worst, Vector3.Distance(at, before));
+            Debug.Log($"PEEKTURN {turn}: wrist moved {worst:F3} m, peeking {rig.Peek.IsPeeking}, yaw off {Vector3.Angle(rig.transform.forward, door.Normal):F0}");
+            Debug.Log($"PEEKTURN {turn}: body moved {Vector3.Distance(rig.Controller.PhysicalPosition, stood):F3} m");
+            Assert.IsTrue(rig.Peek.IsPeeking, "still in hand");
+            Assert.Less(Vector3.Distance(rig.Controller.PhysicalPosition, stood), 0.05f, "the body stays where it stands");
+            Assert.Less(worst, 0.03f, "the wrist stays where it was laid");
+
+            rig.transform.rotation = Quaternion.Euler(0f, Mathf.Sign(turn) * 120f, 0f) * square;
+            yield return Seconds(0.3f);
+            Debug.Log($"PEEKTURN {turn} far: yaw off {Vector3.Angle(rig.transform.forward, door.Normal):F0} peeking {rig.Peek.IsPeeking}");
+            Assert.IsFalse(rig.Peek.IsPeeking, "turned too far, it lets go");
+            Object.Destroy(probe.gameObject);
+        }
+
         [UnityTest]
         public IEnumerator FarFromTheDoorTheBodyFirstStepsUpAndOnlyThenItOpens()
         {

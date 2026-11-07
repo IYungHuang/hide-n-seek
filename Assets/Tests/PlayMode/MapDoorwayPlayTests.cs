@@ -97,6 +97,24 @@ namespace HideNSeek.Tests
             }
         }
 
+        /// <summary>The user's screenshot, 2026-11-07: both rooms of a breached edge built its frame, so one hole had two frames lying by it.</summary>
+        [UnityTest]
+        public IEnumerator ABreachedDoorwayHasOneFallenFrame([ValueSource(nameof(Seeds))] ulong seed)
+        {
+            GrayboxBootstrap.SeedOverride = seed;
+            yield return Load(1);
+            int frames = 0;
+            int openings = 0;
+            foreach (Transform t in Object.FindObjectsOfType<Transform>())
+            {
+                frames += t.name == "FallenDoorFrame" ? 1 : 0;
+                openings += t.name == "BreachedWallOpening" ? 1 : 0;
+            }
+
+            Assert.LessOrEqual(frames, 1, "floor one has one breach");
+            Assert.LessOrEqual(openings, 1, "and one hole's model");
+        }
+
         [UnityTest]
         public IEnumerator NoPropPensAnOniInAFallenDoorFrame([ValueSource(nameof(Seeds))] ulong seed)
         {

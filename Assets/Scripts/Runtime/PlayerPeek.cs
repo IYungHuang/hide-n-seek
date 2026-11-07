@@ -5,6 +5,8 @@ namespace HideNSeek
     /// <summary>
     /// Lets the player hold a nearby door ajar to look through the crack. Release (or step away) and it springs shut. The door is held with
     /// the hand (the user's pick, 2026-11-07), so it opens only once the hand is on it: farther off the body first steps up to the door.
+    /// A door in hand stays in hand while the key is held and the body turns, up to <see cref="MaxHeldTurn"/> (the user's recording, 2026-11-07:
+    /// the view from the body to the door's middle was asked again every frame, and past its 45 degrees near the door the hand let go and took hold again).
     /// </summary>
     public class PlayerPeek : MonoBehaviour
     {
@@ -29,7 +31,11 @@ namespace HideNSeek
         /// <summary>Out to here (m from the plane) it steps back when it lets go: clear of the shut leaf.</summary>
         private const float StepBackTo = 0.33f;
 
+        /// <summary>How far the body may turn from square to the door it holds before the hand comes off (degrees).</summary>
+        public const float MaxHeldTurn = 90f;
+
         private Door lastDoor;
+        private int heldSide;
 
         /// <summary>The forward press the body walks up with this frame (0 = none).</summary>
         public float StepPress { get; private set; }
@@ -43,6 +49,9 @@ namespace HideNSeek
         /// <summary>The key is held and the body is walking up to the door.</summary>
         public bool IsSteppingIn { get; private set; }
 
+        /// <summary>The key is held facing the door: a forward press is only <see cref="StepPress"/>, so the body stops at the crack it holds.</summary>
+        public bool CapsForward { get; private set; }
+
         private Door current;
         private IDoorBody self;
 
@@ -51,8 +60,9 @@ namespace HideNSeek
         /// <summary>Called once per frame with whether the peek key is held; returns whether a door is being held ajar.</summary>
         public bool Tick(bool held)
         {
-            Door target = held ? FindDoor() : null;
+            Door target = !held ? null : current != null && KeepsHold(current) ? current : FindDoor();
             IsSteppingIn = false;
+            CapsForward = false;
             StepPress = 0f;
             if (target != null)
             {
@@ -74,9 +84,11 @@ namespace HideNSeek
             if (target != null)
             {
                 float toPlane = Mathf.Abs(Vector3.Dot(transform.position - target.Midpoint, target.Normal));
+                int facingSide = Vector3.Dot(transform.position - target.Midpoint, target.Normal) >= 0f ? 1 : -1;
+                CapsForward = Vector3.Dot(transform.forward, target.Normal * -facingSide) > 0.5f;
                 // Crouched the shoulders sit further back, so the body comes closer.
                 PlayerController body = Self as PlayerController;
-                IsSteppingIn = toPlane > (body != null && body.Posture == HideNSeek.Core.Posture.Crouch ? CrouchStandAt : StandAt);
+                IsSteppingIn = CapsForward && toPlane > (body != null && body.Posture == HideNSeek.Core.Posture.Crouch ? CrouchStandAt : StandAt);
                 StepPress = !IsSteppingIn ? 0f : toPlane > HandReach ? 1f : SlowPress;
                 float reach = target == current ? HandReach + 0.1f : HandReach;
                 if (toPlane > reach)
@@ -91,15 +103,33 @@ namespace HideNSeek
                 current.SetPeek(Self, 0, false);
             }
 
+            if (target != null && target != current)
+            {
+                heldSide = Vector3.Dot(transform.position - target.Midpoint, target.Normal) >= 0f ? 1 : -1;
+            }
+
             current = target;
             if (current != null)
             {
-                Vector3 relative = transform.position - current.Midpoint;
-                int side = Vector3.Dot(relative, current.Normal) >= 0f ? 1 : -1;
-                current.SetPeek(Self, side, true);
+                current.SetPeek(Self, heldSide, true);
             }
 
             return current != null;
+        }
+
+        /// <summary>The door in hand stays while the body is on the side it took hold from, near it, and not turned away.</summary>
+        private bool KeepsHold(Door door)
+        {
+            Vector3 relative = transform.position - door.Midpoint;
+            relative.y = 0f;
+            if (relative.magnitude > MaxDistance || Vector3.Dot(relative, door.Normal) * heldSide < 0f)
+            {
+                return false;
+            }
+
+            Vector3 forward = transform.forward;
+            forward.y = 0f;
+            return Vector3.Angle(forward, door.Normal * -heldSide) <= MaxHeldTurn;
         }
 
         /// <summary>Not in reach yet: whatever was held is let go, and the door wanted is only walked up to.</summary>
@@ -136,6 +166,13 @@ namespace HideNSeek
                 }
 
                 if (Vector3.Angle(forward, toDoor) > MaxAngleDegrees)
+                {
+                    continue;
+                }
+
+                // Close to the door its middle can lie to the side: the body must face the door itself too.
+                Vector3 square = door.Normal * Mathf.Sign(Vector3.Dot(toDoor, door.Normal));
+                if (Vector3.Angle(forward, square) > MaxHeldTurn)
                 {
                     continue;
                 }

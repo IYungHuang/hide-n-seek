@@ -30,6 +30,24 @@ namespace HideNSeek
         /// <summary>Goes up whenever a prop is added, so anything built from the props (navigation) knows to rebuild.</summary>
         public int PropVersion { get; private set; }
 
+        private readonly Dictionary<RoomId, int> roomPropVersions = new Dictionary<RoomId, int>();
+
+        /// <summary>
+        /// Changes when what stands in this room changes. A nav grid is costly (all the rooms' grids together took a frame 150-250 ms, the user's recording, 2026-11-07),
+        /// so a prop that moved costs only its own room's. Anything that changes the whole map changes <see cref="PropVersion"/> without a room's, and every room's version follows it.
+        /// </summary>
+        public (int Map, int Room) PropVersionOf(RoomId room) =>
+            (wholeMapVersion, roomPropVersions.TryGetValue(room, out int version) ? version : 0);
+
+        private int wholeMapVersion;
+
+        private void BumpRoom(RoomId room)
+        {
+            roomPropVersions.TryGetValue(room, out int version);
+            roomPropVersions[room] = version + 1;
+            PropVersion++;
+        }
+
         public int RoomCount => byId.Count;
 
         public RoomMap(IMapLayout layout, IEnumerable<Room> rooms, FloorArrangement arrangement = null, RoomDoors roomDoors = null)
@@ -122,7 +140,7 @@ namespace HideNSeek
             }
 
             list.Add(box);
-            PropVersion++;
+            BumpRoom(room);
         }
 
         /// <summary>
@@ -131,6 +149,11 @@ namespace HideNSeek
         /// </summary>
         public void SetPropBlocks(object owner, IReadOnlyList<PropBox> boxes)
         {
+            if (AreFiledAlready(owner, boxes))
+            {
+                return;
+            }
+
             RemoveOwnedBlocks(owner);
             List<(RoomId Room, PropBox Box)> mine = new List<(RoomId Room, PropBox Box)>(boxes.Count);
             foreach (PropBox box in boxes)
@@ -149,12 +172,34 @@ namespace HideNSeek
             ownedBlocks[owner] = mine;
         }
 
+        /// <summary>How far a block may have moved (m) and still be the one filed: the grid's cells are 0.25 m, and a prop rocked in place has not gone anywhere.</summary>
+        private const float SameBlockSlack = 0.02f;
+
+        private bool AreFiledAlready(object owner, IReadOnlyList<PropBox> boxes)
+        {
+            if (!ownedBlocks.TryGetValue(owner, out List<(RoomId Room, PropBox Box)> filed) || filed.Count != boxes.Count)
+            {
+                return false;
+            }
+
+            for (int i = 0; i < boxes.Count; i++)
+            {
+                PropBox a = filed[i].Box, b = boxes[i];
+                if (Mathf.Abs(a.CenterX - b.CenterX) > SameBlockSlack || Mathf.Abs(a.CenterZ - b.CenterZ) > SameBlockSlack
+                    || Mathf.Abs(a.HalfX - b.HalfX) > SameBlockSlack || Mathf.Abs(a.HalfZ - b.HalfZ) > SameBlockSlack
+                    || Mathf.Abs(a.Bottom - b.Bottom) > SameBlockSlack || Mathf.Abs(a.Top - b.Top) > SameBlockSlack
+                    || a.Mass != b.Mass || a.Friction != b.Friction)
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
         public void ClearPropBlocks(object owner)
         {
-            if (RemoveOwnedBlocks(owner))
-            {
-                PropVersion++;
-            }
+            RemoveOwnedBlocks(owner);
         }
 
         private bool RemoveOwnedBlocks(object owner)
@@ -175,9 +220,10 @@ namespace HideNSeek
                         list.RemoveAt(at);
                     }
                 }
+
+                BumpRoom(room);
             }
 
-            PropVersion++;
             return true;
         }
 
@@ -189,6 +235,7 @@ namespace HideNSeek
         {
             passages.Add(info);
             passageRoots.Add(root);
+            wholeMapVersion++;
             PropVersion++;
         }
 
@@ -269,6 +316,7 @@ namespace HideNSeek
                 }
             }
 
+            wholeMapVersion++;
             PropVersion++;
         }
 

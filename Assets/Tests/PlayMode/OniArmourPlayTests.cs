@@ -127,7 +127,11 @@ namespace HideNSeek.Tests
                 Assert.AreEqual(body.centerOfMass.x, oni.Rigid.centerOfMass.x, 1e-4f);
                 Assert.AreEqual(body.centerOfMass.z, oni.Rigid.centerOfMass.z, 1e-4f);
                 Vector3 expected = body.inertiaTensor;
+                // With its rotation frozen the engine reads the tensor as zero from the first physics step on (the test used to pass only when it read it before that step).
+                RigidbodyConstraints frozen = oni.Rigid.constraints;
+                oni.Rigid.constraints = RigidbodyConstraints.None;
                 Vector3 actual = oni.Rigid.inertiaTensor;
+                oni.Rigid.constraints = frozen;
                 Debug.Log($"MEASURE inertia engine {expected} ours {actual}");
                 Assert.AreEqual(expected.x, actual.x, expected.x * 0.02f, "inertia about x");
                 Assert.AreEqual(expected.y, actual.y, expected.y * 0.02f, "inertia about the vertical axis");

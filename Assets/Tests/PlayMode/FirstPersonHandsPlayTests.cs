@@ -65,7 +65,7 @@ namespace HideNSeek.Tests
         private static float TorchIntoWall(PlayerBodyView body, BoxCollider wall)
         {
             Transform torch = body.TorchRenderer.transform;
-            Vector3 half = torch.up * torch.lossyScale.y;
+            Vector3 half = torch.up * torch.GetComponent<MeshFilter>().sharedMesh.bounds.max.y * torch.lossyScale.y;
             return Walls.DepthInto(wall, torch.position - half, torch.position + half, 0f);
         }
 
@@ -84,11 +84,17 @@ namespace HideNSeek.Tests
             oni.gameObject.SetActive(false);
             Teleport(rig.Controller, rig.transform.position + new Vector3(0f, 0.05f, 0f));
             rig.Inventory.Slot = PickupType.TacticalFlashlight;
-            yield return Frames(45);
+            // The pose fades in by time, not by frames.
+            for (int i = 0; i < 2000 && rig.BodyView.PoseWeight < 1f; i++)
+            {
+                yield return null;
+            }
+
+            yield return Frames(10);
             Assert.IsTrue(rig.BodyView.ShowsTorch);
             Transform cam = rig.Camera.transform;
             Transform torch = rig.BodyView.TorchRenderer.transform;
-            float tip = Vector3.Dot(torch.position + torch.up * torch.lossyScale.y - cam.position, cam.forward);
+            float tip = Vector3.Dot(torch.position + torch.up * torch.GetComponent<MeshFilter>().sharedMesh.bounds.max.y * torch.lossyScale.y - cam.position, cam.forward);
             Debug.Log("Flashlight tip " + tip.ToString("F3") + " m ahead of the lens");
             BoxCollider wall = SlabAhead(tip - 0.04f);
 

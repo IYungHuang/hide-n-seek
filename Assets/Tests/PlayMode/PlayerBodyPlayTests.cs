@@ -616,8 +616,8 @@ namespace HideNSeek.Tests
         {
             ArmPoseSet set = Resources.Load<ArmPoseSet>(ArmPoseSet.ResourceName);
             Assert.IsNotNull(set, "SurvivorImport bakes the poses into Resources");
-            var bothArms = new System.Collections.Generic.HashSet<string> { "push", "aim", "push_far", "push_pulled", "aim_start", "aim_release", "carry", "lean" };
-            Assert.AreEqual(25, set.Poses.Length, "twelve item / push / aim takes, the eight sprint takes, the carry, the lean, the two of the climb and the peek");
+            var bothArms = new System.Collections.Generic.HashSet<string> { "push", "aim", "push_far", "push_pulled", "aim_start", "aim_release", "carry", "lean", "inject_raise", "inject_stab" };
+            Assert.AreEqual(27, set.Poses.Length, "twelve item / push / aim takes, the eight sprint takes, the carry, the lean, the two of the climb, the peek and the two of the injection");
             foreach (string name in new[] { "flashlight", "push", "syringe", "canister", "bar", "penknife", "card", "aim", "push_far", "push_pulled", "aim_start", "aim_release", "carry", "lean" })
             {
                 ArmPoseSet.Pose pose = set.Find(name);
@@ -698,7 +698,7 @@ namespace HideNSeek.Tests
                 yield return Seconds(0.45f);
                 Assert.IsTrue(item == PickupType.TacticalFlashlight ? rig.BodyView.ShowsTorch : rig.BodyView.ShowsItem, item + " is drawn");
                 Renderer prop = item == PickupType.TacticalFlashlight ? rig.BodyView.TorchRenderer : rig.BodyView.ItemRenderer;
-                Assert.Less(Vector3.Distance(prop.bounds.center, hand.position), 0.2f, item + " is in the hand (wrist to fingertips is about 0.19 m), not floating beside it");
+                Assert.Less(Vector3.Distance(prop.bounds.center, hand.position), 0.22f, item + " is in the hand (wrist to fingertips is about 0.19 m; a card is pinched at the fingertips), not floating beside it");
             }
         }
 

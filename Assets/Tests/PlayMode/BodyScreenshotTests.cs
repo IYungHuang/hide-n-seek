@@ -94,6 +94,93 @@ namespace HideNSeek.Tests
         }
 
         /// <summary>Pulling up onto the 1.2 m crate: the player's own view and from the side at moments of the climb.</summary>
+        /// <summary>Every grip in the game: the player's own view and two close views of the hand (the grips of B-034).</summary>
+        [UnityTest, Explicit]
+        public IEnumerator GripShots([Values(PickupType.TacticalFlashlight, PickupType.SmokeGrenade, PickupType.DecoyBeacon, PickupType.MedicalInjector, PickupType.AdrenalineShot, PickupType.FuseCell, PickupType.DoorJammer, PickupType.ManualCrank, PickupType.LockpickKit, PickupType.BlueKeycard)] PickupType item)
+        {
+            yield return Load(1);
+            rig.Pressure.SetSafeSeconds(100000f);
+            rig.Inventory.Slots[0] = item;
+            yield return Seconds(1f);
+            bool done = false;
+            Animator body = rig.GetComponentInChildren<PlayerBodyView>().GetComponent<Animator>();
+            LateProbe probe = new GameObject("LateProbe").AddComponent<LateProbe>();
+            probe.Act = () =>
+            {
+                if (!done)
+                {
+                    done = true;
+                    Shot(rig, "grip_" + item + "_own");
+                    Vector3 hand = body.GetBoneTransform(HumanBodyBones.RightHand).position;
+                    Vector3 right = rig.transform.right;
+                    Vector3 forward = rig.transform.forward;
+                    int mask = ~0;
+                    ShotFrom(hand + right * 0.45f + forward * 0.05f + Vector3.up * 0.10f, hand + Vector3.up * 0.08f, "grip_" + item + "_back", mask);
+                    ShotFrom(hand - right * 0.40f + forward * 0.25f + Vector3.up * 0.02f, hand + Vector3.up * 0.08f, "grip_" + item + "_palm", mask);
+                }
+            };
+            yield return Seconds(0.1f);
+            Object.Destroy(probe.gameObject);
+        }
+
+        [UnityTest, Explicit]
+        public IEnumerator InjectAndThrowShots()
+        {
+            yield return Load(1);
+            rig.Pressure.SetSafeSeconds(100000f);
+            rig.Inventory.Slots[0] = PickupType.MedicalInjector;
+            yield return Seconds(0.6f);
+            int taken = 0;
+            float[] at = { 0.2f, 0.6f };
+            bool shooting = false;
+            string file = "";
+            LateProbe probe = new GameObject("LateProbe").AddComponent<LateProbe>();
+            probe.Act = () =>
+            {
+                if (shooting)
+                {
+                    shooting = false;
+                    Shot(rig, file);
+                }
+            };
+            input.Current = new PlayerInputFrame { UseItem = true, UseItemHeld = true };
+            yield return null;
+            input.Current = default;
+            Assert.IsTrue(rig.IsInjecting, "the pen was used");
+            float start = Time.time;
+            while (taken < at.Length)
+            {
+                if (Time.time - start >= at[taken])
+                {
+                    file = "inject_" + taken;
+                    shooting = true;
+                    taken++;
+                }
+
+                yield return null;
+            }
+
+            yield return Seconds(0.8f);
+            rig.Inventory.Slots[0] = PickupType.SmokeGrenade;
+            yield return Seconds(0.5f);
+            input.Current = new PlayerInputFrame { UseItem = true, UseItemHeld = true };
+            yield return null;
+            input.Current = new PlayerInputFrame { UseItemHeld = true };
+            yield return Seconds(0.3f);
+            file = "throw_start";
+            shooting = true;
+            yield return Seconds(1.2f);
+            file = "throw_full";
+            shooting = true;
+            yield return Seconds(0.1f);
+            input.Current = default;
+            yield return Seconds(0.08f);
+            file = "throw_release";
+            shooting = true;
+            yield return Seconds(0.1f);
+            Object.Destroy(probe.gameObject);
+        }
+
         [UnityTest, Explicit]
         public IEnumerator PeekShots([Values(false, true)] bool crouched, [Values(false, true)] bool flashlight)
         {
@@ -131,6 +218,27 @@ namespace HideNSeek.Tests
                 }
             };
             yield return Seconds(0.1f);
+            Quaternion square = rig.transform.rotation;
+            foreach (float turn in new[] { -40f, 40f, -75f, 75f })
+            {
+                rig.transform.rotation = Quaternion.Euler(0f, turn, 0f) * square;
+                yield return Seconds(0.3f);
+                done = false;
+                string turned = tag + "_turn" + turn;
+                probe.Act = () =>
+                {
+                    if (!done)
+                    {
+                        done = true;
+                        Shot(rig, turned);
+                        Vector3 at = rig.Controller.PhysicalPosition;
+                        Vector3 right = Vector3.Cross(Vector3.up, door.Normal);
+                        ShotFrom(at - right * 1.6f + door.Normal * 0.2f + Vector3.up * 1.3f, at + door.Normal * 0.45f + Vector3.up * 1.1f, turned + "_side");
+                    }
+                };
+                yield return Seconds(0.1f);
+            }
+
             Object.Destroy(probe.gameObject);
         }
 

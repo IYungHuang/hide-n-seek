@@ -14,6 +14,26 @@ namespace HideNSeek
         public PlayerPressure Pressure;
         public PlayerStamina Stamina;
         public PlayerPeek Peek;
+
+        /// <summary>How long the injection shows (s). A look only: the injector works the moment it is used (the user's OK, 2026-11-07), and the body may walk meanwhile.</summary>
+        public const float InjectSeconds = 0.8f;
+
+        private float injectStartedAt = -10f;
+
+        /// <summary>The injector being shown, after it has left the belt.</summary>
+        public PickupType InjectedItem { get; private set; }
+
+        public bool IsInjecting => Time.time - injectStartedAt < InjectSeconds;
+
+        /// <summary>How far through the injection the look is (0 to 1).</summary>
+        public float InjectProgress => Mathf.Clamp01((Time.time - injectStartedAt) / InjectSeconds);
+
+        private void BeginInjectionLook(PickupType item)
+        {
+            InjectedItem = item;
+            injectStartedAt = Time.time;
+            GrayboxAudio.Instance?.PlaySmokeHiss();
+        }
         public PlayerGrab Grab;
         public StatusDisplay Readout;
         public Camera Camera;
@@ -344,6 +364,7 @@ namespace HideNSeek
 
         public void ResetForRound()
         {
+            injectStartedAt = -10f;
             if (Observing)
             {
                 Observer.Stop();
@@ -475,6 +496,7 @@ namespace HideNSeek
             switch (item)
             {
                 case PickupType.MedicalInjector:
+                    BeginInjectionLook(PickupType.MedicalInjector);
                     Inventory.Use();
                     if (Stamina != null)
                     {
@@ -488,6 +510,7 @@ namespace HideNSeek
                     break;
 
                 case PickupType.AdrenalineShot:
+                    BeginInjectionLook(PickupType.AdrenalineShot);
                     Inventory.Use();
                     if (Stamina != null)
                     {
