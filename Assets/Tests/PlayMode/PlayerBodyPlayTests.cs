@@ -616,8 +616,8 @@ namespace HideNSeek.Tests
         {
             ArmPoseSet set = Resources.Load<ArmPoseSet>(ArmPoseSet.ResourceName);
             Assert.IsNotNull(set, "SurvivorImport bakes the poses into Resources");
-            var bothArms = new System.Collections.Generic.HashSet<string> { "push", "aim", "push_far", "push_pulled", "aim_start", "aim_release", "carry", "lean", "inject_raise", "inject_stab" };
-            Assert.AreEqual(27, set.Poses.Length, "twelve item / push / aim takes, the eight sprint takes, the carry, the lean, the two of the climb, the peek and the two of the injection");
+            var bothArms = new System.Collections.Generic.HashSet<string> { "push", "aim", "push_far", "push_pulled", "aim_start", "aim_release", "carry", "lean", "inject_raise", "inject_stab", "kick_guard", "pry_insert", "pry_heave", "gel_press", "gel_pinch", "gel_pull" };
+            Assert.AreEqual(33, set.Poses.Length, "twelve item / push / aim takes, the eight sprint takes, the carry, the lean, the two of the climb, the peek, the two of the injection, the kick's guard, the two of the pry and the three of the gel");
             foreach (string name in new[] { "flashlight", "push", "syringe", "canister", "bar", "penknife", "card", "aim", "push_far", "push_pulled", "aim_start", "aim_release", "carry", "lean" })
             {
                 ArmPoseSet.Pose pose = set.Find(name);
@@ -1216,14 +1216,16 @@ namespace HideNSeek.Tests
         }
 
         [UnityTest]
-        public IEnumerator OutPlayersHideTheirBody()
+        public IEnumerator AnOutPlayersBodyStaysAnEscapedOnesGoes()
         {
             yield return Load(2);
+            PlayerRig one = GrayboxGame.Instance.Players[0];
             PlayerRig two = GrayboxGame.Instance.Players[1];
-            Assert.IsTrue(two.BodyView.gameObject.activeSelf);
-            two.SetOut();
+            one.SetOut();
+            two.SetEscaped();
             yield return null;
-            Assert.IsFalse(two.BodyView.gameObject.activeSelf, "the teammate no longer sees an out player");
+            Assert.IsTrue(one.BodyView.gameObject.activeSelf, "the teammate sees where someone died");
+            Assert.IsFalse(two.BodyView.gameObject.activeSelf, "someone who got out is gone");
         }
     }
 }

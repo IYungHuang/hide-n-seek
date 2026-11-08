@@ -57,6 +57,9 @@ namespace HideNSeek
         public bool CanSeePlayer => canSeePlayer;
         public int OniId { get; private set; }
         public OniArchetype Archetype { get; private set; } = OniArchetype.Standard;
+        /// <summary>How much harder one bash on a cracked wall hits than a survivor's kick: data of the kind (<see cref="OniArchetypeDefinition.CrackBlowFactor"/>).</summary>
+        public float CrackBlowFactor => OniArchetypeCatalog.For(Archetype).CrackBlowFactor;
+
         public int BarricadeBashDamage => OniArchetypeCatalog.For(Archetype).BarricadeBashDamage;
         public float DoorBashCooldown => OniArchetypeCatalog.For(Archetype).DoorBashCooldown;
         public bool CanEnterPassages => Body != null && Body.CrouchHeight <= 1.2f;
@@ -386,7 +389,25 @@ namespace HideNSeek
         /// The oni is pushing a door with its hands: they came out toward a leaf within their reach (it wants to go forward into it)
         /// in the last <see cref="DoorPushLinger"/> s. Rule state, not a bone (D-039): the look follows this.
         /// </summary>
-        public bool IsPushingDoor => Hands != null && Hands.ForDoors && Time.time - Hands.LastOutForDoorTime < DoorPushLinger;
+        public bool IsPushingDoor => (Hands != null && Hands.ForDoors && Time.time - Hands.LastOutForDoorTime < DoorPushLinger);
+
+        /// <summary>
+        /// How far in front of a cracked wall's face (metres) an oni stands to bash it: the reach of its bash clip at the moment of contact (the
+        /// fist or toe ahead of the body's axis, <see cref="OniArchetypeDefinition.CrackBashReach"/>, measured on the clip played on the model)
+        /// times the size of its model (<see cref="OniLook.Scale"/>), so the blow meets the wall's face, not inside it and not short.
+        /// </summary>
+        public float CrackStandOff => OniArchetypeCatalog.For(Archetype).CrackBashReach * OniLooks.For(Archetype).Scale;
+
+        /// <summary>Seconds into the bash loop at which the blow lands: <see cref="OniArchetypeDefinition.CrackBashContactSeconds"/>.</summary>
+        public float CrackContactSeconds => OniArchetypeCatalog.For(Archetype).CrackBashContactSeconds;
+
+        /// <summary>The cracked wall this oni stands at and bashes just now (one blow every <see cref="CrackRules.KickSeconds"/>); null otherwise. What it has done to the wall stays on the wall.</summary>
+        public CrackedWall BashingCrack { get; private set; }
+
+        /// <summary>Blows this oni has landed on cracked walls (a test hook).</summary>
+        public int CrackBlows { get; private set; }
+
+        private float crackBashTimer;
 
         /// <summary>
         /// The chest armour box (a child of this body, same rigid body, measured from the model): present only when the
@@ -604,7 +625,10 @@ namespace HideNSeek
             map = roomMap;
             startingRoom = startRoom;
             brainRandom = random;
-            brain = new OniBrain(roomMap.Layout, random, Tuning, intel, oniId);
+            // An oni plans through a cracked wall as through a door: it breaks it down (D-082, the user's rule 2026-11-08). The wrapper reads
+            // the floor's layout live, so the layout being reused after a move or a wall breaking shows to it at once.
+            IMapLayout way = roomMap.Layout is ArrangedLayout arranged ? new OniWayLayout(arranged) : roomMap.Layout;
+            brain = new OniBrain(way, random, Tuning, intel, oniId);
             brain.CanTraverseEdge = (a, b) => map != null && map.CanOniPassBetween(a, b) && BodyFitsDoor(a, b);
             PassagePlay = new PassageGame(Passage);
             ulong passageSeed = (ulong)(uint)random.NextInt(int.MaxValue) * 0x9E3779B97F4A7C15UL ^ (ulong)(oniId + 1);
@@ -777,6 +801,7 @@ namespace HideNSeek
         public void ResetOni()
         {
             allySeen.Clear();
+            StopBashingCrack();
             CurrentRoom = startingRoom;
             IsHolding = false;
             IsScanning = false;
@@ -1831,6 +1856,100 @@ namespace HideNSeek
             TriggerRoar();
         }
 
+        /// <summary>The oni stops bashing: the blow in the swing is lost, the wall keeps what it took.</summary>
+        private void StopBashingCrack()
+        {
+            BashingCrack = null;
+            crackBashTimer = 0f;
+        }
+
+        /// <summary>
+        /// The next step crosses a cracked wall (<see cref="OniWayLayout"/> lets the brain plan through one): walk to the point
+        /// <see cref="CrackStandOff"/> in front of its face on the line between the two rooms' middles, face the wall square, and bash it once every
+        /// <see cref="CrackRules.KickSeconds"/> until it breaks; then the next tick goes through the hole as through any doorway. Returns true while
+        /// this is what the oni is doing (walking up, waiting for the floor to be still, or bashing). A plan that no longer crosses the wall, or a chase
+        /// in sight, stops it. Each blow is a survivor's kick times the kind's <see cref="OniArchetypeDefinition.CrackBlowFactor"/>, as loud as a kick.
+        /// </summary>
+        private bool BashCrackOnTheWay(OniIntent intent)
+        {
+            CrackedWall crack = null;
+            Room step = null;
+            if (map != null && map.Cracks.Count > 0 && CurrentRoom != null && !intent.PursueDirect)
+            {
+                step = map.Get(intent.NextRoom);
+                if (step != null && step != CurrentRoom)
+                {
+                    crack = map.CrackBetween(RoomMap.ToId(CurrentRoom), intent.NextRoom);
+                }
+            }
+
+            if (crack == null)
+            {
+                StopBashingCrack();
+                return false;
+            }
+
+            Vector3 mid = (CurrentRoom.Center + step.Center) * 0.5f;
+            Vector3 axis = step.Center - CurrentRoom.Center;
+            axis.y = 0f;
+            axis.Normalize();
+            Vector3 rel = transform.position - mid;
+            rel.y = 0f;
+            float along = Vector3.Dot(rel, axis);
+            float side = Mathf.Abs(Vector3.Dot(rel, Vector3.Cross(Vector3.up, axis)));
+            // The room's half wall is 0.25 m thick, ending at the edge's middle: its face is that far in front of it.
+            float standAt = -(0.25f + CrackStandOff);
+            bool arrived = along >= standAt - 0.04f && side <= 0.9f;
+            inDoorwayTransit = false;
+            if (!arrived)
+            {
+                StopBashingCrack();
+                Vector3 stand = mid + axis * standAt;
+                stand.y = transform.position.y;
+                float speed = (intent.State == OniState.Chase ? CurrentChaseSpeed
+                    : Effort.TopSpeed(PatrolSpeed, intent.State == OniState.Investigate ? InvestigateSpeed : PatrolSpeed, CurrentEffort)) * SpeedFactor();
+                Vector3 toStand = stand - transform.position;
+                toStand.y = 0f;
+                speed = BodyMotion.ApproachSpeed(speed, toStand.magnitude, 180f, BodyMotion.BrakeAccel(Body));
+                MoveToward(stand, speed);
+                return true;
+            }
+
+            // At the wall: stand, face it square, and bash when it can be hit (not while the floor moves or a move has not docked yet).
+            Quaternion square = Quaternion.LookRotation(axis);
+            transform.rotation = Quaternion.Slerp(transform.rotation, square, TurnSharpness * Time.deltaTime);
+            if (!crack.IsHittable || Quaternion.Angle(transform.rotation, square) > 20f || IsGrabbing || IsStunned)
+            {
+                StopBashingCrack();
+                return true;
+            }
+
+            if (BashingCrack == null)
+            {
+                // The bash state starts now, and its clip lands the blow CrackContactSeconds into every loop: the first blow comes that long
+                // after it starts, then one every KickSeconds (the loop's length).
+                crackBashTimer = CrackRules.KickSeconds - CrackContactSeconds;
+            }
+
+            BashingCrack = crack;
+            crackBashTimer += Time.deltaTime;
+            if (crackBashTimer >= CrackRules.KickSeconds)
+            {
+                crackBashTimer -= CrackRules.KickSeconds;
+                CrackBlows++;
+                // On the face, at the fist's or toe's height at contact: that is where the crater is, and whether the sign is hit.
+                Vector3 struck = mid - axis * 0.25f;
+                struck.y = CurrentRoom.Center.y + OniArchetypeCatalog.For(Archetype).CrackBashHeight;
+                crack.TakeBlow(CrackRules.OniBlowMomentum(CrackBlowFactor), CrackRules.KickLoudness, struck, this);
+                if (crack == null || crack.IsBroken)
+                {
+                    StopBashingCrack();
+                }
+            }
+
+            return true;
+        }
+
         private bool CheckBarricadedDoorBash()
         {
             if (map == null || map.Doors == null) return false;
@@ -1901,6 +2020,11 @@ namespace HideNSeek
         private void Move(OniIntent intent)
         {
             if (CheckBarricadedDoorBash())
+            {
+                return;
+            }
+
+            if (BashCrackOnTheWay(intent))
             {
                 return;
             }

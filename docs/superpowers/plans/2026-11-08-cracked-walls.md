@@ -33,9 +33,9 @@
 | `KickReach` | 1.1 m | 離牆面多近可踢，朝向 60° 內 |
 | `PryMomentum` / `PrySeconds` / `PryLoudness` | 190 / 0.8 s / 0.35 | 撬棍：3 下、2.4 s、較安靜 |
 | `GelFuseSeconds` / `GelLoudness` / `GelBlastRadius` | 3 s / 1.0 / 2.0 m | 凝膠：一次破牆；半徑內受 `Hit` 傷害 |
-| `ExtraCrackChance` | 0.25 | 移動過的房間，每條「兩側都有房、沒有門」的牆裂開的機率 |
+| `ExtraCrackChance` | 0.34 | 整層每條「兩側都有房、沒有門」的牆在每次移動後裂開的機率（使用者目標 2026-11-08：第 3–5 層 3–4 道） |
 | `DeadZoneDepth` / `DeadZoneWidth` | 2.0 m / 3.0 m | 牆前地刺失效區 |
-| `BashMomentum` / `BashSeconds` | 由 `Mass × PatrolSpeed` / 該種類 `DoorBashCooldown` | Breaker 敲牆 |
+| `CrackBlowFactor` / 敲牆間隔 | Breaker 2、其他 1 / `KickSeconds` | 鬼敲牆（使用者 2026-11-08：Breaker 少一半力氣，其他與倖存者相同） |
 
 角色身體撞牆不算破壞（否則衝刺兩次比踢還快）。只算道具撞擊和鬼的敲擊。
 
@@ -111,36 +111,56 @@
 - [ ] **Step 3: 實作。** 踢時身體站住（比照 `PlayerController` 對 `IsBusy` 的處理，但不阻擋放開後移動）；每腳 `PlayerController.Jolt`、手把震動、耗體力 5（Stamina 不足仍可踢，空手永遠破得了）。HUD 單人一行提示 `[E] 踢牆`／`[LT]` 對應鍵，字形需通過 `TerminalThemePlayTests`。這一任務沒有動作，身體先不動。
 - [ ] **Step 4: 跑測試確認通過。** 存檔點，**請使用者試玩手感**（`Builds/macOS` 重建，`-startFloor 3`），依回饋調起始值再往下。
 
-### Task 5: 撞擊與 Breaker
+### Task 5: 鬼破牆與撞擊（2026-11-08 使用者改定）
+
+使用者規則（2026-11-08）：「每次移動至少一道」、「鬼會破牆，Breaker（巨型）比倖存者少花一半的力氣，其他的則與倖存者相同」。取代原本「只有 Breaker、只在追逐」的寫法；也解掉 `OnisNeverStandInARoomTheyCannotLeave`（裂牆是鬼唯一出路時鬼被關住）。
 
 **Files:**
-- Modify: `CrackedWall.cs`、`PhysicalProp.cs`、`OniController.cs`、`Assets/Scripts/Core/.../OniArchetypeCatalog`
-- Test: `Assets/Tests/PlayMode/CrackImpactPlayTests.cs`
+- Modify: `CrackRules.cs`（至少一道）、`DoorFates.cs`（`CanOniWalk` 算裂牆）、`OniArchetypeCatalog`、`OniController.cs`、`CrackedWall.cs`、`PhysicalProp.cs`、`ReconfigDirector.cs`
+- Create: `Assets/Scripts/Core/Map/OniWayLayout.cs`
+- Test: `CrackRulesTests`、`DoorFatesTests`、`Assets/Tests/PlayMode/OniBreaksCrackPlayTests.cs`、`CrackImpactPlayTests.cs`
 
 **Interfaces:**
-- Produces: `OniArchetypeDefinition.BreaksCracks : bool`（只有 Breaker 為 true）；`OniController.BashingCrack : CrackedWall`。
+- Produces: `CrackRules.ExtraCracks` 每次移動至少回傳一道（有可抽的牆時：全部沒抽中就從可抽的牆中用同一個 random 挑一道）；`OniArchetypeDefinition.CrackBlowFactor : float`（Breaker 2、其他 1：一下的傷害 = 倖存者一腳的 `Damage(KickMomentum)` × factor，所以倖存者與一般鬼 5 下、Breaker 3 下）；`OniWayLayout : IMapLayout`（包住 `ArrangedLayout` + `RoomDoors`：`Neighbors`/`TryGetNeighbor` 另加隔著未破裂牆的房間，其他照原 layout）；`OniController.BashingCrack : CrackedWall`。
 
-- [ ] **Step 1: 寫失敗測試**：`APropHittingTheWallAddsItsMomentum`（`PhysicalProp.OnCollisionEnter` 的 質量 × 接近速度，走 `TakeBlow`）、`APlayerRunningIntoItDoesNothing`、`ABreakerChasingAcrossACrackBreaksThrough`（玩家在相鄰房、中間只有裂牆、鬼處於追逐）、`AStalkerGoesRound`、`ABreakerOnPatrolLeavesCracksAlone`、`AnOniBashIsLoud`。
+- [ ] **Step 1: 寫失敗測試**：`EveryMoveCracksAtLeastOneWall`（EditMode，第 3 層多個種子）、`CanOniWalkCountsACrack`、`AnOniShutInBehindACrackBreaksOut`（裂牆是唯一出路，鬼巡邏時走過去破牆走出）、`AStandardOniTakesFiveBlowsABreakerThree`、`AnOniBashIsLoud`（每下發出與踢牆同響度的噪音）、`APropHittingTheWallAddsItsMomentum`（`PhysicalProp.OnCollisionEnter` 的 質量 × 接近速度，走 `TakeBlow`）、`APlayerRunningIntoItDoesNothing`。
 - [ ] **Step 2: 跑測試確認失敗。**
-- [ ] **Step 3: 實作。** `OniBrain` 與 `ArrangedLayout` 不動：由 `OniController` 在 `BreaksCracks`、處於追逐、玩家最後已知房間隔著本房一面裂牆時，走到牆前（比照門的對齊點），每 `DoorBashCooldown` 敲一次，動量 = `Body.Mass × PatrolSpeed`。沿用推門姿勢，不新增動作。
-- [ ] **Step 4: 跑測試確認通過；再跑 `OniDoorApproachPlayTests`、`MapDoorwayPlayTests`。** 存檔點。
+- [ ] **Step 3: 實作。** 鬼的大腦拿 `OniWayLayout`（巡邏、搜索、追逐都可把裂牆當路；`CanTraverseEdge` 對裂牆回 true）；`OniController` 下一步要穿過裂牆時，走到牆前（比照門的對齊點，站在 `KickReach` 內正對牆），每 `CrackRules.KickSeconds` 敲一下，牆破了變洞後照洞的方式穿過。姿勢沿用推門層，不新增動作。`DoorFates.CanOniWalk` 把裂牆算鬼可走，保底規則不會因裂牆再多弄壞門。
+- [ ] **Step 4: 跑測試確認通過；再跑 `ReconfigNavPlayTests`、`OniDoorApproachPlayTests`、`MapDoorwayPlayTests`、`DoorFatesPlayTests`；重跑 `DoorFatesSweep.SweepCracks` 記下新的平均。** 存檔點。
+
+### Task 5b: 鬼敲牆動作（使用者 2026-11-08「依照建議」）
+
+- 來源（使用者下載，Mixamo，無皮膚，30 fps）：`~/Downloads/Zombie Punching.fbx`（Breaker、Standard）、`~/Downloads/Zombie Kicking.fbx`（Stalker）。
+- 量測（套在倖存者模型、身高 1.8 m）：踢 3.4 s，第 27 幀腳尖在起始髖部前 1.46 m、高 0.9–1.5 m，之後後仰、彎腰；揮拳 3.9 s，右腳前跨約 1.1 m、髖部前移 0.41 m 再回，第 39–40 幀拳頭在髖部前 0.96 m、高 1.33 m。
+- 切成 1.2 s 循環（= `KickSeconds`）：踢第 7–43 幀（擊中約循環 0.6 s），揮拳第 13–49 幀（擊中約循環 0.9 s）。傷害在擊中那一刻打，不在循環開頭。
+- 站離牆的距離由量到的觸及 × 模型比例決定，取代 `CrackStandOff` 的固定 0.8 m。
+- 取代沿用推門層的暫代姿勢。截圖給使用者確認。
+
+### Task 5c: 鬼敲牆的反饋（使用者 2026-11-08「鬼對人的就依照你上面的建議處理」）
+
+- 鬼的一下擊中時，拳腳範圍內有倖存者：沿用鬼碰人的擦傷（`Graze`、踉蹌 0.4 s、噪音），鬼停止敲牆改追逐／抓人；不新增傷害等級（D-051）。
+- 給牆另一邊的訊號：每下從牆發出悶響（Breaker 更低沉）、牆兩側一定距離內鏡頭輕晃（比照十字轉門倒下的 8 m 震動但更輕）、裂縫兩面落灰、裂紋擴大；破開那下更響、更重；鬼穿洞看到人照現有規則嘶吼。
+- 鬼自己的反作用、打空踉蹌先不做，看截圖再說。
 
 ### Task 6: 踢牆動作
 
-**來源：** 使用者提供的 Mixamo "Mma Kick"（`~/Downloads/Mma Kick.fbx`），複製成 `Assets/Art/Characters/Survivor/Animations/KickWall.fbx`。
+**來源：** 下面的第二來源處理後輸出成 `Assets/Art/Characters/Survivor/Animations/KickWall.fbx`。先看過的 Mixamo "Mma Kick"（`~/Downloads/Mma Kick.fbx`）不採用，數字留作比較：
 量測（Blender，骨架）：46 影格 1.53 s；右腳踢，第 18 影格（0.60 s）最遠，腳尖在 -Y 方向 1.26 m；腳踝最高 0.74 m；腳踝最快約 8 m/s；頭最低降到 1.30 m；髖往前 0.25 m；支撐腳滑動約 0.2 m 側向、0.1 m 前後；起訖是格鬥站姿、雙手護臉。
-待解：為配合 `KickSeconds` 1.2 s，播放倍率約 1.28（命中約 0.47 s）；站在離牆面約 1.2 m 處腳底才剛好碰牆，比這更近要先退後，比照 `PlayerPeek` 走近的做法；手持物品時手臂怎麼處理，要截圖給使用者決定。
+第二來源：使用者提供的 "Rifle Turn And Kick"（`~/Downloads/Rifle Turn And Kick.fbx`，84 影格 2.8 s，先轉身 180 度再踢，雙手持槍）。使用者覺得它的腳腿合理。使用者確認（2026-11-08）：腿用它的第 34-56 影格（屈膝抬起、直踢、收回；第 46 影格最遠，腳尖在髖前 1.0 m，腳踝 0.84 m；頭 1.54-1.66 m；支撐腳滑約 6 cm）。手不用槍也不用 Mma Kick：在 Blender 另做雙手護胸的姿勢，截圖給使用者確認。在 Blender 補一段收腳，做成約 1.2 s 一輪的循環（補的部分不是 Mixamo 原有的）。手上有物品時的做法，一起截圖決定。Mma Kick 不用。
+待解：站在離牆面約 1.0 m 處腳底才剛好碰牆，比這更近要先退後，比照 `PlayerPeek` 走近的做法，並把 `KickReach` 改成量到的值。
 
 **Files:**
 - Modify: `Assets/Editor/SurvivorImport.cs`（`OneShotClips`、狀態 `KickWall`、trigger）、`PlayerBodyView.cs`、`BodyScreenshotTests.cs`
 
-- [ ] **Step 1:** 匯入 clip，先量測來源與遊戲內的關節旋轉，確認重定向沒有走樣（見 feedback：先比對來源）。
-- [ ] **Step 2:** `KickPhase` 對齊動作的觸牆影格，把 `KickSeconds` 內的命中時間改成從 clip 量到的值。
-- [ ] **Step 3:** 新增 `BodyScreenshotTests.KickShots`（`[Explicit]`，自己視角與隊友視角），把截圖給使用者看，等同意；只看外觀不跑全套。
+- [x] **Step 1:** 匯入 clip（`tools/blender/survivor_kick.py` → `KickWall.fbx`，腿與髖取自 Rifle 第 34-56 影格，手為護胸拳，補 14 格收腳，共 36 格 1.2 s），遊戲內關節對 Blender 最大差 4.4 mm、方向差 0.6 度（`KickWallClipPlayTests`）。匯入時此 clip 的髖部 rest 要取模型的（`SurvivorImport.UseModelRestPose(authoredOnTheRig)`），否則全身差 7 度。
+- [x] **Step 2:** 命中時間 `CrackRules.KickHitSeconds` = 13 格 = 0.433 s（腳底最前處，Blender 量）；`KickReach` = 0.985 m（遊戲內量，腳尖最前 0.986 m）；太近先退到站位（`WallKick.WalkToTheSpot`），稍遠（`KickStepIn` 0.12 m 內）走近，再遠不踢。
+- [x] **Step 3:** `BodyScreenshotTests.KickShots`（`[Explicit]`）已寫並跑過；**等使用者看外觀並決定拿著物品時的做法**（`PlayerBodyView.KickGuardOverItem`：true = 兩手護胸、物品收起，false = 物品留在右手、只有左手護胸）。
+
+使用者確認（2026-11-08）：踢牆動作 OK；手上有物品時雙手護胸、物品收起，手電筒的燈關掉（`TacticalFlashlight.IsStowedForKick`）。
 
 ### Task 7: 撬棍與破牆凝膠
 
-**阻塞：** 需要使用者提供兩個 Meshy 模型。
+**來源：** 撬棍 `~/Downloads/Meshy_AI_Worn_Crowbar_20261107_texture_fbx/`（1.9 x 0.58 x 0.19，長軸 x，一端直角彎鉤、一端扁鑿、中段纏帶是握把）。凝膠 `~/Downloads/3d準備/items/BreachGel_ring_fixed.blend`（原檔的拉環是飄在尾端外的獨立零件，已轉 90 度穿到尾端短柱上；已打包貼圖；等使用者確認）。
 
 **Files:**
 - Modify: `Assets/Scripts/Core/Items/TacticalItem.cs`（`PickupType.Crowbar = 12`、`BreachGel = 13`，名稱、描述、`CaptureEffect`）、`GrayboxBootstrap.cs`（隨機道具清單第 2680 行附近，只在會移動的樓層）、`PlayerRig.cs`、`ItemGrips.cs`、`tools/blender/grip_poses.py`

@@ -413,5 +413,25 @@ namespace HideNSeek.Tests
             Assert.IsTrue(blank.StuckOpen(A, 5));
             Assert.IsFalse(blank.StuckOpen(B, 2), "copying replaces what was there");
         }
+
+        [Test]
+        public void CanOniWalkCountsACrack()
+        {
+            RoomDoors doors = Triangle();
+            doors[A, 5] = EdgeDoorKind.Swing;
+            ArrangedLayout layout = LayoutOf(doors);
+            Assert.IsFalse(DoorFates.CanOniWalk(doors, layout.Edges(A)[0]), "a plain wall");
+            Assert.IsFalse(DoorFates.OnisCanReachEverywhere(layout, doors));
+
+            doors.SetCracked(C, 3, true);
+            Assert.IsTrue(DoorFates.CanOniWalk(doors, layout.Edges(A)[0]), "a crack on the other side counts from this one");
+            Assert.IsTrue(DoorFates.CanOniWalk(doors, layout.Edges(C)[3]));
+            Assert.IsTrue(DoorFates.OnisCanReachEverywhere(layout, doors));
+
+            // A crack facing no room is no way.
+            RoomDoors rim = new RoomDoors(new[] { A, B });
+            rim.SetCracked(B, 4, true);
+            Assert.IsFalse(DoorFates.CanOniWalk(rim, LayoutOf(rim).Edges(B)[4]));
+        }
     }
 }

@@ -35,6 +35,12 @@ namespace HideNSeek.Core
         /// <summary>Whether an oni can walk through <paramref name="edge"/> (an edge of the room it stands in): the way is open and the door the edge uses is a swing door, a hole, or a grate or bulkhead door that is stuck open.</summary>
         public static bool CanOniWalk(RoomDoors doors, ResolvedEdge edge)
         {
+            if (IsCrack(doors, edge))
+            {
+                // An unbroken cracked wall with a room across: the oni breaks it down (D-082, the user's rule 2026-11-08), so it is a way.
+                return true;
+            }
+
             if (edge.State != EdgeState.Open)
             {
                 return false;
@@ -54,6 +60,11 @@ namespace HideNSeek.Core
                     return false;
             }
         }
+
+        /// <summary>Whether <paramref name="edge"/> is a wall with a crack on either of its two sides and a room across: something an oni can break through.</summary>
+        public static bool IsCrack(RoomDoors doors, ResolvedEdge edge) =>
+            edge.State == EdgeState.Wall && edge.Across.HasValue
+            && (doors.Cracked(edge.Room, edge.LocalEdge) || doors.Cracked(edge.Across.Value, edge.AcrossLocalEdge));
 
         /// <summary>Whether the rooms are one piece for an oni: every room can be reached from every other through <see cref="CanOniWalk"/> edges.</summary>
         public static bool OnisCanReachEverywhere(ArrangedLayout layout, RoomDoors doors)

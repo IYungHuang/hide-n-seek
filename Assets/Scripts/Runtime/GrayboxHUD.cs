@@ -342,6 +342,10 @@ namespace HideNSeek
                     return "CRK";
                 case Core.PickupType.FuseCell:
                     return "FSE";
+                case Core.PickupType.Crowbar:
+                    return "BAR";
+                case Core.PickupType.BreachGel:
+                    return "GEL";
                 default:
                     return "BOX";
             }
@@ -373,6 +377,10 @@ namespace HideNSeek
                     return "[任務工具] 插入格柵捲門齒輪箱手動升起";
                 case Core.PickupType.FuseCell:
                     return "[任務耗材] 放入配電箱恢復電動門供電";
+                case Core.PickupType.Crowbar:
+                    return "[面裂牆按住 E] 撬 3 下破牆，比踢快也安靜";
+                case Core.PickupType.BreachGel:
+                    return "[F 面裂牆] 貼上 · 3 秒後爆開，聲音很大";
                 default:
                     return "";
             }
@@ -1149,7 +1157,28 @@ namespace HideNSeek
             }
 
             DrawGripHint(rig, half);
+            DrawKickHint(rig, half);
             DrawReconfigWarning(rig, half);
+        }
+
+        /// <summary>One small line low in the view (one player): the kick key when a cracked wall is in front, within reach (and no door has the key).</summary>
+        private void DrawKickHint(PlayerRig rig, Rect half)
+        {
+            GrayboxGame game = GrayboxGame.Instance;
+            if (game == null || game.Players.Count != 1 || !rig.IsInPlay || (rig.Grab != null && rig.Grab.IsBusy) || rig.Peek == null || rig.Peek.IsPeeking)
+            {
+                return;
+            }
+
+            string key = rig.Controller.InputSource is KeyboardMouseInput ? "[E]" : "[X]";
+            if (rig.Kick.Target != null && rig.Peek.FindDoor() == null)
+            {
+                DrawPrompt(half, key + (rig.Kick.HasCrowbar ? " 撬牆" : " 踢牆"), "", PromptKind.Info);
+            }
+            else if (rig.Inventory != null && rig.Inventory.Slot == Core.PickupType.BreachGel && rig.Kick.TryStickGel(out _, out _, out _, out _))
+            {
+                DrawPrompt(half, (rig.Controller.InputSource is KeyboardMouseInput ? "[F]" : "[RB]") + " 貼上凝膠", "", PromptKind.Info);
+            }
         }
 
         /// <summary>The fixed text of the floor's reconfiguration warning (the glyph scan sees it).</summary>

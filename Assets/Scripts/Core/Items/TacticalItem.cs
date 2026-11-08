@@ -13,7 +13,9 @@ namespace HideNSeek.Core
         BlueKeycard = 8,
         RedKeycard = 9,
         ManualCrank = 10,
-        FuseCell = 11
+        FuseCell = 11,
+        Crowbar = 12,
+        BreachGel = 13
     }
 
     /// <summary>What an item does when its holder is grabbed. Data only: the struggle never switches on item type.</summary>
@@ -30,6 +32,12 @@ namespace HideNSeek.Core
             return type == PickupType.TacticalFlashlight || type == PickupType.SmokeGrenade
                 ? CaptureItemEffect.BreakGrip
                 : CaptureItemEffect.None;
+        }
+
+        /// <summary>Items that work on a cracked wall (D-082) and only appear on floors that move.</summary>
+        public static bool IsCrackTool(PickupType type)
+        {
+            return type == PickupType.Crowbar || type == PickupType.BreachGel;
         }
 
         public static bool IsKeyItem(PickupType type)
@@ -66,6 +74,10 @@ namespace HideNSeek.Core
                     return "手動齒輪曲柄";
                 case PickupType.FuseCell:
                     return "高壓保險絲";
+                case PickupType.Crowbar:
+                    return "撬棍";
+                case PickupType.BreachGel:
+                    return "破牆凝膠";
                 default:
                     return "無道具";
             }
@@ -97,6 +109,10 @@ namespace HideNSeek.Core
                     return "可插入重型金屬格柵門齒輪箱，手動升起格柵通道";
                 case PickupType.FuseCell:
                     return "可更換燒毀的配電箱，恢復斷電區域電動氣密門供電";
+                case PickupType.Crowbar:
+                    return "按住 E 對準裂牆撬動，三下撬開，比踢牆快也安靜；不會用掉";
+                case PickupType.BreachGel:
+                    return "按 F 貼在裂牆上，3 秒後爆開，聲音很大，附近的人會受傷；貼上後可以先走開";
                 default:
                     return "";
             }

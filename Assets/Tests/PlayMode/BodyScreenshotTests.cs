@@ -1,5 +1,6 @@
 using System.Collections;
 using System.IO;
+using System.Linq;
 using HideNSeek.Core;
 using NUnit.Framework;
 using UnityEditor.SceneManagement;
@@ -96,7 +97,7 @@ namespace HideNSeek.Tests
         /// <summary>Pulling up onto the 1.2 m crate: the player's own view and from the side at moments of the climb.</summary>
         /// <summary>Every grip in the game: the player's own view and two close views of the hand (the grips of B-034).</summary>
         [UnityTest, Explicit]
-        public IEnumerator GripShots([Values(PickupType.TacticalFlashlight, PickupType.SmokeGrenade, PickupType.DecoyBeacon, PickupType.MedicalInjector, PickupType.AdrenalineShot, PickupType.FuseCell, PickupType.DoorJammer, PickupType.ManualCrank, PickupType.LockpickKit, PickupType.BlueKeycard)] PickupType item)
+        public IEnumerator GripShots([Values(PickupType.TacticalFlashlight, PickupType.SmokeGrenade, PickupType.DecoyBeacon, PickupType.MedicalInjector, PickupType.AdrenalineShot, PickupType.FuseCell, PickupType.DoorJammer, PickupType.ManualCrank, PickupType.LockpickKit, PickupType.BlueKeycard, PickupType.Crowbar, PickupType.BreachGel)] PickupType item)
         {
             yield return Load(1);
             rig.Pressure.SetSafeSeconds(100000f);
@@ -694,6 +695,356 @@ namespace HideNSeek.Tests
             Object.Destroy(probe.gameObject);
         }
 
+
+        /// <summary>Floor 3 with one wall cracked (the first the layout gives, as the kick tests do) and the player in front of it at <paramref name="along"/> metres from its face along the facing.</summary>
+        private IEnumerator LoadCrackedWall(ulong seed, float along, System.Action<CrackedWall> then)
+        {
+            GrayboxBootstrap.StartFloor = 3;
+            GrayboxBootstrap.SeedOverride = seed;
+            yield return Load(1);
+            GrayboxGame game = GrayboxGame.Instance;
+            RoomMap map = game.Map;
+            foreach (OniController each in Object.FindObjectsOfType<OniController>())
+            {
+                each.gameObject.SetActive(false);
+            }
+
+            rig.Pressure.SetSafeSeconds(100000f);
+            ArrangedLayout layout = (ArrangedLayout)map.Layout;
+            CrackedWall crack = null;
+            foreach (Room room in Object.FindObjectsOfType<Room>().OrderBy(r => r.Coord.x).ThenBy(r => r.Coord.y))
+            {
+                RoomId id = RoomMap.ToId(room);
+                for (int e = 0; e < 6 && crack == null; e++)
+                {
+                    ResolvedEdge edge = layout.Edges(id)[e];
+                    if (edge.State == EdgeState.Wall && edge.Across.HasValue && room.Edges[e] != null && room.Edges[e].Panels != null)
+                    {
+                        map.RoomDoors.SetCracked(id, e, true);
+                        game.Reconfig.SyncCracks();
+                        crack = map.Cracks.Single(c => c.Room == room && c.LocalEdge == e);
+                        crack.Dock();
+                    }
+                }
+
+                if (crack != null)
+                {
+                    break;
+                }
+            }
+
+            Assert.IsNotNull(crack, "a wall to crack");
+            Vector3 at = crack.Midpoint - crack.Normal * 3f;
+            rig.Controller.MoveTo(new Vector3(at.x, 0.95f, at.z));
+            rig.transform.rotation = Quaternion.LookRotation(crack.Normal);
+            Physics.SyncTransforms();
+            yield return Seconds(0.3f);
+            // Walk the body to the wanted distance along the facing.
+            crack.TryAlong(rig.Controller.PhysicalPosition, rig.transform.forward, out float now);
+            Vector3 stand = rig.Controller.PhysicalPosition + rig.transform.forward * (now - along);
+            rig.Controller.MoveTo(new Vector3(stand.x, 0.95f, stand.z));
+            Physics.SyncTransforms();
+            yield return Seconds(0.3f);
+            crack.TryAlong(rig.Controller.PhysicalPosition, rig.transform.forward, out now);
+            Debug.Log("KICKSHOT standing " + now.ToString("F3") + " m from the wall face along the facing");
+            then(crack);
+        }
+
+        /// <summary>The most forward point of the boots (the baked skin below 1.4 m) along the facing from the capsule's axis, in metres.</summary>
+        private float BootFront(out float height)
+        {
+            height = 0f;
+            float best = float.MinValue;
+            Vector3 axis = rig.Controller.PhysicalPosition;
+            Vector3 forward = Vector3.ProjectOnPlane(rig.transform.forward, Vector3.up).normalized;
+            var mesh = new Mesh();
+            foreach (SkinnedMeshRenderer skin in rig.GetComponentsInChildren<SkinnedMeshRenderer>(true))
+            {
+                if (skin.gameObject.name != "Body")
+                {
+                    continue;
+                }
+
+                skin.BakeMesh(mesh);
+                foreach (Vector3 v in mesh.vertices)
+                {
+                    Vector3 world = skin.transform.TransformPoint(v);
+                    if (world.y < rig.transform.position.y + 1.4f)
+                    {
+                        float ahead = Vector3.Dot(world - axis, forward);
+                        if (ahead > best)
+                        {
+                            best = ahead;
+                            height = world.y - (axis.y - rig.Controller.Body.Height * 0.5f);
+                        }
+                    }
+                }
+            }
+
+            Object.Destroy(mesh);
+            return best;
+        }
+
+        /// <summary>
+        /// The kick, from the player's own eyes and from beside and in front of the body: wind-up, contact and return, empty-handed and holding the
+        /// flashlight with the guard over the item or with the item kept (<see cref="PlayerBodyView.KickGuardOverItem"/>). Also logs, every frame of a
+        /// cycle, how far ahead of the capsule's axis the boot reaches (KICKREACH), which is what <see cref="CrackRules.KickReach"/> is.
+        /// </summary>
+        [UnityTest, Explicit]
+        public IEnumerator KickShots([Values(0, 1, 2)] int variant)
+        {
+            string[] names = { "empty", "torch_guard", "torch_kept" };
+            CrackedWall crack = null;
+            yield return LoadCrackedWall(51UL, CrackRules.KickReach - CrackRules.KickBand * 0.5f, c => crack = c);
+            PlayerBodyView.KickGuardOverItem = variant != 2;
+            if (variant > 0)
+            {
+                rig.Inventory.Slots[0] = PickupType.TacticalFlashlight;
+            }
+
+            yield return Seconds(0.3f);
+            ScriptedPlayerInput kicker = input;
+            kicker.Current = new PlayerInputFrame { Peek = true };
+            string tag = "kick_" + names[variant];
+            float[] at = { 0.12f, 0.28f, CrackRules.KickHitSeconds, 0.62f, 0.9f };
+            string[] label = { "a_windup", "b_rise", "c_contact", "d_retract", "e_return" };
+            int next = 0;
+            float reach = 0f;
+            float reachAt = 0f;
+            float reachHeight = 0f;
+            int lastCycle = -1;
+            WallKick kick = rig.Kick;
+            Vector3 axisAt = rig.Controller.PhysicalPosition;
+            LateProbe probe = new GameObject("LateProbe").AddComponent<LateProbe>();
+            probe.Act = () =>
+            {
+                if (!kick.IsKicking)
+                {
+                    return;
+                }
+
+                float t = kick.KickPhase * CrackRules.KickSeconds;
+                if (kick.Cycle != lastCycle)
+                {
+                    lastCycle = kick.Cycle;
+                    if (kick.Cycle == 2)
+                    {
+                        next = 0;
+                        reach = 0f;
+                    }
+                }
+
+                if (kick.Cycle == 2)
+                {
+                    float front = BootFront(out float height);
+                    if (front > reach)
+                    {
+                        reach = front;
+                        reachAt = t;
+                        reachHeight = height;
+                    }
+
+                    if (next < at.Length && t >= at[next])
+                    {
+                        Vector3 p = rig.Controller.PhysicalPosition;
+                        Vector3 right = rig.transform.right;
+                        Vector3 forward = rig.transform.forward;
+                        Animator bodyAnimator = rig.GetComponentInChildren<PlayerBodyView>().GetComponent<Animator>();
+                        AnimatorStateInfo info = bodyAnimator.GetCurrentAnimatorStateInfo(0);
+                        Transform hipsBone = bodyAnimator.GetBoneTransform(HumanBodyBones.Hips);
+                        Debug.Log($"KICKSHOT {tag} {label[next]} t {t:F3} cycle {kick.Cycle} front {front:F3} lens {rig.Camera.transform.position - p} feetY {rig.transform.position.y:F2} capsuleY {p.y:F2} hipsY {hipsBone.position.y:F2} bodyY {bodyAnimator.transform.position.y:F2} state KickWall {info.IsName("KickWall")} norm {info.normalizedTime:F2} speed {rig.Controller.PlanarVelocity.magnitude:F2} grounded {rig.Controller.IsGrounded} posture {rig.Controller.Posture} plunging {rig.Controller.IsPlunging}");
+                        Shot(rig, tag + "_" + label[next] + "_own");
+                        ShotFrom(p - right * 3.4f + Vector3.up * 1.0f + forward * 0.3f, p + Vector3.up * 0.9f + forward * 0.3f, tag + "_" + label[next] + "_side");
+                        ShotFrom(p - right * 2.1f + forward * 0.45f + Vector3.up * 1.15f, p + Vector3.up * 0.9f, tag + "_" + label[next] + "_front");
+                        next++;
+                    }
+                }
+            };
+            float start = Time.time;
+            while (kick.Cycle < 3 && Time.time - start < 6f && crack != null && crack.IsHittable)
+            {
+                yield return null;
+            }
+
+            Debug.Log($"KICKREACH {tag}: boot front reaches {reach:F3} m ahead of the capsule axis at {reachAt:F3} s into the cycle, {reachHeight:F2} m above the feet (landed {kick.Landed})");
+            kicker.Current = new PlayerInputFrame();
+            Object.Destroy(probe.gameObject);
+            PlayerBodyView.KickGuardOverItem = true;
+            GrayboxBootstrap.StartFloor = 1;
+            GrayboxBootstrap.SeedOverride = null;
+        }
+
+        /// <summary>
+        /// The crowbar prying a cracked wall (D-082): the authored takes <c>pry_insert</c> and <c>pry_heave</c>, both hands on the bar, its chisel in the seam. The player's own
+        /// view, from beside, in front and close on the chisel, at the start of a pry, at the blow and on the way back (the end of the cycle).
+        /// </summary>
+        private const float PryShotPitch = 25f;
+
+        [UnityTest, Explicit]
+        public IEnumerator PryShots()
+        {
+            CrackedWall crack = null;
+            yield return LoadCrackedWall(51UL, CrackRules.PryReach(0.5f) - CrackRules.KickBand * 0.5f, c => crack = c);
+            rig.Inventory.Slots[0] = PickupType.Crowbar;
+            yield return Seconds(0.3f);
+            // Eyes on the chisel, as a player prying looks (the hands and bar are the body's, not the view's).
+            rig.Camera.transform.localEulerAngles = new Vector3(PryShotPitch, 0f, 0f);
+            input.Current = new PlayerInputFrame { Peek = true };
+            string[] label = { "a_start", "b_heave", "c_back" };
+            float[] at = { 0.03f, CrackRules.PryHitSeconds, 0.76f };
+            int next = 0;
+            WallKick kick = rig.Kick;
+            LateProbe probe = new GameObject("LateProbe").AddComponent<LateProbe>();
+            probe.Act = () =>
+            {
+                if (!kick.IsPrying || kick.Cycle != 2 || next >= at.Length)
+                {
+                    return;
+                }
+
+                float t = kick.PryPhase * CrackRules.PrySeconds;
+                if (t >= at[next])
+                {
+                    Vector3 p = rig.Controller.PhysicalPosition;
+                    Vector3 right = rig.transform.right;
+                    Vector3 forward = rig.transform.forward;
+                    string tag = "pry_" + label[next];
+                    Shot(rig, tag + "_own");
+                    ShotFrom(p - right * 3.0f + Vector3.up * 1.0f + forward * 0.3f, p + Vector3.up * 0.9f + forward * 0.3f, tag + "_side");
+                    ShotFrom(p - right * 2.1f + forward * 0.8f + Vector3.up * 1.15f, p + Vector3.up * 0.9f, tag + "_front");
+                    if (kick.TryPryTip(out Vector3 tip))
+                    {
+                        // Close on the chisel from the player's side, a little off the facing, and from above and behind the shoulder.
+                        ShotFrom(tip - forward * 0.55f + right * 0.45f + Vector3.up * 0.1f, tip, tag + "_tip");
+                        ShotFrom(p - forward * 0.9f + Vector3.up * 2.4f, tip, tag + "_above");
+                    }
+
+                    next++;
+                }
+            };
+            float start = Time.time;
+            while (next < at.Length && Time.time - start < 6f)
+            {
+                yield return null;
+            }
+
+            input.Current = new PlayerInputFrame();
+            Object.Destroy(probe.gameObject);
+            GrayboxBootstrap.StartFloor = 1;
+            GrayboxBootstrap.SeedOverride = null;
+        }
+
+        /// <summary>
+        /// Placing a breach gel (the user's pick, 2026-11-08, "蹲下來貼"): the player's own view at the press (the tube on the stick point), at the pinch (the left thumb and
+        /// index on the ring) and at the end of the pull (the ring drawn back), and the body from outside at each. Run with HIDENSEEK_SHOTS=Logs/gel_ingame4 and graphics.
+        /// </summary>
+        [UnityTest, Explicit]
+        public IEnumerator GelPlaceShots()
+        {
+            CrackedWall crack = null;
+            yield return LoadCrackedWall(51UL, 0.55f, c => crack = c);
+            // The view dips toward the work (PlayerBodyView.GelLookDownDegrees) through the camera bob, which the tests switch off: on for the shots.
+            PlayerCameraBob.Enabled = true;
+            rig.Inventory.Slots[0] = PickupType.BreachGel;
+            yield return Seconds(0.3f);
+            input.Current = new PlayerInputFrame { UseItem = true };
+            yield return null;
+            yield return null;
+            input.Current = new PlayerInputFrame();
+            string[] label = { "a_press", "b_pinch", "c_pull", "d_hold", "e_rise" };
+            float[] at = { CrackRules.GelPressSeconds + 0.08f, CrackRules.GelPinchSeconds + 0.03f, CrackRules.GelArmSeconds - 0.02f, CrackRules.GelRiseAtSeconds - 0.03f, CrackRules.GelRiseAtSeconds + 0.4f };
+            int next = 0;
+            GelPlacer gel = rig.Gel;
+            PlayerBodyView view = rig.BodyView;
+            LateProbe probe = new GameObject("LateProbe").AddComponent<LateProbe>();
+            probe.Act = () =>
+            {
+                if (!gel.IsSquatting || next >= at.Length || gel.Seconds < at[next])
+                {
+                    return;
+                }
+
+                Vector3 p = rig.Controller.PhysicalPosition;
+                Vector3 right = rig.transform.right;
+                Vector3 forward = rig.transform.forward;
+                string tag = "gel_" + label[next];
+                Shot(rig, tag + "_own");
+                ShowWholeBody(rig, () =>
+                {
+                    ShotFrom(p - right * 2.4f + Vector3.up * 0.9f + forward * 0.3f, p + Vector3.up * 0.8f + forward * 0.3f, tag + "_side");
+                    ShotFrom(p - right * 1.2f + forward * 1.0f + Vector3.up * 1.0f, p + Vector3.up * 0.7f + forward * 0.2f, tag + "_front");
+                    ShotFrom(p - right * 1.6f - forward * 1.6f + Vector3.up * 1.5f, p + Vector3.up * 0.8f + forward * 0.2f, tag + "_back");
+                    ShotFrom(p + Vector3.up * 3.6f - forward * 0.05f, p + Vector3.up * 0.5f, tag + "_top");
+                });
+                Debug.Log($"GELSHOT {tag} t {gel.Seconds:F2} pose {view?.Pose} pinch {view?.GelPinchBlend:F2} pull {view?.GelPullBlend:F2} ring {view?.GelRingShown}");
+                Animator anim = view != null ? view.GetComponent<Animator>() : null;
+                if (anim != null)
+                {
+                    Transform hips = anim.GetBoneTransform(HumanBodyBones.Hips);
+                    string Local(HumanBodyBones b)
+                    {
+                        Transform t = anim.GetBoneTransform(b);
+                        Vector3 d = t.position - hips.position;
+                        return $"{b} r {Vector3.Dot(d, right):F3} u {d.y:F3} f {Vector3.Dot(d, forward):F3}";
+                    }
+
+                    Transform lknee = anim.GetBoneTransform(HumanBodyBones.LeftLowerLeg);
+                    Transform lmid = anim.GetBoneTransform(HumanBodyBones.LeftMiddleProximal);
+                    Debug.Log($"GELBONE {tag} hipsY {hips.position.y - (p.y - rig.Controller.Body.Height / 2f):F3} | {Local(HumanBodyBones.Head)} | {Local(HumanBodyBones.LeftLowerLeg)} | {Local(HumanBodyBones.RightLowerLeg)} | {Local(HumanBodyBones.LeftHand)} | {Local(HumanBodyBones.RightHand)} | {Local(HumanBodyBones.LeftUpperArm)} | {Local(HumanBodyBones.RightUpperArm)} | lmid-knee {(lmid.position - lknee.position).magnitude:F3}");
+                }
+                next++;
+            };
+            float start = Time.time;
+            while (next < at.Length && Time.time - start < 8f)
+            {
+                yield return null;
+            }
+
+            Object.Destroy(probe.gameObject);
+            GrayboxBootstrap.StartFloor = 1;
+            GrayboxBootstrap.SeedOverride = null;
+        }
+
+        /// <summary>The breach gel stuck on a crack: close up of the model on the wall, and the player's own view of it.</summary>
+        [UnityTest, Explicit]
+        public IEnumerator GelOnTheWallShots()
+        {
+            CrackedWall crack = null;
+            yield return LoadCrackedWall(51UL, 0.55f, c => crack = c);
+            rig.Inventory.Slots[0] = PickupType.BreachGel;
+            yield return Seconds(0.3f);
+            input.Current = new PlayerInputFrame { UseItem = true };
+            yield return null;
+            yield return null;
+            input.Current = new PlayerInputFrame();
+            float waitFrom = Time.time;
+            while (BreachGel.All.Count == 0 && Time.time - waitFrom < 6f)
+            {
+                yield return null;
+            }
+
+            bool done = false;
+            BreachGel gel = BreachGel.All.Single();
+            LateProbe probe = new GameObject("LateProbe").AddComponent<LateProbe>();
+            probe.Act = () =>
+            {
+                if (done || gel.Remaining > CrackRules.GelFuseSeconds - 0.5f)
+                {
+                    return;
+                }
+
+                done = true;
+                Vector3 at = gel.StuckAt;
+                Shot(rig, "gel_wall_own");
+                ShotFrom(at + gel.Normal * 0.5f + Vector3.up * 0.1f, at, "gel_wall_close");
+                ShotFrom(at + gel.Normal * 1.6f + rig.transform.right * 0.8f + Vector3.up * 0.5f, at, "gel_wall_wide");
+            };
+            yield return Seconds(1f);
+            Object.Destroy(probe.gameObject);
+            GrayboxBootstrap.StartFloor = 1;
+            GrayboxBootstrap.SeedOverride = null;
+        }
+
         /// <summary>Runs at the very end of LateUpdate: where the frame's camera and bones really are (a coroutine sees the controller's camera, before the eyes follow the head).</summary>
         [DefaultExecutionOrder(11000)]
         private sealed class LateProbe : MonoBehaviour
@@ -705,6 +1056,41 @@ namespace HideNSeek.Tests
 
         private void Pitch(float down) => rig.Camera.transform.localEulerAngles = new Vector3(down, 0f, 0f);
 
+
+        /// <summary>
+        /// Shoots the lone player's body as someone outside would see it: the head (drawn only for a teammate) shown and the hole cut around the lens
+        /// closed for the length of the shots; the body view puts both back on its next frame.
+        /// </summary>
+        private static void ShowWholeBody(PlayerRig rig, System.Action shoot)
+        {
+            PlayerBodyView view = rig.BodyView;
+            SkinnedMeshRenderer head = view != null ? view.HeadRenderer : null;
+            bool headWas = head != null && head.enabled;
+            if (head != null)
+            {
+                head.enabled = true;
+            }
+
+            MaterialPropertyBlock noHole = new MaterialPropertyBlock();
+            if (view != null)
+            {
+                foreach (SkinnedMeshRenderer skinned in view.GetComponentsInChildren<SkinnedMeshRenderer>())
+                {
+                    if (skinned.name == "Body" || skinned.name == "Body_Arms")
+                    {
+                        skinned.GetPropertyBlock(noHole);
+                        noHole.SetFloat("_EyeClip", 0f);
+                        skinned.SetPropertyBlock(noHole);
+                    }
+                }
+            }
+
+            shoot();
+            if (head != null)
+            {
+                head.enabled = headWas;
+            }
+        }
 
         private void ShotFrom(Vector3 position, Vector3 lookAt, string file, int mask = ~0)
         {

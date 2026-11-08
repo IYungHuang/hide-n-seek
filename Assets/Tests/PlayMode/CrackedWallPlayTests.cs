@@ -1,0 +1,569 @@
+using System.Collections;
+using System.Collections.Generic;
+using System.Linq;
+using HideNSeek.Core;
+using NUnit.Framework;
+using UnityEngine;
+using UnityEngine.TestTools;
+
+namespace HideNSeek.Tests
+{
+    /// <summary>A move cracks walls instead of building doors, and enough blows break one into a hole (D-082).</summary>
+    public class CrackedWallPlayTests : GrabArenaTests
+    {
+        private RoomMap map;
+        private PlayerRig player;
+        private ScriptedPlayerInput scripted;
+
+        [TearDown]
+        public void CrackTearDown()
+        {
+            GrayboxBootstrap.StartFloor = 1;
+            GrayboxBootstrap.SeedOverride = null;
+            GrayboxBootstrap.PropsEnabled = false;
+            Time.timeScale = 1f;
+        }
+
+        private IEnumerator LoadFloor(int floor, ulong seed)
+        {
+            GrayboxBootstrap.StartFloor = floor;
+            GrayboxBootstrap.SeedOverride = seed;
+            yield return Load(1);
+            game = GrayboxGame.Instance;
+            map = game.Map;
+            foreach (OniController each in Object.FindObjectsOfType<OniController>())
+            {
+                each.gameObject.SetActive(false);
+            }
+
+            player = game.Players[0];
+            scripted = new ScriptedPlayerInput();
+            player.Controller.InputSource = scripted;
+            player.Pressure.SetSafeSeconds(100000f);
+        }
+
+        private ArrangedLayout Layout => (ArrangedLayout)map.Layout;
+
+        /// <summary>By hand (graphics, HIDENSEEK_SHOTS): the wall through the player's own eyes as it takes kicks, and the hole after. Looking at them is the check.</summary>
+        [UnityTest, Explicit("writes screenshots; run by name with graphics")]
+        public IEnumerator CrackShots()
+        {
+            string folder = System.Environment.GetEnvironmentVariable("HIDENSEEK_SHOTS");
+            Assert.IsFalse(string.IsNullOrEmpty(folder), "set HIDENSEEK_SHOTS");
+            yield return LoadFloor(3, 11UL);
+            (Room room, int edge) = FindWall(true);
+            CrackedWall crack = Crack(room, edge);
+            Vector3 mid = crack.Midpoint;
+            Vector3 inward = -crack.Normal;
+            inward.y = 0f;
+            player.Controller.MoveTo(new Vector3(mid.x, room.Center.y, mid.z) + inward.normalized * 2.4f + Vector3.up * 0.05f);
+            player.transform.rotation = Quaternion.LookRotation(-inward);
+            Physics.SyncTransforms();
+            yield return Seconds(0.3f);
+            Debug.Log($"CRACKSHOT zone 1 m in front {room.IsDeadZone(mid + inward.normalized * 1f)} behind {room.IsDeadZone(mid - inward.normalized * 1f)} shown {crack.IsShown}");
+            Shot(folder, "crack_0");
+            Vector3 along = Vector3.Cross(Vector3.up, inward.normalized);
+            Vector3 kickHeight = new Vector3(mid.x, room.Center.y + 1.0f, mid.z) + inward.normalized * 0.1f;
+            for (int i = 1; i <= 4; i++)
+            {
+                // Two places, as two kickers or a kicker who moved: two craters.
+                crack.TakeBlow(CrackRules.KickMomentum, CrackRules.KickLoudness, kickHeight + along * (i <= 2 ? -0.35f : 0.4f) + Vector3.up * (i <= 2 ? 0f : 0.3f), player.Controller);
+                // A kick's interval: whatever a blow knocked off has fallen by the next.
+                yield return Seconds(CrackRules.KickSeconds);
+                if (i % 2 == 0)
+                {
+                    Shot(folder, "crack_" + i);
+                }
+            }
+
+            crack.TakeBlow(CrackRules.KickMomentum, CrackRules.KickLoudness, mid, player.Controller);
+            yield return Seconds(0.25f);
+            Shot(folder, "crack_broken");
+            yield return Seconds(1.5f);
+            // The sign that hung on it is on the floor now.
+            player.Camera.transform.localEulerAngles = new Vector3(35f, 0f, 0f);
+            yield return null;
+            Shot(folder, "crack_sign_down");
+        }
+
+        /// <summary>
+        /// Whether the cracks fight the wall or the sign for depth (they sit 2-3 mm off the plug, the sign 5 mm, with no depth offset): the cracked,
+        /// kicked wall seen from near to far and from square to grazing, each pose twice with the eye moved 2 mm, as the player's own camera
+        /// settings render it. Looking at the pairs is the check; <c>CRACKFIGHT</c> logs the mean pixel change of each pair.
+        /// </summary>
+        [UnityTest, Explicit("writes screenshots; run by name with a graphics device and HIDENSEEK_SHOTS set")]
+        public IEnumerator CrackDepthShots()
+        {
+            string folder = System.Environment.GetEnvironmentVariable("HIDENSEEK_SHOTS");
+            Assert.IsFalse(string.IsNullOrEmpty(folder), "set HIDENSEEK_SHOTS");
+            yield return LoadFloor(3, 11UL);
+            (Room room, int edge) = FindWall(true);
+            CrackedWall crack = Crack(room, edge);
+            Vector3 mid = crack.Midpoint;
+            Vector3 inward = -crack.Normal;
+            inward.y = 0f;
+            inward.Normalize();
+            Vector3 along = Vector3.Cross(Vector3.up, inward);
+            Vector3 kickHeight = new Vector3(mid.x, room.Center.y + 1.0f, mid.z) + inward * 0.1f;
+            for (int i = 0; i < 4; i++)
+            {
+                crack.TakeBlow(CrackRules.KickMomentum, CrackRules.KickLoudness, kickHeight + along * (i < 2 ? -0.35f : 0.4f), player.Controller);
+            }
+
+            yield return Seconds(1f);
+            Camera main = player.Camera;
+            Camera eye = new GameObject("DepthEye").AddComponent<Camera>();
+            eye.CopyFrom(main);
+            eye.enabled = false;
+            Vector3 look = new Vector3(mid.x, room.Center.y + 1.4f, mid.z);
+            // (metres out from the wall, metres along it): square near, square far, then more and more grazing.
+            Vector2[] poses = { new Vector2(2f, 0f), new Vector2(7f, 0f), new Vector2(4f, 3f), new Vector2(1.5f, 4f), new Vector2(0.6f, 4.5f) };
+            for (int p = 0; p < poses.Length; p++)
+            {
+                Vector3 at = look + inward * poses[p].x + along * poses[p].y + Vector3.up * 0.2f;
+                byte[] first = null;
+                for (int k = 0; k < 2; k++)
+                {
+                    eye.transform.position = at + along * (0.002f * k);
+                    eye.transform.LookAt(look);
+                    RenderTexture target = new RenderTexture(960, 540, 24);
+                    eye.targetTexture = target;
+                    eye.Render();
+                    RenderTexture.active = target;
+                    Texture2D image = new Texture2D(960, 540, TextureFormat.RGB24, false);
+                    image.ReadPixels(new Rect(0, 0, 960, 540), 0, 0);
+                    image.Apply();
+                    RenderTexture.active = null;
+                    eye.targetTexture = null;
+                    byte[] pixels = image.GetRawTextureData();
+                    if (k == 0)
+                    {
+                        first = pixels;
+                        System.IO.File.WriteAllBytes(System.IO.Path.Combine(folder, $"depth_{p}.png"), image.EncodeToPNG());
+                    }
+                    else
+                    {
+                        System.IO.File.WriteAllBytes(System.IO.Path.Combine(folder, $"depth_{p}_moved.png"), image.EncodeToPNG());
+                        long sum = 0;
+                        int big = 0;
+                        for (int b = 0; b < pixels.Length; b++)
+                        {
+                            int d = System.Math.Abs(pixels[b] - first[b]);
+                            sum += d;
+                            big += d > 60 ? 1 : 0;
+                        }
+
+                        Debug.Log($"CRACKFIGHT pose {p} out {poses[p].x} along {poses[p].y} distance {Vector3.Distance(at, look):F1} mean change {sum / (float)pixels.Length:F2} channels changed by more than 60: {big}");
+                    }
+
+                    Object.Destroy(target);
+                    Object.Destroy(image);
+                }
+            }
+
+            Object.Destroy(eye.gameObject);
+        }
+
+        [UnityTest]
+        public IEnumerator ABlowOnTheSignKnocksItOffABlowBesideItDoesNot()
+        {
+            yield return LoadFloor(3, 11UL);
+            (Room room, int edge) = FindWall(true);
+            CrackedWall crack = Crack(room, edge);
+            Renderer sign = room.Edges[edge].Panels.GetComponentsInChildren<Renderer>().First(r => r.name.StartsWith("Decal_Sector"));
+            Vector3 inward = -crack.Normal;
+            inward.y = 0f;
+            inward.Normalize();
+            Vector3 along = Vector3.Cross(Vector3.up, inward);
+            // Beside the plate: well to its side, at kick height.
+            Vector3 beside = sign.transform.position + along * (sign.transform.lossyScale.x * 0.5f + 0.4f) * (Vector3.Dot(sign.transform.position - crack.Midpoint, along) > 0f ? -1f : 1f);
+            beside.y = room.Center.y + 1.0f;
+            crack.TakeBlow(CrackRules.KickMomentum, CrackRules.KickLoudness, beside + inward * 0.1f, player.Controller);
+            yield return null;
+            Assert.IsTrue(sign.enabled, "a blow beside the sign leaves it hanging");
+            Assert.AreEqual(0, Object.FindObjectsOfType<Rigidbody>().Count(b => b.name == "FallenSign"));
+            crack.TakeBlow(CrackRules.KickMomentum, CrackRules.KickLoudness, sign.transform.position + inward * 0.1f, player.Controller);
+            yield return Seconds(1.5f);
+            Assert.IsFalse(sign.enabled, "a blow on the sign tears it off");
+            Rigidbody fallen = Object.FindObjectsOfType<Rigidbody>().FirstOrDefault(b => b.name == "FallenSign");
+            Assert.IsNotNull(fallen, "it is a loose plate now");
+            // Fallen at the foot of a standing wall, a 1.1 m plate comes to rest leaning on it or lying flat.
+            Debug.Log($"SIGNDOWN centre {fallen.position.y - room.Center.y:F2} m over the floor, tipped {Vector3.Angle(fallen.transform.forward, Vector3.up):F0} deg from flat, speed {fallen.linearVelocity.magnitude:F2}");
+            Assert.Less(fallen.position.y, room.Center.y + sign.transform.lossyScale.y * 0.5f + 0.2f, "down from where it hung");
+            Assert.Less(fallen.linearVelocity.magnitude, 0.05f, "and at rest");
+            Assert.IsFalse(crack.IsBroken, "the wall itself still stands");
+        }
+
+        [UnityTest]
+        public IEnumerator AHangingSignStaysASquarePlate()
+        {
+            yield return LoadFloor(3, 11UL);
+            (Room room, int edge) = FindWall(true);
+            CrackedWall crack = Crack(room, edge);
+            for (int i = 0; i < 4; i++)
+            {
+                crack.TakeBlow(CrackRules.KickMomentum, CrackRules.KickLoudness, crack.Midpoint, player.Controller);
+            }
+
+            yield return Seconds(0.2f);
+            int checkedSigns = 0;
+            foreach (Renderer sign in room.Edges[edge].Panels.GetComponentsInChildren<Renderer>())
+            {
+                if (!sign.name.StartsWith("Decal_Sector"))
+                {
+                    continue;
+                }
+
+                checkedSigns++;
+                Vector3 across = sign.transform.TransformVector(Vector3.right);
+                Vector3 up = sign.transform.TransformVector(Vector3.up);
+                float corner = Vector3.Angle(across, up);
+                Vector3 normal = sign.transform.forward;
+                Debug.Log($"SIGNSHAPE corner {corner:F2} deg, width {across.magnitude:F3} height {up.magnitude:F3}, tilt {Vector3.SignedAngle(Vector3.up, up, normal):F1} deg");
+                Assert.AreEqual(90f, corner, 0.5f, "the plate keeps square corners as it hangs (no shear)");
+                Assert.AreEqual(across.magnitude, up.magnitude, 0.01f, "and its size");
+                Transform body = sign.transform.Find("Decal_Plate");
+                Assert.IsNotNull(body, "the sign has a steel body behind its face");
+                float thickness = body.TransformVector(Vector3.forward).magnitude;
+                Debug.Log($"SIGNSHAPE plate thickness {thickness * 1000f:F1} mm, corner {Vector3.Angle(body.TransformVector(Vector3.right), body.TransformVector(Vector3.up)):F2} deg");
+                Assert.AreEqual(WallVisualApplier.SignPlateThickness, thickness, 0.0005f);
+            }
+
+            Assert.Greater(checkedSigns, 0, "the wall has a sign");
+        }
+
+        private void Shot(string folder, string file)
+        {
+            Camera camera = player.Camera;
+            RenderTexture target = new RenderTexture(960, 540, 24);
+            camera.targetTexture = target;
+            camera.Render();
+            RenderTexture.active = target;
+            Texture2D image = new Texture2D(960, 540, TextureFormat.RGB24, false);
+            image.ReadPixels(new Rect(0, 0, 960, 540), 0, 0);
+            image.Apply();
+            RenderTexture.active = null;
+            camera.targetTexture = null;
+            System.IO.File.WriteAllBytes(System.IO.Path.Combine(folder, file + ".png"), image.EncodeToPNG());
+            Object.Destroy(target);
+            Object.Destroy(image);
+        }
+
+        /// <summary>The first edge (rooms and edges in a fixed order) that is a wall with a plug to crack; with or without a room across it.</summary>
+        private (Room Room, int Edge) FindWall(bool roomAcross)
+        {
+            foreach (Room room in Object.FindObjectsOfType<Room>().OrderBy(r => r.Coord.x).ThenBy(r => r.Coord.y))
+            {
+                RoomId id = RoomMap.ToId(room);
+                for (int e = 0; e < 6; e++)
+                {
+                    ResolvedEdge edge = Layout.Edges(id)[e];
+                    if (edge.State == EdgeState.Wall && edge.Across.HasValue == roomAcross && room.Edges[e] != null && room.Edges[e].Panels != null)
+                    {
+                        return (room, e);
+                    }
+                }
+            }
+
+            Assert.Fail("no wall to crack");
+            return default;
+        }
+
+        private CrackedWall Crack(Room room, int edge)
+        {
+            map.RoomDoors.SetCracked(RoomMap.ToId(room), edge, true);
+            game.Reconfig.SyncCracks();
+            CrackedWall crack = map.Cracks.Single(c => c.Room == room && c.LocalEdge == edge);
+            crack.Dock();
+            return crack;
+        }
+
+        private static bool InBlock(WallBlock block, Vector3 p)
+        {
+            float dx = p.x - block.CenterX, dz = p.z - block.CenterZ;
+            float along = dx * block.AxisX + dz * block.AxisZ;
+            float across = -dx * block.AxisZ + dz * block.AxisX;
+            return Mathf.Abs(along) <= block.HalfLength && Mathf.Abs(across) <= block.HalfWidth;
+        }
+
+        private IEnumerator Until(System.Func<bool> done, float gameSeconds, string what)
+        {
+            float start = Time.time;
+            while (!done())
+            {
+                Assert.Less(Time.time - start, gameSeconds, "timed out waiting for " + what);
+                yield return null;
+            }
+        }
+
+        private IEnumerator RunOneMove()
+        {
+            int done = game.Reconfig.Done;
+            Time.timeScale = 4f;
+            game.Reconfig.TriggerNow();
+            yield return Until(() => game.Reconfig.Done > done && game.Reconfig.Phase == ReconfigPhase.Idle, 60f, "the move to finish");
+            Time.timeScale = 1f;
+            yield return new WaitForFixedUpdate();
+            yield return new WaitForFixedUpdate();
+        }
+
+        [UnityTest]
+        public IEnumerator AMoveThatCutsTheWayCracksAWallInsteadOfBuildingADoor()
+        {
+            int cracked = 0;
+            for (ulong seed = 11; seed < 19 && cracked == 0; seed++)
+            {
+                yield return LoadFloor(3, seed);
+                yield return RunOneMove();
+                foreach (Room room in Object.FindObjectsOfType<Room>())
+                {
+                    foreach (RoomEdge edge in room.Edges)
+                    {
+                        Assert.IsFalse(edge != null && edge.DoorBuiltLater, "a move builds no doors on the way");
+                    }
+                }
+
+                RoomId exit = game.Reconfig != null ? RoomMap.ToId(ExitGate.Instance.ExitRoom) : default;
+                Assert.AreEqual(Layout.Rooms.Count, ArrangementConnectivity.RoomsThatReach(Layout, map.RoomDoors, exit).Count, "everyone can still walk to the exit");
+                cracked += map.Cracks.Count;
+                foreach (CrackedWall crack in map.Cracks)
+                {
+                    Assert.IsTrue(map.RoomDoors.Cracked(RoomMap.ToId(crack.Room), crack.LocalEdge));
+                }
+            }
+
+            Assert.Greater(cracked, 0, "some move on some seed cracks a wall");
+        }
+
+        [UnityTest]
+        public IEnumerator ACrackShowsOnlyOnceTheRoomsHaveDocked()
+        {
+            yield return LoadFloor(3, 21UL);
+            (Room room, int edge) = FindWall(true);
+            game.Reconfig.TriggerNow();
+            yield return new WaitForFixedUpdate();
+            yield return new WaitForFixedUpdate();
+            Assert.AreNotEqual(ReconfigPhase.Idle, game.Reconfig.Phase);
+            map.RoomDoors.SetCracked(RoomMap.ToId(room), edge, true);
+            game.Reconfig.SyncCracks();
+            CrackedWall crack = map.Cracks.Single();
+            yield return null;
+            yield return null;
+            Assert.IsFalse(crack.IsShown, "a crack made by a move waits for the rooms to dock");
+            Assert.IsFalse(crack.IsHittable);
+            crack.Dock();
+            yield return null;
+            Assert.IsTrue(crack.IsShown);
+            Assert.IsFalse(crack.IsHittable, "still not while the floor moves");
+        }
+
+        [UnityTest]
+        public IEnumerator BlowsAddUpToABreak()
+        {
+            yield return LoadFloor(3, 22UL);
+            (Room room, int edge) = FindWall(true);
+            CrackedWall crack = Crack(room, edge);
+            yield return null;
+            Assert.IsTrue(crack.IsShown);
+            crack.TakeBlow(CrackRules.MomentumFloor, 0.8f, crack.Midpoint, null);
+            Assert.AreEqual(0f, crack.Damage, "a blow at the floor does nothing");
+            for (int i = 0; i < 4; i++)
+            {
+                crack.TakeBlow(CrackRules.KickMomentum, 0.8f, crack.Midpoint, null);
+            }
+
+            Assert.IsFalse(crack.IsBroken);
+            Assert.AreEqual(4f * CrackRules.Damage(CrackRules.KickMomentum), crack.Damage, 1e-3f);
+            crack.TakeBlow(CrackRules.KickMomentum, 0.8f, crack.Midpoint, null);
+            Assert.IsTrue(crack.IsBroken);
+        }
+
+        [UnityTest]
+        public IEnumerator TwoPlayersKickingBreakItOnce()
+        {
+            yield return LoadFloor(3, 23UL);
+            (Room room, int edge) = FindWall(true);
+            CrackedWall crack = Crack(room, edge);
+            // The same wall from both rooms: the blows add up on one wall.
+            int before = map.NoiseLog.TotalAdded;
+            for (int i = 0; i < 6; i++)
+            {
+                CrackedWall hit = map.CrackNear(i % 2 == 0 ? crack.Midpoint - crack.Normal * 0.8f : crack.Midpoint + crack.Normal * 0.8f,
+                    i % 2 == 0 ? crack.Normal : -crack.Normal, CrackRules.KickReach);
+                if (hit != null)
+                {
+                    hit.TakeBlow(CrackRules.KickMomentum, 0.8f, crack.Midpoint, null);
+                }
+            }
+
+            Assert.AreEqual(5 + 1, map.NoiseLog.TotalAdded - before, "five blows and one break, the sixth finds nothing");
+            Assert.AreEqual(EdgeDoorKind.Hole, map.RoomDoors[RoomMap.ToId(room), edge]);
+            yield return null;
+            Assert.AreEqual(0, map.Cracks.Count);
+        }
+
+        [UnityTest]
+        public IEnumerator ABrokenWallIsWalkedBothWaysByPeopleAndOnis()
+        {
+            yield return LoadFloor(3, 24UL);
+            (Room room, int edge) = FindWall(true);
+            RoomId id = RoomMap.ToId(room);
+            ResolvedEdge across = Layout.Edges(id)[edge];
+            Room other = map.Get(across.Across.Value);
+            CrackedWall crack = Crack(room, edge);
+            Vector3 mid = crack.Midpoint;
+            Vector3 normal = crack.Normal;
+            Assert.IsTrue(NavBlocks.WallsAround(room).Any(b => InBlock(b, mid)), "the cracked wall is a wall to the navigation");
+            crack.Break();
+            Physics.SyncTransforms();
+
+            ResolvedEdge now = Layout.Edges(id)[edge];
+            Assert.AreEqual(EdgeState.Open, now.State);
+            Assert.IsTrue(DoorFates.CanOniWalk(map.RoomDoors, now), "an oni walks it");
+            Assert.IsTrue(DoorFates.CanOniWalk(map.RoomDoors, Layout.Edges(across.Across.Value)[across.AcrossLocalEdge]), "from the other side too");
+            CollectionAssert.Contains(Layout.Neighbors(id), across.Across.Value);
+            Assert.IsTrue(room.IsConnectedTo(other));
+            Assert.IsFalse(room.Edges[edge].PlugOn);
+            Assert.IsFalse(other.Edges[across.AcrossLocalEdge].PlugOn);
+            Assert.IsFalse(NavBlocks.WallsAround(room).Any(b => InBlock(b, mid)), "the navigation no longer has a wall there");
+            Assert.IsFalse(NavBlocks.WallsAround(other).Any(b => InBlock(b, mid)));
+
+            foreach (float side in new[] { 1f, -1f })
+            {
+                Vector3 start = mid - normal * 2.5f * side;
+                Teleport(player.Controller, new Vector3(start.x, 0.1f, start.z));
+                player.transform.rotation = Quaternion.LookRotation(normal * side);
+                Physics.SyncTransforms();
+                yield return null;
+                scripted.Current = new PlayerInputFrame { MoveY = 1f };
+                yield return Seconds(2.2f);
+                scripted.Current = default;
+                Assert.Greater(Vector3.Dot(player.Controller.PhysicalPosition - mid, normal * side), 1f, "walked through the hole " + (side > 0 ? "out" : "in"));
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator APlayerInTheWayIsNotStuckInAWallThatBreaks()
+        {
+            yield return LoadFloor(3, 25UL);
+            (Room room, int edge) = FindWall(true);
+            CrackedWall crack = Crack(room, edge);
+            Vector3 mid = crack.Midpoint;
+            Vector3 normal = crack.Normal;
+            // Right up against the wall's face, and a second player-sized body in the plug's own thickness is impossible, so this is as close as it gets.
+            Vector3 start = mid - normal * 0.45f;
+            Teleport(player.Controller, new Vector3(start.x, 0.1f, start.z));
+            Physics.SyncTransforms();
+            yield return Seconds(0.3f);
+            Vector3 stood = player.Controller.PhysicalPosition;
+            crack.Break();
+            yield return Seconds(0.3f);
+            Assert.Less(Vector3.Distance(stood, player.Controller.PhysicalPosition), 0.2f, "the floor under it did not change");
+            Collider[] overlaps = Physics.OverlapCapsule(player.Controller.PhysicalPosition + Vector3.up * 0.4f, player.Controller.PhysicalPosition + Vector3.up * 1.2f, 0.2f,
+                1 << GrayboxLayers.TallWall, QueryTriggerInteraction.Ignore);
+            Assert.AreEqual(0, overlaps.Length, "no wall left inside the body");
+            scripted.Current = new PlayerInputFrame { MoveY = 1f };
+            player.transform.rotation = Quaternion.LookRotation(normal);
+            yield return Seconds(2f);
+            scripted.Current = default;
+            Assert.Greater(Vector3.Dot(player.Controller.PhysicalPosition - mid, normal), 0.8f, "and it walks on through");
+        }
+
+        [UnityTest]
+        public IEnumerator ACrackMovesWithItsRoomAndFacingNothingBreaksOntoTheAbyss()
+        {
+            yield return LoadFloor(3, 26UL);
+            (Room room, int edge) = FindWall(true);
+            CrackedWall crack = Crack(room, edge);
+            Vector3 before = crack.Midpoint;
+            Vector3 offset = before - room.transform.position;
+            offset.y = 0f;
+            float angle = Vector3.SignedAngle(offset, Vector3.right, Vector3.up);
+            // The room turns one step in place: its wall goes with it.
+            RoomId id = RoomMap.ToId(room);
+            map.Arrangement.Place(id, room.Cell, room.Turn + 1);
+            ReconfigDirector.Settle(room, room.Cell, room.Turn + 1);
+            Layout.Refresh();
+            yield return Seconds(0.3f);
+            Physics.SyncTransforms();
+            Vector3 moved = crack.Midpoint - room.transform.position;
+            moved.y = 0f;
+            Assert.AreEqual(offset.magnitude, moved.magnitude, 0.01f);
+            Assert.AreEqual(60f, Mathf.Abs(Vector3.SignedAngle(offset, moved, Vector3.up)), 1f, "it turned with its room (angle " + angle + ")");
+            yield return null;
+
+            // A wall on the rim, facing no room: broken, it is a doorway onto the abyss.
+            (Room rimRoom, int rimEdge) = FindWall(false);
+            CrackedWall rim = Crack(rimRoom, rimEdge);
+            rim.Break();
+            ResolvedEdge now = Layout.Edges(RoomMap.ToId(rimRoom))[rimEdge];
+            Assert.AreEqual(EdgeState.FacesNothing, now.State);
+            Assert.AreEqual(EdgeDoorKind.Hole, map.RoomDoors[RoomMap.ToId(rimRoom), rimEdge]);
+            Assert.IsFalse(rimRoom.Edges[rimEdge].PlugOn, "open to the abyss");
+        }
+
+        [UnityTest]
+        public IEnumerator AnEdgeThatGotADoorHidesItsCrack()
+        {
+            yield return LoadFloor(3, 27UL);
+            (Room room, int edge) = FindWall(true);
+            RoomId id = RoomMap.ToId(room);
+            ResolvedEdge across = Layout.Edges(id)[edge];
+            CrackedWall crack = Crack(room, edge);
+            crack.TakeBlow(CrackRules.KickMomentum, 0.8f, crack.Midpoint, null);
+            yield return null;
+            Assert.IsTrue(crack.IsShown);
+            float damage = crack.Damage;
+            map.RoomDoors[across.Across.Value, across.AcrossLocalEdge] = EdgeDoorKind.Swing;
+            Layout.Refresh();
+            RoomEdgeApplier.Apply(map, new[] { (across.Across.Value, across.AcrossLocalEdge) });
+            yield return null;
+            Assert.IsFalse(crack.IsShown, "a doorway has no crack to show");
+            Assert.IsFalse(crack.IsHittable);
+            Assert.AreEqual(damage, crack.Damage, "but what it took stays");
+            Assert.IsTrue(map.RoomDoors.Cracked(id, edge));
+        }
+
+        [UnityTest]
+        public IEnumerator ARoundResetPutsEveryCrackBack()
+        {
+            yield return LoadFloor(3, 28UL);
+            (Room room, int edge) = FindWall(true);
+            (Room rimRoom, int rimEdge) = FindWall(false);
+            CrackedWall standing = Crack(room, edge);
+            standing.TakeBlow(CrackRules.KickMomentum, 0.8f, standing.Midpoint, null);
+            CrackedWall broken = Crack(rimRoom, rimEdge);
+            broken.Break();
+            Assert.AreEqual(EdgeDoorKind.Hole, map.RoomDoors[RoomMap.ToId(rimRoom), rimEdge]);
+            game.ResetRound();
+            yield return null;
+            Assert.AreEqual(0, map.Cracks.Count);
+            foreach (RoomId id in map.RoomDoors.Rooms)
+            {
+                for (int e = 0; e < 6; e++)
+                {
+                    Assert.IsFalse(map.RoomDoors.Cracked(id, e));
+                    Assert.AreNotEqual(EdgeDoorKind.Hole, map.RoomDoors[id, e]);
+                }
+            }
+
+            Assert.IsTrue(rimRoom.Edges[rimEdge].PlugOn, "the broken wall is back");
+            Assert.IsTrue(rimRoom.Edges[rimEdge].PlugFullyShut);
+        }
+
+        [UnityTest]
+        public IEnumerator FloorsOneAndTwoHaveNoCracks([Values(1, 2)] int floor)
+        {
+            yield return LoadFloor(floor, 31UL);
+            Assert.IsNull(game.Reconfig);
+            Assert.AreEqual(0, map.Cracks.Count);
+            foreach (RoomId id in map.RoomDoors.Rooms)
+            {
+                for (int e = 0; e < 6; e++)
+                {
+                    Assert.IsFalse(map.RoomDoors.Cracked(id, e));
+                }
+            }
+        }
+    }
+}

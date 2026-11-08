@@ -231,7 +231,7 @@ namespace HideNSeek.EditorTools
                     dirty = true;
                 }
 
-                if (Path.GetFileName(assetPath).StartsWith("HeavyOni_"))
+                if (Path.GetFileName(assetPath).StartsWith("HeavyOni_") || Path.GetFileNameWithoutExtension(assetPath) == CrackKickClip)
                 {
                     string clipFile = Path.GetFileNameWithoutExtension(assetPath);
                     bool changedRest = System.Array.IndexOf(NeutralRestClips, clipFile) >= 0
@@ -257,6 +257,23 @@ namespace HideNSeek.EditorTools
                         clip.lockRootHeightY = true;
                         clip.lockRootPositionXZ = !isLooping;
                         clip.keepOriginalPositionXZ = false;
+                        if (assetPath.EndsWith(CrackBashClip + ".fbx") || assetPath.EndsWith(CrackKickClip + ".fbx"))
+                        {
+                            // Only the cut that loops once per blow; in place, like every loop (the travel is not baked).
+                            bool kick = assetPath.EndsWith(CrackKickClip + ".fbx");
+                            clip.firstFrame = kick ? CrackKickFirstFrame : CrackBashFirstFrame;
+                            clip.lastFrame = kick ? CrackKickLastFrame : CrackBashLastFrame;
+                            // The kick loops: its ends are 10 cm and about 20 degrees a bone apart, and "loop pose" smooths that. The punch's
+                            // ends are not (a lunge ends 47 cm lower than it starts, about 100 degrees a bone on average): looped, it snapped
+                            // every blow, and loop pose rewrote the arm swing. It plays once, 0.2 s longer than the blow interval, and the state
+                            // cross-fades into itself over those last 0.2 s (AddCrackBashState), so each blow starts 1.2 s after the last.
+                            clip.loopTime = kick;
+                            clip.loopPose = kick;
+                            clip.lockRootPositionXZ = false;
+                            // The blow goes the way the clip was authored (+Z): the default "body orientation" turns the whole clip by the cut's
+                            // average heading, and a punch that twists the trunk then lands off the line to the wall.
+                            clip.keepOriginalOrientation = true;
+                        }
                         if (assetPath.EndsWith(DragTellClip + ".fbx"))
                         {
                             // Only the part from both hands out to the low haul; it plays once and holds, in place (the physics moves the body).
@@ -308,7 +325,7 @@ namespace HideNSeek.EditorTools
         /// Walk 29 to 6, Run 48 to 30 degrees) but changes the leg poses so that thighs and shins end inside walls and door posts in
         /// <c>OniMeshClearancePlayTests</c> (6 of 16 fail), so it waits for the user's decision (D-062).
         /// </summary>
-        public static readonly string[] NeutralRestClips = { HideNSeek.Core.OniLocomotion.SideStepRightClip, PushDoorClip, PushDoorOneHandClip, "HeavyOni_GrabHold", "HeavyOni_GrabLegs", "Stalker_GrabHold", "Stalker_GrabLegs" };
+        public static readonly string[] NeutralRestClips = { HideNSeek.Core.OniLocomotion.SideStepRightClip, PushDoorClip, PushDoorOneHandClip, "HeavyOni_GrabHold", "HeavyOni_GrabLegs", "Stalker_GrabHold", "Stalker_GrabLegs", CrackBashClip, CrackKickClip };
 
         /// <summary>
         /// Name of the relaxed door push pose (the user's pick, 2026-11-02): one static pose authored in Blender (upright torso with a
@@ -316,6 +333,24 @@ namespace HideNSeek.EditorTools
         /// frame is not a neutral rest, so it takes the neutral rest like the side step.
         /// </summary>
         public const string PushDoorClip = "HeavyOni_PushDoor";
+
+        /// <summary>
+        /// The bash on a cracked wall (the user's pick, 2026-11-08, "依照建議"): the heavy onis (Standard and Breaker) punch with Mixamo "Zombie
+        /// Punching" and the Stalker kicks with "Zombie Kicking", both the user's downloads (skin-less, 30 fps). Each plays as a loop of
+        /// <see cref="HideNSeek.Core.CrackRules.KickSeconds"/> (36 frames = 1.2 s): the kick frames 7-43 of the file as Blender numbers them,
+        /// the punch frames 13-55 (1.4 s, cross-fading into its next blow over the last 0.2 s; the first frame is 1, Unity's are one less). The blow lands at the moment the fist or toe is
+        /// furthest ahead (<see cref="HideNSeek.Core.OniArchetypeDefinition.CrackBashContactSeconds"/>, measured on the clip). Both take the
+        /// neutral rest like the newer clips (<see cref="NeutralRestClips"/>).
+        /// </summary>
+        public const string CrackBashClip = "HeavyOni_CrackBash";
+        public const string CrackKickClip = "Stalker_CrackKick";
+        public const int CrackBashFirstFrame = 12;
+        public const int CrackBashLastFrame = 48 + 6;
+
+        /// <summary>The punch's cross-fade into its next blow (<see cref="CrackBashLastFrame"/> runs this much past the 1.2 s interval).</summary>
+        public const float CrackBashSelfBlendSeconds = 0.2f;
+        public const int CrackKickFirstFrame = 6;
+        public const int CrackKickLastFrame = 42;
 
         /// <summary>
         /// The Stalker's bend before it drags someone (Mixamo "Grab And Slam", the user's download and pick, 2026-11-05): frames 47-85 of the file,
@@ -561,12 +596,49 @@ namespace HideNSeek.EditorTools
                     exitTrans.duration = 0.20f;
                 }
 
+                AddCrackBashState(controller, rootStateMachine, locomotionState, LoadFirstClip($"{AnimDir}/{CrackBashClip}.fbx"), CrackBashSelfBlendSeconds);
                 BuildUpperBodyRoar(controller, roarClip);
                 BuildUpperBodyPush(controller, LoadFirstClip($"{AnimDir}/{PushDoorOneHandClip}.fbx"));
                 BuildGrabLayer(controller, "HeavyOni");
                 EnableBaseIKPass(controller);
                 EditorUtility.SetDirty(controller);
                 Debug.Log("[CharacterPipeline] Configured the direct Locomotion blend (idle, walk, run, side steps), Attack, and Roar states.");
+            }
+        }
+
+        /// <summary>
+        /// The base state <c>CrackBash</c>: the loop of one blow on a cracked wall, in while the bool <c>CrackBash</c> is set (the view sets it
+        /// from <c>OniController.BashingCrack</c>, rule state only) and back to the locomotion when it is cleared. Any State, so a roar or an attack
+        /// that ends goes back into the bash while the oni is still at the wall. It plays at its own speed 1: its length is the blow interval and
+        /// the blow lands at the clip's contact moment. A clip that does not loop (the punch) cross-fades into itself over
+        /// <paramref name="selfBlendSeconds"/>, starting <see cref="HideNSeek.Core.CrackRules.KickSeconds"/> after its own start.
+        /// </summary>
+        private static void AddCrackBashState(AnimatorController controller, AnimatorStateMachine stateMachine, AnimatorState locomotionState, AnimationClip clip,
+            float selfBlendSeconds = 0f)
+        {
+            if (clip == null)
+            {
+                Debug.LogError("[CharacterPipeline] The crack bash clip is missing (run Reimport Oni Clips).");
+                return;
+            }
+
+            EnsureParameter(controller, "CrackBash", AnimatorControllerParameterType.Bool);
+            AnimatorState bash = stateMachine.AddState("CrackBash");
+            bash.motion = clip;
+            var into = stateMachine.AddAnyStateTransition(bash);
+            into.AddCondition(AnimatorConditionMode.If, 0, "CrackBash");
+            into.duration = 0.15f;
+            into.canTransitionToSelf = false;
+            var back = bash.AddTransition(locomotionState);
+            back.AddCondition(AnimatorConditionMode.IfNot, 0, "CrackBash");
+            back.duration = 0.2f;
+            if (selfBlendSeconds > 0f)
+            {
+                var again = bash.AddTransition(bash);
+                again.hasExitTime = true;
+                again.exitTime = HideNSeek.Core.CrackRules.KickSeconds / clip.length;
+                again.hasFixedDuration = true;
+                again.duration = selfBlendSeconds;
             }
         }
 
@@ -1032,6 +1104,7 @@ namespace HideNSeek.EditorTools
                 fromTell.duration = 0.2f;
             }
 
+            AddCrackBashState(controller, rootStateMachine, locomotionState, LoadFirstClip($"{AnimDir}/{CrackKickClip}.fbx"));
             BuildUpperBodyPush(controller, LoadFirstClip($"{AnimDir}/{PushDoorClip}.fbx"));
             BuildGrabLayer(controller, "Stalker");
             EnableBaseIKPass(controller);

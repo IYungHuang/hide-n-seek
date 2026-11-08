@@ -116,6 +116,7 @@ namespace HideNSeek
                 ThrowAim.Cancel();
                 Grip.Release();
                 Controller.Climb.Cancel();
+                Gel.Cancel();
                 if (Peek != null)
                 {
                     Peek.Tick(false);
@@ -179,6 +180,40 @@ namespace HideNSeek
             }
         }
 
+        /// <summary>
+        /// A breaching charge went off <paramref name="distance"/> from this player (<see cref="BlastRules"/>): the tier it stands in sets the harm
+        /// (a hit hurts and staggers, a tackle or a slam knocks down) and the same impulse pushes the body. Ignored while held, down or out.
+        /// </summary>
+        public void TakeBlast(float distance, float radius, Vector3 direction, string source)
+        {
+            if (!IsInPlay || (Grab != null && Grab.IsBusy))
+            {
+                return;
+            }
+
+            DamageEvent blow = BlastRules.Blow(distance, radius, source);
+            if (blow.Tier == DamageTier.Fixed)
+            {
+                return;
+            }
+
+            Controller.TakeImpulse(direction.normalized * blow.Momentum, null);
+            if (blow.CanKnockDown && Grab != null)
+            {
+                Grab.KnockDownByImpact(blow, direction);
+                return;
+            }
+
+            Health.Apply(blow);
+            if (!IsActive)
+            {
+                return;
+            }
+
+            Controller.Stagger(0.4f, 0.5f);
+            Controller.Jolt(0.8f, 0.6f);
+        }
+
         private PlayerRig spectating;
 
         public void SetOut() => Retire(PlayerStatus.Out);
@@ -201,6 +236,7 @@ namespace HideNSeek
             ThrowAim.Cancel();
             Grip.Release();
             Controller.Climb.Cancel();
+            Gel.Cancel();
             bool alreadyDown = Grab != null && Grab.IsKnockedDown;
             bool fell = Controller.PhysicalPosition.y < AbyssRules.FallY;
             Vector3 fallVelocity = Controller.Rigid != null ? Controller.Rigid.linearVelocity : Vector3.zero;
@@ -390,6 +426,7 @@ namespace HideNSeek
             ThrowAim.Cancel();
             Grip.Release();
             Controller.Climb.Cancel();
+            Gel.Cancel();
             Controller.Frozen = false;
             Controller.SetBodyActive(true);
             Pressure.enabled = true;
@@ -438,6 +475,16 @@ namespace HideNSeek
 
         /// <summary>The prop this player holds on to (push, drag or carry).</summary>
         public PropGrip Grip => grip != null ? grip : (grip = GetComponent<PropGrip>() ?? gameObject.AddComponent<PropGrip>());
+
+        private WallKick kick;
+
+        /// <summary>Kicks a cracked wall down while the peek key is held and no door is in reach (D-082).</summary>
+        public WallKick Kick => kick != null ? kick : (kick = GetComponent<WallKick>() ?? gameObject.AddComponent<WallKick>());
+
+        private GelPlacer gel;
+
+        /// <summary>Sticks a breach gel on a cracked wall: the squat, the press and the ring (the user's pick, 2026-11-08).</summary>
+        public GelPlacer Gel => gel != null ? gel : (gel = GetComponent<GelPlacer>() ?? gameObject.AddComponent<GelPlacer>());
 
         public ThrowAim ThrowAim => throwAim != null ? throwAim : (throwAim = GetComponent<ThrowAim>() ?? gameObject.AddComponent<ThrowAim>());
 
@@ -586,6 +633,13 @@ namespace HideNSeek
                             }
                         }
                     }
+                    break;
+
+                case PickupType.BreachGel:
+                    // Only a cracked wall within an arm's reach, the body facing it within 30 degrees, takes it; anywhere else it stays in the hand. The item
+                    // leaves the belt at the press, a moment into the squat (GelPlacer), so it is not counted as used here.
+                    used = false;
+                    Gel.TryBegin();
                     break;
 
                 case PickupType.TacticalFlashlight:

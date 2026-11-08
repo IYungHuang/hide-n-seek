@@ -41,6 +41,10 @@ namespace HideNSeek
         /// <summary>How far the view is tipped up on top of where the player looks (degrees, looks only): falling, the eyes go back to the light they are leaving.</summary>
         public float LookUp;
 
+        /// <summary>How far the view is turned to the right on top of where the player looks (degrees, looks only): placing a gel, the view turns toward the work on the body's side.</summary>
+        public float LookRight;
+
+        private float lookRightShown;
         private float lookUpShown;
 
         /// <summary>The time the eyes take to go to the floor when the player dies alone (s), before the tube goes dark.</summary>
@@ -183,6 +187,7 @@ namespace HideNSeek
             dazeStart = -999f;
             EyeDrop = 0f;
             LookUp = 0f;
+            LookRight = 0f;
             lookUpShown = 0f;
             toppleStart = -1f;
             toppleScreen = null;
@@ -246,6 +251,7 @@ namespace HideNSeek
             pose.Pitch *= scale;
             lookUpShown = Mathf.MoveTowards(lookUpShown, LookUp, LookUpRate * dt);
             pose.Pitch -= lookUpShown;
+            lookRightShown = Mathf.MoveTowards(lookRightShown, LookRight, LookUpRate * dt);
             ApplyTopple(ref pose, scale);
             pose.Roll *= scale;
             // Shakes are irregular (noise), not a sine: a swing reads as rocking, noise reads as being jarred.
@@ -265,7 +271,7 @@ namespace HideNSeek
                 pose.X += jerk * Noise(t * 20f, 17.7f);
                 pose.Y += jerk * Noise(t * 18f, 19.9f);
             }
-            pose.Yaw = pose.Yaw * scale + (drift > 0f ? pullShown.x / drift * PullYawDegrees * scale : 0f);
+            pose.Yaw = pose.Yaw * scale + lookRightShown + (drift > 0f ? pullShown.x / drift * PullYawDegrees * scale : 0f);
             // Turn about the eyes, not the feet: the pivot sits at the feet and the camera above it.
             Quaternion turn = Quaternion.Euler(pose.Pitch, pose.Yaw, pose.Roll);
             Vector3 eyes = controller != null && controller.Cam != null ? controller.Cam.transform.localPosition : Vector3.zero;

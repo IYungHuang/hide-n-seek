@@ -10,6 +10,7 @@ namespace HideNSeek
         public float RetractSpeed = 0.8f;
 
         private Transform[] spikes;
+        private Room room;
         private bool active;
         private readonly System.Collections.Generic.HashSet<object> requesters = new System.Collections.Generic.HashSet<object>();
 
@@ -61,13 +62,18 @@ namespace HideNSeek
                 return;
             }
 
-            float targetY = active ? ActiveY : HiddenY;
             float step = (active ? RiseSpeed : RetractSpeed) * Time.deltaTime;
+            if (room == null)
+            {
+                room = GetComponentInParent<Room>();
+            }
 
             foreach (Transform spike in spikes)
             {
+                // The spikes in a dead zone (D-082) stay down whatever the room does.
+                bool up = active && (room == null || !room.IsDeadZone(spike.position));
                 Vector3 local = spike.localPosition;
-                local.y = Mathf.MoveTowards(local.y, targetY, step);
+                local.y = Mathf.MoveTowards(local.y, up ? ActiveY : HiddenY, up ? step : RetractSpeed * Time.deltaTime);
                 spike.localPosition = local;
             }
         }

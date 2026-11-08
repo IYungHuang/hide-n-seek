@@ -51,6 +51,12 @@ namespace HideNSeek
                 return false;
             }
 
+            // No spikes rise here (the strip in front of a cracked wall, D-082); the stay clock and the noise go on.
+            if (CurrentRoom != null && CurrentRoom.IsDeadZone(transform.position))
+            {
+                return false;
+            }
+
             float roomFloorY = CurrentRoom != null ? CurrentRoom.Center.y : 0f;
             float feetY = controller != null && controller.Capsule != null ? controller.Capsule.bounds.min.y : transform.position.y;
 

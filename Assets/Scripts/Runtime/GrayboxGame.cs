@@ -1102,6 +1102,7 @@ namespace HideNSeek
             fellOut.Clear();
 
             // Every room home and the clock from the start, whatever the last round left moving.
+            BreachGel.ClearAll();
             if (Reconfig != null)
             {
                 Reconfig.ResetFloor();

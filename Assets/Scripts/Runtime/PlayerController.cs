@@ -604,6 +604,8 @@ namespace HideNSeek
         private void HoldStill()
         {
             peek?.Tick(false);
+            Rig?.Kick.Tick(false);
+            Rig?.Gel.Cancel();
             IsMoving = false;
             IsSprinting = false;
             CurrentGait = Gait.Idle;
@@ -717,7 +719,8 @@ namespace HideNSeek
                 return;
             }
 
-            float mouseX = frame.LookX * MouseSensitivity;
+            // Placing a gel the hands are authored for a wall square ahead: the body does not turn with the mouse (the pitch is free).
+            float mouseX = Rig != null && Rig.Gel.IsPlacing ? 0f : frame.LookX * MouseSensitivity;
             float mouseY = frame.LookY * MouseSensitivity;
 
             transform.Rotate(Vector3.up * mouseX);
@@ -730,18 +733,42 @@ namespace HideNSeek
             // Holding a door ajar is slow and quiet work: no running or sprinting while peeking. A door in reach takes E
             // as the peek, so it does not lean too.
             bool peeking = peek != null && peek.Tick(frame.Peek);
+            // The same key kicks a cracked wall down when no door has it (D-082); the body stands still while the leg swings.
+            WallKick kick = Rig != null ? Rig.Kick : null;
+            // Placing a breach gel (the use button started it): squared to the wall and squatting, the legs still but for stepping to the spot.
+            GelPlacer gel = Rig != null ? Rig.Gel : null;
+            bool gelling = gel != null && gel.Tick();
+            if (gelling)
+            {
+                frame.Jump = false;
+                frame.Crouch = false;
+                frame.Sprint = false;
+                frame.LeanLeft = false;
+                frame.LeanRight = false;
+            }
+
+            bool kicking = kick != null && !gelling && kick.Tick(frame.Peek && !peeking);
             bool leaning = false;
             if (lean != null)
             {
                 Vector3 head = transform.position + Vector3.up * (Body.CameraHeight * Body.Scale(CurrentHeight));
-                lean.Tick(frame.LeanLeft, frame.LeanRight && !peeking, head, Time.deltaTime);
+                lean.Tick(frame.LeanLeft, frame.LeanRight && !peeking && !kicking, head, Time.deltaTime);
                 leaning = lean.IsLeaning;
             }
 
             // Leaning out is standing still and looking: the feet stay put (inertia still brakes the body).
-            float x = leaning ? 0f : frame.MoveX;
-            float z = leaning ? 0f : frame.MoveY;
-            if (peek != null && peek.CapsForward && z >= 0f)
+            float x = leaning || kicking || gelling ? 0f : frame.MoveX;
+            float z = leaning || kicking || gelling ? 0f : frame.MoveY;
+            if (gelling)
+            {
+                z = gel.StepPress;
+            }
+            else if (kicking && kick.StepPress != 0f)
+            {
+                // Too near the wall to swing a leg: back off to the spot the sole just reaches it from.
+                z = kick.StepPress;
+            }
+            else if (peek != null && peek.CapsForward && z >= 0f)
             {
                 z = peek.StepPress;
             }
@@ -781,7 +808,7 @@ namespace HideNSeek
             }
 
             bool crouched = Posture != Posture.Stand || PostureState.IsLow;
-            CurrentGait = GaitRules.Resolve(IsMoving, frame.Walk || peeking, z > 0.1f && frame.Sprint, pool.CanSprint, crouched);
+            CurrentGait = GaitRules.Resolve(IsMoving, frame.Walk || peeking || kicking || gelling, z > 0.1f && frame.Sprint, pool.CanSprint, crouched);
             IsSprinting = CurrentGait == Gait.Sprint;
             if (CurrentGait == Gait.Run || CurrentGait == Gait.Sprint)
             {
@@ -816,6 +843,12 @@ namespace HideNSeek
             }
 
             Vector3 wanted = (transform.right * input.x + transform.forward * input.z) * speed;
+            if (gelling && gel.IsSquatting)
+            {
+                // The capsule goes where the clip's hips go (GelPlacer.PathVelocity): the planted foot stays and nothing glides back when the clip ends.
+                wanted = gel.PathVelocity;
+            }
+
             pressing = wanted;
             pushForce = Effort.DriveForce(Body.DriveForce, effort);
             legMode = LegMode.Free;

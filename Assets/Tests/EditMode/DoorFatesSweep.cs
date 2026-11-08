@@ -73,11 +73,111 @@ namespace HideNSeek.Tests
             Debug.Log(table.ToString());
         }
 
-        private static void Run(int floor, ulong seed, Tally tally)
+        /// <summary>
+        /// How many walls crack per floor (D-082), Core alone, in the order the director does it: plan, place, repair with cracks,
+        /// chance cracks of the rooms that moved, then the door fates.
+        /// </summary>
+        [Test, Explicit("prints a table; run by name")]
+        public void SweepCracks()
+        {
+            StringBuilder table = new StringBuilder();
+            table.AppendLine("CRACKS floor | floors | per move: moved rooms, cut-way cracks, chance cracks, walls rolled | per floor: cracks (min-max), floors with none");
+            foreach (int floor in new[] { 3, 4, 5, 6, 8, 10, 12 })
+            {
+                int floors = 0, none = 0, total = 0, min = int.MaxValue, max = 0;
+                int moveCount = ReconfigRules.CountFor(floor);
+                int[] moved = new int[moveCount], cut = new int[moveCount], chance = new int[moveCount], rolledWalls = new int[moveCount];
+                for (ulong seed = 1; seed <= 300; seed++)
+                {
+                    BuildFloor(floor, seed, out ulong runSeed, out MazeTopology maze, out FloorArrangement arrangement, out RoomDoors doors, out ArrangedLayout layout, out int exitEdge);
+                    DoorFates.AtFloorStart(layout, doors, runSeed);
+                    int onFloor = 0;
+                    for (int move = 0; move < moveCount; move++)
+                    {
+                        IReadOnlyList<RoomMove> moves = ReconfigPlanner.Plan(arrangement, maze.ExitCoord, exitEdge, new HashSet<RoomId>(), ReconfigAmount.For(floor),
+                            SeededRandom.Derive(runSeed, 0x5E0000UL + (ulong)move));
+                        IReadOnlyList<(RoomId Room, int LocalEdge)> falling = DoorFates.TurnstilesThatWillFall(arrangement, doors, moves);
+                        List<(RoomId, HexCell, int)> placements = new List<(RoomId, HexCell, int)>();
+                        foreach (RoomMove m in moves)
+                        {
+                            placements.Add((m.Room, m.To, m.ToTurn));
+                        }
+
+                        arrangement.PlaceAll(placements);
+                        layout.Refresh();
+                        int before = CountCracked(doors);
+                        ArrangementConnectivity.Repair(layout, doors, maze.ExitCoord, SeededRandom.Derive(runSeed, 0xA10000UL + (ulong)move), true);
+                        int afterRepair = CountCracked(doors);
+                        rolledWalls[move] += CountRollable(layout, doors);
+                        IReadOnlyList<(RoomId Room, int LocalEdge)> extra = CrackRules.ExtraCracks(layout, doors, SeededRandom.Derive(runSeed, 0xC40000UL + (ulong)move), afterRepair - before);
+                        foreach ((RoomId room, int local) in extra)
+                        {
+                            doors.SetCracked(room, local, true);
+                        }
+
+                        DoorFates.AfterMove(layout, doors, falling, new List<(RoomId, int)>(), runSeed, move);
+                        moved[move] += moves.Count;
+                        cut[move] += afterRepair - before;
+                        chance[move] += extra.Count;
+                        onFloor += afterRepair - before + extra.Count;
+                    }
+
+                    floors++;
+                    total += onFloor;
+                    none += onFloor == 0 ? 1 : 0;
+                    min = Mathf.Min(min, onFloor);
+                    max = Mathf.Max(max, onFloor);
+                }
+
+                table.Append("CRACKS ").Append(floor).Append(" | ").Append(floors).Append(" | ");
+                for (int m = 0; m < moveCount; m++)
+                {
+                    float n = floors;
+                    table.Append("move ").Append(m + 1).Append(": ").Append((moved[m] / n).ToString("0.0")).Append(", ")
+                        .Append((cut[m] / n).ToString("0.00")).Append(", ").Append((chance[m] / n).ToString("0.00")).Append(", ")
+                        .Append((rolledWalls[m] / n).ToString("0.0")).Append("; ");
+                }
+
+                table.Append("| ").Append((total / (float)floors).ToString("0.00")).Append(" (").Append(min).Append("-").Append(max).Append("), ")
+                    .Append(none).Append("/").Append(floors);
+                table.AppendLine();
+            }
+
+            Debug.Log(table.ToString());
+        }
+
+        private static int CountCracked(RoomDoors doors)
+        {
+            int count = 0;
+            foreach (RoomId room in doors.Rooms)
+            {
+                for (int e = 0; e < 6; e++)
+                {
+                    count += doors.Cracked(room, e) ? 1 : 0;
+                }
+            }
+
+            return count;
+        }
+
+        /// <summary>The walls <see cref="CrackRules.ExtraCracks"/> rolls for, with a certain roll (counted the same way).</summary>
+        private static int CountRollable(ArrangedLayout layout, RoomDoors doors) =>
+            CrackRules.ExtraCracks(layout, doors, new AlwaysLow()).Count;
+
+        private sealed class AlwaysLow : IRandom
+        {
+            public float NextFloat() => 0f;
+            public int NextInt(int maxExclusive) => 0;
+            public int NextInt(int minInclusive, int maxExclusive) => minInclusive;
+        }
+
+        /// <summary>A floor as it begins: maze, arrangement, doors (exit and special doors placed), layout.</summary>
+        private static void BuildFloor(int floor, ulong seed, out ulong runSeed, out MazeTopology maze, out FloorArrangement arrangement, out RoomDoors doors,
+            out ArrangedLayout layout, out int exitEdge)
         {
             FloorState state = new FloorState(floor, seed);
-            ulong runSeed = state.FloorSeed;
-            MazeTopology maze = (MazeTopology)new ProceduralHoneycombGenerator().Generate(new MazeGenParams
+            runSeed = state.FloorSeed;
+            maze = (MazeTopology)new ProceduralHoneycombGenerator().Generate(new MazeGenParams
             {
                 GridWidth = state.GridWidth,
                 GridHeight = state.GridHeight,
@@ -85,12 +185,12 @@ namespace HideNSeek.Tests
                 CarveRatio = state.CarveRatio,
                 LoopRatio = state.LoopRatio
             });
-            FloorArrangement arrangement = new FloorArrangement(maze.Rooms, state.GridWidth, state.GridHeight);
-            RoomDoors doors = RoomDoorPlanner.Plan(maze.Rooms, SeededRandom.Derive(runSeed, 0xD00D0001UL));
-            ArrangedLayout layout = new ArrangedLayout(arrangement, doors);
+            arrangement = new FloorArrangement(maze.Rooms, state.GridWidth, state.GridHeight);
+            doors = RoomDoorPlanner.Plan(maze.Rooms, SeededRandom.Derive(runSeed, 0xD00D0001UL));
+            layout = new ArrangedLayout(arrangement, doors);
             ArrangementConnectivity.Repair(layout, doors, maze.ExitCoord, SeededRandom.Derive(runSeed, 0xD00D0002UL));
 
-            int exitEdge = -1;
+            exitEdge = -1;
             for (int e = 0; e < 6 && exitEdge < 0; e++)
             {
                 (int dq, int dr) = MazeTopology.EdgeOffsets[e];
@@ -107,6 +207,11 @@ namespace HideNSeek.Tests
             }
 
             PlaceSpecialDoors(layout, doors, maze, state.FloorNumber, new SeededRandom(runSeed ^ 0x0D00F4A1UL));
+        }
+
+        private static void Run(int floor, ulong seed, Tally tally)
+        {
+            BuildFloor(floor, seed, out ulong runSeed, out MazeTopology maze, out FloorArrangement arrangement, out RoomDoors doors, out ArrangedLayout layout, out int exitEdge);
             tally.Floors++;
             int special = CountSpecial(doors, out _);
             tally.SpecialDoors += special;

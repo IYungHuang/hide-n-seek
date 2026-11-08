@@ -14,6 +14,13 @@ namespace HideNSeek.Core
         /// <summary>Whether someone in <paramref name="from"/> can walk through <paramref name="edge"/> (an edge of that room).</summary>
         public static bool CanWalk(RoomDoors doors, ResolvedEdge edge)
         {
+            if (edge.State == EdgeState.Wall && edge.Across.HasValue)
+            {
+                // A cracked wall (D-082) is a way for the player, who can kick it down; an exit gate's wall is never one.
+                return (doors.Cracked(edge.Room, edge.LocalEdge) || doors.Cracked(edge.Across.Value, edge.AcrossLocalEdge))
+                       && doors[edge.Room, edge.LocalEdge] != EdgeDoorKind.Exit && doors[edge.Across.Value, edge.AcrossLocalEdge] != EdgeDoorKind.Exit;
+            }
+
             if (edge.State != EdgeState.Open)
             {
                 return false;
@@ -79,8 +86,12 @@ namespace HideNSeek.Core
         /// (it fell), a bulkhead door is unlocked and stuck open. Those are not in the returned list, which holds only the doors it built.
         /// The list is shorter than needed only when the rooms do not touch in one piece.
         /// </para>
+        /// <para>
+        /// With <paramref name="crackInsteadOfDoor"/> (a floor that moves, D-082) the first choice marks the wall cracked
+        /// (<see cref="RoomDoors.SetCracked"/>) instead of building a door, so the returned list is empty; breaking the door that stops a way is unchanged.
+        /// </para>
         /// </summary>
-        public static IReadOnlyList<(RoomId Room, int LocalEdge)> Repair(ArrangedLayout layout, RoomDoors doors, RoomId exitRoom, IRandom random)
+        public static IReadOnlyList<(RoomId Room, int LocalEdge)> Repair(ArrangedLayout layout, RoomDoors doors, RoomId exitRoom, IRandom random, bool crackInsteadOfDoor = false)
         {
             List<(RoomId Room, int LocalEdge)> opened = new List<(RoomId, int)>();
             for (int guard = 0; guard < layout.Rooms.Count * 6 + 1; guard++)
@@ -127,17 +138,37 @@ namespace HideNSeek.Core
                     int pick = random.NextInt(fresh.Count);
                     (RoomId room, int local) = fresh[pick];
                     fresh.RemoveAt(pick);
-                    doors[room, local] = EdgeDoorKind.Swing;
+                    if (crackInsteadOfDoor)
+                    {
+                        doors.SetCracked(room, local, true);
+                    }
+                    else
+                    {
+                        doors[room, local] = EdgeDoorKind.Swing;
+                    }
+
                     layout.Refresh();
                     if (CanWalk(doors, layout.Edges(room)[local]))
                     {
-                        opened.Add((room, local));
+                        if (!crackInsteadOfDoor)
+                        {
+                            opened.Add((room, local));
+                        }
+
                         done = true;
                     }
                     else
                     {
                         // The neighbour's door is the one this edge uses and it does not let this room through: not this edge.
-                        doors[room, local] = EdgeDoorKind.None;
+                        if (crackInsteadOfDoor)
+                        {
+                            doors.SetCracked(room, local, false);
+                        }
+                        else
+                        {
+                            doors[room, local] = EdgeDoorKind.None;
+                        }
+
                         layout.Refresh();
                         convert.Add(layout.Edges(room)[local].HostsDoor ? (room, local) : (layout.Edges(room)[local].Across.Value, layout.Edges(room)[local].AcrossLocalEdge));
                     }

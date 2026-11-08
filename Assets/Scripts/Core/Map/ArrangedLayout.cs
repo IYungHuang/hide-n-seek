@@ -75,8 +75,12 @@ namespace HideNSeek.Core
         /// <summary>The room's six edges, indexed by its own edge number.</summary>
         public IReadOnlyList<ResolvedEdge> Edges(RoomId room) => edges[room];
 
+        /// <summary>Counts <see cref="Refresh"/> calls (the layout is reused after a move), for views over it.</summary>
+        public int Version { get; private set; }
+
         public void Refresh()
         {
+            Version++;
             foreach (RoomId room in arrangement.Rooms)
             {
                 ResolvedEdge[] row = edges.TryGetValue(room, out ResolvedEdge[] existing) ? existing : new ResolvedEdge[6];

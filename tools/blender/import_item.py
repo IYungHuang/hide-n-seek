@@ -1,6 +1,7 @@
 # A generated (Meshy) item into the game: decimated, scaled, its origin where the hand holds it, its head along Unity +Y and its marked side along Unity +Z, the maps made ready for the Standard shader.
 # Run: blender -b --factory-startup --python tools/blender/import_item.py -- <source fbx> <out dir> <name> <scale> <ox,oy,oz> <head axis> <front axis> <triangles>
 # Axes are the source's, like -x or +y. Writes <name>.fbx, <name>_albedo.png, <name>_normal.png, <name>_metalgloss.png.
+# The source may also be a .blend with one mesh whose Principled material carries the maps (packed images are fine): the maps are read from the material's own nodes.
 import bpy, os, sys, glob
 import numpy as np
 from mathutils import Vector, Matrix
@@ -11,8 +12,12 @@ origin = Vector([float(v) for v in args[4].split(',')])
 AXES = {'+x': (1, 0, 0), '-x': (-1, 0, 0), '+y': (0, 1, 0), '-y': (0, -1, 0), '+z': (0, 0, 1), '-z': (0, 0, -1)}
 head, front = Vector(AXES[args[5]]), Vector(AXES[args[6]])
 triangles = int(args[7])
-bpy.ops.wm.read_factory_settings(use_empty=True)
-bpy.ops.wm.obj_import(filepath=src) if src.lower().endswith('.obj') else bpy.ops.import_scene.fbx(filepath=src)
+FROM_BLEND = src.lower().endswith('.blend')
+if FROM_BLEND:
+    bpy.ops.wm.open_mainfile(filepath=src)
+else:
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    bpy.ops.wm.obj_import(filepath=src) if src.lower().endswith('.obj') else bpy.ops.import_scene.fbx(filepath=src)
 ob = next(o for o in bpy.data.objects if o.type == 'MESH')
 bpy.context.view_layer.objects.active = ob
 ob.select_set(True)
@@ -52,6 +57,10 @@ stem = os.path.splitext(os.path.basename(src))[0]
 
 
 def image_for(pattern):
+    if FROM_BLEND:
+        # The image feeding the matching Principled input (the colour map is "<stem>.png", then "_metallic", "_roughness").
+        socket = 'Metallic' if pattern.endswith('_metallic.png') else 'Roughness' if pattern.endswith('_roughness.png') else 'Base Color'
+        return bsdf.inputs[socket].links[0].from_node.image
     return bpy.data.images.load(glob.glob(os.path.join(os.path.dirname(src), pattern))[0])
 
 
@@ -95,7 +104,7 @@ def write(image, filename):
 emit_of(stem + '.png', True)
 write(bake('EMIT', name + '_albedo.png', True), name + '_albedo.png')
 # Some downloads (an .obj) have only the colour: a worn metal's values stand in for the other maps.
-if glob.glob(os.path.join(os.path.dirname(src), stem + '_metallic.png')):
+if FROM_BLEND or glob.glob(os.path.join(os.path.dirname(src), stem + '_metallic.png')):
     emit_of(stem + '_metallic.png', False)
     metal = pixels_of(bake('EMIT', 'metal', False))
     emit_of(stem + '_roughness.png', False)

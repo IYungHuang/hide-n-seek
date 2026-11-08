@@ -11,6 +11,23 @@ namespace HideNSeek
         public const float DecalEyeHeight = 1.65f;      // 貼片距離地面高度 (符合第一人稱平視高度)
         public static readonly Vector3 DecalScale = new Vector3(1.1f, 1.1f, 1.0f);
 
+        /// <summary>Depth of the sign's steel plate (it stands in the 5 mm gap and 3 mm into the wall behind, which hides that).</summary>
+        public const float SignPlateThickness = 0.007f;
+
+        private static Material signPlateMaterial;
+
+        private static Material SignPlateMaterial()
+        {
+            if (signPlateMaterial == null)
+            {
+                signPlateMaterial = new Material(Shader.Find("Standard")) { name = "SignPlate", color = new Color(0.22f, 0.23f, 0.24f) };
+                signPlateMaterial.SetFloat("_Metallic", 0.7f);
+                signPlateMaterial.SetFloat("_Glossiness", 0.45f);
+            }
+
+            return signPlateMaterial;
+        }
+
         public static void ApplyWallMaterialAndDecal(
             GameObject wallObject,
             bool isPerimeter,
@@ -96,6 +113,19 @@ namespace HideNSeek
             var quadRenderer = decalQuad.GetComponent<Renderer>();
             quadRenderer.sharedMaterial = decalMat;
             quadRenderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+
+            // The sign is a steel plate, not paint (the user's point, 2026-11-08): a body SignPlateThickness deep behind the printed face, toward
+            // the wall, with edges that catch the light and a shadow on the wall when it hangs askew from a cracked wall (CrackedWall).
+            GameObject plate = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            plate.name = "Decal_Plate";
+            Object.DestroyImmediate(plate.GetComponent<Collider>());
+            plate.transform.SetParent(decalQuad.transform, false);
+            // The quad looks at the room along its -z; +z goes into the wall. The face is 1 mm in front of the plate's front.
+            plate.transform.localPosition = new Vector3(0f, 0f, SignPlateThickness * 0.5f + 0.001f);
+            plate.transform.localScale = new Vector3(1f, 1f, SignPlateThickness);
+            Renderer plateRenderer = plate.GetComponent<Renderer>();
+            plateRenderer.sharedMaterial = SignPlateMaterial();
+            plateRenderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.On;
 
             return decalQuad;
         }

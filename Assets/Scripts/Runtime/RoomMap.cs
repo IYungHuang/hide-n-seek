@@ -50,6 +50,59 @@ namespace HideNSeek
 
         public int RoomCount => byId.Count;
 
+        /// <summary>The cracked walls of the floor (D-082), kept by <see cref="ReconfigDirector"/>; empty on a floor that does not move.</summary>
+        public List<CrackedWall> Cracks { get; } = new List<CrackedWall>();
+
+        /// <summary>
+        /// The cracked wall a body at <paramref name="point"/> facing <paramref name="facing"/> (planar) can hit: within <paramref name="reach"/> of
+        /// its wall and within <see cref="CrackRules.KickAngleDegrees"/> of straight at it; the nearest if several. Null if none (or the
+        /// wall is not one that can be hit just now, see <see cref="CrackedWall.IsHittable"/>).
+        /// </summary>
+        public CrackedWall CrackNear(Vector3 point, Vector3 facing, float reach)
+        {
+            CrackedWall best = null;
+            float bestDistance = float.MaxValue;
+            facing.y = 0f;
+            foreach (CrackedWall crack in Cracks)
+            {
+                if (crack != null && crack.TryReach(point, facing, reach, out float distance) && distance < bestDistance)
+                {
+                    best = crack;
+                    bestDistance = distance;
+                }
+            }
+
+            return best;
+        }
+
+        /// <summary>The standing cracked wall between rooms <paramref name="a"/> and <paramref name="b"/>, if there is one (an oni can bash through it).</summary>
+        public CrackedWall CrackBetween(RoomId a, RoomId b)
+        {
+            for (int i = 0; i < Cracks.Count; i++)
+            {
+                if (Cracks[i] != null && Cracks[i].Joins(a, b))
+                {
+                    return Cracks[i];
+                }
+            }
+
+            return null;
+        }
+
+        /// <summary>The crack whose plug <paramref name="collider"/> belongs to, if any.</summary>
+        public CrackedWall CrackOf(Collider collider)
+        {
+            for (int i = 0; i < Cracks.Count; i++)
+            {
+                if (Cracks[i] != null && Cracks[i].OwnsCollider(collider))
+                {
+                    return Cracks[i];
+                }
+            }
+
+            return null;
+        }
+
         public RoomMap(IMapLayout layout, IEnumerable<Room> rooms, FloorArrangement arrangement = null, RoomDoors roomDoors = null)
         {
             Layout = layout;

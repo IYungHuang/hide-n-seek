@@ -119,6 +119,8 @@ namespace HideNSeek
                 case PickupType.RedKeycard: return new Color(1f, 0.2f, 0.25f);
                 case PickupType.ManualCrank: return new Color(0.95f, 0.75f, 0.2f);
                 case PickupType.FuseCell: return new Color(0.3f, 1.0f, 0.5f);
+                case PickupType.Crowbar: return new Color(0.75f, 0.8f, 0.9f);
+                case PickupType.BreachGel: return new Color(1f, 0.45f, 0.15f);
                 default: return Color.white;
             }
         }

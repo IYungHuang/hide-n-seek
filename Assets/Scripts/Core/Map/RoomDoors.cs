@@ -28,6 +28,7 @@ namespace HideNSeek.Core
         private readonly Dictionary<RoomId, EdgeDoorKind[]> kinds = new Dictionary<RoomId, EdgeDoorKind[]>();
         private readonly HashSet<(RoomId Room, int Edge)> locked = new HashSet<(RoomId, int)>();
         private readonly HashSet<(RoomId Room, int Edge)> stuckOpen = new HashSet<(RoomId, int)>();
+        private readonly HashSet<(RoomId Room, int Edge)> cracked = new HashSet<(RoomId, int)>();
 
         public RoomDoors(IEnumerable<RoomId> roomIds)
         {
@@ -41,10 +42,17 @@ namespace HideNSeek.Core
         /// <summary>The rooms, in the order they were given.</summary>
         public IReadOnlyList<RoomId> Rooms => rooms;
 
+        /// <summary>Counts every change to the doors or the cracks, so a view over them (<see cref="OniWayLayout"/>) knows when to look again.</summary>
+        public int Version { get; private set; }
+
         public EdgeDoorKind this[RoomId room, int localEdge]
         {
             get => kinds.TryGetValue(room, out EdgeDoorKind[] row) && localEdge >= 0 && localEdge < 6 ? row[localEdge] : EdgeDoorKind.None;
-            set => kinds[room][localEdge] = value;
+            set
+            {
+                kinds[room][localEdge] = value;
+                Version++;
+            }
         }
 
         /// <summary>A bulkhead door that has not been opened yet: it does not count as a way through.</summary>
@@ -77,6 +85,29 @@ namespace HideNSeek.Core
             }
         }
 
+        /// <summary>
+        /// A wall a move cracked (D-082): a mark on the wall of this room's edge, not a door kind, so <see cref="ArrangedLayout"/> still
+        /// calls the edge a wall; the player's way (<see cref="ArrangementConnectivity.CanWalk"/>) and the oni's (<see cref="OniWayLayout"/>,
+        /// <see cref="DoorFates.CanOniWalk"/>) count it, because both can break it.
+        /// </summary>
+        public bool Cracked(RoomId room, int localEdge) => cracked.Contains((room, localEdge));
+
+        /// <summary>How many walls are marked cracked now.</summary>
+        public int CrackCount => cracked.Count;
+
+        public void SetCracked(RoomId room, int localEdge, bool value)
+        {
+            Version++;
+            if (value)
+            {
+                cracked.Add((room, localEdge));
+            }
+            else
+            {
+                cracked.Remove((room, localEdge));
+            }
+        }
+
         /// <summary>Makes this the same as <paramref name="other"/> (same rooms): a floor put back as it started.</summary>
         public void CopyFrom(RoomDoors other)
         {
@@ -85,6 +116,7 @@ namespace HideNSeek.Core
                 other.kinds[room].CopyTo(kinds[room], 0);
             }
 
+            Version++;
             locked.Clear();
             foreach ((RoomId room, int edge) in other.locked)
             {
@@ -95,6 +127,12 @@ namespace HideNSeek.Core
             foreach ((RoomId room, int edge) in other.stuckOpen)
             {
                 stuckOpen.Add((room, edge));
+            }
+
+            cracked.Clear();
+            foreach ((RoomId room, int edge) in other.cracked)
+            {
+                cracked.Add((room, edge));
             }
         }
 
@@ -114,6 +152,11 @@ namespace HideNSeek.Core
             foreach ((RoomId room, int edge) in stuckOpen)
             {
                 copy.stuckOpen.Add((room, edge));
+            }
+
+            foreach ((RoomId room, int edge) in cracked)
+            {
+                copy.cracked.Add((room, edge));
             }
 
             return copy;

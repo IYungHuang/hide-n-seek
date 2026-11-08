@@ -102,6 +102,9 @@ namespace HideNSeek
                 case PickupType.FuseCell: return new ItemModel("Fuse", "Fuse", ToWrist);
                 case PickupType.DoorJammer: return new ItemModel("Jammer", "Jammer", ToWrist);
                 case PickupType.ManualCrank: return new ItemModel("Crank", "Crank", ToWrist);
+                // The crowbar and the breach gel are held in the approved bar take (tools/blender/grip_poses.py `crowbar`, `gel`: the model laid at the bar's GripPlace, nothing solved again).
+                case PickupType.Crowbar: return new ItemModel("Crowbar", "Crowbar", ToWrist);
+                case PickupType.BreachGel: return new ItemModel("Gel", "Gel", ToWrist);
                 default: return null;
             }
         }
@@ -130,6 +133,10 @@ namespace HideNSeek
                 case PickupType.DoorJammer:
                 case PickupType.ManualCrank:
                     return new ItemLook(GripKind.Bar, PropShape.Cylinder, new Vector3(0.036f, 0.19f, 0.036f), Grey);
+                case PickupType.Crowbar:
+                    return new ItemLook(GripKind.Bar, PropShape.Cylinder, new Vector3(0.04f, 0.65f, 0.04f), Grey);
+                case PickupType.BreachGel:
+                    return new ItemLook(GripKind.Bar, PropShape.Cylinder, new Vector3(0.038f, 0.17f, 0.038f), new Color(0.3f, 0.35f, 0.2f));
                 default:
                     return new ItemLook(GripKind.None, PropShape.Box, Vector3.zero, Grey);
             }

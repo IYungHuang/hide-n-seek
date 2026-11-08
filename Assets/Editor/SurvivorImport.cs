@@ -20,7 +20,7 @@ namespace HideNSeek.EditorTools
         public const string MaterialP2Path = MaterialFolder + "/Mat_Survivor_P2.mat";
 
         public static readonly string[] LoopClips = { "Falling", "FallingIdle", "Idle", "Walking", "Running", "FastRun", "CrouchedWalking", "CrouchIdle", "InjuredStumbleIdle", "InjuredWalk", "InjuredIdle", "PullHeavy", "PushHeavy", "HeldStruggle", "DraggedForward", "DraggedBack" };
-        public static readonly string[] OneShotClips = { "RunningSlide", "StumbleBackwards", "Dying", "GettingUp", "GettingUp2", HideNSeek.Core.LiftRules.Clip, HideNSeek.Core.ClimbRules.Clip, "HeldYank", "HeldCollapse", "DragStumbleForward", "DragStumbleBack" };
+        public static readonly string[] OneShotClips = { "RunningSlide", "StumbleBackwards", "Dying", "GettingUp", "GettingUp2", HideNSeek.Core.LiftRules.Clip, HideNSeek.Core.ClimbRules.Clip, "HeldYank", "HeldCollapse", "DragStumbleForward", "DragStumbleBack", HideNSeek.Core.CrackRules.KickClip, HideNSeek.Core.CrackRules.GelClip };
 
         /// <summary>One-shot clips played in place (their travel left to the physics).</summary>
         public static readonly string[] InPlaceOneShots = { HideNSeek.Core.FlingRules.FallClip, HideNSeek.Core.FlingRules.RiseClip, HideNSeek.Core.LiftRules.Clip, HideNSeek.Core.ClimbRules.Clip, "HeldYank", "HeldCollapse", "DragStumbleForward", "DragStumbleBack" };
@@ -32,8 +32,16 @@ namespace HideNSeek.EditorTools
 
         /// <summary>The authored arm poses: one static take each in <c>ArmPoses.fbx</c> (named ArmPose_&lt;pose&gt;), baked into the ArmPoseSet asset.</summary>
         public const string ArmPosesPath = Folder + "/Animations/ArmPoses.fbx";
+
+        /// <summary>
+        /// The three gel takes (tools/blender/gel_arm_poses.py) live in a file of their own: the project's ArmPoses.fbx was exported from a Blender session whose file
+        /// is no longer the one on disk (rebuilding it from FP_Body_pry.blend moves the pry_heave right arm 3.5 degrees), and nothing but the gel is to change.
+        /// </summary>
+        public const string GelPosesPath = Folder + "/Animations/GelPoses.fbx";
+
+        public static readonly string[] PoseFiles = { ArmPosesPath, GelPosesPath };
         public static readonly string[] PoseNames = { "flashlight", "push", "syringe", "canister", "bar", "penknife", "card", "aim", "push_far", "push_pulled", "aim_start", "aim_release",
-        "sprint_0", "sprint_1", "sprint_2", "sprint_3", "sprint_4", "sprint_5", "sprint_6", "sprint_7", "carry", "lean", "climb_grab", "climb_press", "peek", "inject_raise", "inject_stab" };
+        "sprint_0", "sprint_1", "sprint_2", "sprint_3", "sprint_4", "sprint_5", "sprint_6", "sprint_7", "carry", "lean", "climb_grab", "climb_press", "peek", "inject_raise", "inject_stab", "kick_guard", "pry_insert", "pry_heave", "gel_press", "gel_pinch", "gel_pull" };
         public const string PoseSetPath = "Assets/Resources/" + ArmPoseSet.ResourceName + ".asset";
 
         [MenuItem("Hide-N-Seek/Configure Survivor Assets")]
@@ -121,7 +129,7 @@ namespace HideNSeek.EditorTools
                 importer = AssetImporter.GetAtPath(path) as ModelImporter;
             }
 
-            if (UseModelRestPose(importer))
+            if (UseModelRestPose(importer, name == HideNSeek.Core.CrackRules.KickClip || name == HideNSeek.Core.CrackRules.GelClip))
             {
                 importer.SaveAndReimport();
                 importer = AssetImporter.GetAtPath(path) as ModelImporter;
@@ -161,9 +169,12 @@ namespace HideNSeek.EditorTools
         /// retargeting reads every joint against that. The sprint and run files show the left foot over 100 degrees off the
         /// model's own rest (the in-game left foot came out twisted about 60 and rolled about 90 degrees). Give each clip's
         /// avatar the model's rest rotations for every bone below the hips, so all clips retarget against the same body.
+        /// A clip authored on the survivor's own rig in Blender (<paramref name="authoredOnTheRig"/>, tools/blender/survivor_kick.py) has the same
+        /// root node as the model, so its hips take the model's rest too (rotation and place); the exporter writes the pose of the clip's first
+        /// frame in the hips node, which would otherwise be the rest the whole clip is read against (every joint of the kick 7 degrees off).
         /// Returns whether anything changed.
         /// </summary>
-        private static bool UseModelRestPose(ModelImporter importer)
+        private static bool UseModelRestPose(ModelImporter importer, bool authoredOnTheRig = false)
         {
             Avatar model = null;
             foreach (Object asset in AssetDatabase.LoadAllAssetsAtPath(ModelPath))
@@ -178,9 +189,11 @@ namespace HideNSeek.EditorTools
             }
 
             var rest = new System.Collections.Generic.Dictionary<string, Quaternion>();
+            var restPosition = new System.Collections.Generic.Dictionary<string, Vector3>();
             foreach (SkeletonBone bone in model.humanDescription.skeleton)
             {
                 rest[bone.name] = bone.rotation;
+                restPosition[bone.name] = bone.position;
             }
 
             HumanDescription description = importer.humanDescription;
@@ -189,9 +202,15 @@ namespace HideNSeek.EditorTools
             for (int i = 0; i < skeleton.Length; i++)
             {
                 // The hips keep the clip's own: their rest is taken against each file's root node, which differs from the model's.
-                if (skeleton[i].name == "mixamorig:Hips" || !rest.TryGetValue(skeleton[i].name, out Quaternion rotation))
+                if ((skeleton[i].name == "mixamorig:Hips" && !authoredOnTheRig) || !rest.TryGetValue(skeleton[i].name, out Quaternion rotation))
                 {
                     continue;
+                }
+
+                if (skeleton[i].name == "mixamorig:Hips" && Vector3.Distance(skeleton[i].position, restPosition[skeleton[i].name]) > 0.0001f)
+                {
+                    skeleton[i].position = restPosition[skeleton[i].name];
+                    changed = true;
                 }
 
                 if (Quaternion.Angle(skeleton[i].rotation, rotation) > 0.01f)
@@ -216,11 +235,24 @@ namespace HideNSeek.EditorTools
         /// </summary>
         private static void ConfigureArmPoses()
         {
-            ModelImporter importer = AssetImporter.GetAtPath(ArmPosesPath) as ModelImporter;
+            foreach (string file in PoseFiles)
+            {
+                if (!ConfigurePoseFile(file))
+                {
+                    return;
+                }
+            }
+
+            BakeArmPoses();
+        }
+
+        private static bool ConfigurePoseFile(string path)
+        {
+            ModelImporter importer = AssetImporter.GetAtPath(path) as ModelImporter;
             if (importer == null)
             {
-                Debug.LogError("[SurvivorImport] No arm poses at " + ArmPosesPath);
-                return;
+                Debug.LogError("[SurvivorImport] No arm poses at " + path);
+                return false;
             }
 
             if (importer.animationType != ModelImporterAnimationType.Generic)
@@ -250,6 +282,11 @@ namespace HideNSeek.EditorTools
                 importer.SaveAndReimport();
             }
 
+            return true;
+        }
+
+        private static void BakeArmPoses()
+        {
             Directory.CreateDirectory("Assets/Resources");
             ArmPoseSet set = AssetDatabase.LoadAssetAtPath<ArmPoseSet>(PoseSetPath);
             if (set == null)
@@ -316,12 +353,15 @@ namespace HideNSeek.EditorTools
 
         private static AnimationClip LoadPose(string pose)
         {
-            foreach (Object asset in AssetDatabase.LoadAllAssetsAtPath(ArmPosesPath))
+            foreach (string file in PoseFiles)
             {
-                AnimationClip clip = asset as AnimationClip;
-                if (clip != null && clip.name == "ArmPose_" + pose)
+                foreach (Object asset in AssetDatabase.LoadAllAssetsAtPath(file))
                 {
-                    return clip;
+                    AnimationClip clip = asset as AnimationClip;
+                    if (clip != null && clip.name == "ArmPose_" + pose)
+                    {
+                        return clip;
+                    }
                 }
             }
 
@@ -408,6 +448,8 @@ namespace HideNSeek.EditorTools
             controller.AddParameter("DraggedForward", AnimatorControllerParameterType.Bool);
             controller.AddParameter("DraggedBack", AnimatorControllerParameterType.Bool);
             controller.AddParameter("DraggedRate", AnimatorControllerParameterType.Float);
+            controller.AddParameter("Kicking", AnimatorControllerParameterType.Bool);
+            controller.AddParameter("Gelling", AnimatorControllerParameterType.Bool);
 
             AnimatorStateMachine machine = controller.layers[0].stateMachine;
 
@@ -590,6 +632,24 @@ namespace HideNSeek.EditorTools
             climbDone.hasExitTime = true;
             climbDone.exitTime = 0.97f;
             climbDone.duration = 0.15f;
+
+            // Kicking a cracked wall (WallKick; tools/blender/survivor_kick.py): PlayerBodyView cross-fades into it at the start of each
+            // kick cycle (the clip is one cycle, KickSeconds long), and back to walking once the key is let go or the wall is down.
+            AnimatorState kickWall = machine.AddState("KickWall");
+            kickWall.motion = LoadClip(HideNSeek.Core.CrackRules.KickClip);
+            AnimatorStateTransition kickDone = kickWall.AddTransition(locomotion);
+            kickDone.hasExitTime = false;
+            kickDone.duration = 0.2f;
+            kickDone.AddCondition(AnimatorConditionMode.IfNot, 0, "Kicking");
+
+            // Squatting to stick a breach gel on a cracked wall (GelPlacer; tools/blender/gel_squat_clip.py): PlayerBodyView cross-fades into it at the start of the
+            // squat (the clip is CrackRules.GelClipSeconds long: down, hold, the pick-up's rise) and it goes back to walking when the placing ends.
+            AnimatorState gelSquat = machine.AddState(HideNSeek.Core.CrackRules.GelClip);
+            gelSquat.motion = LoadClip(HideNSeek.Core.CrackRules.GelClip);
+            AnimatorStateTransition gelDone = gelSquat.AddTransition(locomotion);
+            gelDone.hasExitTime = false;
+            gelDone.duration = 0.2f;
+            gelDone.AddCondition(AnimatorConditionMode.IfNot, 0, "Gelling");
 
             BuildHeldStates(machine, locomotion);
 

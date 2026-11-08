@@ -14,6 +14,7 @@ namespace HideNSeek
     {
         private static readonly int IsCrawlingParamId = Animator.StringToHash("IsCrawling");
         private static readonly int DragTellParamId = Animator.StringToHash("DragTell");
+        private static readonly int CrackBashParamId = Animator.StringToHash("CrackBash");
         private static readonly int AttackTriggerId = Animator.StringToHash("Attack");
         private static readonly int LocoRateId = Animator.StringToHash("LocoRate");
 
@@ -87,6 +88,8 @@ namespace HideNSeek
             bool tell = oni != null && oni.IsGrabbing && oni.Hunched;
             animator.SetBool(IsCrawlingParamId, isCrawling && (oni == null || !oni.IsGrabbing));
             animator.SetBool(DragTellParamId, tell);
+            // The kick at a cracked wall plays while the oni bashes one (rule state only); the push layer is off meanwhile.
+            animator.SetBool(CrackBashParamId, oni != null && oni.BashingCrack != null && !oni.IsGrabbing && !oni.IsStunned);
 
             Vector3 local = oni != null ? oni.transform.InverseTransformDirection(oni.PlanarVelocity) : Vector3.zero;
             OniLocomotion.Weights mix = OniLocomotion.Mix(local.x, local.z, OniLocomotion.Stalker);

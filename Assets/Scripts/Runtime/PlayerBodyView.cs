@@ -16,13 +16,13 @@ namespace HideNSeek
     public sealed class PlayerBodyView : MonoBehaviour, ICharacterView
     {
         /// <summary>What the hands are doing; every mode but None puts the right hand somewhere on purpose.</summary>
-        public enum HandMode { None, Hold, Flashlight, Aim, Push, Sprint, Carry, Lean, Drag, Climb, Inject }
+        public enum HandMode { None, Hold, Flashlight, Aim, Push, Sprint, Carry, Lean, Drag, Climb, Inject, Kick, Pry, Gel }
 
         /// <summary>
         /// The twelve authored arm poses (<c>ArmPoses.fbx</c>). Push, Aim and their variants pose both arms, the others only the right.
         /// PushFar / PushPulled / AimStart are blend ends of Push and Aim (never the <see cref="Pose"/> itself); AimRelease is the throw.
         /// </summary>
-        public enum ArmPose { None, Flashlight, Push, Syringe, Canister, Bar, Penknife, Card, Aim, PushFar, PushPulled, AimStart, AimRelease, Sprint, Sprint0, Sprint1, Sprint2, Sprint3, Sprint4, Sprint5, Sprint6, Sprint7, Carry, Lean, ClimbGrab, ClimbPress, Peek, InjectRaise, InjectStab }
+        public enum ArmPose { None, Flashlight, Push, Syringe, Canister, Bar, Penknife, Card, Aim, PushFar, PushPulled, AimStart, AimRelease, Sprint, Sprint0, Sprint1, Sprint2, Sprint3, Sprint4, Sprint5, Sprint6, Sprint7, Carry, Lean, ClimbGrab, ClimbPress, Peek, InjectRaise, InjectStab, KickGuard, PryInsert, PryHeave, GelPress, GelPinch, GelPull }
 
         /// <summary>
         /// Sprint with empty hands pumps both fists up into the bottom of the view. The eight takes <c>sprint_0</c>..<c>sprint_7</c> are the
@@ -149,7 +149,7 @@ namespace HideNSeek
             public readonly Quaternion?[] Rotation = new Quaternion?[PoseCount];
         }
 
-        private const int PoseCount = 29;
+        private const int PoseCount = 35;
         private readonly System.Collections.Generic.List<ArmBone> armBones = new System.Collections.Generic.List<ArmBone>();
         private ArmPose previousPose;
         private float stridePhase;
@@ -165,13 +165,85 @@ namespace HideNSeek
         private bool pickingBefore;
 
         /// <summary>Picking a prop up off the floor: the body squats with the clip (its own trunk, no pose lift) and the eyes go down with the head.</summary>
-        private bool Picking => (rig != null && rig.Grip != null && rig.Grip.IsLifting) || Climbing;
+        private bool Picking => (rig != null && rig.Grip != null && rig.Grip.IsLifting) || Climbing || Kicking || Gelling;
 
         /// <summary>Pulling up onto a block: the clip's body on the capsule (its rise is the capsule's), the eyes with its head.</summary>
         private bool Climbing => controller != null && controller.Climb.IsClimbing;
 
+        /// <summary>The leg is swinging at a cracked wall (<see cref="WallKick"/>): the body is the clip's, on its capsule, and the eyes follow its head like a pick-up.</summary>
+        private bool Kicking => rig != null && rig.Kick != null && rig.Kick.IsKicking;
+
+        /// <summary>
+        /// Squatting to stick a breach gel on a cracked wall (<see cref="GelPlacer.IsSquatting"/>): the body is the clip <c>GelSquat</c> on its capsule (hips over the axis, the
+        /// lower foot on the floor) and the eyes follow its head like a pick-up.
+        /// </summary>
+        private bool Gelling => rig != null && rig.Gel != null && rig.Gel.IsSquatting;
+
+        /// <summary>
+        /// The arms are up at the work (<see cref="HandMode.Gel"/>): from the last 0.25 s of the way down to the end of the rise, the takes <c>gel_press</c>, <c>gel_pinch</c> and
+        /// <c>gel_pull</c> (tools/blender/gel_arm_poses.py), authored on the body of the squat clip's hold frame. Before that the hand keeps the gel as an item.
+        /// </summary>
+        private bool GelWorking => Gelling && GelPlaceRules.ArmsUp(rig.Gel.Seconds) > 0f;
+
+        private bool IsGelPose => Pose == ArmPose.GelPress || Pose == ArmPose.GelPinch || Pose == ArmPose.GelPull;
+
+        /// <summary>How far the arm takes have moved from <c>gel_press</c> to <c>gel_pinch</c> (0 to 1), by the placing's own clock.</summary>
+        public float GelPinchBlend
+        {
+            get
+            {
+                if (rig == null || rig.Gel == null || !rig.Gel.IsSquatting)
+                {
+                    return 0f;
+                }
+
+                GelPlaceRules.Blends(rig.Gel.Seconds, out float pinch, out _);
+                return pinch;
+            }
+        }
+
+        /// <summary>How far on from <c>gel_pinch</c> to <c>gel_pull</c> (0 to 1): the ring drawn back.</summary>
+        public float GelPullBlend
+        {
+            get
+            {
+                if (rig == null || rig.Gel == null || !rig.Gel.IsSquatting)
+                {
+                    return 0f;
+                }
+
+                GelPlaceRules.Blends(rig.Gel.Seconds, out _, out float pull);
+                return pull;
+            }
+        }
+
+        /// <summary>
+        /// The crowbar is working in a crack (<see cref="WallKick.IsPrying"/>): both hands on the bar's shank, its chisel wedged in the wall, the body heaving the free end
+        /// round the tip. The arms are the two authored takes <c>pry_insert</c> and <c>pry_heave</c> (tools/blender/pry_arm_poses.py), blended by <see cref="PryBlend"/>; the legs stand.
+        /// A look only.
+        /// </summary>
+        private bool Prying => rig != null && rig.Kick != null && rig.Kick.IsPrying;
+
+        /// <summary>
+        /// Whether a kick takes both hands to the guard even when an item is held (the item is put away for the kick). False: the item stays in the
+        /// right hand and only the left arm guards (the clip's). A look choice awaiting the user (shots: <c>BodyScreenshotTests.KickShots</c>); a test hook too.
+        /// </summary>
+        public static bool KickGuardOverItem = true;
+
+        private int kickCycleSeen;
+        private bool kickingBefore;
+
         /// <summary>The foot bones' height over the sole at the end of the climb clip (m; the clip's last frame stands on the edge).</summary>
         private const float ClimbAnkleHeight = 0.11f;
+
+        /// <summary>
+        /// How far the view dips toward the work while the hands are up (degrees, look only, eased by <see cref="GelPlaceRules.ArmsUp"/>): the kneeling lens is 0.28 m from the wall and
+        /// the hands work 20 to 58 degrees under it, so the 60 degree hands view would have the ring and the left hand out of it. The player's own look still adds on top. 0 turns it off.
+        /// </summary>
+        public const float GelLookDownDegrees = 30f;
+
+        /// <summary>How far the view turns to the right, toward the wall, while the hands are up (degrees, look only, with <see cref="GelLookDownDegrees"/>): the body kneels side-on, the work is on its right.</summary>
+        public const float GelLookRightDegrees = 3f;
 
         private bool climbingBefore;
         private float crossFade = 1f;
@@ -657,6 +729,8 @@ namespace HideNSeek
             }
 
             climbingBefore = climbing;
+            UpdateKick();
+            UpdateGel();
             bool dragging = rig != null && rig.Grip != null && rig.Grip.Mode == GripMode.Drag;
             animator.SetBool("Dragging", dragging);
             animator.SetBool("Plunging", Plunging || afterlife == Afterlife.Falling);
@@ -848,7 +922,10 @@ namespace HideNSeek
             // With a pose up the head hangs where the approved drafts had it from the eye: 0.10 m below and 0.17 m behind it,
             // measured in the camera's own frame so the torso tilting with the pitch keeps the hands where they are in the view.
             // Measured from the lens before the sprint's eye drop (which follows this very head; see FollowSprintHead).
-            Vector3 posed = cam.position + Vector3.up * eyeDrop + cam.rotation * new Vector3(0f, -HeadBelowEye, -PoseBackOffset);
+            // Prying the hands are not in the view but on the bar, which stands in the wall: the body hangs from the lens in the facing's own level frame, so looking up or down
+            // does not carry the tip off the seam (the bar is where the body puts it, the view looks at it).
+            Quaternion poseFrame = IsPryPose ? Quaternion.Euler(0f, cam.eulerAngles.y, 0f) : cam.rotation;
+            Vector3 posed = cam.position + Vector3.up * eyeDrop + poseFrame * new Vector3(0f, -HeadBelowEye, -PoseBackOffset);
             // Squatting to pick something up the body is the clip's, under the standing eye: not hung from the lens (the eyes come
             // down to the head instead, FollowHeadWhileDown).
             // Carrying or leaning the hands are on the prop, not in the view: the body stays on its capsule (hung from the lens it moved
@@ -983,6 +1060,24 @@ namespace HideNSeek
                 return HandMode.Climb;
             }
 
+            // Sticking a breach gel: the right fist round the tube at the wall, the left hand taking the ring.
+            if (GelWorking)
+            {
+                return HandMode.Gel;
+            }
+
+            // Prying with the crowbar: both hands on the bar, the bar is the item.
+            if (Prying)
+            {
+                return HandMode.Pry;
+            }
+
+            // Kicking a wall down: both fists up at the chest (or, with KickGuardOverItem off, only an empty hand guards: the item stays).
+            if (Kicking && (KickGuardOverItem || rig.Inventory == null || rig.Inventory.Slot == PickupType.None))
+            {
+                return HandMode.Kick;
+            }
+
             PlayerGrab grab = rig.Grab;
             if (grab != null && grab.IsHolding && grab.Struggle != null)
             {
@@ -1066,6 +1161,9 @@ namespace HideNSeek
                 case HandMode.Carry: return ArmPose.Carry;
                 case HandMode.Lean: return ArmPose.Lean;
                 case HandMode.Climb: return ArmPose.ClimbGrab;
+                case HandMode.Kick: return ArmPose.KickGuard;
+                case HandMode.Pry: return ArmPose.PryInsert;
+                case HandMode.Gel: return ArmPose.GelPress;
                 case HandMode.Inject: return ArmPose.InjectRaise;
                 case HandMode.Hold:
                     switch (grip)
@@ -1175,7 +1273,7 @@ namespace HideNSeek
 
             bool active = wanted != ArmPose.None;
             bool peekWanted = rig.Peek != null && rig.Peek.IsPeeking;
-            bool bothArms = wanted == ArmPose.InjectRaise || wanted == ArmPose.ClimbGrab || wanted == ArmPose.Push || wanted == ArmPose.Aim || wanted == ArmPose.AimRelease || wanted == ArmPose.Sprint || wanted == ArmPose.Carry || wanted == ArmPose.Lean;
+            bool bothArms = wanted == ArmPose.InjectRaise || wanted == ArmPose.KickGuard || wanted == ArmPose.PryInsert || wanted == ArmPose.GelPress || wanted == ArmPose.ClimbGrab || wanted == ArmPose.Push || wanted == ArmPose.Aim || wanted == ArmPose.AimRelease || wanted == ArmPose.Sprint || wanted == ArmPose.Carry || wanted == ArmPose.Lean;
             float blend = dt > 0f ? dt / IkBlendSeconds : 1f;
             rightWeight = Mathf.MoveTowards(rightWeight, active && !bothArms ? 1f : 0f, blend);
             bothWeight = Mathf.MoveTowards(bothWeight, bothArms ? 1f : 0f, blend);
@@ -1186,6 +1284,39 @@ namespace HideNSeek
                 Pose = ArmPose.None;
             }
         }
+
+        /// <summary>
+        /// The kick's own animation: the clip is one cycle (<see cref="CrackRules.KickSeconds"/>), cross-faded in when the leg starts to swing and
+        /// anew at each cycle the rules start, so the blow (<see cref="CrackRules.KickHitSeconds"/> in) is where the boot is at the wall. Rule state only.
+        /// </summary>
+        private void UpdateKick()
+        {
+            bool kicking = Kicking;
+            animator.SetBool("Kicking", kicking);
+            int cycle = kicking ? rig.Kick.Cycle : 0;
+            if (kicking && (!kickingBefore || cycle != kickCycleSeen))
+            {
+                animator.CrossFadeInFixedTime(CrackRules.KickClip, kickingBefore ? 0.05f : 0.1f, 0, 0f);
+            }
+
+            kickingBefore = kicking;
+            kickCycleSeen = cycle;
+        }
+
+        /// <summary>The squat for a gel: cross-faded in when the placing's clock starts (the clip is its length, <see cref="CrackRules.GelClipSeconds"/>), back to walking when it ends.</summary>
+        private void UpdateGel()
+        {
+            bool gelling = Gelling;
+            animator.SetBool("Gelling", gelling);
+            if (gelling && !gellingBefore)
+            {
+                animator.CrossFadeInFixedTime(CrackRules.GelClip, 0.1f, 0, 0f);
+            }
+
+            gellingBefore = gelling;
+        }
+
+        private bool gellingBefore;
 
         /// <summary>The look-only drivers of the push (how much the arms give) and the aim (how far the throw is drawn back).</summary>
         private void UpdatePoseDrivers(float dt, ThrowAim aim)
@@ -1266,6 +1397,30 @@ namespace HideNSeek
                     result = Quaternion.Slerp(result, press.Value, climb.IsClimbing ? t : 1f);
                 }
             }
+            else if (kind == ArmPose.PryInsert)
+            {
+                // The wedge, then the heave round the tip, then back for the next: PryBlend is 0 at the start of a cycle, 1 at the blow.
+                Quaternion? heave = arm.Rotation[(int)ArmPose.PryHeave];
+                if (heave != null)
+                {
+                    result = Quaternion.Slerp(result, heave.Value, PryBlend);
+                }
+            }
+            else if (kind == ArmPose.GelPress)
+            {
+                // The tube on the point, then the ring taken (the gel is on the wall by now), then drawn back: the placing's own clock (GelPlaceRules).
+                Quaternion? pinch = arm.Rotation[(int)ArmPose.GelPinch];
+                if (pinch != null)
+                {
+                    result = Quaternion.Slerp(result, pinch.Value, GelPinchBlend);
+                }
+
+                Quaternion? pull = arm.Rotation[(int)ArmPose.GelPull];
+                if (pull != null)
+                {
+                    result = Quaternion.Slerp(result, pull.Value, GelPullBlend);
+                }
+            }
             else if (kind == ArmPose.InjectRaise)
             {
                 // Raised over the forearm, pressed down on it, and held for the rest of the time (PlayerRig.InjectProgress).
@@ -1304,7 +1459,8 @@ namespace HideNSeek
             foreach (ArmBone arm in armBones)
             {
                 float weight = arm.Left ? bothWeight : rightBlend;
-                if (weight <= 0f || (arm.Torso && !torso))
+                // The gel's takes were authored on the squat clip's own trunk, which the game keeps: no torso bone of theirs is applied.
+                if (weight <= 0f || (arm.Torso && !torso) || (arm.Torso && IsGelPose))
                 {
                     continue;
                 }
@@ -1351,6 +1507,28 @@ namespace HideNSeek
             return stridePhase;
         }
 
+        private bool IsPryPose => Pose == ArmPose.PryInsert || Pose == ArmPose.PryHeave;
+
+        /// <summary>
+        /// How far from the wedge to the heave the bar is (0 to 1): up to the blow at <see cref="CrackRules.PryHitSeconds"/> into the pry, back to the wedge by
+        /// <see cref="CrackRules.PrySeconds"/>, each leg eased. Rule state only (<see cref="WallKick.PryPhase"/>), a look's timing.
+        /// </summary>
+        public float PryBlend
+        {
+            get
+            {
+                if (rig == null || rig.Kick == null || !rig.Kick.IsPrying)
+                {
+                    return 0f;
+                }
+
+                float t = rig.Kick.PryPhase * CrackRules.PrySeconds;
+                float x = t < CrackRules.PryHitSeconds ? t / CrackRules.PryHitSeconds : 1f - (t - CrackRules.PryHitSeconds) / (CrackRules.PrySeconds - CrackRules.PryHitSeconds);
+                x = Mathf.Clamp01(x);
+                return x * x * (3f - 2f * x);
+            }
+        }
+
         private bool PoseActive => Pose != ArmPose.None && Mathf.Clamp01(rightWeight + bothWeight) > 0f;
 
         /// <summary>Remembers what the Animator did to the arms and the torso this frame.</summary>
@@ -1394,7 +1572,7 @@ namespace HideNSeek
 
             // The torso keeps the authored upright pose (pass one) on average, with the sway of the animation about its own average on top.
             // Carrying, not even the sway: both hands on a box hold the trunk still (the idle's twist took a shoulder 6.5 cm out of reach of the crate's side).
-            float weight = Pose == ArmPose.Carry && !Picking ? 0f : Mathf.Clamp01(rightWeight + bothWeight);
+            float weight = (Pose == ArmPose.Carry && !Picking) || IsPryPose || IsGelPose ? 0f : Mathf.Clamp01(rightWeight + bothWeight);
             foreach (ArmBone arm in armBones)
             {
                 if (arm.Torso)
@@ -1541,7 +1719,7 @@ namespace HideNSeek
         {
             // Sprint fists swing with the leaning chest as authored (pinned to the view they would reach out straight); the
             // owner sees them through the pulled-back hands camera instead (SprintHandsBack).
-            if (Pose == ArmPose.Sprint)
+            if (Pose == ArmPose.Sprint || Pose == ArmPose.KickGuard || IsPryPose || IsGelPose)
             {
                 return;
             }
@@ -1922,6 +2100,7 @@ namespace HideNSeek
             }
 
             Vector3 grip = rig.Grip.GripPoint;
+
             Vector3 right = rig.transform.right;
             for (int arm = 0; arm < 2; arm++)
             {
@@ -1976,7 +2155,7 @@ namespace HideNSeek
                 // Each pass sweeps from the shoulder to where the hand and its item are now and draws the hand back what is in the way;
                 // a contact that is not square to the arm needs a second or third pass to settle.
                 float needed = 0f;
-                if (ready && PullBackEnabled && fade > 0f && Pose != ArmPose.Sprint)
+                if (ready && PullBackEnabled && fade > 0f && Pose != ArmPose.Sprint && !IsGelPose)
                 {
                     for (int pass = 0; pass < PullBackPasses; pass++)
                     {
@@ -2199,7 +2378,8 @@ namespace HideNSeek
                 }
 
                 plungedBefore = Plunging;
-                viewBob.LookUp = Plunging ? plungeLookUp : 0f;
+                viewBob.LookUp = Plunging ? plungeLookUp : (Gelling ? -GelLookDownDegrees * GelPlaceRules.ArmsUp(rig.Gel.Seconds) : 0f);
+                viewBob.LookRight = Gelling && !Plunging ? GelLookRightDegrees * GelPlaceRules.ArmsUp(rig.Gel.Seconds) : 0f;
             }
 
             if (plungeWeight > 0f && head != null)
@@ -2220,7 +2400,7 @@ namespace HideNSeek
             HeadCameraWeight = Mathf.MoveTowards(HeadCameraWeight, wanted ? 1f : 0f, dt / HeadCameraFadeSeconds);
             // Picking something up or dragging it the eyes go down with the head (where they look stays the player's).
             PickCameraWeight = Mathf.MoveTowards(PickCameraWeight, Picking || Dragging || Held ? 1f : 0f, dt / HeadCameraFadeSeconds);
-            if ((Climbing || Held) && head != null)
+            if ((Climbing || Held || Kicking || Gelling) && head != null)
             {
                 // The clip's hips over the capsule's axis, its lower foot on the capsule's feet.
                 Transform leftFoot = animator.GetBoneTransform(HumanBodyBones.LeftFoot);
@@ -2379,6 +2559,15 @@ namespace HideNSeek
                 return;
             }
 
+            // Kicking, the body is put on the capsule by its lower foot (FollowHeadWhileDown): lifting a foot that is below the floor there
+            // would read as the foot being high, and the body would sink after it, further each frame.
+            if (Kicking || Gelling)
+            {
+                animator.SetIKPositionWeight(AvatarIKGoal.LeftFoot, 0f);
+                animator.SetIKPositionWeight(AvatarIKGoal.RightFoot, 0f);
+                return;
+            }
+
             PlantFeet();
         }
 
@@ -2397,7 +2586,7 @@ namespace HideNSeek
 
             // A carried prop is held before the belly, not in the view: looking down at it does not bow the back.
             // Nor does looking about bow the back over a prop being pushed: the hands are on its face, not in the view.
-            AimPitch = Pose == ArmPose.Carry || Pose == ArmPose.Lean ? 0f : Mathf.Clamp(pitch, -MaxAimPitch, MaxAimPitch) * PoseWeight;
+            AimPitch = Pose == ArmPose.Carry || Pose == ArmPose.Lean || IsPryPose || IsGelPose ? 0f : Mathf.Clamp(pitch, -MaxAimPitch, MaxAimPitch) * PoseWeight;
             if (spine.Length == 0 || Mathf.Abs(AimPitch) < 0.01f)
             {
                 return;
@@ -2546,6 +2735,8 @@ namespace HideNSeek
         /// </summary>
         private void UpdateHeld()
         {
+            HasPryChisel = false;
+            UpdateGelRing();
             if (itemBox == null || rightHandBone == null)
             {
                 return;
@@ -2568,7 +2759,10 @@ namespace HideNSeek
                 }
             }
 
-            bool holding = first && (mode == HandMode.Hold || aimingItem) && shownLook.Grip != GripKind.None;
+            bool prying = first && Prying;
+            // Pressing the gel on the wall the tube is in the right fist (the approved bar grip) until the press puts it on the wall (the item leaves the belt then).
+            bool gelHeld = first && mode == HandMode.Gel && slot == PickupType.BreachGel;
+            bool holding = first && (mode == HandMode.Hold || aimingItem || prying || gelHeld) && shownLook.Grip != GripKind.None;
             bool torchOn = first && mode == HandMode.Flashlight;
             // The pen has already left the belt: it shows until the injection is over.
             if (mode == HandMode.Inject)
@@ -2607,6 +2801,10 @@ namespace HideNSeek
             {
                 PlaceModel(torch.transform, center, axis, ItemGrips.Model(PickupType.TacticalFlashlight).Value.Front);
             }
+            else if (heldModel != null && prying && PlacePryBar(heldModel.transform))
+            {
+                // Both fists on the shank: the bar lies along the line between them (PlacePryBar).
+            }
             else if (heldModel != null)
             {
                 PlaceModel(heldModel.transform, center, axis, ItemGrips.Model(shownFor).Value.Front);
@@ -2620,6 +2818,181 @@ namespace HideNSeek
             {
                 PlaceCylinder(torchOn ? torch.transform : itemCylinder.transform, center, axis, size.x, size.y);
             }
+        }
+
+        /// <summary>
+        /// The gel as the right fist holds it just now: where its nozzle is, which way the tube points (toward the nozzle) and how the model is turned. False when the
+        /// hand holds no gel model (no body, a capsule look, the model not shown yet). The wall's copy of the charge is laid exactly there.
+        /// </summary>
+        public bool TryGetHeldGel(out Vector3 nozzle, out Vector3 axis, out Quaternion rotation)
+        {
+            nozzle = default;
+            axis = default;
+            rotation = Quaternion.identity;
+            if (heldModel == null || !heldModel.activeSelf || shownItem != PickupType.BreachGel)
+            {
+                return false;
+            }
+
+            rotation = heldModel.transform.rotation;
+            axis = heldModel.transform.up;
+            nozzle = heldModel.transform.position + axis * GelNozzleFromOrigin;
+            return true;
+        }
+
+        /// <summary>The gel model's nozzle end from its origin (Gel.fbx: y up to 0.0919 m).</summary>
+        public const float GelNozzleFromOrigin = 0.0919f;
+
+        /// <summary>The pull ring's measure from the gel model (Gel.fbx: part 1, a flat ring 21 mm across and 2.2 mm thick; tools/blender/gel_arm_poses.py).</summary>
+        public const float GelRingMajorRadius = 0.0094f;
+
+        public const float GelRingMinorRadius = 0.0011f;
+
+        /// <summary>Where the ring is while it is held, drawn each frame from the left thumb and index (a look only: nothing reads it).</summary>
+        public Vector3 GelRingPosition { get; private set; }
+
+        public bool GelRingShown { get; private set; }
+
+        private GameObject gelRing;
+
+        /// <summary>
+        /// The ring the left hand has taken: a small separate torus between the tips of the thumb and the index (the gel on the wall keeps its own ring), from the press
+        /// until the placing ends. Its plane stands square to the line between the two tips. Owner's hands layer only.
+        /// </summary>
+        private void UpdateGelRing()
+        {
+            bool first = rig != null && rig.IsActive && rig.View == PlayerView.FirstPerson && rig.Camera != null && rig.Camera.enabled;
+            bool show = first && rig.Gel != null && rig.Gel.Pressed && GelWorking;
+            GelRingShown = show;
+            if (!show)
+            {
+                if (gelRing != null && gelRing.activeSelf)
+                {
+                    gelRing.SetActive(false);
+                }
+
+                return;
+            }
+
+            Transform thumbTip = animator.GetBoneTransform(HumanBodyBones.LeftThumbDistal);
+            Transform thumbBefore = animator.GetBoneTransform(HumanBodyBones.LeftThumbIntermediate);
+            Transform indexTip = animator.GetBoneTransform(HumanBodyBones.LeftIndexDistal);
+            Transform indexBefore = animator.GetBoneTransform(HumanBodyBones.LeftIndexIntermediate);
+            if (thumbTip == null || thumbBefore == null || indexTip == null || indexBefore == null)
+            {
+                return;
+            }
+
+            if (gelRing == null)
+            {
+                gelRing = new GameObject("GelRing");
+                gelRing.AddComponent<MeshFilter>().sharedMesh = TorusMesh(GelRingMajorRadius, GelRingMinorRadius);
+                MeshRenderer renderer = gelRing.AddComponent<MeshRenderer>();
+                renderer.sharedMaterial = new Material(Shader.Find("Standard")) { name = "GelRingMat", color = new Color(0.78f, 0.78f, 0.8f) };
+                renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                renderer.receiveShadows = false;
+                gelRing.layer = ViewmodelCamera.HandsLayerFor(rig.Id);
+                gelRing.transform.SetParent(transform, false);
+            }
+
+            Vector3 a = BoneEnd(thumbTip, thumbBefore);
+            Vector3 b = BoneEnd(indexTip, indexBefore);
+            Vector3 across = b - a;
+            Vector3 centre = (a + b) * 0.5f;
+            Vector3 normal = across.sqrMagnitude > 1e-8f ? across.normalized : Vector3.up;
+            // The rim is what the pads hold (tools/blender/gel_arm_poses.py: 2 mm in from its outer edge): the ring's centre is a rim's depth further toward the palm's side.
+            Transform leftHand = animator.GetBoneTransform(HumanBodyBones.LeftHand);
+            Transform leftIndex = animator.GetBoneTransform(HumanBodyBones.LeftIndexProximal);
+            Transform leftMiddle = animator.GetBoneTransform(HumanBodyBones.LeftMiddleProximal);
+            Transform leftLittle = animator.GetBoneTransform(HumanBodyBones.LeftLittleProximal);
+            if (leftHand != null && leftIndex != null && leftMiddle != null && leftLittle != null)
+            {
+                Vector3 y = (leftMiddle.position - leftHand.position).normalized;
+                Vector3 x = Vector3.ProjectOnPlane(leftIndex.position - leftLittle.position, y).normalized;
+                centre += -Vector3.Cross(y, x) * (GelRingMajorRadius + GelRingMinorRadius - 0.002f);
+            }
+
+            gelRing.transform.SetPositionAndRotation(centre, Quaternion.FromToRotation(Vector3.up, normal));
+            gelRing.transform.localScale = Vector3.one;
+            GelRingPosition = centre;
+            gelRing.SetActive(true);
+        }
+
+        /// <summary>A torus lying flat (axis up), <paramref name="major"/> to the tube's middle and <paramref name="minor"/> the tube's radius.</summary>
+        private static Mesh TorusMesh(float major, float minor)
+        {
+            const int Around = 28, Tube = 8;
+            var vertices = new Vector3[Around * Tube];
+            var triangles = new int[Around * Tube * 6];
+            for (int i = 0; i < Around; i++)
+            {
+                float u = i / (float)Around * Mathf.PI * 2f;
+                for (int j = 0; j < Tube; j++)
+                {
+                    float v = j / (float)Tube * Mathf.PI * 2f;
+                    float r = major + minor * Mathf.Cos(v);
+                    vertices[i * Tube + j] = new Vector3(r * Mathf.Cos(u), minor * Mathf.Sin(v), r * Mathf.Sin(u));
+                    int next = (i + 1) % Around, nextJ = (j + 1) % Tube;
+                    int t = (i * Tube + j) * 6;
+                    triangles[t] = i * Tube + j;
+                    triangles[t + 1] = next * Tube + j;
+                    triangles[t + 2] = i * Tube + nextJ;
+                    triangles[t + 3] = i * Tube + nextJ;
+                    triangles[t + 4] = next * Tube + j;
+                    triangles[t + 5] = next * Tube + nextJ;
+                }
+            }
+
+            var mesh = new Mesh { name = "GelRing", vertices = vertices, triangles = triangles };
+            mesh.RecalculateNormals();
+            mesh.RecalculateBounds();
+            return mesh;
+        }
+
+        /// <summary>Where along the bar each fist is, from the chisel (m): the takes' LEFT_FROM_TIP and RIGHT_FROM_TIP in tools/blender/pry_arm_poses.py.</summary>
+        public const float PryLeftFromChisel = 0.26f;
+
+        public const float PryRightFromChisel = 0.42f;
+
+        /// <summary>The crowbar model's origin (the taped middle) to its chisel end (m): measured on Assets/Resources/Items/Crowbar.fbx (its +Y end, 0.222 m).</summary>
+        public const float PryChiselFromOrigin = 0.22f;
+
+        /// <summary>Where the crowbar's chisel stands this frame while prying, as the fists put it (valid when <see cref="HasPryChisel"/>); tests compare it with the wall.</summary>
+        public Vector3 PryChisel { get; private set; }
+
+        public bool HasPryChisel { get; private set; }
+
+        /// <summary>
+        /// Lays the crowbar between the two fists: along the line through the grip centres of the right fist (the approved <c>bar</c> grip) and the left (the same fist mirrored),
+        /// its chisel <see cref="PryLeftFromChisel"/> and <see cref="PryRightFromChisel"/> from the fists, so it is always in the hands whatever the pose is. False when a bone is missing.
+        /// </summary>
+        private bool PlacePryBar(Transform model)
+        {
+            HasPryChisel = false;
+            Transform leftHand = animator.GetBoneTransform(HumanBodyBones.LeftHand);
+            Transform leftIndex = animator.GetBoneTransform(HumanBodyBones.LeftIndexProximal);
+            Transform leftMiddle = animator.GetBoneTransform(HumanBodyBones.LeftMiddleProximal);
+            Transform leftLittle = animator.GetBoneTransform(HumanBodyBones.LeftLittleProximal);
+            if (leftHand == null || leftIndex == null || leftMiddle == null || leftLittle == null || rightHandBone == null)
+            {
+                return false;
+            }
+
+            ItemInHand(GripKind.Bar, out Vector3 right, out _, out _);
+            // The left hand's frame as ItemInHand reads the right's; the palm is the other way round for a mirrored hand.
+            Vector3 y = (leftMiddle.position - leftHand.position).normalized;
+            Vector3 x = Vector3.ProjectOnPlane(leftIndex.position - leftLittle.position, y).normalized;
+            Vector3 palm = -Vector3.Cross(y, x);
+            GripPlace place = GripPlace.For(GripKind.Bar);
+            Vector3 left = leftHand.position + x * place.Center.x + y * place.Center.y + palm * place.Center.z;
+            Vector3 toChisel = (left - right).normalized;
+            Vector3 chisel = (left + right) * 0.5f + toChisel * (0.5f * (PryLeftFromChisel + PryRightFromChisel));
+            Vector3 handY = (fistBones[1, 0].position - rightHandBone.position).normalized;
+            model.SetPositionAndRotation(chisel - toChisel * PryChiselFromOrigin, Quaternion.LookRotation(-handY, toChisel));
+            SetWorldScale(model, Vector3.one);
+            PryChisel = chisel;
+            HasPryChisel = true;
+            return true;
         }
 
         /// <summary>Where the placeholder of a grip lies now: from the hand's own bones and the table the grips were authored with (<see cref="GripPlace"/>).</summary>

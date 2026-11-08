@@ -226,6 +226,7 @@ namespace HideNSeek
             }
 
             EmitNoise(contact.point, landed);
+            HitCrackedWall(collision, contact);
             if (kicker != null)
             {
                 return;
@@ -276,6 +277,30 @@ namespace HideNSeek
             {
                 receiver.TakeImpact(Spec.Mass * approach, toBody, ImpactSource);
             }
+        }
+
+        /// <summary>
+        /// A prop that hits a cracked wall adds its momentum, mass times the speed it closed on the wall with, to the wall's damage
+        /// (<see cref="CrackedWall.TakeBlow"/>, which drops what is under <see cref="CrackRules.MomentumFloor"/>): a 70 kg cylinder rolling at 2 m/s
+        /// does 100, a 15 kg crate thrown at 3 m/s nothing much. The hit has made its noise already, so the blow adds none.
+        /// </summary>
+        private void HitCrackedWall(Collision collision, ContactPoint contact)
+        {
+            CrackedWall crack = map != null && map.Cracks.Count > 0 ? map.CrackOf(collision.collider) : null;
+            if (crack == null)
+            {
+                return;
+            }
+
+            // One impact is one blow: a prop that meets both panels of the plug at once (or bounces on it) is not struck twice.
+            if (lastContact.TryGetValue(crack, out float last) && Time.time - last <= ReHitSeconds)
+            {
+                return;
+            }
+
+            lastContact[crack] = Time.time;
+            float closing = Mathf.Abs(Vector3.Dot(collision.relativeVelocity, contact.normal));
+            crack.TakeBlow(Spec.Mass * closing, 0f, contact.point, LastTouchedBy as IDoorBody, false);
         }
 
         private void OnCollisionStay(Collision collision)

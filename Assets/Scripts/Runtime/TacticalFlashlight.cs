@@ -115,11 +115,17 @@ namespace HideNSeek
             return true;
         }
 
+        /// <summary>
+        /// Kicking a wall down, both fists guard and the torch is put away, so its light is off until the kicking stops (the user's pick,
+        /// 2026-11-08: "護胸，燈關掉").
+        /// </summary>
+        public bool IsStowedForKick => PlayerBodyView.KickGuardOverItem && playerRig != null && playerRig.Kick.IsKicking;
+
         private void Update()
         {
             if (spotLight == null) return;
 
-            bool active = IsEquipped && BatteryCharges > 0;
+            bool active = IsEquipped && BatteryCharges > 0 && !IsStowedForKick;
             if (!active)
             {
                 spotLight.enabled = false;

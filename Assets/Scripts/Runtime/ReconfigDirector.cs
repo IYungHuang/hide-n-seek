@@ -127,6 +127,7 @@ namespace HideNSeek
             repairs = new (RoomId, int)[0];
             falling = new (RoomId, int)[0];
             cycled.Clear();
+            ClearCracks();
             map.RoomDoors.CopyFrom(firstDoors);
             List<(RoomId, HexCell, int)> back = new List<(RoomId, HexCell, int)>();
             foreach (RoomId id in FirstArrangement.Rooms)
@@ -358,8 +359,65 @@ namespace HideNSeek
 
             ArrangedLayout layout = (ArrangedLayout)map.Layout;
             layout.Refresh();
-            repairs = ArrangementConnectivity.Repair(layout, map.RoomDoors, exitRoom, SeededRandom.Derive(floorSeed, 0xA10000UL + (ulong)schedule.Done));
+            // A way the move cut is a cracked wall now, not a new door (D-082); other walls of the floor may crack by chance.
+            int cracksBefore = map.RoomDoors.CrackCount;
+            repairs = ArrangementConnectivity.Repair(layout, map.RoomDoors, exitRoom, SeededRandom.Derive(floorSeed, 0xA10000UL + (ulong)schedule.Done), true);
+            foreach ((RoomId room, int local) in CrackRules.ExtraCracks(layout, map.RoomDoors, SeededRandom.Derive(floorSeed, 0xC40000UL + (ulong)schedule.Done),
+                map.RoomDoors.CrackCount - cracksBefore))
+            {
+                map.RoomDoors.SetCracked(room, local, true);
+            }
+
+            SyncCracks();
             RoomEdgeApplier.Apply(map, repairs);
+        }
+
+        /// <summary>A <see cref="CrackedWall"/> for every wall the doors mark cracked that has none yet (a crack made while the rooms are apart waits for them to dock).</summary>
+        public void SyncCracks()
+        {
+            bool docked = Phase == ReconfigPhase.Idle;
+            foreach (Room room in map.Rooms.OrderBy(r => r.Coord.x).ThenBy(r => r.Coord.y))
+            {
+                RoomId id = RoomMap.ToId(room);
+                for (int e = 0; e < 6; e++)
+                {
+                    if (!map.RoomDoors.Cracked(id, e) || room.Edges[e]?.Panels == null || map.Cracks.Exists(c => c != null && c.Room == room && c.LocalEdge == e))
+                    {
+                        continue;
+                    }
+
+                    CrackedWall.Create(transform, map, room, e, floorSeed, docked);
+                }
+            }
+        }
+
+        private void DockCracks()
+        {
+            foreach (CrackedWall crack in map.Cracks)
+            {
+                if (crack != null)
+                {
+                    crack.Dock();
+                }
+            }
+        }
+
+        private void ClearCracks()
+        {
+            foreach (CrackedWall crack in map.Cracks.ToArray())
+            {
+                if (crack != null)
+                {
+                    Destroy(crack.gameObject);
+                }
+            }
+
+            map.Cracks.Clear();
+            CrackedWall.ClearFallenSigns();
+            foreach (Room room in map.Rooms)
+            {
+                room.ClearDeadZones();
+            }
         }
 
         /// <summary>The engine leaves a sleeping body where it hangs when the floor moves from under it, so nothing may sleep through a move.</summary>
@@ -427,6 +485,7 @@ namespace HideNSeek
                     SettleDoors();
                     RoomEdgeApplier.HideSpentFrames(map);
                     RoomEdgeApplier.CloseWalls(map);
+                    DockCracks();
                     // Nobody planned a route during the move; the navigation built from props and walls is read again, and the onis start over.
                     map.RebuildAfterMove();
                     foreach (OniController oni in game.Onis)

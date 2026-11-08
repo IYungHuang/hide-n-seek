@@ -61,6 +61,7 @@ namespace HideNSeek
         private AudioClip doorJam;
         private AudioClip turnstileCreak;
         private AudioClip turnstileCollapse;
+        private AudioClip wallBreak;
         private float nextFootstepAt;
 
         private void Awake()
@@ -116,6 +117,7 @@ namespace HideNSeek
             doorJam = CreateDoorJam();
             turnstileCreak = CreateTurnstileCreak();
             turnstileCollapse = CreateTurnstileCollapse();
+            wallBreak = CreateWallBreak();
             earSource = gameObject.AddComponent<AudioSource>();
             earSource.playOnAwake = false;
             earSource.spatialBlend = 0f;
@@ -208,6 +210,7 @@ namespace HideNSeek
             DestroyClip(doorJam);
             DestroyClip(turnstileCreak);
             DestroyClip(turnstileCollapse);
+            DestroyClip(wallBreak);
         }
 
         public void PlayFootstep(bool sprinting)
@@ -315,6 +318,12 @@ namespace HideNSeek
         public void PlayTurnstileCollapse()
         {
             Play(turnstileCollapse, 1f);
+        }
+
+        /// <summary>A cracked wall gives way: a heavy crack, then rubble running down.</summary>
+        public void PlayWallBreak()
+        {
+            Play(wallBreak, 1f);
         }
 
         public void PlayAlarmSiren()
@@ -900,6 +909,31 @@ namespace HideNSeek
                 }
 
                 return (groan + crash) * 0.8f;
+            });
+        }
+
+        private static AudioClip CreateWallBreak()
+        {
+            const float duration = 1.4f;
+            System.Random rand = new System.Random(737);
+            return CreateClip("WallBreak", duration, time =>
+            {
+                // The crack (a burst of grit and a low thump at once), then pieces of wall dropping at uneven times.
+                float crack = ((float)(rand.NextDouble() * 2.0 - 1.0)) * Mathf.Exp(-time * 22f) * 0.9f
+                              + Mathf.Sin(2f * Mathf.PI * 58f * time) * Mathf.Exp(-time * 7f) * 1.0f;
+                float rubble = 0f;
+                float[] drops = { 0.12f, 0.25f, 0.41f, 0.58f, 0.8f };
+                for (int i = 0; i < drops.Length; i++)
+                {
+                    float h = time - drops[i];
+                    if (h >= 0f)
+                    {
+                        rubble += ((float)(rand.NextDouble() * 2.0 - 1.0)) * Mathf.Exp(-h * 30f) * 0.35f
+                                  + Mathf.Sin(2f * Mathf.PI * (90f + 35f * i) * h) * Mathf.Exp(-h * 14f) * 0.3f;
+                    }
+                }
+
+                return (crack + rubble) * 0.75f;
             });
         }
 

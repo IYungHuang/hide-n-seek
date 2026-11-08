@@ -22,6 +22,7 @@ namespace HideNSeek
         private static readonly int AttackTriggerId = Animator.StringToHash("Attack");
         private static readonly int RoarTriggerId = Animator.StringToHash("Roar");
         private static readonly int RoarUpperTriggerId = Animator.StringToHash("RoarUpper");
+        private static readonly int CrackBashParamId = Animator.StringToHash("CrackBash");
         private static readonly int LocoRateId = Animator.StringToHash("LocoRate");
         private static readonly int RoarStateId = Animator.StringToHash("Roar");
 
@@ -250,6 +251,9 @@ namespace HideNSeek
             animator.SetFloat(LocoRateId, LocomotionRate(local.x, local.z));
             float currentSpeed = oni != null ? oni.PlanarVelocity.magnitude : 0f;
             KeepRoarOffMovingFeet(currentSpeed, deltaTime);
+            // The punch on a cracked wall plays while the oni bashes one (rule state, never a bone); the door push layer is off meanwhile
+            // (its base state is not Locomotion) and the head look stands aside for it as for any authored performance.
+            animator.SetBool(CrackBashParamId, oni != null && oni.BashingCrack != null && !oni.IsGrabbing && !oni.IsStunned);
             UpdatePushLayer(deltaTime);
             if (grabPose == null && animator != null)
             {

@@ -23,6 +23,16 @@ namespace HideNSeek
         private float progress;
         private float target;
 
+        /// <summary>The middle of the closed plug in the frame of the room, the way the wall faces out of the room (also in that frame), and the plug's width, height and thickness.</summary>
+        public Vector3 ClosedMidLocal { get; private set; }
+        public Vector3 OutwardLocal { get; private set; }
+        public float Width => slideLength * 2f;
+        public float Height { get; private set; }
+        public float Thickness { get; private set; }
+
+        /// <summary>The wall colliders of the two halves.</summary>
+        public System.Collections.Generic.IReadOnlyList<BoxCollider> Colliders => colliders;
+
         /// <summary>The layout wants a wall here; <see cref="RoomEdgeApplier.CloseWalls"/> closes it once the rooms have docked.</summary>
         public bool ShutDue { get; set; }
 
@@ -68,12 +78,23 @@ namespace HideNSeek
             }
 
             panels.signs = signs.ToArray();
+            panels.ClosedMidLocal = (panels.closedLocal[0] + panels.closedLocal[1]) * 0.5f;
+            panels.OutwardLocal = panels.pieces[0].localRotation * Vector3.forward;
+            panels.Height = panels.pieces[0].localScale.y;
+            panels.Thickness = panels.pieces[0].localScale.z;
             return panels;
         }
 
         public void Open() => target = 1f;
 
         public void Close() => target = 0f;
+
+        /// <summary>A wall that breaks (D-082): open at once, with no sliding, and never to close again by itself.</summary>
+        public void Shatter()
+        {
+            ShutDue = false;
+            Snap(true);
+        }
 
         /// <summary>At once, with no sliding (a floor being built or put back).</summary>
         public void Snap(bool open)

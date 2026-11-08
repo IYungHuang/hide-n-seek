@@ -2689,6 +2689,13 @@ namespace HideNSeek
                 availableTypes.Add(PickupType.ManualCrank);
             }
 
+            if (ReconfigRules.CountFor(floor.FloorNumber) > 0)
+            {
+                // Cracked walls come only with moving rooms (D-082), so only those floors have anything to use a crowbar or a charge on.
+                availableTypes.Add(PickupType.Crowbar);
+                availableTypes.Add(PickupType.BreachGel);
+            }
+
             for (int i = 0; i < count && candidates.Count > 0; i++)
             {
                 int rIdx = rng.NextInt(candidates.Count);

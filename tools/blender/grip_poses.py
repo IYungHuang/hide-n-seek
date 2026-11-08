@@ -9,6 +9,9 @@ exec(bpy.data.texts['sv_pose_lib'].as_string(), ns)
 exec(bpy.data.texts['sv_pose_lib2'].as_string().replace('import json', ''), ns)
 ns['json'] = json
 exec(open(os.path.join(os.path.dirname(os.path.abspath(sys.argv[sys.argv.index('--python') + 1])), 'grip_lib.py')).read(), ns)
+# FP_Body_kick.blend leaves a clip assigned to the rig, which would put the pose back at every update: pose by hand only.
+if rig.animation_data is not None:
+    rig.animation_data.action = None
 scene = bpy.context.scene
 scene.render.resolution_x = 960
 scene.render.resolution_y = 540
@@ -258,6 +261,45 @@ def bar():
     make_save('bar')
     show_on_hand(['Fuse', 'Jammer'], c, item, (0.0, -1.0, 0.0), hand_views)
     item.hide_render = True
+
+
+def hold_take(name):
+    """Puts the right hand in an approved take as it is (no solving), with the left arm resting: for fitting another item to a grip that is already approved."""
+    reset_all()
+    mute_ik()
+    upd()
+    load(name, ('Right',))
+    upd()
+
+
+def place_in_hand(model_name, grip_center, grip_axis, front_in_hand, tags=('own', 'front', 'thumb', 'back')):
+    """The game's model where GripPlace puts it (centre and axis in the hand's frame), rendered from the eye and round the fist."""
+    o, x, y, z, middle = hand_frame(pb, mw, side)
+    c = o + x * grip_center[0] + y * grip_center[1] + z * grip_center[2]
+    d = (x * grip_axis[0] + y * grip_axis[1] + z * grip_axis[2]).normalized()
+    front = x * front_in_hand[0] + y * front_in_hand[1] + z * front_in_hand[2]
+    model = item_model(model_name, c, d, front)
+    views = {'own': None, 'front': c + z * 0.42, 'thumb': c + x * 0.32 + z * 0.2, 'back': c - z * 0.4}
+    for tag in tags:
+        frm = views[tag]
+        scene.camera = bpy.data.objects['FP_ViewCam'] if frm is None else look_at_camera('SV_Grip' + tag, c, frm, 60)
+        scene.render.filepath = f'{sp}/{model_name}_{tag}.png'
+        bpy.ops.render.render(write_still=True)
+    return model, c, d
+
+
+def gel():
+    # The breach gel is a 38 mm cartridge, 17 cm long: held as the approved bar take holds the fuse cell and the jammer (the same closed fist, the thumb over the
+    # fingertips, the head forward past the little finger). Nothing is solved again, so the approved pose is not moved: this only shows the model in it.
+    hold_take('bar')
+    place_in_hand('Gel', (0.0, 0.1223, 0.028), (-0.9927, -0.1203, 0.0), (0.0, -1.0, 0.0))
+
+
+def crowbar():
+    # The crowbar, 65 cm, held at its taped middle in the approved bar take (the same closed fist), the chisel end forward past the little finger, the hook trailing back
+    # past the thumb side. Nothing is solved again.
+    hold_take('bar')
+    place_in_hand('Crowbar', (0.0, 0.1223, 0.028), (-0.9927, -0.1203, 0.0), (0.0, -1.0, 0.0))
 
 
 def loose_curl(values):
