@@ -5,7 +5,7 @@ namespace HideNSeek
 {
     public class PlayerPressure : MonoBehaviour
     {
-        private readonly SpikeTiming timing = new SpikeTiming(16f, 2f);
+        private readonly SpikeTiming timing = new SpikeTiming(20f, 2f);
 
         /// <summary>Seconds in a room before the spikes rise, with every source's change. Setting it sets the base.</summary>
         public float SafeSeconds

@@ -975,8 +975,10 @@ namespace HideNSeek
 
             if (GrayboxGame.Instance != null && !GrayboxGame.Instance.IsSimulationRunning)
             {
-                // Nobody is running the maze: the legs brake to a stop (a paused game does not step the physics at all).
+                // Nobody is running the maze: the legs brake to a stop (a paused game does not step the physics at all). The look still
+                // gets the body as it is, or the legs walk on in place on the last frame's speed (2026-11-09).
                 legWanted = default;
+                SendPose();
                 return;
             }
 
@@ -986,6 +988,9 @@ namespace HideNSeek
             {
                 legWanted = default;
                 stallSince = Time.time;
+                // The look still gets the body as it is: returning before the pose was sent left the legs running in place on the last
+                // frame's speed for the whole move (the user's playtest, 2026-11-09).
+                SendPose();
                 return;
             }
 

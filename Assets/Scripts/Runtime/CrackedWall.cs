@@ -568,8 +568,12 @@ namespace HideNSeek
 
                 // The sign hangs under the panel, which is a cube scaled to the wall's size: turned under that scale it was sheared (a 60 degree
                 // corner, AHangingSignStaysASquarePlate). It goes to the plug's own frame, which has no scale; the panel slides only while the
-                // sign is hidden (RoomEdgePanels.Apply), and it is shut again where it was.
+                // sign is hidden (RoomEdgePanels.Apply), and it is shut again where it was. Taken while the panels are open (a room that comes
+                // to stand across a crack after a move), it goes where its half will be when shut: left where it was, it lay on the face of the
+                // wall the half had slid into and flickered there (the user's recording, 2026-11-09).
+                Vector3 shut = panels.ShutPlaceLocal(each.transform);
                 each.transform.SetParent(panels.transform, true);
+                each.transform.localPosition = shut;
                 SignSag sag = new SignSag
                 {
                     Plate = each.transform,

@@ -2485,7 +2485,56 @@ namespace HideNSeek
             Vector3 up = head.rotation * headUpLocal;
             Vector3 eye = head.position + up * EyeAboveHead + forward * EyeAheadOfHead;
             Quaternion look = Quaternion.LookRotation(forward, up);
-            cam.SetPositionAndRotation(Vector3.Lerp(cam.position, eye, HeadCameraWeight), Quaternion.Slerp(cam.rotation, look, HeadCameraWeight));
+            cam.SetPositionAndRotation(ClearOfThings(Vector3.Lerp(cam.position, eye, HeadCameraWeight)), Quaternion.Slerp(cam.rotation, look, HeadCameraWeight));
+        }
+
+        private static readonly RaycastHit[] downLensHits = new RaycastHit[16];
+
+        /// <summary>
+        /// Looks only: down on the floor the eyes follow the head, and a face-down head is a hand's width off the floor and often against a
+        /// wall or a prop, so the lens's near plane went through them and showed what is under the floor (the user's playtest, 2026-11-09).
+        /// The lens is cast as a ball the size of its near plane's corners from inside the body (over the capsule's feet) to where the head
+        /// puts it, stops short of anything solid that is not this body, and never comes nearer the floor than that ball.
+        /// </summary>
+        private Vector3 ClearOfThings(Vector3 eye)
+        {
+            Camera lens = rig != null && rig.Controller != null ? rig.Controller.Cam : null;
+            if (lens == null)
+            {
+                return eye;
+            }
+
+            float halfHeight = Mathf.Tan(lens.fieldOfView * 0.5f * Mathf.Deg2Rad);
+            float nearCorner = lens.nearClipPlane * Mathf.Sqrt(1f + halfHeight * halfHeight * (1f + lens.aspect * lens.aspect)) + 0.01f;
+            Vector3 feet = rig.Controller.PhysicalPosition;
+            float lowest = feet.y + nearCorner + 0.02f;
+            Vector3 origin = new Vector3(feet.x, feet.y + 0.35f, feet.z);
+            Vector3 target = new Vector3(eye.x, Mathf.Max(eye.y, lowest), eye.z);
+            Vector3 toEye = target - origin;
+            float distance = toEye.magnitude;
+            if (distance < 1e-4f)
+            {
+                return target;
+            }
+
+            Vector3 dir = toEye / distance;
+            Transform body = rig.Controller.transform;
+            int count = Physics.SphereCastNonAlloc(origin, nearCorner, dir, downLensHits, distance, GrayboxLayers.Queries, QueryTriggerInteraction.Ignore);
+            float free = distance;
+            for (int i = 0; i < count; i++)
+            {
+                RaycastHit hit = downLensHits[i];
+                if (hit.collider == null || hit.collider.transform.IsChildOf(body) || hit.distance <= 0f)
+                {
+                    continue;
+                }
+
+                free = Mathf.Min(free, hit.distance);
+            }
+
+            Vector3 placed = origin + dir * free;
+            placed.y = Mathf.Max(placed.y, lowest);
+            return placed;
         }
 
         /// <summary>The held item's axis (the torch, a cylinder item, a card, the penknife's reach) and radius, worked out like <see cref="UpdateHeld"/> places it; false when nothing is held.</summary>

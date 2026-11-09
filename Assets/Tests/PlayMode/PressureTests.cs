@@ -34,22 +34,22 @@ namespace HideNSeek.Tests
             player.InputSource = new ScriptedPlayerInput();
             Time.captureFramerate = 60;
 
-            Assert.AreEqual(16f, pressure.SafeSeconds, "each room allows 16 s (D-041)");
+            Assert.AreEqual(20f, pressure.SafeSeconds, "each room allows 20 s (D-041; 16 s until 2026-11-09)");
 
-            for (int i = 0; i < 60 * 15 + 30; i++)
+            for (int i = 0; i < 60 * 19 + 30; i++)
             {
                 yield return null;
             }
 
-            Assert.IsFalse(pressure.IsOverstay, "15.5 s in: still safe");
-            Assert.Greater(pressure.CurrentRoomTime, 15f);
+            Assert.IsFalse(pressure.IsOverstay, "19.5 s in: still safe");
+            Assert.Greater(pressure.CurrentRoomTime, 19f);
 
             for (int i = 0; i < 60 * 1; i++)
             {
                 yield return null;
             }
 
-            Assert.IsTrue(pressure.IsOverstay, "16.5 s in: the spikes are up");
+            Assert.IsTrue(pressure.IsOverstay, "20.5 s in: the spikes are up");
         }
 
         [UnityTest]
@@ -173,19 +173,19 @@ namespace HideNSeek.Tests
                 yield return null;
             }
 
-            pressure.AdjustTiming(source, -15.9f);
+            pressure.AdjustTiming(source, -19.9f);
             Assert.AreEqual(0.1f, pressure.SafeSeconds, 1e-3f);
             yield return null;
             yield return null;
             Assert.IsTrue(pressure.IsOverstay, "the clock was already past the shorter wait");
 
             pressure.ClearTiming(source);
-            Assert.AreEqual(16f, pressure.SafeSeconds, 1e-3f);
+            Assert.AreEqual(20f, pressure.SafeSeconds, 1e-3f);
 
             pressure.AdjustTiming(source, 5f);
             GrayboxGame.Instance.ResetRound();
             yield return null;
-            Assert.AreEqual(16f, pressure.SafeSeconds, 1e-3f, "it ends with the round");
+            Assert.AreEqual(20f, pressure.SafeSeconds, 1e-3f, "it ends with the round");
         }
 
         [UnityTest]
@@ -202,7 +202,7 @@ namespace HideNSeek.Tests
 
             game.ResetRound();
             yield return null;
-            Assert.AreEqual(17.5f, pressure.SafeSeconds, 1e-3f);
+            Assert.AreEqual(21.5f, pressure.SafeSeconds, 1e-3f);
         }
     }
 }

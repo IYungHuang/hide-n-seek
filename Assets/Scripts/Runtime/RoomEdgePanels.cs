@@ -85,6 +85,24 @@ namespace HideNSeek
             return panels;
         }
 
+        /// <summary>
+        /// Where <paramref name="child"/> of one of the halves is, in the frame of the plug, with its half shut: something taken off a
+        /// half while the panels are open is put back where it belongs on the shut wall.
+        /// </summary>
+        public Vector3 ShutPlaceLocal(Transform child)
+        {
+            Vector3 local = transform.InverseTransformPoint(child.position);
+            for (int i = 0; i < pieces.Length; i++)
+            {
+                if (child.IsChildOf(pieces[i]))
+                {
+                    return local - slideLocal[i] * (slideLength * progress);
+                }
+            }
+
+            return local;
+        }
+
         public void Open() => target = 1f;
 
         public void Close() => target = 0f;

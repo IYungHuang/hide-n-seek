@@ -117,7 +117,7 @@ namespace HideNSeek.Tests
             yield return Load(1);
             GrayboxGame game = GrayboxGame.Instance;
             PlayerRig rig = game.Players[0];
-            Assert.AreEqual(16f, rig.Pressure.SafeSeconds, "the floor the game opens on");
+            Assert.AreEqual(20f, rig.Pressure.SafeSeconds, "the floor the game opens on");
 
             game.Win();
             Assert.IsTrue(game.PickPerk(StatCardIndex(game.Run)));
@@ -125,7 +125,7 @@ namespace HideNSeek.Tests
             yield return null;
 
             Assert.AreEqual(2, game.Run.CurrentFloor);
-            Assert.AreEqual(16f, rig.Pressure.SafeSeconds, 1e-4f, "a rebuilt floor allows the same (D-041)");
+            Assert.AreEqual(20f, rig.Pressure.SafeSeconds, 1e-4f, "a rebuilt floor allows the same (D-041)");
         }
 
         [UnityTest]

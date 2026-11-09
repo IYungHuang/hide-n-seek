@@ -1,3 +1,4 @@
+using System.Linq;
 using System.Collections;
 using HideNSeek.Core;
 using NUnit.Framework;
@@ -282,6 +283,86 @@ namespace HideNSeek.Tests
                 yield return null;
             }
             Assert.IsTrue(rig.BodyView.Animator.GetCurrentAnimatorStateInfo(0).IsName("Rise"), "and the same rise (GettingUp2) follows");
+        }
+
+        /// <summary>Down on the floor the view follows the head; its near plane must never go into a wall or under the floor (the user's playtest, 2026-11-09).</summary>
+        [UnityTest]
+        public IEnumerator DownOnTheFloorTheViewStaysOutOfWallsAndFloor()
+        {
+            yield return Load(1);
+            GrayboxGame.Instance.Run.MarkGrabbed();
+            OniController oni = Object.FindObjectOfType<OniController>();
+            oni.enabled = true;
+            // Against a wall: a room's edge 0.7 m behind the player, the oni in front, so the face-first fall goes toward it.
+            Door door = GrayboxGame.Instance.Map.Doors.First(d => d.Kind == DoorKind.StandardSwing);
+            Vector3 along = door.Direction;
+            Vector3 inward = -door.Normal;
+            Vector3 spot = door.Midpoint + along * 2.0f + inward * 0.7f;
+            rig.Controller.MoveTo(new Vector3(spot.x, door.Midpoint.y + 0.1f, spot.z));
+            rig.transform.rotation = Quaternion.LookRotation(inward, Vector3.up);
+            oni.MoveTo(rig.Controller.PhysicalPosition + inward * 1f + Vector3.up * 0.9f);
+            Physics.SyncTransforms();
+            Assert.IsTrue(rig.Grab.Begin(oni, 0f));
+            float until = Time.time + 4f;
+            while (Time.time < until && !rig.Grab.IsKnockedDown)
+            {
+                yield return null;
+            }
+
+            Assert.IsTrue(rig.Grab.IsKnockedDown);
+            Camera lens = rig.Controller.Cam;
+            float halfHeight = Mathf.Tan(lens.fieldOfView * 0.5f * Mathf.Deg2Rad);
+            float nearCorner = lens.nearClipPlane * Mathf.Sqrt(1f + halfHeight * halfHeight * (1f + lens.aspect * lens.aspect));
+            LensProbe probe = new GameObject("LensProbe").AddComponent<LensProbe>();
+            probe.Lens = lens;
+            probe.Body = rig.Controller.transform;
+            probe.Feet = () => rig.Controller.PhysicalPosition.y;
+            probe.Radius = nearCorner;
+            while (rig.Grab.IsKnockedDown)
+            {
+                yield return null;
+            }
+
+            Object.Destroy(probe.gameObject);
+            int frames = probe.Frames, bad = probe.Bad;
+            float lowest = probe.Lowest;
+            Debug.Log($"DOWNLENS frames {frames} in something {bad} lowest eye {lowest:F3} m over the feet");
+            Assert.Greater(frames, 30);
+            Assert.AreEqual(0, bad, "the lens's near plane went into something solid");
+            Assert.Greater(lowest, nearCorner, "and the eye stayed above the floor");
+        }
+
+        /// <summary>Reads the lens after every look has been written this frame (the body view sets the eyes in its LateUpdate).</summary>
+        [DefaultExecutionOrder(11000)]
+        private sealed class LensProbe : MonoBehaviour
+        {
+            public Camera Lens;
+            public Transform Body;
+            public System.Func<float> Feet;
+            public float Radius;
+            public int Frames, Bad;
+            public float Lowest = float.MaxValue;
+
+            private void LateUpdate()
+            {
+                if (Lens == null)
+                {
+                    return;
+                }
+
+                Frames++;
+                Vector3 eye = Lens.transform.position;
+                Lowest = Mathf.Min(Lowest, eye.y - Feet());
+                foreach (Collider c in Physics.OverlapSphere(eye, Radius, GrayboxLayers.Queries, QueryTriggerInteraction.Ignore))
+                {
+                    if (!c.transform.IsChildOf(Body))
+                    {
+                        Bad++;
+                        Debug.Log("DOWNLENS in " + c.name + " at " + eye);
+                        break;
+                    }
+                }
+            }
         }
 
         [UnityTest]

@@ -30,15 +30,15 @@ namespace HideNSeek.Tests
             Assert.AreEqual(4, f1a.GridWidth);
             Assert.AreEqual(4, f1a.GridHeight);
             Assert.AreEqual(2, f1a.OniCount);
-            Assert.AreEqual(16f, f1a.SpikeSafeSeconds, "each room allows 16 s (D-041)");
+            Assert.AreEqual(20f, f1a.SpikeSafeSeconds, "each room allows 20 s (D-041; 16 s until 2026-11-09)");
 
             // Floor 2
             Assert.AreEqual(2, f2.OniCount);
-            Assert.AreEqual(16f, f2.SpikeSafeSeconds, "on every floor");
+            Assert.AreEqual(20f, f2.SpikeSafeSeconds, "on every floor");
 
             // High floors
             FloorState f6 = new FloorState(6, seed);
-            Assert.AreEqual(16f, f6.SpikeSafeSeconds, "on every floor");
+            Assert.AreEqual(20f, f6.SpikeSafeSeconds, "on every floor");
             Assert.AreEqual(5, f6.GridWidth);
             Assert.AreEqual(5, f6.GridHeight);
             Assert.AreEqual(3, f6.OniCount);

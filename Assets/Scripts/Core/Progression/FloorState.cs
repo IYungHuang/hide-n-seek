@@ -72,8 +72,9 @@ namespace HideNSeek.Core
             // Oni speed multiplier: +3% per floor beyond floor 1, capped at 1.45x
             OniSpeedMultiplier = Math.Min(1.45f, 1.0f + 0.03f * (FloorNumber - 1));
 
-            // Spike timer: the same 16 s in a room on every floor (D-041)
-            SpikeSafeSeconds = 16f;
+            // Spike timer: the same time in a room on every floor (D-041); 20 s since the user's playtest, 2026-11-09 (it was 16 s: an oni
+            // was met within half a minute too often).
+            SpikeSafeSeconds = 20f;
 
             // Pickup count: 3 on floor 1, 2 on floors 2-3, 3 on higher floors
             PickupCount = FloorNumber == 1 ? 3 : (FloorNumber <= 3 ? 2 : 3);

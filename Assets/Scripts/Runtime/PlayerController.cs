@@ -480,6 +480,26 @@ namespace HideNSeek
             return true;
         }
 
+        private static bool Finite(Vector3 v) => !(float.IsNaN(v.x) || float.IsNaN(v.y) || float.IsNaN(v.z) || float.IsInfinity(v.x) || float.IsInfinity(v.y) || float.IsInfinity(v.z));
+
+        /// <summary>
+        /// A body whose position or speed is no number any more (the user's playtest, 2026-11-09: after a fall into the abyss the screen
+        /// stayed black and the rooms never drew again, and Unity complained every frame of a camera out of its frustum; not reproduced in
+        /// tests). It writes one line with the state for the log (PLAYERNAN) and puts the body back where the player starts, standing, so a
+        /// broken number cannot leave the game black for good. The cause is still to be found from that line.
+        /// </summary>
+        private void RecoverFromBrokenBody()
+        {
+            PlayerRig rig = GetComponentInParent<PlayerRig>();
+            GrayboxGame game = GrayboxGame.Instance;
+            Debug.LogWarning($"PLAYERNAN pos {Rigid.position} vel {Rigid.linearVelocity} plunging {IsPlunging} lying {(Grab != null && Grab.IsLying)} sliding {IsSliding} "
+                + $"grab {(rig != null && rig.Grab != null ? rig.Grab.IsBusy.ToString() : "-")} climb {(Climb != null && Climb.IsClimbing)} "
+                + $"phase {(game != null ? game.Flow.Phase.ToString() : "-")} roundOver {(game != null && game.RoundOver)} reconfig {(game != null && game.Reconfig != null ? game.Reconfig.Phase.ToString() : "none")} "
+                + $"cam {(Cam != null ? Cam.transform.position.ToString() : "-")}");
+            Vector3 home = rig != null ? rig.Spawn : Vector3.up * 0.1f;
+            Teleport(Finite(home) ? home : Vector3.up * 0.1f);
+        }
+
         private void FixedUpdate()
         {
             if (Rigid == null || Rigid.isKinematic)
@@ -487,6 +507,12 @@ namespace HideNSeek
                 IsPlunging = false;
                 groundVelocity = Vector3.zero;
                 groundPlatform = null;
+                return;
+            }
+
+            if (!Finite(Rigid.position) || !Finite(Rigid.linearVelocity))
+            {
+                RecoverFromBrokenBody();
                 return;
             }
 
