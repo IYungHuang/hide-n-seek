@@ -562,7 +562,7 @@ namespace HideNSeek
                 // corner, AHangingSignStaysASquarePlate). It goes to the plug's own frame, which has no scale; the panel slides only while the
                 // sign is hidden (RoomEdgePanels.Apply), and it is shut again where it was.
                 each.transform.SetParent(panels.transform, true);
-                signs.Add(new SignSag
+                SignSag sag = new SignSag
                 {
                     Plate = each.transform,
                     Frame = each.transform.parent,
@@ -570,7 +570,19 @@ namespace HideNSeek
                     Position = each.transform.localPosition,
                     Rotation = each.transform.localRotation,
                     Side = random.NextInt(2) == 0 ? -1f : 1f,
-                });
+                };
+                // The plate's edge is 2.5 cm from the wall beside it: hung from the corner on that side, it meets the wall after about a degree
+                // and looks bolted on straight (the user, 2026-11-09, "歪 1.4 度看不出有被擠壞"). It hangs from the corner it can swing furthest from;
+                // the seed only picks when both swing as far.
+                float kept = sag.Side;
+                float reach = SwingRoom(sag);
+                sag.Side = -kept;
+                if (SwingRoom(sag) <= reach + 0.01f)
+                {
+                    sag.Side = kept;
+                }
+
+                signs.Add(sag);
             }
         }
 
@@ -597,11 +609,68 @@ namespace HideNSeek
                 Vector3 size = sign.Plate.lossyScale;
                 // The bolt that holds: the upper corner on the sign's own side; the plate turns about the wall's normal through it.
                 Vector3 bolt = centre + rest * new Vector3(sign.Side * size.x * 0.45f, size.y * 0.45f, 0f);
-                float angle = sign.Side * (Mathf.Lerp(SagMinDegrees, SagDegrees, Damage01) + wobble);
+                float wanted = Mathf.Lerp(SagMinDegrees, SagDegrees, Damage01) + wobble;
+                float angle = sign.Side * StopAtTheWallBeside(sign, centre, rest, size, bolt, wanted);
                 Quaternion turn = Quaternion.AngleAxis(angle, rest * Vector3.forward);
                 sign.Plate.position = bolt + turn * (centre - bolt);
                 sign.Plate.rotation = turn * rest;
             }
+        }
+
+        /// <summary>How far the plate can turn from its upper corner on <see cref="SignSag.Side"/> before it meets the wall beside (degrees, up to the full sag).</summary>
+        private static float SwingRoom(SignSag sign)
+        {
+            Vector3 centre = sign.Frame.TransformPoint(sign.Position);
+            Quaternion rest = sign.Frame.rotation * sign.Rotation;
+            Vector3 size = sign.Plate.lossyScale;
+            Vector3 bolt = centre + rest * new Vector3(sign.Side * size.x * 0.45f, size.y * 0.45f, 0f);
+            return StopAtTheWallBeside(sign, centre, rest, size, bolt, SagDegrees + WobbleDegrees);
+        }
+
+        /// <summary>
+        /// How far the plate turns (degrees, at most <paramref name="wanted"/>): the plug is 1 cm thinner than the walls beside it, so their
+        /// faces stand 5 mm proud of it, as far out as the plate hangs; a corner that swings to the plug's end meets that wall's end and the plate
+        /// stops there (it used to swing on into the wall and was cut off along its end, the user's recording, 2026-11-09).
+        /// </summary>
+        private static float StopAtTheWallBeside(SignSag sign, Vector3 centre, Quaternion rest, Vector3 size, Vector3 bolt, float wanted)
+        {
+            RoomEdgePanels panels = sign.Panels;
+            if (panels == null || wanted <= 0f)
+            {
+                return Mathf.Max(0f, wanted);
+            }
+
+            Vector3 along = Vector3.Cross(Vector3.up, panels.OutwardLocal).normalized;
+            float half = panels.Width * 0.5f;
+            float Widest(float degrees)
+            {
+                Quaternion turn = Quaternion.AngleAxis(sign.Side * degrees, rest * Vector3.forward);
+                float widest = 0f;
+                for (int i = 0; i < 4; i++)
+                {
+                    Vector3 corner = centre + rest * new Vector3((i == 0 || i == 3 ? -0.5f : 0.5f) * size.x, (i < 2 ? -0.5f : 0.5f) * size.y, 0f);
+                    Vector3 local = panels.transform.InverseTransformPoint(bolt + turn * (corner - bolt));
+                    widest = Mathf.Max(widest, Mathf.Abs(Vector3.Dot(local - panels.ClosedMidLocal, along)));
+                }
+
+                return widest;
+            }
+
+            if (Widest(wanted) <= half)
+            {
+                return wanted;
+            }
+
+            // The corner moves out steadily over these few degrees: halve toward the angle at which it is at the wall's end.
+            float lo = 0f, hi = wanted;
+            for (int i = 0; i < 16; i++)
+            {
+                float mid = (lo + hi) * 0.5f;
+                if (Widest(mid) <= half) lo = mid;
+                else hi = mid;
+            }
+
+            return lo;
         }
 
         /// <summary>The wall is down: every sign shown on it comes off as a loose plate into the room it faced.</summary>

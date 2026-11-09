@@ -232,6 +232,82 @@ namespace HideNSeek.Tests
             Assert.Greater(checkedSigns, 0, "the wall has a sign");
         }
 
+        /// <summary>
+        /// The plug is 1 cm thinner than the walls beside it, so their faces stand 5 mm proud of it and the sign hangs exactly at their face: a
+        /// plate that swung past the plug's end went into the wall beside it and was cut off along the wall's end (the user's recording,
+        /// 2026-11-09). Hanging from either upper corner, it stops where its corner meets the wall beside.
+        /// </summary>
+        [UnityTest]
+        public IEnumerator AHangingSignStopsAtTheWallBeside([Values(-1f, 1f)] float side)
+        {
+            yield return LoadFloor(3, 11UL);
+            (Room room, int edge) = FindWall(true);
+            CrackedWall crack = Crack(room, edge);
+            var signsField = typeof(CrackedWall).GetField("signs", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+            var list = (System.Collections.IList)signsField.GetValue(crack);
+            Assert.Greater(list.Count, 0, "the wall has a sign");
+            foreach (object sag in list)
+            {
+                sag.GetType().GetField("Side").SetValue(sag, side);
+            }
+
+            // Just short of breaking: the most the plate hangs.
+            crack.TakeBlow(CrackRules.WallStrength + CrackRules.MomentumFloor - 1f, CrackRules.KickLoudness, crack.Midpoint, player.Controller);
+            yield return Seconds(1f);
+            Assert.IsFalse(crack.IsBroken);
+            RoomEdgePanels panels = room.Edges[edge].Panels;
+            Vector3 along = Vector3.Cross(Vector3.up, panels.OutwardLocal).normalized;
+            float half = panels.Width * 0.5f;
+            foreach (Renderer sign in panels.GetComponentsInChildren<Renderer>())
+            {
+                if (!sign.name.StartsWith("Decal_Sector"))
+                {
+                    continue;
+                }
+
+                float tilt = Vector3.Angle(Vector3.up, sign.transform.up);
+                float widest = 0f;
+                foreach (Vector2 c in new[] { new Vector2(-0.5f, -0.5f), new Vector2(0.5f, -0.5f), new Vector2(0.5f, 0.5f), new Vector2(-0.5f, 0.5f) })
+                {
+                    Vector3 local = panels.transform.InverseTransformPoint(sign.transform.TransformPoint(c.x, c.y, 0f));
+                    widest = Mathf.Max(widest, Mathf.Abs(Vector3.Dot(local - panels.ClosedMidLocal, along)));
+                }
+
+                Debug.Log($"SIGNREACH side {side} tilt {tilt:F1} deg, widest corner {widest:F3} m from the plug's middle, plug half width {half:F3}");
+                Assert.LessOrEqual(widest, half + 0.002f, "no corner of the plate reaches past the plug into the wall beside it");
+                Assert.Greater(tilt, 1f, "it still hangs askew");
+            }
+        }
+
+        /// <summary>
+        /// Hung from the upper corner near the wall beside it, a plate meets that wall after about a degree and looks bolted on straight (the
+        /// user, 2026-11-09: "歪 1.4 度看不出有被擠壞"); each hangs from the corner it can swing furthest from, so every one shows the squeeze.
+        /// </summary>
+        [UnityTest]
+        public IEnumerator EverySignHangsVisiblyAskew([Values(11UL, 12UL, 13UL, 14UL)] ulong seed)
+        {
+            yield return LoadFloor(3, seed);
+            (Room room, int edge) = FindWall(true);
+            CrackedWall crack = Crack(room, edge);
+            crack.TakeBlow(CrackRules.WallStrength + CrackRules.MomentumFloor - 1f, CrackRules.KickLoudness, crack.Midpoint, player.Controller);
+            yield return Seconds(1f);
+            int checkedSigns = 0;
+            foreach (Renderer sign in room.Edges[edge].Panels.GetComponentsInChildren<Renderer>())
+            {
+                if (!sign.name.StartsWith("Decal_Sector"))
+                {
+                    continue;
+                }
+
+                checkedSigns++;
+                float tilt = Vector3.Angle(Vector3.up, sign.transform.up);
+                Debug.Log($"SIGNTILT seed {seed} tilt {tilt:F1} deg");
+                Assert.Greater(tilt, 10f, "the plate hangs visibly askew from a wall about to give");
+            }
+
+            Assert.Greater(checkedSigns, 0, "the wall has a sign");
+        }
+
         private void Shot(string folder, string file)
         {
             Camera camera = player.Camera;
