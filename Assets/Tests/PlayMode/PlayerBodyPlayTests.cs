@@ -255,7 +255,7 @@ namespace HideNSeek.Tests
         }
 
         [UnityTest]
-        public IEnumerator AKnockdownPlaysTheStumble()
+        public IEnumerator AKnockdownFallsFaceFirstAndRisesLikeAThrow()
         {
             yield return Load(1);
             GrayboxGame.Instance.Run.MarkGrabbed();
@@ -274,7 +274,14 @@ namespace HideNSeek.Tests
 
             Assert.IsTrue(rig.Grab.IsKnockedDown);
             yield return Seconds(0.4f);
-            Assert.IsTrue(rig.BodyView.Animator.GetCurrentAnimatorStateInfo(0).IsName("Stumble"), "the fall plays");
+            // Borne down, the body falls face first as a thrown one does and rises the same way (the user, 2026-11-09).
+            Assert.IsTrue(rig.BodyView.Animator.GetCurrentAnimatorStateInfo(0).IsName("Fall"), "the face-first fall plays");
+            float rising = Time.time + FlingRules.DownSeconds + 1f;
+            while (Time.time < rising && !rig.BodyView.Animator.GetCurrentAnimatorStateInfo(0).IsName("Rise"))
+            {
+                yield return null;
+            }
+            Assert.IsTrue(rig.BodyView.Animator.GetCurrentAnimatorStateInfo(0).IsName("Rise"), "and the same rise (GettingUp2) follows");
         }
 
         [UnityTest]

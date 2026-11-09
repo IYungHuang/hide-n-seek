@@ -368,7 +368,7 @@ namespace HideNSeek
                 case Core.PickupType.SmokeGrenade:
                     return "[F] 投擲 · 爆發 3.5m 濃霧遮蔽魔王視線 5s";
                 case Core.PickupType.TacticalFlashlight:
-                    return "[F] 爆閃 · 強光致盲正面魔王 2.5s (電量有限)";
+                    return "[F] 開關燈 · 長按 [F] 強光閃 (耗一格電)";
                 case Core.PickupType.BlueKeycard:
                     return "[任務卡] 靠近氣壓防爆門自動解鎖刷卡槽";
                 case Core.PickupType.RedKeycard:

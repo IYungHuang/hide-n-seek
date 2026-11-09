@@ -1211,6 +1211,11 @@ namespace HideNSeek
                 for (int i = 0; i < players.Count; i++)
                 {
                     seen[i] = players[i].IsInPlay && EvaluateSight(players[i]);
+                    if (!seen[i])
+                    {
+                        seen[i] = NoticeLight(players[i]);
+                    }
+
                     canSeePlayer |= seen[i];
                 }
             }
@@ -1250,6 +1255,34 @@ namespace HideNSeek
                     lastPerceived[rig.Id] = rig.transform.position;
                 }
             }
+        }
+
+        /// <summary>
+        /// What this oni's own eyes make of a lit flashlight (B-037, the user's pick 2026-11-09), checked with the sight every
+        /// <see cref="DetectionInterval"/>. The lamp itself inside its cone of sight, bright enough at its eye and with nothing in the way is
+        /// the player seen (true). Failing that, the beam's spot on a wall or the floor, bright enough and in view, is only a sign: the brain
+        /// is told which room it is in (<see cref="OniBrain.SeeLight"/>) and goes to look, as for a heard door. Only the lens and the spot
+        /// are used, never where the player stands.
+        /// </summary>
+        public bool NoticeLight(PlayerRig rig)
+        {
+            TacticalFlashlight lamp = rig.Flashlight;
+            if (brain == null || lamp == null || !rig.IsInPlay || !lamp.IsShining)
+            {
+                return false;
+            }
+
+            if (lamp.IsSeenBy(this, FlashlightRules.LampNoticeLux, out _))
+            {
+                return true;
+            }
+
+            if (lamp.SpotNoticedBy(this, out Vector3 spot))
+            {
+                brain.SeeLight(RoomMap.ToId(map.Nearest(spot)));
+            }
+
+            return false;
         }
 
         /// <summary>One rule for noticing a player: sight, a clear close sense, a heard move, or a loud moment at its range.</summary>

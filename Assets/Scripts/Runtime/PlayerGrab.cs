@@ -805,11 +805,26 @@ namespace HideNSeek
 
             player.Stamina.ApplyInjury("oni");
             DropHeldItem(player);
+            // Borne down, the body goes down as a thrown one does (the user, 2026-11-09: "被 Breaker 壓制時也改成臉朝下倒下，再用同一段
+            // GettingUp2 爬起來"): turned away from the oni, face first ("Dying"), a moment lying, then the same rise ("GettingUp2"), so the
+            // time down is the clips' (FlingRules.DownSeconds + RiseSeconds, about 4.8 s; it was 1.2 s on its back) and the legs are
+            // unsteady after as after a throw. There is no throw: the body falls where it was held.
+            Vector3 away = -FlatToward(GrabbedBy);
+            if (away.sqrMagnitude > 1e-4f)
+            {
+                player.Controller.FaceToward(away);
+            }
+
             IsKnockedDown = true;
-            getUpAt = Time.time + GetUpSeconds;
+            getUpAt = Time.time + FlingRules.DownSeconds;
+            landAt = Time.time + FlingRules.FallGroundSeconds / FlingRules.FallPlayback;
+            wobbleAfterGetUp = true;
+            thrownDown = true;
+            IsRising = false;
             player.Controller.PostureState.Set(Posture.Slide);
+            player.Controller.GetComponent<PlayerCameraBob>()?.Daze(FlingRules.DownSeconds + FlingRules.RiseSeconds + FlungWobbleSeconds);
             // It lets go and walks around the body on its guard until the body has been up as long as the old stun lasted.
-            GrabbedBy.WatchFor(player, GetUpSeconds + GetUpStunSeconds);
+            GrabbedBy.WatchFor(player, FlingRules.DownSeconds + FlingRules.RiseSeconds + GetUpStunSeconds);
         }
 
         /// <summary>

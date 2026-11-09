@@ -320,6 +320,11 @@ namespace HideNSeek
             }
         }
 
+        private Transform torchHead;
+
+        /// <summary>Where the held torch's light comes out: its head, +Z along the beam. Null before the hand's props are made.</summary>
+        public Transform TorchHead => torchHead;
+
         public Renderer TorchRenderer => torch != null ? torch.GetComponent<Renderer>() : null;
 
         /// <summary>Where the torch beam points (out of the pinky side of the fist).</summary>
@@ -606,6 +611,25 @@ namespace HideNSeek
             {
                 torch = MakeProp(PrimitiveType.Cylinder, "HeldTorch", hand, layer);
             }
+
+            MakeTorchHead();
+        }
+
+        /// <summary>
+        /// The lamp's mount (B-037, the user's pick 2026-11-09: the light leaves the torch's head and follows the hand): a child of the held torch
+        /// at the middle of the mesh's far end along +Y (the head, as every item model is made), turned so its +Z is the beam's way, a centimetre
+        /// out so the lens does not sit inside its own end face. Only the transform; the Light is <see cref="TacticalFlashlight"/>'s.
+        /// </summary>
+        private void MakeTorchHead()
+        {
+            MeshFilter filter = torch.GetComponent<MeshFilter>();
+            Bounds bounds = filter != null && filter.sharedMesh != null ? filter.sharedMesh.bounds : new Bounds(Vector3.zero, new Vector3(1f, 2f, 1f));
+            GameObject head = new GameObject("TorchHead");
+            head.transform.SetParent(torch.transform, false);
+            head.transform.localPosition = new Vector3(bounds.center.x, bounds.max.y + (torchIsModel ? 0.01f : 0f), bounds.center.z);
+            head.transform.localRotation = Quaternion.Euler(-90f, 0f, 0f);
+            head.layer = torch.layer;
+            torchHead = head.transform;
         }
 
         /// <summary>A held item's model from <c>Resources/Items</c>, or null when it has none.</summary>
@@ -1110,12 +1134,15 @@ namespace HideNSeek
 
             // Leaning on a prop or a door: the push lands where the hands are (D-061), so the arms show it, item or not; the lean
             // pose (palms flat on the face, trunk forward 20 degrees; the user's pick of the draft, 2026-11-04).
-            if (controller != null && controller.IsPushingWithHands)
+            PickupType slot = rig.Inventory != null ? rig.Inventory.Slot : PickupType.None;
+            // A door is shouldered open with the torch kept up: leaning both palms on the leaf put the torch away for 0.15 s at every push and
+            // the lamp blinked off (2026-11-09). A prop is still pushed with both hands, torch or not.
+            bool propPush = controller != null && controller.Hands != null && controller.Hands.IsOut && !controller.Hands.IsOutForDoor;
+            if (controller != null && controller.IsPushingWithHands && !(slot == PickupType.TacticalFlashlight && !propPush))
             {
                 return HandMode.Lean;
             }
 
-            PickupType slot = rig.Inventory != null ? rig.Inventory.Slot : PickupType.None;
             if (slot == PickupType.TacticalFlashlight)
             {
                 return HandMode.Flashlight;

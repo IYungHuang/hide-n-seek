@@ -276,7 +276,7 @@ namespace HideNSeek.Tests
             Assert.LessOrEqual(lost, 65);
 
             float down = Time.time;
-            yield return Until(() => !rig.Grab.IsBusy, 2.0f);
+            yield return Until(() => !rig.Grab.IsBusy, FlingRules.DownSeconds + FlingRules.RiseSeconds + 1f);
             Assert.IsFalse(rig.Grab.IsBusy);
             Assert.GreaterOrEqual(Time.time - down, 1.0f, "lying there for a moment first");
             Assert.AreEqual(PlayerStatus.Alive, rig.Status);
@@ -365,13 +365,15 @@ namespace HideNSeek.Tests
             Assert.AreEqual(PickupType.LockpickKit, rig.Inventory.Slot, "still in hand while only held");
 
             yield return Until(() => rig.Grab.IsKnockedDown, 3.5f);
-            yield return Until(() => !rig.Grab.IsBusy, 2f);
+            // Measured from where the blow fell: going down face first and rising moves the body a metre or two (2026-11-09).
+            Vector3 knockedAt = rig.transform.position;
+            yield return Until(() => !rig.Grab.IsBusy, FlingRules.DownSeconds + FlingRules.RiseSeconds + 1f);
             // The knockdown can land the player on one of the map's own pickups (a seeded flashlight, say), so only the lockpick is checked.
             Assert.AreNotEqual(PickupType.LockpickKit, rig.Inventory.Slots[0], "not collected again after the get-up");
             bool dropped = false;
             foreach (PickupItem pickup in Object.FindObjectsOfType<PickupItem>())
             {
-                float away = Vector3.Distance(pickup.transform.position, rig.transform.position);
+                float away = Vector3.Distance(pickup.transform.position, knockedAt);
                 if (pickup.Type == PickupType.LockpickKit && away >= 1.9f && away <= 3.0f)
                 {
                     dropped = true;
@@ -460,7 +462,7 @@ namespace HideNSeek.Tests
 
             yield return Until(() => rig.Grab.IsKnockedDown, 3.5f);
             Assert.IsTrue(rig.Grab.IsKnockedDown, "a lesson still ends in a knockdown");
-            yield return Until(() => !rig.Grab.IsBusy, 2f);
+            yield return Until(() => !rig.Grab.IsBusy, FlingRules.DownSeconds + FlingRules.RiseSeconds + 1f);
             Assert.AreEqual(PlayerStatus.Alive, rig.Status, "stamina 10 would fail a real grab; the first one gets up");
             Assert.Greater(rig.Health.CurrentHealth, 50, "and hurts half as much");
 

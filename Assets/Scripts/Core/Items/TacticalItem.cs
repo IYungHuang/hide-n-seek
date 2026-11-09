@@ -100,7 +100,7 @@ namespace HideNSeek.Core
                 case PickupType.SmokeGrenade:
                     return "按住 F 舉手瞄準，放開丟出（輕按直接丟），落地後持續噴煙；煙會飄進相通的房間、被深淵吸走，擋住魔王的視線；被抓住時按 F 在腳邊爆開掙脫";
                 case PickupType.TacticalFlashlight:
-                    return "微光探路，按 F 爆閃強光晃瞎正面魔王 2.5 秒 (電量有限)";
+                    return "輕按 F 開關燈，長按 F 強光閃（耗一格電）晃暈看著燈的魔王；開燈時魔王看得到燈和光斑";
                 case PickupType.BlueKeycard:
                     return "1 級安防權限，靠近氣壓防爆門自動解鎖刷卡槽";
                 case PickupType.RedKeycard:

@@ -182,6 +182,13 @@ namespace HideNSeek
                 return;
             }
 
+            // Held, knocked down or getting up, the hands are not free to pick anything up: a body borne down now falls face first the way the
+            // blow sent its item and lay on it, and took it back as it rose (2026-11-09).
+            if (rig.Grab != null && rig.Grab.IsBusy)
+            {
+                return;
+            }
+
             // 1. Special Mission/Key Items always go directly into the Key Pouch
             if (TacticalItemInfo.IsKeyItem(Type))
             {

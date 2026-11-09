@@ -246,6 +246,9 @@ namespace HideNSeek.Tests
             yield return StandInReach(crack);
             Light torch = player.GetComponentsInChildren<Light>(true).First(l => l.name == "TacticalFlashlightSpot");
             yield return Seconds(0.2f);
+            Assert.IsFalse(torch.enabled, "the lamp starts off (B-037, the user's pick, 2026-11-09)");
+            player.Flashlight.Toggle();
+            yield return Seconds(0.2f);
             Assert.IsTrue(torch.enabled, "lit before the kicking");
             Hold(true);
             yield return Seconds(0.6f);

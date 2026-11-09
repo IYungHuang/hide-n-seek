@@ -121,6 +121,7 @@ namespace HideNSeek.Core
             cameFrom = null;
             arrivedAt = 0f;
             nextHeardReportAt = 0f;
+            glimpsedLight = null;
             ambushSpot = null;
             ambushHoldUntil = 0f;
             ambushHolding = false;
@@ -198,6 +199,20 @@ namespace HideNSeek.Core
             feltRoom = room;
         }
 
+        // A lit spot this oni's own eyes saw this frame (B-037). It lasts until the next tick; the search it starts is the brain's own.
+        private RoomId? glimpsedLight;
+
+        /// <summary>
+        /// This oni's own eyes saw a lit spot (the lamp's beam on a wall or the floor) in <paramref name="room"/>, bright enough to
+        /// notice (B-037, the user's pick 2026-11-09). Like a heard door: when nothing better is sensed it goes to look, and the
+        /// belief map is pulled to the room as a heard sound pulls it. It is only where the light falls, never where the player is.
+        /// Seeing the lamp itself is not this: the engine layer reports that player as <see cref="PlayerObservation.Visible"/>.
+        /// </summary>
+        public void SeeLight(RoomId room)
+        {
+            glimpsedLight = room;
+        }
+
         private static readonly List<DoorNoise> NoDoorNoises = new List<DoorNoise>();
 
         public OniIntent Tick(float deltaTime, RoomId oniRoom, IReadOnlyList<PlayerObservation> players)
@@ -247,6 +262,7 @@ namespace HideNSeek.Core
 
             int targetIndex = Sense(players);
             Decide(players, targetIndex, doorNoises);
+            glimpsedLight = null;
 
             sensedLastTick.Clear();
             sensedLastTick.AddRange(sensedThisTick);
@@ -400,6 +416,29 @@ namespace HideNSeek.Core
             // each other's doors, sight breaking for a moment let an ally's door take the oni off the chase). While the memory is
             // fresh, only a door of the room the player was last in is heard: that is the player getting away through it.
             bool chasingMemory = lastKnownRoom.HasValue && clock - lastKnownAt <= tuning.ChaseMemorySeconds;
+            if (glimpsedLight.HasValue && (!chasingMemory || glimpsedLight.Value == lastKnownRoom))
+            {
+                // A lit spot, answered like a heard door: look at that room, and the belief map is pulled to it like a sound.
+                RoomId lit = glimpsedLight.Value;
+                if (State == OniState.Ambush)
+                {
+                    LeaveAmbush();
+                }
+
+                if (clock >= nextHeardReportAt)
+                {
+                    intel.ReportHeard(lit);
+                    nextHeardReportAt = clock + 0.5f;
+                }
+
+                SetState(OniState.Investigate);
+                searchCenter = lit;
+                searchUntil = clock + tuning.SearchSeconds;
+                goal = lit;
+                scanUntil = 0f;
+                return;
+            }
+
             if (TryHearDoor(doorNoises, out RoomId doorRoom, chasingMemory ? lastKnownRoom : null))
             {
                 if (State == OniState.Ambush)

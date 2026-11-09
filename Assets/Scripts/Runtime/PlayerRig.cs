@@ -500,10 +500,47 @@ namespace HideNSeek
             {
                 ThrowAim.Tick(pressed, held, canAim);
             }
+            else if (IsActive && !busy && Flashlight != null && Inventory != null && Inventory.Slot == Core.PickupType.TacticalFlashlight)
+            {
+                // The torch has its own button: a tap switches the lamp, a hold flashes the strobe (B-037, the user's pick, 2026-11-09).
+                Flashlight.TickButton(pressed, held, Time.deltaTime);
+            }
             else if (pressed)
             {
                 UseTacticalItem();
             }
+        }
+
+        /// <summary>The strobe from the button: a charge is spent, and the torch is used up with the last one. True when it flashed.</summary>
+        public bool StrobeFlashlight()
+        {
+            if (!SpendStrobe())
+            {
+                return false;
+            }
+
+            if (GrayboxGame.Instance != null)
+            {
+                GrayboxGame.Instance.Stats.AddItemUsed();
+            }
+
+            return true;
+        }
+
+        private bool SpendStrobe()
+        {
+            if (Flashlight == null)
+            {
+                return false;
+            }
+
+            bool strobed = Flashlight.TryStrobe();
+            if (strobed && Flashlight.BatteryCharges <= 0)
+            {
+                Inventory.Use();
+            }
+
+            return strobed;
         }
 
         /// <summary>Spends the selected throwable and launches it at this velocity from just ahead of the eyes.</summary>
@@ -643,20 +680,8 @@ namespace HideNSeek
                     break;
 
                 case PickupType.TacticalFlashlight:
-                    if (Flashlight != null)
-                    {
-                        bool strobed = Flashlight.TryStrobe();
-                        if (strobed && Flashlight.BatteryCharges <= 0)
-                        {
-                            Inventory.Use();
-                        }
-
-                        used = strobed;
-                    }
-                    else
-                    {
-                        used = false;
-                    }
+                    // Only reached to break a grip (the button has its own route, TickUseItem): the torch flashes in the face that holds it.
+                    used = SpendStrobe();
                     break;
 
                 default:
