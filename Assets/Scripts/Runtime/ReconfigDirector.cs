@@ -414,6 +414,8 @@ namespace HideNSeek
 
             map.Cracks.Clear();
             CrackedWall.ClearFallenSigns();
+            Rubble.ClearAll();
+            RubbleDust.ClearAll();
             foreach (Room room in map.Rooms)
             {
                 room.ClearDeadZones();

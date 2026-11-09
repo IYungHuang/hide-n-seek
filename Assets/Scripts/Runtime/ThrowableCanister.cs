@@ -9,7 +9,7 @@ namespace HideNSeek
     /// <summary>
     /// Physical metallic canister thrown by the player.
     /// A decoy bounces across rooms and generates a NoiseLog sound event upon impact, luring nearby Onis;
-    /// a smoke canister bursts into a <see cref="SmokeCloud"/> where it settles.
+    /// a smoke canister starts pouring smoke (a <see cref="SmokeCloud"/> source in the room's smoke field) where it settles.
     /// </summary>
     [RequireComponent(typeof(Rigidbody))]
     public class ThrowableCanister : MonoBehaviour
@@ -166,10 +166,18 @@ namespace HideNSeek
 
             if (rb.linearVelocity.sqrMagnitude < 0.04f || Time.time >= burstDeadline)
             {
-                SmokeCloud.Create(transform.position);
+                // Over the abyss or in the gap between rooms that are apart there is no air to fill: it only clatters (D-083).
+                bool burns = SmokeCloud.Create(transform.position) != null;
                 if (GrayboxAudio.Instance != null)
                 {
-                    GrayboxAudio.Instance.PlaySmokeHiss();
+                    if (burns)
+                    {
+                        GrayboxAudio.Instance.PlaySmokeHiss();
+                    }
+                    else
+                    {
+                        GrayboxAudio.Instance.PlayCanClatter();
+                    }
                 }
 
                 Destroy(gameObject);

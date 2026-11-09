@@ -194,6 +194,7 @@ namespace HideNSeek
         private Transform mazeRoot;
         private Bounds mazeBounds;
         private Mesh hexFloorMesh;
+        private Mesh hexCeilingMesh;
         private Mesh globalTiledFloorMesh;
         private Mesh hexTriggerMesh;
         private Material floorMaterial;
@@ -274,6 +275,7 @@ namespace HideNSeek
             visionFanMaterial = new Material(Shader.Find("Sprites/Default")) { name = "VisionFan" };
 
             hexFloorMesh = BuildHexPrismMesh(HexRadius, 0.5f);
+            hexCeilingMesh = BuildHexPrismMesh(HexRadius, 0.3f);
             hexTriggerMesh = BuildHexPrismMesh(HexRadius + 0.35f, WallHeight);
 
             FloorState initialFloor = new FloorState(Mathf.Max(1, StartFloor), runSeed);
@@ -391,6 +393,7 @@ namespace HideNSeek
                 rooms.Add(coord, room);
 
                 CreateHexFloor(roomObject.transform);
+                CreateHexCeiling(roomObject.transform);
                 CreateHexTrigger(roomObject.transform, room);
 
                 GameObject hazardObject = new GameObject("Hazard");
@@ -479,6 +482,26 @@ namespace HideNSeek
                 collider.convex = true;
                 floorColliders.Add(collider);
             }
+        }
+
+        /// <summary>
+        /// The simplest ceiling, a slab over the room at the walls' top (the user, 2026-11-09: the rooms have ceilings; smoke rises to it and
+        /// spreads along it). It belongs to the room, so it moves with it; it stops what is thrown high; it casts no shadow, so the sun still
+        /// lights the room as before (a graybox stand-in, not a lit model); map, god and observe cameras skip its layer.
+        /// </summary>
+        private void CreateHexCeiling(Transform roomTransform)
+        {
+            GameObject ceiling = new GameObject("Ceiling");
+            ceiling.layer = GrayboxLayers.Ceiling;
+            ceiling.transform.SetParent(roomTransform, false);
+            ceiling.transform.localPosition = new Vector3(0f, WallHeight, 0f);
+            ceiling.AddComponent<MeshFilter>().sharedMesh = hexCeilingMesh;
+            MeshRenderer renderer = ceiling.AddComponent<MeshRenderer>();
+            renderer.sharedMaterial = floorBaseMaterial;
+            renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            MeshCollider collider = ceiling.AddComponent<MeshCollider>();
+            collider.sharedMesh = hexCeilingMesh;
+            collider.convex = true;
         }
 
         private void CreateHexTrigger(Transform roomTransform, Room room)
@@ -1437,6 +1460,8 @@ namespace HideNSeek
             game.Run.StartAtFloor(StartFloor);
             game.Run.SetDifficulty(StartDifficulty);
             game.Map = roomMap;
+            game.Air = gameObject.AddComponent<SmokeAir>();
+            game.Air.Build(roomMap);
             game.SpawnPosition = rooms[SpawnCoord].Center + Vector3.up * 0.1f;
             game.Preview = MapView.Create("PreviewMap", new Rect(0f, 0f, 1f, 1f), mazeBounds, false);
             game.Preview.ApplyIntel(game.Run != null ? game.Run.Intel : default);
@@ -2516,6 +2541,11 @@ namespace HideNSeek
             if (game != null)
             {
                 game.Map = roomMap;
+                if (game.Air != null)
+                {
+                    game.Air.Build(roomMap);
+                }
+
                 game.SpawnPosition = rooms[SpawnCoord].Center + Vector3.up * 0.1f;
                 if (game.Preview != null)
                 {

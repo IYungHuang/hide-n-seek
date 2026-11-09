@@ -23,6 +23,9 @@ namespace HideNSeek
         /// <summary>Runs the floor's reconfigurations (moving rooms); null on floors that do not reconfigure.</summary>
         public ReconfigDirector Reconfig;
 
+        /// <summary>The smoke of the floor (D-083): a grid in every room's frame, the canisters' sources, what sight and the picture read.</summary>
+        public SmokeAir Air;
+
         /// <summary>
         /// Whether there is an abyss to fall into: on a floor whose rooms move apart, or that has a door opening onto nothing. A bare map
         /// (tests) has neither, and a body parked outside the maze there has not fallen.
@@ -1103,6 +1106,11 @@ namespace HideNSeek
 
             // Every room home and the clock from the start, whatever the last round left moving.
             BreachGel.ClearAll();
+            if (Air != null)
+            {
+                Air.Clear();
+            }
+
             if (Reconfig != null)
             {
                 Reconfig.ResetFloor();

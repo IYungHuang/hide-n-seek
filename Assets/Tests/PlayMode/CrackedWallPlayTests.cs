@@ -308,6 +308,80 @@ namespace HideNSeek.Tests
             Assert.Greater(checkedSigns, 0, "the wall has a sign");
         }
 
+        [UnityTest]
+        public IEnumerator ABreakRaisesDust()
+        {
+            yield return LoadFloor(3, 11UL);
+            (Room room, int edge) = FindWall(true);
+            CrackedWall crack = Crack(room, edge);
+            crack.TakeBlow(CrackRules.WallStrength + CrackRules.MomentumFloor, CrackRules.KickLoudness, crack.Midpoint, player.Controller);
+            yield return null;
+            ParticleSystem dust = Object.FindObjectsOfType<ParticleSystem>().FirstOrDefault(p => p.name == "RubbleDust");
+            Assert.IsNotNull(dust, "the break raises a cloud of dust");
+            Assert.IsTrue(dust.isPlaying);
+            yield return Seconds(RubbleDust.DustSeconds + 1.2f);
+            Assert.IsFalse(Object.FindObjectsOfType<ParticleSystem>().Any(p => p.name == "RubbleDust"), "and it settles");
+        }
+
+        [UnityTest]
+        public IEnumerator RubbleDustIsOnlyALook()
+        {
+            yield return LoadFloor(3, 11UL);
+            (Room room, int edge) = FindWall(true);
+            CrackedWall crack = Crack(room, edge);
+            crack.TakeBlow(CrackRules.WallStrength + CrackRules.MomentumFloor, CrackRules.KickLoudness, crack.Midpoint, player.Controller);
+            yield return null;
+            Assert.IsTrue(game.Air.IsIdle, "the dust is not in the smoke field: nothing is hidden by it");
+            ParticleSystem dust = Object.FindObjectsOfType<ParticleSystem>().FirstOrDefault(p => p.name == "RubbleDust");
+            Assert.IsNotNull(dust, "but it is there to see");
+            ParticleSystem.Particle[] puffs = new ParticleSystem.Particle[dust.main.maxParticles];
+            int count = dust.GetParticles(puffs);
+            Assert.Greater(count, 0);
+            Assert.LessOrEqual(count, SmokeView.PourPerSecond * 0.25f + 1, "about a quarter of one second of a canister's puffs");
+            for (int i = 0; i < count; i++)
+            {
+                Assert.LessOrEqual(puffs[i].startColor.a, Mathf.RoundToInt(RubbleDust.MaxAlpha * 255f), "thin: never more than " + RubbleDust.MaxAlpha + " at the start");
+            }
+
+            Assert.IsTrue(game.Air.IsIdle);
+            yield return Seconds(RubbleDust.DustSeconds + 0.5f);
+            Assert.IsFalse(Object.FindObjectsOfType<ParticleSystem>().Any(p => p.name == "RubbleDust" && p.particleCount > 0), "and it is gone in a moment");
+        }
+
+        [UnityTest]
+        public IEnumerator TheGritStaysUntilTheRoundIsReset()
+        {
+            yield return LoadFloor(3, 11UL);
+            (Room room, int edge) = FindWall(true);
+            CrackedWall crack = Crack(room, edge);
+            Vector3 mid = crack.Midpoint;
+            crack.TakeBlow(CrackRules.WallStrength + CrackRules.MomentumFloor, CrackRules.KickLoudness, mid, player.Controller);
+            yield return Seconds(RubbleDust.DustSeconds + 1.2f);
+            Transform[] grit = Object.FindObjectsOfType<Transform>().Where(t => t.name == "RubbleGrit").ToArray();
+            Assert.AreEqual(2, grit.Length, "a layer of grit on either side of the wall");
+            Vector3 normal = Flat(crack.Normal).normalized;
+            float[] off = new float[grit.Length];
+            for (int i = 0; i < grit.Length; i++)
+            {
+                Room on = grit[i].GetComponentInParent<Room>();
+                Assert.IsNotNull(on, "it lies under its room, so it moves with it");
+                Assert.AreEqual(on.Center.y, grit[i].position.y, 0.02f, "on the floor");
+                // Its middle is half its depth in front of its own room's face, which is up to two panels' thickness from this panel's middle.
+                off[i] = Vector3.Dot(Flat(grit[i].position - mid), normal);
+                Debug.Log($"RUBBLEGRIT {on.name} {off[i]:F2} m across the wall from this panel's middle");
+                Assert.That(Mathf.Abs(off[i]), Is.InRange(RubbleDust.GritDepth * 0.5f - 0.15f, RubbleDust.GritDepth * 0.5f + 0.55f), "in front of the wall");
+            }
+
+            Assert.Less(off[0] * off[1], 0f, "one on each side");
+
+            game.ResetRound();
+            yield return null;
+            Assert.IsFalse(Object.FindObjectsOfType<Transform>().Any(t => t.name == "RubbleGrit"), "the round reset sweeps it away");
+            Assert.AreEqual(0, RubbleDust.Count);
+        }
+
+        private static Vector3 Flat(Vector3 v) => new Vector3(v.x, 0f, v.z);
+
         private void Shot(string folder, string file)
         {
             Camera camera = player.Camera;
@@ -352,6 +426,238 @@ namespace HideNSeek.Tests
             CrackedWall crack = map.Cracks.Single(c => c.Room == room && c.LocalEdge == edge);
             crack.Dock();
             return crack;
+        }
+
+        private static float StandingHeight(PhysicalProp piece, float floorY) => piece.GetComponentInChildren<Collider>().bounds.max.y - floorY;
+
+        [UnityTest]
+        public IEnumerator ABrokenWallLeavesTwentyToThirtyPieces()
+        {
+            yield return LoadFloor(3, 11UL);
+            (Room room, int edge) = FindWall(true);
+            CrackedWall crack = Crack(room, edge);
+            crack.TakeBlow(CrackRules.WallStrength + CrackRules.MomentumFloor, CrackRules.KickLoudness, crack.Midpoint, player.Controller);
+            yield return null;
+            Assert.IsTrue(crack.IsBroken);
+            // A piece is the room's side layer of its panel (RubbleRules.LayerShare of the thickness).
+            float thickness = room.Edges[edge].Panels.Thickness * RubbleRules.LayerShare;
+            Assert.That(Rubble.All.Count, Is.InRange(20, 30));
+            float lightest = float.MaxValue, heaviest = 0f;
+            foreach (PhysicalProp piece in Rubble.All)
+            {
+                Assert.AreEqual(PropKind.Rubble, piece.Spec.Kind);
+                Assert.IsTrue(piece.Spec.StepOver);
+                MeshFilter filter = piece.GetComponent<MeshFilter>();
+                float volume = 0f;
+                Vector3[] v = filter.sharedMesh.vertices;
+                int[] t = filter.sharedMesh.triangles;
+                for (int i = 0; i < t.Length; i += 3)
+                {
+                    volume += Vector3.Dot(v[t[i]], Vector3.Cross(v[t[i + 1]], v[t[i + 2]])) / 6f;
+                }
+
+                // Unity's triangles are clockwise from outside, so the signed volume of the mesh comes out negative.
+                Assert.AreEqual(RubbleRules.ConcreteDensity * Mathf.Abs(volume), piece.Spec.Mass, piece.Spec.Mass * 0.01f, "mass is density times the prism's volume");
+                Assert.AreEqual(thickness, piece.GetComponent<MeshFilter>().sharedMesh.bounds.size.z, 1e-4f);
+                Assert.LessOrEqual(piece.GetComponent<MeshFilter>().sharedMesh.bounds.size.x, RubbleRules.MaxPieceSize);
+                Assert.LessOrEqual(piece.GetComponent<MeshFilter>().sharedMesh.bounds.size.y, RubbleRules.MaxPieceSize);
+                lightest = Mathf.Min(lightest, piece.Spec.Mass);
+                heaviest = Mathf.Max(heaviest, piece.Spec.Mass);
+            }
+
+            Debug.Log($"RUBBLE count {Rubble.All.Count} mass {lightest:F1}..{heaviest:F1} kg");
+        }
+
+        [UnityTest]
+        public IEnumerator ThePiecesComeToRestLowEnoughToStepOver([Values(11UL, 12UL, 13UL, 14UL)] ulong seed)
+        {
+            yield return LoadFloor(3, seed);
+            (Room room, int edge) = FindWall(true);
+            CrackedWall crack = Crack(room, edge);
+            float floorY = room.Center.y;
+            crack.TakeBlow(CrackRules.WallStrength + CrackRules.MomentumFloor, CrackRules.KickLoudness, crack.Midpoint, player.Controller);
+            yield return Seconds(4f);
+            float highest = 0f;
+            foreach (PhysicalProp piece in Rubble.All)
+            {
+                Assert.Less(piece.Body.linearVelocity.magnitude, 0.05f, "at rest");
+                highest = Mathf.Max(highest, StandingHeight(piece, floorY));
+            }
+
+            Debug.Log($"RUBBLEHEIGHT seed {seed} pieces {Rubble.All.Count} highest top {highest:F3} m over the floor");
+            Assert.LessOrEqual(highest, RigidCharacter.MaxStep, "the pile can be stepped over");
+        }
+
+        [UnityTest]
+        public IEnumerator RubbleIsNoObstacleForTheNavigation()
+        {
+            yield return LoadFloor(3, 11UL);
+            (Room room, int edge) = FindWall(true);
+            CrackedWall crack = Crack(room, edge);
+            int Blocks() => Layout.Rooms.Sum(id => map.PropsIn(id).Count);
+            int before = Blocks();
+            crack.TakeBlow(CrackRules.WallStrength + CrackRules.MomentumFloor, CrackRules.KickLoudness, crack.Midpoint, player.Controller);
+            yield return Seconds(3f);
+            Assert.Greater(Rubble.All.Count, 0);
+            Assert.AreEqual(before, Blocks(), "no piece is a block of the rooms' navigation");
+        }
+
+        [UnityTest]
+        public IEnumerator APlayerWalksThroughTheRubble()
+        {
+            yield return LoadFloor(3, 11UL);
+            (Room room, int edge) = FindWall(true);
+            CrackedWall crack = Crack(room, edge);
+            Vector3 mid = crack.Midpoint;
+            Vector3 normal = crack.Normal;
+            crack.TakeBlow(CrackRules.WallStrength + CrackRules.MomentumFloor, CrackRules.KickLoudness, mid, player.Controller);
+            yield return Seconds(3f);
+            Vector3 start = mid - normal * 2f;
+            Teleport(player.Controller, new Vector3(start.x, room.Center.y + 0.1f, start.z));
+            player.transform.rotation = Quaternion.LookRotation(normal);
+            Physics.SyncTransforms();
+            yield return null;
+            scripted.Current = new PlayerInputFrame { MoveY = 1f };
+            yield return Until(() => Vector3.Dot(player.Controller.PhysicalPosition - mid, normal) > 1.5f, 6f, "the player to be through");
+            scripted.Current = default;
+        }
+
+        [UnityTest]
+        public IEnumerator ARunIntoAPieceIsHeardAWalkIsNot()
+        {
+            yield return LoadFloor(3, 11UL);
+            (Room room, int edge) = FindWall(true);
+            CrackedWall crack = Crack(room, edge);
+            crack.TakeBlow(CrackRules.WallStrength + CrackRules.MomentumFloor, CrackRules.KickLoudness, crack.Midpoint, player.Controller);
+            yield return Seconds(3f);
+            Vector3 centre = room.Center;
+            foreach (bool run in new[] { false, true })
+            {
+                // One piece, lying still in the open, and the player coming at it along a line.
+                PhysicalProp piece = Rubble.All.OrderBy(p => Mathf.Abs(p.Spec.Mass - 25f)).First();
+                Vector3 at = new Vector3(centre.x, room.Center.y + 0.2f, centre.z) + (run ? Vector3.right : Vector3.left) * 1.5f;
+                piece.Apply(new PropState { Position = at, Rotation = Quaternion.identity });
+                yield return Seconds(1.5f);
+                int before = map.NoiseLog.TotalAdded;
+                Vector3 from = piece.transform.position + Vector3.back * 3f;
+                Teleport(player.Controller, new Vector3(from.x, room.Center.y + 0.1f, from.z));
+                player.transform.rotation = Quaternion.LookRotation(Vector3.forward);
+                Physics.SyncTransforms();
+                yield return null;
+                // Walk is the walking gait (2.8 m/s); without it the default gait is the run.
+                scripted.Current = new PlayerInputFrame { MoveY = 1f, Walk = !run, Sprint = run };
+                yield return Seconds(run ? 1.0f : 1.8f);
+                scripted.Current = default;
+                int heard = map.NoiseLog.TotalAdded - before;
+                Debug.Log($"RUBBLENOISE run {run} piece {piece.Spec.Mass:F1} kg noises {heard}");
+                if (run)
+                {
+                    Assert.Greater(heard, 0, "a run into a piece is heard");
+                }
+                else
+                {
+                    Assert.AreEqual(0, heard, "a walk into a piece is not");
+                }
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator ARoundResetTakesEveryPieceAway()
+        {
+            yield return LoadFloor(3, 11UL);
+            (Room room, int edge) = FindWall(true);
+            CrackedWall crack = Crack(room, edge);
+            crack.TakeBlow(CrackRules.WallStrength + CrackRules.MomentumFloor, CrackRules.KickLoudness, crack.Midpoint, player.Controller);
+            yield return Seconds(1f);
+            Assert.Greater(Rubble.All.Count, 0);
+            game.ResetRound();
+            yield return null;
+            Assert.AreEqual(0, Rubble.All.Count);
+            Assert.AreEqual(0, PhysicalProps.All.Count(p => p is PhysicalProp prop && prop.Spec.Kind == PropKind.Rubble));
+            Assert.AreEqual(0, Object.FindObjectsOfType<Transform>().Count(t => t.name.StartsWith("Rubble_")));
+        }
+
+        [UnityTest]
+        public IEnumerator ABodyAgainstTheWallIsNotThrown()
+        {
+            yield return LoadFloor(3, 11UL);
+            (Room room, int edge) = FindWall(true);
+            CrackedWall crack = Crack(room, edge);
+            Vector3 mid = crack.Midpoint;
+            Vector3 normal = crack.Normal;
+            // Its capsule 0.26 m off the face (the face is half a plug's thickness from the middle).
+            float half = room.Edges[edge].Panels.Thickness * 0.5f;
+            Vector3 start = mid - normal * (half + 0.26f);
+            Teleport(player.Controller, new Vector3(start.x, room.Center.y + 0.1f, start.z));
+            player.transform.rotation = Quaternion.LookRotation(normal);
+            Physics.SyncTransforms();
+            yield return Seconds(0.3f);
+            // From the far side, so every piece is thrown at the player.
+            crack.TakeBlow(CrackRules.WallStrength + CrackRules.MomentumFloor, CrackRules.KickLoudness, mid + normal * 0.5f, null);
+            float fastest = 0f;
+            float end = Time.time + 1f;
+            while (Time.time < end)
+            {
+                yield return null;
+                fastest = Mathf.Max(fastest, player.Controller.PlanarVelocity.magnitude);
+            }
+
+            Debug.Log($"RUBBLETHROW fastest planar speed {fastest:F2} m/s");
+            Assert.Less(fastest, 1.5f);
+        }
+
+        [UnityTest]
+        public IEnumerator ACrackFacingNothingOnlyLeavesPiecesOnItsRoomsSide()
+        {
+            yield return LoadFloor(3, 11UL);
+            (Room room, int edge) = FindWall(false);
+            CrackedWall crack = Crack(room, edge);
+            Vector3 mid = crack.Midpoint;
+            Vector3 normal = crack.Normal;
+            crack.TakeBlow(CrackRules.WallStrength + CrackRules.MomentumFloor, CrackRules.KickLoudness, mid - normal * 0.3f, player.Controller);
+            yield return null;
+            Assert.That(Rubble.All.Count, Is.InRange(10, 15));
+            yield return Seconds(3f);
+            foreach (PhysicalProp piece in Rubble.All)
+            {
+                bool outside = Vector3.Dot(piece.transform.position - mid, normal) > 0.5f;
+                Assert.IsFalse(outside && piece.transform.position.y > AbyssRules.FallY, "nothing is left hanging over the abyss: " + piece.name);
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator AGelThrowsThePiecesFurtherThanAKick()
+        {
+            float[] mean = new float[2];
+            for (int how = 0; how < 2; how++)
+            {
+                yield return LoadFloor(3, 11UL);
+                (Room room, int edge) = FindWall(true);
+                CrackedWall crack = Crack(room, edge);
+                Vector3 mid = crack.Midpoint;
+                Vector3 normal = crack.Normal;
+                Vector3 face = mid - normal * (room.Edges[edge].Panels.Thickness * 0.5f + 0.01f);
+                face.y = room.Center.y + CrackRules.GelStickHeight;
+                if (how == 0)
+                {
+                    crack.TakeBlow(CrackRules.WallStrength + CrackRules.MomentumFloor, CrackRules.KickLoudness, face, player.Controller);
+                }
+                else
+                {
+                    player.Pressure.SetSafeSeconds(100000f);
+                    Teleport(player.Controller, new Vector3(mid.x, room.Center.y + 0.1f, mid.z) - normal * 6f);
+                    BreachGel.Create(crack, face, -normal, room.transform, player);
+                    yield return Seconds(CrackRules.GelFuseSeconds + 0.5f);
+                    Assert.IsTrue(crack.IsBroken || !map.Cracks.Contains(crack), "the gel broke it");
+                }
+
+                yield return Seconds(3f);
+                Assert.Greater(Rubble.All.Count, 0);
+                mean[how] = Rubble.All.Average(p => Mathf.Abs(Vector3.Dot(p.transform.position - mid, normal)));
+            }
+
+            Debug.Log($"RUBBLEGEL mean distance from the wall: kick {mean[0]:F2} m, gel {mean[1]:F2} m");
+            Assert.Greater(mean[1], mean[0], "the blast throws them further than a kick pushes");
         }
 
         private static bool InBlock(WallBlock block, Vector3 p)

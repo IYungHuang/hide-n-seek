@@ -437,6 +437,14 @@ namespace HideNSeek
             layout.Refresh();
             RoomEdgeApplier.Refresh(map, false);
             DropSigns();
+            // The panels break into pieces where they stand, then slide out of the opening (D-082, 2026-11-09); each falls into its own room.
+            Rubble.Spawn(own, map, SeededRandom.Derive(seed, 0xB0B000UL));
+            if (theirs != null)
+            {
+                Rubble.Spawn(theirs, map, SeededRandom.Derive(seed, 0xB0B001UL));
+            }
+
+            RubbleDust.Burst(mid, Normal, own.Width, own.Height);
             own.Shatter();
             theirs?.Shatter();
             Physics.SyncTransforms();

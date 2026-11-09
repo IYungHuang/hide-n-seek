@@ -1342,7 +1342,7 @@ namespace HideNSeek
             Vector3 head = target.Controller.SightPoint;
             Vector3 facing = SightDirection;
 
-            if (SmokeCloud.IsObscured(eye, head))
+            if (SmokeAir.Obscured(eye, head))
             {
                 return false;
             }
@@ -1756,6 +1756,12 @@ namespace HideNSeek
             if (!VisionCone.Contains(
                     eye.x, eye.z, facing.x, facing.z, at.x, at.z,
                     VisionHalfAngle, Tuning.VisionRange))
+            {
+                return false;
+            }
+
+            // Smoke between the eyes and the ally hides it like it hides a player (D-083).
+            if (SmokeAir.Obscured(eye, at))
             {
                 return false;
             }

@@ -97,18 +97,11 @@ namespace HideNSeek
                     distance = hit.distance;
                 }
 
-                // Clip vision fan against smoke clouds so visual projection respects vision occlusion
-                Vector3 rayEnd = eye + direction * distance;
-                if (SmokeCloud.IsObscured(eye, rayEnd))
+                // The fan stops where the smoke does, as the oni's sight does (D-083).
+                SmokeAir air = SmokeAir.Current;
+                if (air != null)
                 {
-                    for (float step = 0.8f; step < distance; step += 0.8f)
-                    {
-                        if (SmokeCloud.IsObscured(eye, eye + direction * step))
-                        {
-                            distance = step;
-                            break;
-                        }
-                    }
+                    distance = air.SightLimit(eye, direction, distance);
                 }
 
                 vertices[i + 1] = new Vector3(eye.x + direction.x * distance, FloorHeight, eye.z + direction.z * distance);

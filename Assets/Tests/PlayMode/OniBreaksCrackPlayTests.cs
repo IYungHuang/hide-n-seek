@@ -137,7 +137,9 @@ namespace HideNSeek.Tests
             float start = Time.time;
             while (Time.time - start < 90f && !through)
             {
-                through = map.Nearest(shut.PhysicalPosition) == across && Vector3.Distance(shut.PhysicalPosition, across.Center) < 4f;
+                // Out through the wall it broke and clear of it: in the room across, 1.5 m past the wall's middle. (Not "near the room's middle":
+                // the falling rubble is heard, and the oni may turn to look into it before it gets there; 2026-11-09.)
+                through = map.Nearest(shut.PhysicalPosition) == across && Vector3.Distance(shut.PhysicalPosition, crack.Midpoint) > 1.5f;
                 yield return null;
             }
 

@@ -274,6 +274,14 @@ namespace HideNSeek
 
                 Vector3 dir = closest - at;
                 dir = dir.sqrMagnitude > 1e-4f ? dir.normalized : Normal;
+                if (prop is PhysicalProp piece && piece.Spec.Kind == PropKind.Rubble)
+                {
+                    // The wall's own break was the noise (D-082, 2026-11-09); the charge throws its pieces by the same law as everything else
+                    // in the blast, and one noise per piece would be a dozen bangs of one blast.
+                    piece.Body.AddForce(dir * BlastRules.Impulse(distance, radius), ForceMode.Impulse);
+                    continue;
+                }
+
                 prop.TakeImpulseAt(dir * BlastRules.Impulse(distance, radius), closest, null);
             }
         }

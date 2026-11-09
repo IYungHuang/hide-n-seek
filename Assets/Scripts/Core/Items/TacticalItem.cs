@@ -98,7 +98,7 @@ namespace HideNSeek.Core
                 case PickupType.DoorJammer:
                     return "對關閉的門長按 E 安裝卡死，魔王需猛砸 3 下才能破門";
                 case PickupType.SmokeGrenade:
-                    return "按住 F 舉手瞄準，放開丟出（輕按直接丟），落地處爆開 3.5m 濃霧，阻斷魔王視野錐 5 秒；被抓住時按 F 在腳邊爆開掙脫";
+                    return "按住 F 舉手瞄準，放開丟出（輕按直接丟），落地後持續噴煙；煙會飄進相通的房間、被深淵吸走，擋住魔王的視線；被抓住時按 F 在腳邊爆開掙脫";
                 case PickupType.TacticalFlashlight:
                     return "微光探路，按 F 爆閃強光晃瞎正面魔王 2.5 秒 (電量有限)";
                 case PickupType.BlueKeycard:

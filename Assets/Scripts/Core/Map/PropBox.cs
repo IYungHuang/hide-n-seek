@@ -82,7 +82,7 @@ namespace HideNSeek.Core
         }
     }
 
-    public enum PropKind { Crate, Pillar, LowPassage, GasCylinder, RoboticArm, SingleCylinder, SmallCrate, TurnstileFrame, TurnstileCage }
+    public enum PropKind { Crate, Pillar, LowPassage, GasCylinder, RoboticArm, SingleCylinder, SmallCrate, TurnstileFrame, TurnstileCage, Rubble }
 
     /// <summary>The blocks each kind of prop is made of. Heights are what the rules care about, so they live here.</summary>
     public static class PropShapes

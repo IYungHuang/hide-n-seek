@@ -1075,18 +1075,38 @@ namespace HideNSeek
         /// <summary>Puts both leaves at this angle (the door model's sign) at rest, e.g. to start a test or a scene with the door open.</summary>
         public void PlaceLeaves(float modelAngle)
         {
-            foreach (Leaf leaf in leaves)
+            for (int i = 0; i < leaves.Count; i++)
             {
-                leaf.Body.linearVelocity = Vector3.zero;
-                leaf.Body.angularVelocity = Vector3.zero;
-                Quaternion turn = transform.rotation * Quaternion.AngleAxis(modelAngle * leaf.RotateSign, Vector3.up);
-                leaf.Pivot.rotation = turn;
-                leaf.Body.rotation = turn;
-                leaf.Angle = modelAngle;
+                SetLeaf(leaves[i], modelAngle);
             }
 
             Physics.SyncTransforms();
         }
+
+        /// <summary>Puts one leaf (0 = A, 1 = B) at <paramref name="modelAngle"/> degrees and the other where it is (a test's hook: a door with one leaf open).</summary>
+        public void PlaceLeaf(int index, float modelAngle)
+        {
+            if (leaves != null && index >= 0 && index < leaves.Count)
+            {
+                SetLeaf(leaves[index], modelAngle);
+                Physics.SyncTransforms();
+            }
+        }
+
+        private void SetLeaf(Leaf leaf, float modelAngle)
+        {
+            leaf.Body.linearVelocity = Vector3.zero;
+            leaf.Body.angularVelocity = Vector3.zero;
+            Quaternion turn = transform.rotation * Quaternion.AngleAxis(modelAngle * leaf.RotateSign, Vector3.up);
+            leaf.Pivot.rotation = turn;
+            leaf.Body.rotation = turn;
+            leaf.Angle = modelAngle;
+        }
+
+        /// <summary>How far leaf <paramref name="index"/> (0 = A, 1 = B) stands open now, in degrees as the door model signs it (0 shut).</summary>
+        public float LeafAngle(int index) => (leaves != null && index >= 0 && index < leaves.Count) ? leaves[index].Angle : 0f;
+
+        public int LeafCount => leaves != null ? leaves.Count : 0;
 
         private static float HingeInertia(Leaf leaf)
         {

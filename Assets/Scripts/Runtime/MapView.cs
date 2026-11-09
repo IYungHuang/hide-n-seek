@@ -38,6 +38,7 @@ namespace HideNSeek
             camera.rect = viewport;
             int hidden = (1 << GrayboxLayers.TallWall) | (1 << GrayboxLayers.Leaf) |
                          (showOnis ? 0 : 1 << GrayboxLayers.Oni) |
+                         (1 << GrayboxLayers.Ceiling) |
                          (1 << GrayboxLayers.MapExit) |
                          (1 << GrayboxLayers.MapPickup) |
                          (1 << GrayboxLayers.FirstViewmodel) | (1 << (GrayboxLayers.FirstViewmodel + 1)) |

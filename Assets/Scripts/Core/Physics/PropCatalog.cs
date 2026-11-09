@@ -76,6 +76,23 @@ namespace HideNSeek.Core
             RollingResistance = 0.02f, Anchored = false
         };
 
+        /// <summary>
+        /// One piece of a broken wall (D-082, the user's pick 2026-11-09): every piece has its own size and mass, so there is no fixed entry
+        /// (<see cref="For"/> answers with a nominal 0.2 m cube); the piece is made by <see cref="Rubble(float, float, float, float)"/>. Its mesh is
+        /// built round its centre of mass, so that is the origin of the body. It lies low enough to step over, so the navigation does not
+        /// file it (<see cref="PhysicalPropSpec.StepOver"/>), as for the turnstile's wreck.
+        /// </summary>
+        public static PhysicalPropSpec Rubble(float mass, float halfX, float halfZ, float height)
+        {
+            return new PhysicalPropSpec
+            {
+                Kind = PropKind.Rubble,
+                HalfX = halfX, HalfZ = halfZ, Height = height,
+                Mass = mass, CenterOfMassHeight = 0f, Friction = RubbleRules.Friction, Restitution = RubbleRules.Restitution,
+                Anchored = false, StepOver = true
+            };
+        }
+
         /// <summary>The cooling tower (D-045) has no <see cref="PropKind"/> of its own; it is a bolted-down column, listed under Pillar.</summary>
         public static readonly PhysicalPropSpec CoolingTower = new PhysicalPropSpec
         {
@@ -97,6 +114,7 @@ namespace HideNSeek.Core
                 case PropKind.SmallCrate: return SmallCrate;
                 case PropKind.TurnstileFrame: return TurnstileFrame;
                 case PropKind.TurnstileCage: return TurnstileCage;
+                case PropKind.Rubble: return Rubble(RubbleRules.ConcreteDensity * 0.2f * 0.2f * 0.2f, 0.1f, 0.1f, 0.2f);
                 default: throw new ArgumentOutOfRangeException(nameof(kind), kind, "No physical data for this prop kind");
             }
         }

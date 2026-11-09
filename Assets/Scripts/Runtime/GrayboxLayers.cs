@@ -37,6 +37,12 @@ namespace HideNSeek
         public const int OthersArms = 21;
 
         /// <summary>
+        /// The rooms' ceilings (the user, 2026-11-09: the rooms have ceilings, the graybox did not show them yet): seen from inside the
+        /// maze, hidden from every camera that looks down on it (map, god view, observe camera).
+        /// </summary>
+        public const int Ceiling = 24;
+
+        /// <summary>
         /// The mask for queries that mean "anything solid there": every layer but the onis' shin and foot bodies
         /// (<see cref="OniFeet.Layer"/>), which only exist to meet movable props and are no surface to see, stand or step on.
         /// </summary>

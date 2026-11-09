@@ -239,7 +239,7 @@ namespace HideNSeek
         /// <summary>What the observe camera draws: the real world and the oni's whole body, never the player's first-person-only layers or the map walls.</summary>
         public static int MaskFor(int mainMask)
         {
-            int hidden = 1 << GrayboxLayers.MapWall;
+            int hidden = (1 << GrayboxLayers.MapWall) | (1 << GrayboxLayers.Ceiling);
             for (int i = 0; i < 2; i++)
             {
                 hidden |= 1 << (GrayboxLayers.FirstViewmodel + i);
