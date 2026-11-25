@@ -358,7 +358,13 @@ namespace HideNSeek
                 Vector3 velocity = PlanarVelocity;
                 Vector3 facing = transform.forward;
                 facing.y = 0f;
-                if (IsSideStepping && velocity.magnitude > HeavyOniCharacterView.StandingSpeed)
+                // Only travel it means: the legs push the way it goes (within SideStepIntentDegrees). Up against a wall, the shove of the
+                // contact slid the body a few tenths of a metre a second along the face, the sight followed it as a side step (82 of 93 steps,
+                // up to 104 degrees off the facing) and the player in front of it was lost (2026-11-25).
+                Vector3 wanted = new Vector3(legWanted.X, 0f, legWanted.Z);
+                // A back-off is a reflex, not travel to look along.
+                if (IsSideStepping && unstickTimer <= 0f && velocity.magnitude > HeavyOniCharacterView.StandingSpeed &&
+                    wanted.sqrMagnitude > 0.01f && Vector3.Angle(velocity, wanted) < SideStepIntentDegrees)
                 {
                     return velocity.normalized;
                 }
@@ -384,6 +390,9 @@ namespace HideNSeek
 
         /// <summary>Seconds an oni pushing a door may stand nearly still before it counts as blocked and backs off (see Update).</summary>
         public const float DoorPushStuckSeconds = 1.5f;
+
+        /// <summary>The sight follows a side step only when the legs push within this many degrees of the way the body goes (<see cref="SightDirection"/>).</summary>
+        public const float SideStepIntentDegrees = 45f;
 
         /// <summary>
         /// The oni is pushing a door with its hands: they came out toward a leaf within their reach (it wants to go forward into it)
@@ -1067,7 +1076,9 @@ namespace HideNSeek
             {
                 unstickTimer -= Time.deltaTime;
                 pressing = unstickDir * (PatrolSpeed * 0.9f);
-                if (pressing.sqrMagnitude > 0.001f)
+                // With the player in view it steps back still facing them: turned to the way it backed off, it lost them over a low wall,
+                // gave up the chase and wandered off along it (2026-11-25).
+                if (pressing.sqrMagnitude > 0.001f && !canSeePlayer)
                 {
                     transform.rotation = Quaternion.Slerp(
                         transform.rotation,

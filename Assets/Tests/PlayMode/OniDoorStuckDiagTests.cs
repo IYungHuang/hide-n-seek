@@ -135,6 +135,13 @@ namespace HideNSeek.Tests
             while (Time.time < end)
             {
                 yield return null;
+                // A fall restarts the floor and builds new onis: these are gone, and so is the run being watched.
+                if (System.Array.Exists(onis, x => x == null))
+                {
+                    log.Append($"\n floor rebuilt at t {Time.time:F0}, stopped");
+                    break;
+                }
+
                 for (int i = 0; i < onis.Length; i++)
                 {
                     OniController o = onis[i];
