@@ -145,6 +145,52 @@ namespace HideNSeek.Tests
             Assert.That(Time.time - start, Is.InRange(5f, 7.5f), "about six seconds of waiting once in position");
         }
 
+        /// <summary>
+        /// Something the oni's grid does not know of (here a bare block, in play an open door leaf) stands between it and its spot: it backs off
+        /// and goes round as it does on any other walk (the diag of 2026-11-22: a Breaker pressed an open leaf for the whole 20 s an ambush is
+        /// given, because the back-off was off from the moment the ambush began, the walk to the spot included).
+        /// </summary>
+        [UnityTest]
+        [Timeout(300000)]
+        public IEnumerator SomethingInTheWayToTheAmbushSpotIsWalkedRound()
+        {
+            yield return LoneSetup();
+            yield return WaitForHold(60f);
+            OniController holder = Holder();
+            Assert.NotNull(holder);
+            Assert.IsFalse(holder.IsAtAmbushSpot, "setup: it has still to walk to the spot");
+
+            Vector3 roomCenter = map.Get(holder.LastIntent.AmbushRoom).Center;
+            Door door = map.GetDoorBetween(holder.LastIntent.AmbushRoom, holder.LastIntent.AmbushWatch);
+            Vector3 doorMid = (roomCenter + map.Get(holder.LastIntent.AmbushWatch).Center) * 0.5f;
+            Vector3 inward = roomCenter - doorMid;
+            inward.y = 0f;
+            inward.Normalize();
+            float hingeToSpot = door.LeafLength + Mathf.Max(holder.Body.Radius, holder.Body.ArmourReach) + 0.05f;
+            float sideways = 1.0f - door.Definition.OpeningWidth * 0.5f;
+            float inside = Mathf.Max(1.2f, Mathf.Sqrt(hingeToSpot * hingeToSpot - sideways * sideways));
+            Vector3 spot = doorMid + inward * inside + Vector3.Cross(Vector3.up, inward).normalized;
+            Vector3 toSpot = spot - holder.PhysicalPosition;
+            toSpot.y = 0f;
+            Assert.Greater(toSpot.magnitude, 2.5f, "setup: far enough from the spot to put something between");
+
+            Vector3 at = holder.PhysicalPosition + toSpot.normalized * 1.4f;
+            GameObject block = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            block.name = "UnfiledBlock";
+            block.transform.SetPositionAndRotation(new Vector3(at.x, roomCenter.y + 1f, at.z), Quaternion.LookRotation(toSpot.normalized));
+            block.transform.localScale = new Vector3(1.4f, 2f, 0.3f);
+            Physics.SyncTransforms();
+
+            float walking = Time.time;
+            while (!holder.IsAtAmbushSpot && holder.State == OniState.Ambush && Time.time - walking < 12f)
+            {
+                yield return null;
+            }
+
+            Object.Destroy(block);
+            Assert.IsTrue(holder.IsAtAmbushSpot, $"it gets round the block to the spot (after {Time.time - walking:F1} s, state {holder.State})");
+        }
+
         [UnityTest]
         [Timeout(300000)]
         public IEnumerator AnAmbushIsBrokenWhenThePlayerAppearsInFrontOfTheOni()

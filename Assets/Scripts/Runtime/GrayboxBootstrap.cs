@@ -1925,7 +1925,7 @@ namespace HideNSeek
                 for (float distance = CoolingTowerDistance; distance >= 1f - 1e-4f; distance -= 0.25f)
                 {
                     position = room.Center + toward * distance;
-                    var footprint = new WallBlock(position.x, position.z, axis.x, axis.z, CoolingTowerHalfX, CoolingTowerHalfZ);
+                    var footprint = new WallBlock(position.x, position.z, axis.x, axis.z, CoolingTowerHalfX, CoolingTowerHalfZ) { KeptInLanes = true };
                     if (coord == SpawnCoord && footprint.DistanceTo(room.Center.x, room.Center.z) < TowerSpawnClearance)
                     {
                         continue;
@@ -1945,6 +1945,11 @@ namespace HideNSeek
                     }
 
                     if (inProp)
+                    {
+                        continue;
+                    }
+
+                    if (!ClearOfTheWaysIn(room, footprint, widest))
                     {
                         continue;
                     }
@@ -1978,6 +1983,50 @@ namespace HideNSeek
 
             position = room.Center;
             return false;
+        }
+
+        /// <summary>
+        /// The tower <paramref name="footprint"/> keeps off every way in to the room: the widest oni walks straight along a door's axis to its
+        /// line-up point, clear of the leaves, with <see cref="NavBlocks.TowerMargin"/> to spare (every edge on a floor that moves, any of which
+        /// may come to have a door). Lining up anywhere from 0.25 m in was let pass, and towers stood on doors' axes 1.65-2.8 m in: a Breaker
+        /// coming through met the tower before it was clear of the leaves and stood wedged between it, the wall and an open leaf (2026-11-22).
+        /// </summary>
+        private bool ClearOfTheWaysIn(Room room, WallBlock footprint, BodySpec widest)
+        {
+            float needed = widest.ClearanceRadius(0f, float.MaxValue) + NavBlocks.TowerMargin;
+            if (Reconfigures)
+            {
+                NavBlocks.DoorLane(null, widest, out _, out float approach, out _);
+                for (int e = 0; e < 6; e++)
+                {
+                    NavBlocks.EdgeAxis(room, e, out Vector3 mid, out Vector3 axis);
+                    if (NavBlocks.AxisGap(footprint, mid, -axis, approach) < needed)
+                    {
+                        return false;
+                    }
+                }
+
+                return true;
+            }
+
+            RoomId id = RoomMap.ToId(room);
+            foreach (Door door in roomMap.Doors)
+            {
+                if (door == null || (!door.RoomA.Equals(id) && !door.RoomB.Equals(id)))
+                {
+                    continue;
+                }
+
+                NavBlocks.DoorLane(door, widest, out _, out float approach, out _);
+                Vector3 inward = room.Center - door.Midpoint;
+                inward.y = 0f;
+                if (NavBlocks.AxisGap(footprint, door.Midpoint, inward.normalized, approach) < needed)
+                {
+                    return false;
+                }
+            }
+
+            return true;
         }
 
         /// <summary>

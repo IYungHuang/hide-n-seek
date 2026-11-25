@@ -1109,7 +1109,16 @@ namespace HideNSeek
 
                 bool isTryingToMove = pressing.sqrMagnitude > 0.1f;
                 bool isBlocked = Velocity.sqrMagnitude < 0.04f;
-                if (isTryingToMove && isBlocked && !IsHolding && !IsScanning && !passageDriving && (!canSeePlayer || HasAllyBlocking()))
+                // Walking to an ambush spot is a walk like any other: only standing at it is not stuck (the back-off used to be off for
+                // the whole ambush, and a Breaker pressed an open leaf on its way to the spot for the 20 s an ambush is given, 2026-11-22).
+                // Seeing the player keeps it from backing off only while the player is what it is up against (in reach); a leaf or a post
+                // between them is a block like any other. Chasing Breakers stood wedged in doorways for up to 140 s with the back-off off
+                // whenever they glimpsed the player (OniDoorStuckDiagTests with the player there, eight floors: 18-19 such stalls a run,
+                // none in two runs after, 2026-11-25).
+                PlayerRig seenTarget = canSeePlayer ? PursuedPlayer(intent.TargetPlayerId) : null;
+                bool playerInTheWay = canSeePlayer && (seenTarget == null || FlatDistance(seenTarget.Controller.PhysicalPosition) <= Body.CatchReach + 0.5f);
+                // A scripted press (a test's hook) drives the body: the oni's own back-off would turn it where the test holds it.
+                if (!ScriptedPress.HasValue && isTryingToMove && isBlocked && !(IsHolding && IsAtAmbushSpot) && !IsScanning && !passageDriving && (!playerInTheWay || HasAllyBlocking()))
                 {
                     stuckSeconds += Time.deltaTime;
                     // Pushing a door, the body slows while the leaves give way (about a second to swing a leaf fully open): only a door

@@ -52,6 +52,12 @@ namespace HideNSeek.Core
         public float Bottom;
         public float Top;
 
+        /// <summary>
+        /// A door's lane does not open it: a prop filed as a block (the cooling tower). The lanes are kept open only for the walls and posts of
+        /// the doorway; through a tower the lane showed a free way straight into it (2026-11-22).
+        /// </summary>
+        public bool KeptInLanes;
+
         public WallBlock(float centerX, float centerZ, float axisX, float axisZ, float halfLength, float halfWidth)
             : this(centerX, centerZ, axisX, axisZ, halfLength, halfWidth, 0f, float.MaxValue)
         {
@@ -67,6 +73,7 @@ namespace HideNSeek.Core
             HalfWidth = halfWidth;
             Bottom = bottom;
             Top = top;
+            KeptInLanes = false;
         }
 
         /// <summary>Flat distance from (x, z) to the block (0 inside it).</summary>

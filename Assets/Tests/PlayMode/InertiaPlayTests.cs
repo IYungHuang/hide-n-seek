@@ -230,6 +230,15 @@ namespace HideNSeek.Tests
             yield return StartAChase(oni, false);
             yield return Frames(150);
 
+            // Seeing the player over a wall no longer stops the back-off (2026-11-25), so it now and then steps back from the wall and runs
+            // at it again: the speed is read while it is up against it (blocked for a moment), not during a back-off.
+            System.Reflection.FieldInfo stuck = typeof(OniController).GetField("stuckSeconds", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+            for (int i = 0; i < 300 && (float)stuck.GetValue(oni) < 0.2f; i++)
+            {
+                yield return null;
+            }
+
+            Assert.GreaterOrEqual((float)stuck.GetValue(oni), 0.2f, "setup: it comes up against the wall");
             Assert.Less(oni.PlanarVelocity.magnitude, 0.5f, "pressed against the wall, nothing stored");
             Assert.Less(oni.transform.position.x, c.x, "and it did not go through");
             Object.Destroy(wall);

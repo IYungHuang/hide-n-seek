@@ -323,6 +323,19 @@ namespace HideNSeek.Tests
         }
 
         [Test]
+        public void ADoorLaneDoesNotOpenAWayThroughACoolingTower()
+        {
+            // The diag of 2026-11-22: a tower filed as a block 2.5 m in front of a door, on its axis; the lane opened a free strip straight into it.
+            var props = Props(PropKind.Pillar, 5f, -5f);
+            var lane = new List<WallBlock> { new WallBlock(0f, 1f, 0f, 1f, 4f, 0.15f) };
+            var walls = WallWithGap();
+            walls.Add(new WallBlock(0f, 4.5f, 1f, 0f, 1.8f, 1.8f) { KeptInLanes = true });
+            var grid = new RoomNavGrid(0f, 0f, 8.5f, props, walls, lane, 0.55f, OniStand, OniCrouch);
+            Assert.IsFalse(grid.IsBlocked(0.1f, 1f, true), "the doorway's own lane stays open");
+            Assert.IsTrue(grid.IsBlocked(0.1f, 2.4f, true), "within the body's half width of the tower, on the axis");
+        }
+
+        [Test]
         public void ABodyInAPocketTheGridShowsClosedIsToldThereIsNoWay()
         {
             // A ring of walls around the body with no gap.

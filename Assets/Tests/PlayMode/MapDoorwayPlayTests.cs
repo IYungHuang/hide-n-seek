@@ -21,12 +21,14 @@ namespace HideNSeek.Tests
             GrayboxBootstrap.ArchetypesEnabled = false;
             GrayboxBootstrap.PropsEnabled = false;
             GrayboxBootstrap.SeedOverride = null;
+            GrayboxBootstrap.StartFloor = 1;
         }
 
         public static ulong[] Seeds => new ulong[]
         {
             1UL, 2UL, 3UL, 4UL, 5UL, 6UL, 7UL, 8UL, 9UL, 10UL, 11UL, 12UL, 13UL, 14UL, 15UL, 16UL,
             639292250058305580UL, // the user's recording, 2026-11-02
+            639298394083414540UL, 639305935692942430UL, // the user's playtests of floor 3, 2026-11-10 and 2026-11-18 (onis stalled at doors)
         };
 
         [UnityTest]
@@ -95,6 +97,75 @@ namespace HideNSeek.Tests
                         $"the tower does not stand in {other.name} at {other.bounds.center}");
                 }
             }
+        }
+
+        /// <summary>
+        /// No cooling tower stands on a door's way in (the diag of 2026-11-22: towers stood on a door's axis 1.65-2.8 m in, a Breaker came
+        /// through, met the tower before it was clear of the leaves and stood wedged between the tower, the wall and an open leaf): the widest
+        /// oni walks straight in along the axis to its line-up point (a leaf length and its own half width in) with
+        /// <see cref="NavBlocks.TowerMargin"/> to spare. On a floor that moves every edge may come to have a door, so all six count.
+        /// </summary>
+        [UnityTest]
+        public IEnumerator NoTowerStandsInADoorsWayIn([ValueSource(nameof(Seeds))] ulong seed, [Values(1, 3)] int floor)
+        {
+            GrayboxBootstrap.ArchetypesEnabled = true;
+            GrayboxBootstrap.PropsEnabled = true;
+            GrayboxBootstrap.SeedOverride = seed;
+            GrayboxBootstrap.StartFloor = floor;
+            yield return Load(1);
+            GrayboxBootstrap.StartFloor = 1;
+            game = GrayboxGame.Instance;
+            RoomMap map = game.Map;
+            BodySpec widest = DoorwayClearance.WidestOni();
+            float clearance = widest.ClearanceRadius(0f, float.MaxValue);
+            var bad = new List<string>();
+            int towers = 0;
+            foreach (Collider c in Object.FindObjectsOfType<Collider>())
+            {
+                if (c.name != "Prop_CoolingTower" || !(c is BoxCollider box))
+                {
+                    continue;
+                }
+
+                towers++;
+                Room room = map.Nearest(c.bounds.center);
+                WallBlock block = NavBlocks.Block(box);
+                var ways = new List<(string Name, Vector3 Mid, Vector3 Inward, float Approach)>();
+                if (game.Reconfig != null)
+                {
+                    NavBlocks.DoorLane(null, widest, out _, out float approach, out _);
+                    for (int e = 0; e < 6; e++)
+                    {
+                        NavBlocks.EdgeAxis(room, e, out Vector3 mid, out Vector3 axis);
+                        ways.Add(("edge " + e, mid, -axis, approach));
+                    }
+                }
+                else
+                {
+                    foreach (Door door in map.Doors)
+                    {
+                        if (door.RoomA.Equals(RoomMap.ToId(room)) || door.RoomB.Equals(RoomMap.ToId(room)))
+                        {
+                            NavBlocks.DoorLane(door, widest, out _, out float approach, out _);
+                            Vector3 inward = room.Center - door.Midpoint;
+                            inward.y = 0f;
+                            ways.Add((door.name, door.Midpoint, inward.normalized, approach));
+                        }
+                    }
+                }
+
+                foreach (var way in ways)
+                {
+                    float gap = NavBlocks.AxisGap(block, way.Mid, way.Inward, way.Approach);
+                    if (gap < clearance + NavBlocks.TowerMargin - 0.01f)
+                    {
+                        bad.Add($"room {RoomMap.ToId(room)} {way.Name}: tower {gap:F2} m off the way in (needs {clearance + NavBlocks.TowerMargin:F2})");
+                    }
+                }
+            }
+
+            TestContext.WriteLine($"seed {seed} floor {floor}: {towers} towers");
+            Assert.IsEmpty(bad, string.Join("\n", bad));
         }
 
         /// <summary>The user's screenshot, 2026-11-07: both rooms of a breached edge built its frame, so one hole had two frames lying by it.</summary>

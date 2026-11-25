@@ -156,14 +156,9 @@ namespace HideNSeek.Core
                         }
                     }
 
-                    if (inLane)
-                    {
-                        continue;
-                    }
-
                     for (int w = 0; w < walls.Count; w++)
                     {
-                        if (walls[w].DistanceTo(cx, cz) <= inflates[w])
+                        if ((!inLane || walls[w].KeptInLanes) && walls[w].DistanceTo(cx, cz) <= inflates[w])
                         {
                             int index = z * size + x;
                             clearance[index] = 0f;

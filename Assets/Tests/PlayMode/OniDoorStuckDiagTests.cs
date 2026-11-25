@@ -77,7 +77,7 @@ namespace HideNSeek.Tests
         public static bool Observe = true;
 
         [UnityTest, Explicit]
-        public IEnumerator DiagStuckWithThePlayerThere([Values(11UL, 12UL, 13UL, 14UL, 15UL, 16UL)] ulong seed)
+        public IEnumerator DiagStuckWithThePlayerThere([Values(11UL, 12UL, 13UL, 14UL, 15UL, 16UL, 639298394083414540UL, 639305935692942430UL)] ulong seed)
         {
             GrayboxBootstrap.StartFloor = 3;
             Observe = false;
@@ -87,7 +87,7 @@ namespace HideNSeek.Tests
         }
 
         [UnityTest, Explicit]
-        public IEnumerator DiagStuckOnFloorThree([Values(11UL, 12UL, 13UL, 14UL, 15UL, 16UL)] ulong seed)
+        public IEnumerator DiagStuckOnFloorThree([Values(11UL, 12UL, 13UL, 14UL, 15UL, 16UL, 639298394083414540UL, 639305935692942430UL)] ulong seed)
         {
             GrayboxBootstrap.StartFloor = 3;
             yield return DiagStuckAtDoors(seed);

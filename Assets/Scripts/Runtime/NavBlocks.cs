@@ -37,7 +37,9 @@ namespace HideNSeek
                         continue;
                     }
 
-                    walls.Add(Block(box));
+                    WallBlock block = Block(box);
+                    block.KeptInLanes = box.name == "Prop_CoolingTower";
+                    walls.Add(block);
                 }
                 else if (wallHits[i] is BoxCollider corner && corner.name.StartsWith("BreachedCorner_") && corner.bounds.min.y - room.Center.y < RigidCharacter.MaxStep)
                 {
@@ -135,6 +137,29 @@ namespace HideNSeek
             world.y = 0f;
             axis = world.normalized;
             midpoint = room.Center + axis * (room.Size * Mathf.Sqrt(3f) * 0.5f);
+        }
+
+        /// <summary>
+        /// Metres a cooling tower keeps beyond the widest oni's half width from a door's way in: the body's measured boxes reach a little past
+        /// the half width at their corners (Breaker 0.83-0.85 m against 0.79 m), and a grid cell is 0.25 m.
+        /// </summary>
+        public const float TowerMargin = 0.1f;
+
+        /// <summary>
+        /// How near <paramref name="block"/> comes to the way in through a door: the straight line from the door's middle
+        /// <paramref name="midpoint"/> <paramref name="approach"/> metres along <paramref name="inward"/> (into the room), where a body coming
+        /// through walks before it is clear of the leaves and can turn.
+        /// </summary>
+        public static float AxisGap(WallBlock block, Vector3 midpoint, Vector3 inward, float approach)
+        {
+            float nearest = float.MaxValue;
+            for (float d = 0f; d <= approach + 1e-4f; d += 0.05f)
+            {
+                Vector3 p = midpoint + inward * d;
+                nearest = Mathf.Min(nearest, block.DistanceTo(p.x, p.z));
+            }
+
+            return nearest;
         }
 
         /// <summary>Whether <paramref name="body"/> can line up in front of edge <paramref name="edge"/> of the room, door or not.</summary>
