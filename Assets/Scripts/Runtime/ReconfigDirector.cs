@@ -436,6 +436,19 @@ namespace HideNSeek
 
         private void OnPhaseChanged(GrayboxGame game, ReconfigPhase from, ReconfigPhase to)
         {
+            if (game != null && game.Stats != null)
+            {
+                if (to == ReconfigPhase.Warning)
+                {
+                    game.Stats.NoteWarning();
+                }
+
+                if (from == ReconfigPhase.Warning && to == ReconfigPhase.Spreading)
+                {
+                    game.Stats.NoteMove();
+                }
+            }
+
             if (to == ReconfigPhase.Warning)
             {
                 OpenSpecialDoors();

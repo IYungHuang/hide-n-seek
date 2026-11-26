@@ -26,6 +26,9 @@ namespace HideNSeek.Tests
             // Per process: two checkouts of the project testing at once share the temporary cache folder.
             FloorMetricsLog.PathOverride = System.IO.Path.Combine(UnityEngine.Application.temporaryCachePath,
                 $"test-playtest-metrics-{System.Diagnostics.Process.GetCurrentProcess().Id}.csv");
+            // The story's progress file: never the real save (a test that starts one player hands the box over).
+            StoryStore.PathOverride = System.IO.Path.Combine(UnityEngine.Application.temporaryCachePath,
+                $"test-story-progress-{System.Diagnostics.Process.GetCurrentProcess().Id}.json");
         }
 
         [OneTimeTearDown]
@@ -38,6 +41,7 @@ namespace HideNSeek.Tests
             CrtScreen.Enabled = true;
             UnityEngine.AudioListener.volume = 1f;
             FloorMetricsLog.PathOverride = null;
+            StoryStore.PathOverride = null;
             GrayboxBootstrap.SeedOverride = null;
         }
     }

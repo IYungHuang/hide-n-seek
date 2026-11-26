@@ -277,7 +277,15 @@ namespace HideNSeek
 
             if (Game.IsInIntermission)
             {
-                DrawIntermissionScreen();
+                if (StoryArchive.IsOpen)
+                {
+                    StoryArchive.Draw();
+                }
+                else
+                {
+                    DrawIntermissionScreen();
+                }
+
                 return;
             }
 
@@ -512,7 +520,7 @@ namespace HideNSeek
             bool lampLit = Core.CrtHudRules.RecLit(Time.unscaledTime);
             HudText(new Rect(c.TopLeft.x, c.TopLeft.y, fp * 1.2f, lh), "●", u, lampLit ? TacticalUI.Danger : TacticalUI.PhosphorDim);
             HudText(new Rect(c.TopLeft.x + fp * 1.3f, c.TopLeft.y, c.TopLeft.width - fp * 1.3f, lh),
-                "REC " + Core.CrtHudRules.Timecode(Game.Stats.Seconds), u, TacticalUI.Phosphor);
+                "REC " + RecTimecode(), u, TacticalUI.Phosphor);
 
             // Top right: floor and channel; model and signal on the second line.
             int floor = Game.Run != null ? Game.Run.CurrentFloor : 1;
@@ -1257,7 +1265,7 @@ namespace HideNSeek
             float lh = (TacticalUI.UnitSize(2) + 4) * s;
             bool lampLit = Core.CrtHudRules.RecLit(Time.unscaledTime);
             HudText(new Rect(m, m, 24f * s, lh), "●", 2, lampLit ? TacticalUI.Danger : TacticalUI.PhosphorDim);
-            HudText(new Rect(m + 28f * s, m, 400f * s, lh), "PAUSE " + Core.CrtHudRules.Timecode(Game.Stats.Seconds), 2, TacticalUI.Phosphor);
+            HudText(new Rect(m + 28f * s, m, 400f * s, lh), "PAUSE " + RecTimecode(), 2, TacticalUI.Phosphor);
             HudText(new Rect(Screen.width - m - 300f * s, m, 300f * s, lh), "STANDBY", 2, TacticalUI.Phosphor, TextAnchor.MiddleRight);
 
             int floor = Game.Run != null ? Game.Run.CurrentFloor : 1;
@@ -1383,6 +1391,33 @@ namespace HideNSeek
             DrawAdvanceButton(new Rect(Screen.width * 0.5f - 260f, Screen.height - footer + 12f, 520f, 64f), run);
         }
 
+        /// <summary>The REC counter: the time on the tape for one player on floors 1-3 (box 1), play time otherwise.</summary>
+        private string RecTimecode()
+        {
+            if (Game.Players.Count == 1)
+            {
+                return Core.ReelClock.ReelTimecode(Game.Run != null ? Game.Run.CurrentFloor : 1, Game.Stats.Seconds);
+            }
+
+            return Core.CrtHudRules.Timecode(Game.Stats.Seconds);
+        }
+
+        /// <summary>Where the intermission's sub line sits (pure; see <see cref="IntermissionFlashRect"/>).</summary>
+        public static Rect IntermissionSubRect(Rect screen)
+        {
+            float s = TacticalUI.ScaleFor(screen.height);
+            float m = ChromeInset + 14f * s;
+            return new Rect(screen.x, screen.y + m + 28f * s, screen.width, (TacticalUI.UnitSize(1) + 4) * s);
+        }
+
+        /// <summary>The story's one-line notice, under the sub line and above the panes; not part of <see cref="IntermissionRects"/>.</summary>
+        public static Rect IntermissionFlashRect(Rect screen)
+        {
+            float s = TacticalUI.ScaleFor(screen.height);
+            float m = ChromeInset + 14f * s;
+            return new Rect(screen.x, screen.y + m + 45f * s, screen.width, (TacticalUI.UnitSize(1) + 4) * s);
+        }
+
         /// <summary>Only one player gets the single-screen terminal summary; two players keep the earlier layout (the two-player version is another branch).</summary>
         public static bool UsesTerminalIntermission(int playerCount)
         {
@@ -1488,7 +1523,8 @@ namespace HideNSeek
 
             HudText(new Rect(0f, m, screen.width, 26f * s), "戰備整理室 // 第 " + run.CurrentFloor + " 層突破 // " + run.Difficulty.Name, 2, TacticalUI.Phosphor, TextAnchor.MiddleCenter);
             string sub = run.CurrentFloor == 1 ? "已解鎖戰術腰帶（4 格背包）" : "前往第 " + (run.CurrentFloor + 1) + " 層";
-            HudText(new Rect(0f, m + 28f * s, screen.width, lh), sub, 1, TacticalUI.TextMuted, TextAnchor.MiddleCenter);
+            HudText(IntermissionSubRect(screen), sub, 1, TacticalUI.TextMuted, TextAnchor.MiddleCenter);
+            StoryArchive.DrawFlash(IntermissionFlashRect(screen), Core.StoryScreen.Intermission, 1);
 
             // Injury: a figure and the lines that go with it.
             IntermissionPane(r.Injury, "INJURY 傷勢", TacticalUI.PhosphorDim);

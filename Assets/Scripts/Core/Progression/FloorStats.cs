@@ -49,6 +49,27 @@ namespace HideNSeek.Core
 
         public FloorOutcome Outcome { get; private set; }
 
+        /// <summary>Play seconds of the first tremor warning and of the first move of the rooms; NaN while none has happened (story clipping time).</summary>
+        public float FirstWarningAt { get; private set; } = float.NaN;
+
+        public float FirstMoveAt { get; private set; } = float.NaN;
+
+        public void NoteWarning()
+        {
+            if (float.IsNaN(FirstWarningAt))
+            {
+                FirstWarningAt = Seconds;
+            }
+        }
+
+        public void NoteMove()
+        {
+            if (float.IsNaN(FirstMoveAt))
+            {
+                FirstMoveAt = Seconds;
+            }
+        }
+
         readonly HashSet<int> visitedRooms = new HashSet<int>();
 
         /// <summary>Seconds a player spent watching the onis through the observe camera. Not part of <see cref="Seconds"/>; a floor with any is not a normal playtest floor.</summary>
@@ -144,6 +165,8 @@ namespace HideNSeek.Core
             Shoves = 0;
             Falls = 0;
             Outcome = FloorOutcome.None;
+            FirstWarningAt = float.NaN;
+            FirstMoveAt = float.NaN;
             Seconds = 0f;
             ObservedSeconds = 0f;
             Chases = 0;

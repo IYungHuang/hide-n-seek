@@ -220,6 +220,7 @@ namespace HideNSeek
             if (StartFloorArgument.TryRead(System.Environment.GetCommandLineArgs(), out int startFloor))
             {
                 StartFloor = startFloor;
+                StoryStore.ReadOnly = true;
                 Debug.Log("Starting on floor " + startFloor + " (-startFloor)");
             }
 

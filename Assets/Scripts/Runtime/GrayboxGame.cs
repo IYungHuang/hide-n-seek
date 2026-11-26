@@ -107,6 +107,8 @@ namespace HideNSeek
         private void Awake()
         {
             Instance = this;
+            StoryArchive.ResetForScene();
+            StoryBox.ResetForScene();
             PlayerCameraBob.ReduceMotion = PlayerPrefs.GetInt(ReduceMotionPref, 0) == 1;
             CrtScreen.SimplifiedFx = PlayerPrefs.GetInt(CrtFxPref, 0) == 1;
         }
@@ -157,7 +159,7 @@ namespace HideNSeek
 
             if (Flow.Phase == MatchPhase.ModeSelect)
             {
-                if (Input.GetKeyDown(KeyCode.Escape) || Input.GetKeyDown(KeyCode.Q))
+                if (ModeSelectQuits(Input.GetKeyDown(KeyCode.Escape), Input.GetKeyDown(KeyCode.Q)))
                 {
                     QuitGame();
                 }
@@ -269,6 +271,9 @@ namespace HideNSeek
             }
         }
 
+        /// <summary>Esc / Q on the home page leave the game, unless the archive has them (or closed this very frame).</summary>
+        internal bool ModeSelectQuits(bool escape, bool q) => !StoryArchive.BlocksInput && (escape || q);
+
         public void OnPlayerDown(PlayerRig rig, string source)
         {
             if (RoundOver || rig == null || !rig.IsActive)
@@ -298,6 +303,7 @@ namespace HideNSeek
                 if (Run != null)
                 {
                     Run.MarkDefeat();
+                    StoryBox.OnFloorEnded(Run.CurrentFloor, StoryFloorEnd.Died, Stats);
                     EndRound(cause + " (Floor " + Run.CurrentFloor + ") — press R to restart", false, topple + DownHoldSeconds(rig));
                 }
                 else
@@ -535,6 +541,11 @@ namespace HideNSeek
             {
                 // Out of the maze and into the intermission room: debrief, status, loadout and perk, then the next floor.
                 Run.TriggerFloorClear(new SeededRandom((ulong)System.DateTime.UtcNow.Ticks));
+                if (Players.Count <= 1)
+                {
+                    StoryBox.OnFloorEnded(Run.CurrentFloor, StoryFloorEnd.Cleared, Stats);
+                }
+
                 Message = outcomeMessage ?? ("FLOOR " + Run.CurrentFloor + " CLEARED — 第 " + Run.CurrentFloor + " 層突破！");
                 Flow.EnterIntermission();
                 foreach (PlayerRig rig in Players)
@@ -567,15 +578,58 @@ namespace HideNSeek
         /// <summary>Keyboard side of the intermission (the HUD handles clicks): 1-3 pick a perk, arrows reorder the belt, H bandages (Harsh), Space leaves.</summary>
         private void UpdateIntermission()
         {
-            if (Input.GetKeyDown(KeyCode.Alpha1) || Input.GetKeyDown(KeyCode.Keypad1))
+            if (StoryArchive.IsOpen)
+            {
+                StoryArchive.Tick(StoryArchive.ReadInput());
+                return;
+            }
+
+            IntermissionInput input = new IntermissionInput
+            {
+                Perk1 = Input.GetKeyDown(KeyCode.Alpha1) || Input.GetKeyDown(KeyCode.Keypad1),
+                Perk2 = Input.GetKeyDown(KeyCode.Alpha2) || Input.GetKeyDown(KeyCode.Keypad2),
+                Perk3 = Input.GetKeyDown(KeyCode.Alpha3) || Input.GetKeyDown(KeyCode.Keypad3),
+                Left = Input.GetKeyDown(KeyCode.LeftArrow),
+                Right = Input.GetKeyDown(KeyCode.RightArrow),
+                Up = Input.GetKeyDown(KeyCode.UpArrow),
+                Down = Input.GetKeyDown(KeyCode.DownArrow),
+                Treat = Input.GetKeyDown(KeyCode.H),
+                Archive = Input.GetKeyDown(KeyCode.A),
+            };
+            bool padReady = Players.Count > 1 && Players[1].Controller.InputSource is PadSlotInput pad && pad.ReadyPressed();
+            input.Advance = Input.GetKeyDown(KeyCode.Space) || Input.GetKeyDown(KeyCode.Return) || Input.GetKeyDown(KeyCode.KeypadEnter) || padReady;
+            ApplyIntermissionInput(input);
+        }
+
+        /// <summary>One frame of the intermission's keys (read from Input in <see cref="UpdateIntermission"/>; tests pass their own).</summary>
+        internal struct IntermissionInput
+        {
+            public bool Perk1, Perk2, Perk3, Left, Right, Up, Down, Treat, Advance, Archive;
+        }
+
+        internal void ApplyIntermissionInput(IntermissionInput i)
+        {
+            // The archive owns every key while it is open, and on the frame it closes (that Esc / Enter is not ours).
+            if (StoryArchive.BlocksInput)
+            {
+                return;
+            }
+
+            if (i.Archive && GrayboxHUD.UsesTerminalIntermission(Players.Count))
+            {
+                StoryArchive.Open();
+                return;
+            }
+
+            if (i.Perk1)
             {
                 PickPerk(0);
             }
-            else if (Input.GetKeyDown(KeyCode.Alpha2) || Input.GetKeyDown(KeyCode.Keypad2))
+            else if (i.Perk2)
             {
                 PickPerk(1);
             }
-            else if (Input.GetKeyDown(KeyCode.Alpha3) || Input.GetKeyDown(KeyCode.Keypad3))
+            else if (i.Perk3)
             {
                 PickPerk(2);
             }
@@ -583,31 +637,30 @@ namespace HideNSeek
             PlayerRig first = Players.Count > 0 ? Players[0] : null;
             if (first != null && first.Inventory != null)
             {
-                if (Input.GetKeyDown(KeyCode.LeftArrow))
+                if (i.Left)
                 {
                     MoveSelectedSlot(first, -1);
                 }
-                else if (Input.GetKeyDown(KeyCode.RightArrow))
+                else if (i.Right)
                 {
                     MoveSelectedSlot(first, 1);
                 }
-                else if (Input.GetKeyDown(KeyCode.UpArrow))
+                else if (i.Up)
                 {
                     first.Inventory.PrevSlot();
                 }
-                else if (Input.GetKeyDown(KeyCode.DownArrow))
+                else if (i.Down)
                 {
                     first.Inventory.NextSlot();
                 }
 
-                if (Input.GetKeyDown(KeyCode.H))
+                if (i.Treat)
                 {
                     TreatInjuries(first);
                 }
             }
 
-            bool padReady = Players.Count > 1 && Players[1].Controller.InputSource is PadSlotInput pad && pad.ReadyPressed();
-            if (Input.GetKeyDown(KeyCode.Space) || Input.GetKeyDown(KeyCode.Return) || Input.GetKeyDown(KeyCode.KeypadEnter) || padReady)
+            if (i.Advance)
             {
                 AdvanceFromIntermission();
             }
@@ -759,6 +812,7 @@ namespace HideNSeek
             Time.timeScale = 1f;
             RoundOver = false;
             round = null;
+            StoryBox.Flash.Clear();
             Stats.Reset();
             metricsWritten = false;
 
@@ -886,6 +940,11 @@ namespace HideNSeek
 
             BuildMatch?.Invoke(count);
             Flow.SelectPlayers(count);
+            if (count == 1)
+            {
+                StoryBox.OnSinglePlayerStart();
+            }
+
             ShowPreview();
         }
 
@@ -905,6 +964,7 @@ namespace HideNSeek
             }
 
             FinishFloor(FloorOutcome.Abandoned);
+            StoryBox.Flash.Clear();
             if (resetRoutine != null)
             {
                 StopCoroutine(resetRoutine);
@@ -1057,6 +1117,7 @@ namespace HideNSeek
         public void ResetRound()
         {
             FinishFloor(FloorOutcome.Abandoned);
+            StoryBox.Flash.Clear();
             if (resetRoutine != null)
             {
                 StopCoroutine(resetRoutine);

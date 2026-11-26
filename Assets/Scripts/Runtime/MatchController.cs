@@ -29,6 +29,18 @@ namespace HideNSeek
                 return;
             }
 
+            // The archive has every key while it is open, and on the frame it closes.
+            if (StoryArchive.IsOpen || StoryArchive.BlocksInput)
+            {
+                // Between floors the archive is ticked by GrayboxGame.UpdateIntermission and drawn by the HUD.
+                if (StoryArchive.IsOpen && Game.Flow.Phase == MatchPhase.ModeSelect)
+                {
+                    StoryArchive.Tick(StoryArchive.ReadInput());
+                }
+
+                return;
+            }
+
             MatchPhase phase = Game.Flow.Phase;
             Hint = "";
             if (phase != MatchPhase.Playing && !Game.IsPaused)
@@ -270,6 +282,12 @@ namespace HideNSeek
             float cx = Screen.width * 0.5f;
             float cy = Screen.height * 0.5f;
 
+            if (StoryArchive.IsOpen && Game.Flow.Phase == MatchPhase.ModeSelect)
+            {
+                StoryArchive.Draw();
+                return;
+            }
+
             switch (Game.Flow.Phase)
             {
                 case MatchPhase.ModeSelect:
@@ -340,13 +358,17 @@ namespace HideNSeek
         internal static readonly string[] MenuLabels =
         {
             "HIDE - N - SEEK", "// 終端待機 · 等待操作員 //", "單人潛入", "雙人協力", "難度", "切換", "離開",
-            "單人：鍵盤與滑鼠獨自脫逃", "雙人：分割畫面（P1 鍵鼠，P2 遊戲手把）"
+            "單人：鍵盤與滑鼠獨自脫逃", "雙人：分割畫面（P1 鍵鼠，P2 遊戲手把）",
+            "檔案庫", "包裹已收到", "新紀錄", "紙袋已拆"
         };
 
         private int menuIndex;
-        private const int MenuItemCount = 4;
+        private const int MenuItemCount = 5;
 
-        /// <summary>Activates a home-page entry: 0 one player, 1 two players, 2 difficulty, 3 quit.</summary>
+        /// <summary>The archive is open (or closed this very frame): the home page's other keys wait.</summary>
+        internal static bool ArchiveOpen => StoryArchive.BlocksInput;
+
+        /// <summary>Activates a home-page entry: 0 one player, 1 two players, 2 difficulty, 3 archive, 4 quit.</summary>
         internal void ActivateMenu(int index)
         {
             switch (index)
@@ -354,6 +376,7 @@ namespace HideNSeek
                 case 0: Game.SelectPlayers(1); break;
                 case 1: Game.SelectPlayers(2); break;
                 case 2: ToggleDifficulty(); break;
+                case 3: StoryArchive.Open(); break;
                 default: Game.QuitGame(); break;
             }
         }
@@ -365,51 +388,91 @@ namespace HideNSeek
             else if (Input.GetKeyDown(KeyCode.Return) || Input.GetKeyDown(KeyCode.KeypadEnter)) ActivateMenu(menuIndex);
         }
 
+        /// <summary>Where the home page's parts sit (pure). Units of <c>s</c>: title 44 high, sub 24 at +46, rows 28 high from +86 at a pitch of 32, tips 18 high after them.</summary>
+        internal struct MenuRects
+        {
+            public Rect Plate, Title, Sub;
+            public Rect[] Rows, Tips;
+        }
+
+        internal static MenuRects MenuLayout(Rect screen, int items, int tips)
+        {
+            float s = TacticalUI.ScaleFor(screen.height);
+            const float pad = 16f;
+            float contentH = 86f + items * 32f + 8f + tips * 18f;
+            float plateW = Mathf.Min(760f * s, screen.width - 40f * s);
+            float plateH = (contentH + 2f * pad) * s;
+            Rect chrome = new Rect(screen.x + ChromeInset, screen.y + ChromeInset, screen.width - 2f * ChromeInset, screen.height - 2f * ChromeInset);
+
+            MenuRects r = new MenuRects();
+            r.Plate = new Rect(screen.center.x - plateW * 0.5f, chrome.center.y - plateH * 0.5f, plateW, plateH);
+            float x = r.Plate.x;
+            float y = r.Plate.y + pad * s;
+            r.Title = new Rect(x, y, plateW, 44f * s);
+            r.Sub = new Rect(x, y + 46f * s, plateW, 24f * s);
+            float rowW = Mathf.Min(620f * s, plateW - 40f * s);
+            float rowX = screen.center.x - rowW * 0.5f;
+            r.Rows = new Rect[items];
+            for (int i = 0; i < items; i++)
+            {
+                r.Rows[i] = new Rect(rowX, y + (86f + i * 32f) * s, rowW, 28f * s);
+            }
+
+            float tipY = y + (86f + items * 32f + 8f) * s;
+            r.Tips = new Rect[tips];
+            for (int i = 0; i < tips; i++)
+            {
+                r.Tips[i] = new Rect(x, tipY + i * 18f * s, plateW, 18f * s);
+            }
+
+            return r;
+        }
+
         private void DrawModeSelect(float cx)
         {
             DrawMenuChrome();
 
-            int s = TacticalUI.Scale;
             Color old = GUI.color;
             GUIStyle title = TacticalUI.MakeStyle(4, TacticalUI.Phosphor, TextAnchor.MiddleCenter);
             GUIStyle sub = TacticalUI.MakeStyle(2, TacticalUI.TextMuted, TextAnchor.MiddleCenter);
             GUIStyle tip = TacticalUI.MakeStyle(1, TacticalUI.TextMuted, TextAnchor.MiddleCenter);
-
-            float topY = Screen.height * 0.14f;
-
-            // A dark plate behind the menu so the 3D map does not fight the text.
-            float plateW = Mathf.Min(760f * s, Screen.width - 40f * s);
-            old = GUI.color;
-            GUI.color = new Color(0.01f, 0.05f, 0.04f, 0.88f);
-            GUI.DrawTexture(new Rect(cx - plateW * 0.5f, topY - 16f * s, plateW, Screen.height * 0.72f - topY + 16f * s), TacticalUI.WhiteTexture);
-            GUI.color = old;
-
-            GUI.Label(new Rect(0f, topY, Screen.width, 50f * s), "HIDE - N - SEEK", title);
-            GUI.Label(new Rect(0f, topY + 52f * s, Screen.width, 28f * s), "// 終端待機 · 等待操作員 //", sub);
+            int s = TacticalUI.Scale;
 
             string diffLabel = "";
+            string diffSummary = null;
             if (Game.Run != null)
             {
                 DifficultyDefinition d = Game.Run.Difficulty;
                 diffLabel = "難度：" + d.Name + "  切換 [D]";
+                diffSummary = d.Summary;
             }
-            string[] items = { "1 單人潛入", "2 雙人協力", diffLabel, "離開 [Esc / Q]" };
 
-            float rowH = 38f * s;
-            float w = Mathf.Min(620f * s, Screen.width - 60f);
-            float x = cx - w * 0.5f;
-            float y = topY + 120f * s;
+            int unread = StoryBox.UnreadCount;
+            string archive = unread > 0 ? "檔案庫  ● " + unread : "檔案庫";
+            string[] items = { "1 單人潛入", "2 雙人協力", diffLabel, archive, "離開 [Esc / Q]" };
+            string[] tips = diffSummary != null
+                ? new[] { diffSummary, "單人：鍵盤與滑鼠獨自脫逃", "雙人：分割畫面（P1 鍵鼠，P2 遊戲手把）" }
+                : new[] { "單人：鍵盤與滑鼠獨自脫逃", "雙人：分割畫面（P1 鍵鼠，P2 遊戲手把）" };
+
+            MenuRects r = MenuLayout(new Rect(0f, 0f, Screen.width, Screen.height), items.Length, tips.Length);
+
+            // A dark plate behind the menu so the 3D map does not fight the text.
+            GUI.color = new Color(0.01f, 0.05f, 0.04f, 0.88f);
+            GUI.DrawTexture(r.Plate, TacticalUI.WhiteTexture);
+            GUI.color = old;
+
+            GUI.Label(r.Title, "HIDE - N - SEEK", title);
+            GUI.Label(r.Sub, "// 終端待機 · 等待操作員 //", sub);
+
             Event e = Event.current;
-            int shown = menuIndex;
             for (int i = 0; i < items.Length; i++)
             {
                 if (items[i].Length == 0) continue;
-                Rect row = new Rect(x, y + i * rowH * 1.2f, w, rowH);
+                Rect row = r.Rows[i];
                 if (e != null && e.type == EventType.MouseMove && row.Contains(e.mousePosition)) menuIndex = i;
                 bool selected = menuIndex == i || (e != null && row.Contains(e.mousePosition));
                 if (selected)
                 {
-                    shown = i;
                     old = GUI.color;
                     GUI.color = new Color(TacticalUI.Phosphor.r, TacticalUI.Phosphor.g, TacticalUI.Phosphor.b, 0.88f);
                     GUI.DrawTexture(row, TacticalUI.WhiteTexture);
@@ -426,14 +489,10 @@ namespace HideNSeek
                 }
             }
 
-            float tipY = y + items.Length * rowH * 1.2f + 12f * s;
-            if (Game.Run != null)
+            for (int i = 0; i < tips.Length; i++)
             {
-                GUI.Label(new Rect(0f, tipY, Screen.width, 22f * s), Game.Run.Difficulty.Summary, tip);
-                tipY += 22f * s;
+                GUI.Label(r.Tips[i], tips[i], tip);
             }
-            GUI.Label(new Rect(0f, tipY, Screen.width, 22f * s), "單人：鍵盤與滑鼠獨自脫逃", tip);
-            GUI.Label(new Rect(0f, tipY + 22f * s, Screen.width, 22f * s), "雙人：分割畫面（P1 鍵鼠，P2 遊戲手把）", tip);
         }
 
         private void DrawPreview(float cx)
@@ -495,6 +554,9 @@ namespace HideNSeek
                 hazardUnlocked ? TacticalUI.AmberAccent : TacticalUI.BorderSubtle,
                 badgeStyle);
 
+            // The story's one line (a box that arrived): under the badges.
+            StoryArchive.DrawFlash(new Rect(inset, badgeY + badgeHeight + 10f * s, fieldW, 22f * s), StoryScreen.Preview, 2);
+
             // Bottom readiness deck
             int playerCount = Game.Flow.PlayerCount;
             float rowH = 22f * s;
@@ -540,7 +602,7 @@ namespace HideNSeek
         internal static readonly string[] DefeatLabels =
         {
             "操作員失聯", "CAUGHT BY", "FLOOR", "用時", "探索房間", "被抓住", "掙脫", "評級",
-            "重新連線", "回首頁", "離開", "Enter", "Esc", "Q"
+            "重新連線", "回首頁", "離開", "Enter", "Esc", "Q", "新紀錄", "首頁", "檔案庫"
         };
 
         /// <summary>The single-player defeat screen: what ended the run and how the floor went.</summary>
@@ -587,6 +649,9 @@ namespace HideNSeek
                 GUI.Label(new Rect(x, y + i * lh, w * 0.5f, lh), labels[i], mid);
                 GUI.Label(new Rect(x + w * 0.5f, y + i * lh, w * 0.5f, lh), values[i], midRight);
             }
+
+            // The story's one line (a fragment that came with this death), between the stats and the options.
+            StoryArchive.DrawFlash(new Rect(0f, y + lh * 4f + 8f * s, Screen.width, 30f * s), StoryScreen.Defeat, 2);
 
             // Options: highlight bar on the hovered one; the keys work too (after the input delay).
             string[] opts = { "> 重新連線 [Enter]", "  回首頁 [Esc]", "  離開 [Q]" };
