@@ -566,3 +566,102 @@ def write_handoff_payload(output_json_path: str, payload: dict) -> str:
     with open(abs_path, "w", encoding="utf-8") as f:
         json.dump(payload, f, indent=2, ensure_ascii=False)
     return abs_path
+
+
+def bind_action_compat(arm_obj, action) -> None:
+    """Assign an Action to an armature, binding Blender 5.2+ action_slot if present."""
+    if arm_obj.animation_data is None:
+        arm_obj.animation_data_create()
+    arm_obj.animation_data.action = action
+    if hasattr(action, "slots") and action.slots:
+        arm_obj.animation_data.action_slot = action.slots[0]
+
+
+def analyze_reference_fbx(fbx_path: str) -> dict:
+    """Inspect a reference FBX in headless Blender (rig family, range, root travel, peak hand speed)."""
+    abs_path = os.path.abspath(os.path.expanduser(fbx_path))
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    bpy.ops.import_scene.fbx(filepath=abs_path)
+
+    arm = find_armature()
+    bone_names = {b.name for b in arm.pose.bones}
+    if any(n.startswith("mixamorig:") for n in bone_names):
+        rig_family = "mixamo"
+        hips_name, rhand_name, lknee_name, rknee_name = (
+            "mixamorig:Hips",
+            "mixamorig:RightHand",
+            "mixamorig:LeftLeg",
+            "mixamorig:RightLeg",
+        )
+    elif "pelvis" in bone_names and "hand_r" in bone_names:
+        rig_family = "ue_mannequin"
+        hips_name, rhand_name, lknee_name, rknee_name = (
+            "pelvis",
+            "hand_r",
+            "calf_l",
+            "calf_r",
+        )
+    else:
+        rig_family = "custom"
+        hips_name = next((b.name for b in arm.pose.bones if "hip" in b.name.lower() or "pelvis" in b.name.lower()), "")
+        rhand_name = next((b.name for b in arm.pose.bones if "righthand" in b.name.lower() or "hand_r" in b.name.lower()), "")
+        lknee_name, rknee_name = "", ""
+
+    act = arm.animation_data.action if arm.animation_data else None
+    if act is None and bpy.data.actions:
+        act = bpy.data.actions[0]
+        bind_action_compat(arm, act)
+    if act is None:
+        raise ValueError(f"No action found in {abs_path}")
+
+    f_start = int(round(act.frame_range[0]))
+    f_end = int(round(act.frame_range[1]))
+    fps = float(bpy.context.scene.render.fps) / max(1e-6, float(bpy.context.scene.render.fps_base))
+
+    def _wpos(bname):
+        pb = arm.pose.bones.get(bname)
+        return (arm.matrix_world @ pb.head) if pb else None
+
+    hips_pts = []
+    min_hz, max_hz = float("inf"), float("-inf")
+    lk_min_z, rk_min_z = float("inf"), float("inf")
+    prev_ry = None
+    peak_vel, peak_frame = -float("inf"), f_start
+
+    for f in range(f_start, f_end + 1):
+        bpy.context.scene.frame_set(f)
+        bpy.context.view_layer.update()
+        hp = _wpos(hips_name)
+        if hp is not None:
+            hips_pts.append(hp.copy())
+            min_hz, max_hz = min(min_hz, hp.z), max(max_hz, hp.z)
+        lk = _wpos(lknee_name)
+        if lk is not None:
+            lk_min_z = min(lk_min_z, lk.z)
+        rk = _wpos(rknee_name)
+        if rk is not None:
+            rk_min_z = min(rk_min_z, rk.z)
+        rh = _wpos(rhand_name)
+        if rh is not None:
+            if prev_ry is not None:
+                fwd_vel = (prev_ry - rh.y) * fps  # -Y forward
+                if fwd_vel > peak_vel:
+                    peak_vel, peak_frame = fwd_vel, f
+            prev_ry = rh.y
+
+    dh = (hips_pts[-1] - hips_pts[0]) if len(hips_pts) >= 2 else Vector((0.0, 0.0, 0.0))
+    return {
+        "fbx_path": abs_path,
+        "rig_family": rig_family,
+        "frames": [f_start, f_end],
+        "fps": round(fps, 2),
+        "duration_sec": round((f_end - f_start) / max(1.0, fps), 3),
+        "hips_delta_m": [round(dh.x, 3), round(dh.y, 3), round(dh.z, 3)],
+        "is_in_place": (dh.x ** 2 + dh.y ** 2) ** 0.5 < 0.15,
+        "hips_z_range_m": [round(min_hz, 3), round(max_hz, 3)] if hips_pts else None,
+        "knee_z_min_m": {
+            "left": round(lk_min_z, 3) if lk_min_z < float("inf") else None,
+            "right": round(rk_min_z, 3) if rk_min_z < float("inf") else None,
+        },
+        "right_hand_peak_fwd_vel": {"frame": peak_frame, "mps": round(peak_vel, 2)} if peak_vel > -float("inf") else None,
+    }

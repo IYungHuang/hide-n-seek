@@ -20,11 +20,11 @@ namespace HideNSeek.EditorTools
         public const string MaterialP1Path = MaterialFolder + "/Mat_Survivor_P1.mat";
         public const string MaterialP2Path = MaterialFolder + "/Mat_Survivor_P2.mat";
 
-        public static readonly string[] LoopClips = { "Falling", "FallingIdle", "Idle", "Walking", "Running", "FastRun", "CrouchedWalking", "CrouchIdle", "InjuredStumbleIdle", "InjuredWalk", "InjuredIdle", "PullHeavy", "PushHeavy", "HeldStruggle", "DraggedForward", "DraggedBack", "WallShimmy", "Lockpick" };
-        public static readonly string[] OneShotClips = { "RunningSlide", "StumbleBackwards", "Dying", "GettingUp", "GettingUp2", HideNSeek.Core.LiftRules.Clip, HideNSeek.Core.ClimbRules.Clip, "HeldYank", "HeldCollapse", "DragStumbleForward", "DragStumbleBack", HideNSeek.Core.CrackRules.KickClip, HideNSeek.Core.CrackRules.GelClip, "Jump", "RunningJump", "Throw", "JamDoor" };
+        public static readonly string[] LoopClips = { "Falling", "FallingIdle", "Idle", "Walking", "Running", "FastRun", "CrouchedWalking", "CrouchIdle", "InjuredStumbleIdle", "InjuredWalk", "InjuredIdle", "PullHeavy", "PushHeavy", "HeldStruggle", "DraggedForward", "DraggedBack", "WallShimmy", "Lockpick", "LadderClimb", "LowCrawl", "CrawlFast", "CrawlBack" };
+        public static readonly string[] OneShotClips = { "RunningSlide", "StumbleBackwards", "Dying", "GettingUp", "GettingUp2", HideNSeek.Core.LiftRules.Clip, HideNSeek.Core.ClimbRules.Clip, "HeldYank", "HeldCollapse", "DragStumbleForward", "DragStumbleBack", HideNSeek.Core.CrackRules.KickClip, HideNSeek.Core.CrackRules.GelClip, "Jump", "RunningJump", "Throw", "JamDoor", "LadderClimbTop", "CrouchToStand" };
 
         /// <summary>One-shot clips played in place (their travel left to the physics).</summary>
-        public static readonly string[] InPlaceOneShots = { HideNSeek.Core.FlingRules.FallClip, HideNSeek.Core.FlingRules.RiseClip, HideNSeek.Core.LiftRules.Clip, HideNSeek.Core.ClimbRules.Clip, "HeldYank", "HeldCollapse", "DragStumbleForward", "DragStumbleBack", "Jump", "RunningJump", "Throw", "JamDoor" };
+        public static readonly string[] InPlaceOneShots = { HideNSeek.Core.FlingRules.FallClip, HideNSeek.Core.FlingRules.RiseClip, HideNSeek.Core.LiftRules.Clip, HideNSeek.Core.ClimbRules.Clip, "HeldYank", "HeldCollapse", "DragStumbleForward", "DragStumbleBack", "Jump", "RunningJump", "Throw", "JamDoor", "LadderClimbTop", "CrouchToStand" };
 
         /// <summary>Walking speeds (m/s) the locomotion blend tree puts each clip at; the crouch tree uses 0 and the first.</summary>
         public static readonly float[] LocomotionSpeeds = { 0f, 1.4f, 3.5f, 6f };
@@ -156,6 +156,11 @@ namespace HideNSeek.EditorTools
                 clip.firstFrame = 25f;
                 clip.lastFrame = 48f;
             }
+            else if (name == "CrouchToStand" && clip.lastFrame >= 68f)
+            {
+                clip.firstFrame = 20f;
+                clip.lastFrame = 68f;
+            }
             clip.loopTime = loop;
             clip.loopPose = loop;
             // The clip plays in place (the Animator applies no root motion) and the physics decides where the body really goes.
@@ -171,6 +176,7 @@ namespace HideNSeek.EditorTools
             clip.keepOriginalOrientation = true;
             clip.keepOriginalPositionY = true;
             clip.keepOriginalPositionXZ = false;
+            clip.heightOffset = 0f;
             importer.clipAnimations = new[] { clip };
             importer.SaveAndReimport();
         }
@@ -471,6 +477,13 @@ namespace HideNSeek.EditorTools
             controller.AddParameter("Throw", AnimatorControllerParameterType.Trigger);
             controller.AddParameter("JamDoor", AnimatorControllerParameterType.Trigger);
             controller.AddParameter("Lockpicking", AnimatorControllerParameterType.Bool);
+            controller.AddParameter("Crawling", AnimatorControllerParameterType.Bool);
+            controller.AddParameter("CrawlFast", AnimatorControllerParameterType.Bool);
+            controller.AddParameter("CrawlBack", AnimatorControllerParameterType.Bool);
+            controller.AddParameter(new AnimatorControllerParameter { name = "CrawlRate", type = AnimatorControllerParameterType.Float, defaultFloat = 1f });
+            controller.AddParameter("LadderClimbing", AnimatorControllerParameterType.Bool);
+            controller.AddParameter(new AnimatorControllerParameter { name = "LadderRate", type = AnimatorControllerParameterType.Float, defaultFloat = 1f });
+            controller.AddParameter("LadderTopOut", AnimatorControllerParameterType.Trigger);
 
             AnimatorStateMachine machine = controller.layers[0].stateMachine;
 
@@ -763,6 +776,100 @@ namespace HideNSeek.EditorTools
             lockpickDone.hasExitTime = false;
             lockpickDone.duration = 0.15f;
             lockpickDone.AddCondition(AnimatorConditionMode.IfNot, 0, "Lockpicking");
+
+            AnimatorState crawlState = machine.AddState("LowCrawl");
+            crawlState.motion = LoadClip("LowCrawl");
+            crawlState.speedParameterActive = true;
+            crawlState.speedParameter = "CrawlRate";
+            AnimatorStateTransition intoCrawl = machine.AddAnyStateTransition(crawlState);
+            intoCrawl.hasExitTime = false;
+            intoCrawl.duration = 0.15f;
+            intoCrawl.canTransitionToSelf = false;
+            intoCrawl.AddCondition(AnimatorConditionMode.If, 0, "Crawling");
+            intoCrawl.AddCondition(AnimatorConditionMode.IfNot, 0, "CrawlFast");
+            intoCrawl.AddCondition(AnimatorConditionMode.IfNot, 0, "CrawlBack");
+
+            AnimatorState crawlFastState = machine.AddState("CrawlFast");
+            crawlFastState.motion = LoadClip("CrawlFast");
+            crawlFastState.speedParameterActive = true;
+            crawlFastState.speedParameter = "CrawlRate";
+            AnimatorStateTransition intoCrawlFast = machine.AddAnyStateTransition(crawlFastState);
+            intoCrawlFast.hasExitTime = false;
+            intoCrawlFast.duration = 0.14f;
+            intoCrawlFast.canTransitionToSelf = false;
+            intoCrawlFast.AddCondition(AnimatorConditionMode.If, 0, "Crawling");
+            intoCrawlFast.AddCondition(AnimatorConditionMode.If, 0, "CrawlFast");
+            intoCrawlFast.AddCondition(AnimatorConditionMode.IfNot, 0, "CrawlBack");
+
+            // Prone forward crawl (LowCrawl / CrawlFast) stands up via single-knee CrouchToStand
+            AnimatorState crawlStandUp = machine.AddState("CrawlStandUp");
+            crawlStandUp.motion = LoadClip("CrouchToStand");
+            crawlStandUp.speed = 1.5f;
+            AnimatorStateTransition crawlDone = crawlState.AddTransition(crawlStandUp);
+            crawlDone.hasExitTime = false;
+            crawlDone.duration = 0.20f;
+            crawlDone.AddCondition(AnimatorConditionMode.IfNot, 0, "Crawling");
+            AnimatorStateTransition crawlFastDone = crawlFastState.AddTransition(crawlStandUp);
+            crawlFastDone.hasExitTime = false;
+            crawlFastDone.duration = 0.20f;
+            crawlFastDone.AddCondition(AnimatorConditionMode.IfNot, 0, "Crawling");
+            AnimatorStateTransition backToCrawl = crawlStandUp.AddTransition(crawlState);
+            backToCrawl.hasExitTime = false;
+            backToCrawl.duration = 0.15f;
+            backToCrawl.AddCondition(AnimatorConditionMode.If, 0, "Crawling");
+            AnimatorStateTransition standUpDone = crawlStandUp.AddTransition(locomotion);
+            standUpDone.hasExitTime = true;
+            standUpDone.exitTime = 0.90f;
+            standUpDone.duration = 0.18f;
+
+            // Supine backward crawl (CrawlBack) stands up via supine GettingUp
+            AnimatorState crawlBackState = machine.AddState("CrawlBack");
+            crawlBackState.motion = LoadClip("CrawlBack");
+            crawlBackState.speedParameterActive = true;
+            crawlBackState.speedParameter = "CrawlRate";
+            AnimatorStateTransition intoCrawlBack = machine.AddAnyStateTransition(crawlBackState);
+            intoCrawlBack.hasExitTime = false;
+            intoCrawlBack.duration = 0.18f;
+            intoCrawlBack.canTransitionToSelf = false;
+            intoCrawlBack.AddCondition(AnimatorConditionMode.If, 0, "Crawling");
+            intoCrawlBack.AddCondition(AnimatorConditionMode.If, 0, "CrawlBack");
+            AnimatorState crawlBackStandUp = machine.AddState("CrawlBackStandUp");
+            crawlBackStandUp.motion = LoadClip("GettingUp");
+            crawlBackStandUp.speed = 1.2f;
+            AnimatorStateTransition crawlBackDone = crawlBackState.AddTransition(crawlBackStandUp);
+            crawlBackDone.hasExitTime = false;
+            crawlBackDone.duration = 0.22f;
+            crawlBackDone.AddCondition(AnimatorConditionMode.IfNot, 0, "Crawling");
+            AnimatorStateTransition backStandUpDone = crawlBackStandUp.AddTransition(locomotion);
+            backStandUpDone.hasExitTime = true;
+            backStandUpDone.exitTime = 0.85f;
+            backStandUpDone.duration = 0.20f;
+
+            AnimatorState ladderState = machine.AddState("LadderClimb");
+            ladderState.motion = LoadClip("LadderClimb");
+            ladderState.speedParameterActive = true;
+            ladderState.speedParameter = "LadderRate";
+            AnimatorStateTransition intoLadder = machine.AddAnyStateTransition(ladderState);
+            intoLadder.hasExitTime = false;
+            intoLadder.duration = 0.12f;
+            intoLadder.canTransitionToSelf = false;
+            intoLadder.AddCondition(AnimatorConditionMode.If, 0, "LadderClimbing");
+            AnimatorStateTransition ladderDone = ladderState.AddTransition(locomotion);
+            ladderDone.hasExitTime = false;
+            ladderDone.duration = 0.15f;
+            ladderDone.AddCondition(AnimatorConditionMode.IfNot, 0, "LadderClimbing");
+
+            AnimatorState ladderTopState = machine.AddState("LadderClimbTop");
+            ladderTopState.motion = LoadClip("LadderClimbTop");
+            AnimatorStateTransition intoLadderTop = machine.AddAnyStateTransition(ladderTopState);
+            intoLadderTop.hasExitTime = false;
+            intoLadderTop.duration = 0.10f;
+            intoLadderTop.canTransitionToSelf = false;
+            intoLadderTop.AddCondition(AnimatorConditionMode.If, 0, "LadderTopOut");
+            AnimatorStateTransition ladderTopDone = ladderTopState.AddTransition(locomotion);
+            ladderTopDone.hasExitTime = true;
+            ladderTopDone.exitTime = 0.94f;
+            ladderTopDone.duration = 0.15f;
 
             BuildHeldStates(machine, locomotion);
 

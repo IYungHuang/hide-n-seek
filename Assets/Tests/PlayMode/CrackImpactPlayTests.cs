@@ -92,7 +92,7 @@ namespace HideNSeek.Tests
             Frictionless(prop);
             yield return Seconds(0.3f);
             const float speed = 3f;
-            prop.Body.velocity = outward * speed;
+            prop.Body.linearVelocity = outward * speed;
             int noiseBefore = map.NoiseLog.TotalAdded;
             float begun = Time.time;
             while (Time.time - begun < 5f && crack.Damage <= 0f)
@@ -120,7 +120,7 @@ namespace HideNSeek.Tests
             PhysicalProp prop = GrayboxProps.Spawn(PropKind.SmallCrate, start, false, 0f, map, null, null, null).GetComponent<PhysicalProp>();
             Frictionless(prop);
             yield return Seconds(0.3f);
-            prop.Body.velocity = outward * 1.5f;
+            prop.Body.linearVelocity = outward * 1.5f;
             yield return Seconds(2f);
             Assert.AreEqual(0f, crack.Damage, "15 kg at 1.5 m/s is under the floor of a blow");
         }

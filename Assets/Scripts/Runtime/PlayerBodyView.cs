@@ -134,6 +134,10 @@ namespace HideNSeek
         private Transform rightHandBone;
         private readonly Transform[,] fistBones = new Transform[4, 3];
         private Transform[] spine = new Transform[0];
+        private Transform neck;
+        private Quaternion neckRestLocal = Quaternion.identity;
+        private Quaternion headRestLocal = Quaternion.identity;
+        private float standUpNeckWeight;
         private SurvivorHeadLook headLook;
         private PlayerLean leanComp;
 
@@ -174,7 +178,21 @@ namespace HideNSeek
         private float lastJamDoorTime = -999f;
 
         /// <summary>Picking a prop up off the floor: the body squats with the clip (its own trunk, no pose lift) and the eyes go down with the head.</summary>
-        private bool Picking => (rig != null && rig.Grip != null && rig.Grip.IsLifting) || Climbing || Kicking || Gelling;
+        private bool Picking => (rig != null && rig.Grip != null && rig.Grip.IsLifting) || Climbing || Kicking || Gelling || Crawling || LadderClimbing || KneelWorking;
+
+        private bool Crawling => animator != null && animator.isActiveAndEnabled
+            && (animator.GetBool("Crawling")
+                || animator.GetCurrentAnimatorStateInfo(0).IsName("CrawlStandUp")
+                || animator.GetCurrentAnimatorStateInfo(0).IsName("CrawlBackStandUp")
+                || (animator.IsInTransition(0)
+                    && (animator.GetNextAnimatorStateInfo(0).IsName("CrawlStandUp")
+                        || animator.GetNextAnimatorStateInfo(0).IsName("CrawlBackStandUp"))));
+
+        private bool LadderClimbing => animator != null && animator.isActiveAndEnabled
+            && (animator.GetBool("LadderClimbing") || animator.GetCurrentAnimatorStateInfo(0).IsName("LadderClimbTop"));
+
+        private bool KneelWorking => (Time.time - lastJamDoorTime < 1.15f)
+            || (ExitGate.Instance != null && ExitGate.Instance.IsActivelyLockpicking && ExitGate.Instance.ActiveLockpicker == rig);
 
         /// <summary>Pulling up onto a block: the clip's body on the capsule (its rise is the capsule's), the eyes with its head.</summary>
         private bool Climbing => controller != null && controller.Climb.IsClimbing;
@@ -387,7 +405,16 @@ namespace HideNSeek
             animator.keepAnimatorStateOnDisable = true;
 
             hips = animator.GetBoneTransform(HumanBodyBones.Hips);
+            neck = animator.GetBoneTransform(HumanBodyBones.Neck);
             head = animator.GetBoneTransform(HumanBodyBones.Head);
+            if (neck != null)
+            {
+                neckRestLocal = neck.localRotation;
+            }
+            if (head != null)
+            {
+                headRestLocal = head.localRotation;
+            }
             facing = DetectFacing();
             if (head != null)
             {
@@ -1188,7 +1215,7 @@ namespace HideNSeek
             bool jammingClip = Time.time - lastJamDoorTime < 1.15f;
             bool lockpickingClip = ExitGate.Instance != null && ExitGate.Instance.IsActivelyLockpicking && ExitGate.Instance.ActiveLockpicker == rig;
             bool jumpingClip = controller != null && (controller.IsAirborne || Time.time - lastJumpTime < 0.65f);
-            if (throwingClip || jammingClip || lockpickingClip || jumpingClip)
+            if (throwingClip || jammingClip || lockpickingClip || jumpingClip || Crawling || LadderClimbing)
             {
                 return HandMode.None;
             }
@@ -2527,6 +2554,53 @@ namespace HideNSeek
                 transform.position = Vector3.Lerp(transform.position, onCapsule, PickCameraWeight);
             }
 
+            if (animator != null && floor != null)
+            {
+                float floorY = floor.position.y;
+                AnimatorStateInfo crawlState = animator.GetCurrentAnimatorStateInfo(0);
+                bool inCrawlTrans = animator.IsInTransition(0);
+                AnimatorStateInfo nextCrawlState = inCrawlTrans ? animator.GetNextAnimatorStateInfo(0) : default;
+                bool standingUp = crawlState.IsName("CrawlStandUp")
+                    || crawlState.IsName("CrawlBackStandUp")
+                    || (inCrawlTrans && (nextCrawlState.IsName("CrawlStandUp") || nextCrawlState.IsName("CrawlBackStandUp")));
+
+                if (Crawling && transform.position.y < floorY)
+                {
+                    transform.position = new Vector3(transform.position.x, floorY, transform.position.z);
+                }
+
+                standUpNeckWeight = Mathf.MoveTowards(standUpNeckWeight, (Crawling && standingUp) ? 1f : 0f, dt / 0.14f);
+                if (standUpNeckWeight > 0.001f)
+                {
+                    if (neck != null)
+                    {
+                        Quaternion clampedNeck = Quaternion.RotateTowards(neckRestLocal, neck.localRotation, 8f);
+                        neck.localRotation = Quaternion.Slerp(neck.localRotation, clampedNeck, standUpNeckWeight);
+                    }
+                    if (head != null)
+                    {
+                        Quaternion clampedHead = Quaternion.RotateTowards(headRestLocal, head.localRotation, 10f);
+                        head.localRotation = Quaternion.Slerp(head.localRotation, clampedHead, standUpNeckWeight);
+                    }
+                }
+
+                if (Crawling && (animator.GetBool("CrawlBack") || crawlState.IsName("CrawlBack")))
+                {
+                    ClampLegAboveFloor(
+                        animator.GetBoneTransform(HumanBodyBones.LeftUpperLeg),
+                        animator.GetBoneTransform(HumanBodyBones.LeftLowerLeg),
+                        animator.GetBoneTransform(HumanBodyBones.LeftFoot),
+                        animator.GetBoneTransform(HumanBodyBones.LeftToes),
+                        floorY);
+                    ClampLegAboveFloor(
+                        animator.GetBoneTransform(HumanBodyBones.RightUpperLeg),
+                        animator.GetBoneTransform(HumanBodyBones.RightLowerLeg),
+                        animator.GetBoneTransform(HumanBodyBones.RightFoot),
+                        animator.GetBoneTransform(HumanBodyBones.RightToes),
+                        floorY);
+                }
+            }
+
             if (PickCameraWeight > 0f && head != null && HeadCameraWeight <= 0f)
             {
                 Vector3 eyes;
@@ -2720,7 +2794,7 @@ namespace HideNSeek
 
             // Kicking, the body is put on the capsule by its lower foot (FollowHeadWhileDown): lifting a foot that is below the floor there
             // would read as the foot being high, and the body would sink after it, further each frame.
-            if (Kicking || Gelling)
+            if (Kicking || Gelling || Crawling || LadderClimbing || KneelWorking)
             {
                 animator.SetIKPositionWeight(AvatarIKGoal.LeftFoot, 0f);
                 animator.SetIKPositionWeight(AvatarIKGoal.RightFoot, 0f);
@@ -2776,6 +2850,36 @@ namespace HideNSeek
         /// When the body sinks to follow a low camera, the animated feet would go through the floor: lift each foot that is
         /// below it back up (legs bend more) and leave the others exactly as animated.
         /// </summary>
+        private static void LiftChildToMinY(Transform parent, Transform child, float minY)
+        {
+            if (parent == null || child == null || child.position.y >= minY)
+            {
+                return;
+            }
+
+            Vector3 v = child.position - parent.position;
+            float len = v.magnitude;
+            if (len < 1e-4f)
+            {
+                return;
+            }
+
+            float dy = Mathf.Clamp(minY - parent.position.y, -len * 0.98f, len * 0.98f);
+            Vector3 flat = new Vector3(v.x, 0f, v.z);
+            float flatLen = Mathf.Sqrt(Mathf.Max(0f, len * len - dy * dy));
+            Vector3 targetV = flat.sqrMagnitude > 1e-6f
+                ? flat.normalized * flatLen + Vector3.up * dy
+                : Vector3.up * dy;
+            parent.rotation = Quaternion.FromToRotation(v, targetV) * parent.rotation;
+        }
+
+        private static void ClampLegAboveFloor(Transform upperLeg, Transform lowerLeg, Transform foot, Transform toes, float floorY)
+        {
+            LiftChildToMinY(upperLeg, lowerLeg, floorY + 0.085f);
+            LiftChildToMinY(lowerLeg, foot, floorY + 0.095f);
+            LiftChildToMinY(foot, toes, floorY + 0.055f);
+        }
+
         private void PlantFeet()
         {
             float floorY = rig.transform.position.y + ankleHeight;
