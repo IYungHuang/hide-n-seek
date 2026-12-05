@@ -35,6 +35,7 @@ namespace HideNSeek
         private bool needRelease;
 
         public bool IsAiming { get; private set; }
+        public float LastThrowTime { get; private set; } = -999f;
 
         /// <summary>How many throws this aim has made (a look cue: the hand snaps forward on each).</summary>
         public int ThrowCount { get; private set; }
@@ -106,6 +107,7 @@ namespace HideNSeek
             Cancel();
             LastVelocity = velocity;
             ThrowCount++;
+            LastThrowTime = Time.time;
             Rig.Throw(velocity);
         }
 

@@ -8,6 +8,7 @@ Unity-related skills for this repo. The imported skills are vendored from public
 |---|---|
 | `unity-graybox` | This project's scene, gameplay, build, and smoke-test workflow |
 | `unity-mcp-verify-loop` | Batch-mode compile/exception/build/player verification loop |
+| `character-anim-pipeline` | Blender-to-Unity character animation & pose production line (via `.agents/skills/character-anim-pipeline`) |
 
 ## Imported from Unity Technologies
 

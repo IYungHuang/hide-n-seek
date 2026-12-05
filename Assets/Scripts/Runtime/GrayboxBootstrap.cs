@@ -1546,6 +1546,10 @@ namespace HideNSeek
             {
                 controller.InputSource = new PadSlotInput();
             }
+            else if (count == 1)
+            {
+                controller.InputSource = new KeyboardMouseInput { AllowGamepad = true };
+            }
 
             // The camera sits under a pivot at the feet: the controller owns the camera's local pose, the head bob owns the pivot's.
             GameObject cameraPivot = new GameObject("PlayerCameraPivot");
@@ -2638,6 +2642,7 @@ namespace HideNSeek
                     {
                         rig.Pressure.ResetAll();
                         rig.Pressure.SetSafeSeconds(floor.SpikeSafeSeconds);
+                        rig.Pressure.Disabled = !floor.SpikesEnabled;
                     }
 
                     rig.Spawn = game.SpawnPosition;

@@ -339,6 +339,8 @@ namespace HideNSeek
 
             bool inRange = closestRig != null && closestDist <= InteractionDistance;
             bool isInteracting = false;
+            IsActivelyLockpicking = false;
+            ActiveLockpicker = null;
 
             if (inRange && (State.Stage == ExtractionStage.Locked || State.Stage == ExtractionStage.Lockpicking))
             {
@@ -352,6 +354,8 @@ namespace HideNSeek
 
                 if (isInteracting && State.Stage == ExtractionStage.Lockpicking)
                 {
+                    IsActivelyLockpicking = true;
+                    ActiveLockpicker = closestRig;
                     consoleLed.color = new Color(1f, 0.65f, 0.1f);
                     consoleLed.intensity = 2.2f;
 
@@ -502,6 +506,9 @@ namespace HideNSeek
                 GrayboxAudio.Instance.PlayGateOpened();
             }
         }
+
+        public bool IsActivelyLockpicking { get; private set; }
+        public PlayerRig ActiveLockpicker { get; private set; }
 
         public bool IsPlayerInRange(PlayerRig rig)
         {

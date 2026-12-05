@@ -290,7 +290,10 @@ namespace HideNSeek
             if (tutorialGrab)
             {
                 run.MarkGrabbed();
-                Hint = FirstGrabHint;
+                PlayerController c = Rig != null ? Rig.Controller : null;
+                Hint = InputDeviceTracker.UsingGamepad
+                    ? "被抓住了！往反方向推，並按住 " + InputDeviceTracker.Prompt(GameAction.LeanRight, c) + " 或 " + InputDeviceTracker.Prompt(GameAction.Sprint, c) + " 衝刺掙脫"
+                    : FirstGrabHint;
                 HintUntil = Time.time + HintSeconds;
             }
 
@@ -482,7 +485,7 @@ namespace HideNSeek
                 Push = new Planar(push.x, push.z),
                 // Playtest 2026-10-29: draining the pool mid-struggle starved the push, so a chased player never got free.
                 // The struggle still costs its stamina, but the push runs on what the body had when grabbed.
-                Sprint = frame.Sprint && staminaAtGrab > 0f,
+                Sprint = (frame.Sprint || frame.LeanRight || frame.Jump) && staminaAtGrab > 0f,
                 PushForce = Effort.DriveForce(controller.Body.DriveForce, effortAtGrab),
                 AwayFromOni = new Planar(away.x, away.z),
                 OniAgainstObstacle = OniAgainstObstacle(GrabbedBy, away)

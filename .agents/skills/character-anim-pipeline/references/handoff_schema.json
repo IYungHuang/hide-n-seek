@@ -1,0 +1,60 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Animation Pipeline Handoff Payload",
+  "type": "object",
+  "required": [
+    "character_id",
+    "clip_name",
+    "fbx_path",
+    "frame_range",
+    "fps",
+    "is_loop",
+    "is_pose_only",
+    "visual_eval",
+    "unity_integration"
+  ],
+  "properties": {
+    "task_id": { "type": "string" },
+    "character_id": {
+      "type": "string",
+      "description": "Key in tools/blender/rig_manifest.json -> characters"
+    },
+    "clip_name": { "type": "string" },
+    "fbx_path": {
+      "type": "string",
+      "description": "Workspace-relative path under Assets/Art/Characters/..."
+    },
+    "frame_range": {
+      "type": "array",
+      "items": { "type": "integer" },
+      "minItems": 2,
+      "maxItems": 2
+    },
+    "fps": { "type": "number" },
+    "is_loop": { "type": "boolean" },
+    "is_pose_only": { "type": "boolean" },
+    "visual_eval": {
+      "type": "object",
+      "required": ["rounds", "status", "eval_images"],
+      "properties": {
+        "rounds": { "type": "integer", "minimum": 1, "maximum": 3 },
+        "status": { "type": "string", "enum": ["PASS", "FAIL"] },
+        "eval_images": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "notes": { "type": "string" }
+      }
+    },
+    "unity_integration": {
+      "type": "object",
+      "required": ["importer_method"],
+      "properties": {
+        "importer_method": { "type": "string" },
+        "register_in_script": { "type": "string" },
+        "arm_pose_name": { "type": "string" },
+        "notes": { "type": "string" }
+      }
+    }
+  }
+}

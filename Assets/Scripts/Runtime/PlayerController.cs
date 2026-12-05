@@ -95,6 +95,9 @@ namespace HideNSeek
 
         public bool IsMoving { get; private set; }
 
+        /// <summary>Back-to-the-wall mode (the user's picks, 2026-12-05): a key toggles it next to a wall; it moves only along the wall and changes no rule.</summary>
+        public PlayerWallHug WallHug { get; } = new PlayerWallHug();
+
         /// <summary>A forced noise (a grab struggle, a graze) is sounding: other onis hear it as a loud moment nearby.</summary>
         public bool IsStruggleNoisy => Time.time < noiseUntil;
 
@@ -201,6 +204,12 @@ namespace HideNSeek
 
         /// <summary>Feet on something: a sphere (0.9 of the radius) cast <see cref="RigidCharacter.GroundProbe"/> down from the feet finds it.</summary>
         public bool IsGrounded => Rigid != null && RigidCharacter.IsGrounded(transform, Rigid.position, Body.Radius);
+
+        /// <summary>True when off the ground from a jump or vertical motion.</summary>
+        public bool IsAirborne => !IsGrounded && (jumpedIntoAir || (Rigid != null && Mathf.Abs(Rigid.linearVelocity.y) > 0.2f));
+
+        /// <summary>Time.time of the most recent jump takeoff.</summary>
+        public float LastJumpTime { get; private set; } = -999f;
 
         /// <summary>
         /// The horizontal velocity against the floor under the feet, read from and written to the rigidbody (a direct write is an
@@ -417,6 +426,7 @@ namespace HideNSeek
 
             PlayerInputFrame frame = InputSource.Read();
             CurrentFrame = frame;
+            UpdateWallHug(frame);
             HandleLook(frame);
             Grip?.Tick(frame);
             // Held by an oni, or picking a prop up off the floor (the body squats and stands with it): the legs do not walk.
@@ -738,6 +748,25 @@ namespace HideNSeek
             }
         }
 
+        /// <summary>Starts or ends the back-to-the-wall mode: the key toggles it, and a busy body, a lost wall or leaving the ground ends it.</summary>
+        private void UpdateWallHug(PlayerInputFrame frame)
+        {
+            bool busy = (Grab != null && Grab.IsBusy) || (Grip != null && Grip.IsLifting) || Climb.IsClimbing || IsSliding || !IsGrounded;
+            float scale = Body.Scale(CurrentHeight);
+            if (WallHug.Active)
+            {
+                if (WallHugRules.ShouldLeave(frame.WallHug, busy) || !WallHug.WallStillThere(transform, Body.Radius, scale))
+                {
+                    // The body takes the view's turn as its own, so the view does not jump.
+                    transform.Rotate(Vector3.up * WallHug.Leave());
+                }
+            }
+            else if (frame.WallHug && !busy && Posture == Posture.Stand)
+            {
+                WallHug.TryEnter(transform, Body.Radius, scale);
+            }
+        }
+
         private void HandleLook(PlayerInputFrame frame)
         {
             if (Cursor.lockState != CursorLockMode.Locked || Cam == null)
@@ -749,9 +778,19 @@ namespace HideNSeek
             float mouseX = Rig != null && Rig.Gel.IsPlacing ? 0f : frame.LookX * MouseSensitivity;
             float mouseY = frame.LookY * MouseSensitivity;
 
-            transform.Rotate(Vector3.up * mouseX);
+            // Hugging a wall the body stays square to it and the view turns on its own, within range of straight out of the wall.
+            if (WallHug.Active)
+            {
+                WallHug.TurnBody(transform, Time.deltaTime);
+                WallHug.Look(mouseX);
+            }
+            else
+            {
+                transform.Rotate(Vector3.up * mouseX);
+            }
+
             pitch = Mathf.Clamp(pitch - mouseY, -80f, 80f);
-            Cam.transform.localEulerAngles = new Vector3(pitch, 0f, lean != null ? -lean.Amount * lean.RollDegrees : 0f);
+            Cam.transform.localEulerAngles = new Vector3(pitch, WallHug.Active ? WallHug.LookOffset : 0f, lean != null ? -lean.Amount * lean.RollDegrees : 0f);
         }
 
         private void HandleMove(PlayerInputFrame frame)
@@ -771,6 +810,18 @@ namespace HideNSeek
                 frame.Sprint = false;
                 frame.LeanLeft = false;
                 frame.LeanRight = false;
+            }
+
+            bool hugging = WallHug.Active;
+            if (hugging)
+            {
+                // Back to the wall: no jump, crouch, sprint or lean; only the strafe moves the body, slowly and quietly.
+                frame.Jump = false;
+                frame.Crouch = false;
+                frame.Sprint = false;
+                frame.LeanLeft = false;
+                frame.LeanRight = false;
+                frame.Walk = true;
             }
 
             bool kicking = kick != null && !gelling && kick.Tick(frame.Peek && !peeking);
@@ -801,6 +852,12 @@ namespace HideNSeek
             else if (peek != null && peek.StepPress < 0f && frame.MoveX == 0f && frame.MoveY == 0f)
             {
                 z = peek.StepPress;
+            }
+
+            if (hugging)
+            {
+                x = frame.MoveX;
+                z = 0f;
             }
 
             Vector3 input = new Vector3(x, 0f, z);
@@ -853,6 +910,7 @@ namespace HideNSeek
                 Vector3 v = Rigid.linearVelocity;
                 Rigid.linearVelocity = new Vector3(v.x, takeoff, v.z);
                 jumpedIntoAir = true;
+                LastJumpTime = Time.time;
                 if (audio != null)
                 {
                     audio.PlayJump();
@@ -869,6 +927,11 @@ namespace HideNSeek
             }
 
             Vector3 wanted = (transform.right * input.x + transform.forward * input.z) * speed;
+            if (hugging)
+            {
+                wanted = WallHug.Wanted(frame.MoveX);
+            }
+
             if (gelling && gel.IsSquatting)
             {
                 // The capsule goes where the clip's hips go (GelPlacer.PathVelocity): the planted foot stays and nothing glides back when the clip ends.

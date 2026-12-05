@@ -29,6 +29,7 @@ namespace HideNSeek
                 return;
             }
 
+            InputDeviceTracker.Tick();
             // The archive has every key while it is open, and on the frame it closes.
             if (StoryArchive.IsOpen || StoryArchive.BlocksInput)
             {
@@ -54,16 +55,18 @@ namespace HideNSeek
                 return;
             }
 
+            GamepadMenuInput.MenuNav nav = GamepadMenuInput.Read();
+
             if (phase == MatchPhase.ModeSelect)
             {
-                if (Input.GetKeyDown(KeyCode.Escape) || Input.GetKeyDown(KeyCode.Q))
+                if (Input.GetKeyDown(KeyCode.Escape) || Input.GetKeyDown(KeyCode.Q) || nav.Cancel)
                 {
                     Game.QuitGame();
                     return;
                 }
             }
 
-            if (Input.GetKeyDown(KeyCode.Escape) && (phase == MatchPhase.MapPreview || (phase == MatchPhase.Over && Game.OverAcceptsInput)))
+            if ((Input.GetKeyDown(KeyCode.Escape) || nav.Cancel) && (phase == MatchPhase.MapPreview || (phase == MatchPhase.Over && Game.OverAcceptsInput)))
             {
                 Game.BackToMenu();
                 return;
@@ -78,7 +81,11 @@ namespace HideNSeek
             switch (phase)
             {
                 case MatchPhase.ModeSelect:
-                    if (Input.GetKeyDown(KeyCode.Alpha1) || Input.GetKeyDown(KeyCode.Keypad1))
+                    if (Input.GetKeyDown(KeyCode.Alpha0) || Input.GetKeyDown(KeyCode.Keypad0))
+                    {
+                        Game.StartTutorial();
+                    }
+                    else if (Input.GetKeyDown(KeyCode.Alpha1) || Input.GetKeyDown(KeyCode.Keypad1))
                     {
                         Game.SelectPlayers(1);
                     }
@@ -86,23 +93,45 @@ namespace HideNSeek
                     {
                         Game.SelectPlayers(2);
                     }
-                    else if (Input.GetKeyDown(KeyCode.D))
+                    else if (Input.GetKeyDown(KeyCode.D) || (menuIndex == 2 && (nav.Left || nav.Right)))
                     {
                         ToggleDifficulty();
                     }
                     else
                     {
-                        HandleMenuKeys();
+                        HandleMenuKeys(nav);
                     }
                     break;
 
                 case MatchPhase.MapPreview:
-                    UpdatePreview();
+                    UpdatePreview(nav);
                     break;
 
                 case MatchPhase.Over:
-                    HandleOverConfirm(Input.GetKeyDown(KeyCode.Return) || Input.GetKeyDown(KeyCode.KeypadEnter) || Input.GetKeyDown(KeyCode.Space) || PadPressedReady());
+                    UpdateOver(nav);
                     break;
+            }
+        }
+
+        private int overIndex;
+
+        private void UpdateOver(GamepadMenuInput.MenuNav nav)
+        {
+            if (Input.GetKeyDown(KeyCode.UpArrow) || nav.Up)
+            {
+                overIndex = (overIndex + 2) % 3;
+            }
+            else if (Input.GetKeyDown(KeyCode.DownArrow) || nav.Down)
+            {
+                overIndex = (overIndex + 1) % 3;
+            }
+
+            bool confirm = Input.GetKeyDown(KeyCode.Return) || Input.GetKeyDown(KeyCode.KeypadEnter) || Input.GetKeyDown(KeyCode.Space) || nav.Confirm || PadPressedReady();
+            if (confirm && Game.OverAcceptsInput)
+            {
+                if (overIndex == 0) Game.ResetRound();
+                else if (overIndex == 1) Game.BackToMenu();
+                else Game.QuitGame();
             }
         }
 
@@ -136,7 +165,7 @@ namespace HideNSeek
         private Vector3 prevMousePosition;
         private bool isDraggingMap;
 
-        private void UpdatePreview()
+        private void UpdatePreview(GamepadMenuInput.MenuNav nav)
         {
             MapView map = Game.Preview;
             if (map != null)
@@ -178,6 +207,17 @@ namespace HideNSeek
                     map.Zoom(zoom);
                 }
 
+                if (Game.Flow.PlayerCount == 1 && UnityEngine.InputSystem.Gamepad.all.Count > 0)
+                {
+                    var pad1 = UnityEngine.InputSystem.Gamepad.all[0];
+                    if (pad1 != null && pad1.added)
+                    {
+                        Vector2 rs = pad1.rightStick.ReadValue();
+                        map.Rotate(rs.x * 110f * Time.unscaledDeltaTime);
+                        map.Zoom(rs.y * 0.6f * Time.unscaledDeltaTime);
+                    }
+                }
+
                 PadSlotInput pad = SecondPad;
                 if (pad != null && pad.Pad != null)
                 {
@@ -187,7 +227,7 @@ namespace HideNSeek
                 }
             }
 
-            if (Input.GetKeyDown(KeyCode.Return) || Input.GetKeyDown(KeyCode.KeypadEnter) || Input.GetKeyDown(KeyCode.Space))
+            if (Input.GetKeyDown(KeyCode.Return) || Input.GetKeyDown(KeyCode.KeypadEnter) || Input.GetKeyDown(KeyCode.Space) || (Game.Flow.PlayerCount == 1 && nav.Confirm))
             {
                 Game.SetReady(0, !Game.Flow.ReadyOf(0));
             }
@@ -359,16 +399,16 @@ namespace HideNSeek
         {
             "HIDE - N - SEEK", "// 終端待機 · 等待操作員 //", "單人潛入", "雙人協力", "難度", "切換", "離開",
             "單人：鍵盤與滑鼠獨自脫逃", "雙人：分割畫面（P1 鍵鼠，P2 遊戲手把）",
-            "檔案庫", "包裹已收到", "新紀錄", "紙袋已拆"
+            "檔案庫", "包裹已收到", "新紀錄", "紙袋已拆", "校準測試帶"
         };
 
         private int menuIndex;
-        private const int MenuItemCount = 5;
+        private const int MenuItemCount = 6;
 
         /// <summary>The archive is open (or closed this very frame): the home page's other keys wait.</summary>
         internal static bool ArchiveOpen => StoryArchive.BlocksInput;
 
-        /// <summary>Activates a home-page entry: 0 one player, 1 two players, 2 difficulty, 3 archive, 4 quit.</summary>
+        /// <summary>Activates a home-page entry: 0 one player, 1 two players, 2 difficulty, 3 archive, 4 tutorial floor 0, 5 quit.</summary>
         internal void ActivateMenu(int index)
         {
             switch (index)
@@ -377,15 +417,16 @@ namespace HideNSeek
                 case 1: Game.SelectPlayers(2); break;
                 case 2: ToggleDifficulty(); break;
                 case 3: StoryArchive.Open(); break;
+                case 4: Game.StartTutorial(); break;
                 default: Game.QuitGame(); break;
             }
         }
 
-        private void HandleMenuKeys()
+        private void HandleMenuKeys(GamepadMenuInput.MenuNav nav)
         {
-            if (Input.GetKeyDown(KeyCode.UpArrow)) menuIndex = (menuIndex + MenuItemCount - 1) % MenuItemCount;
-            else if (Input.GetKeyDown(KeyCode.DownArrow)) menuIndex = (menuIndex + 1) % MenuItemCount;
-            else if (Input.GetKeyDown(KeyCode.Return) || Input.GetKeyDown(KeyCode.KeypadEnter)) ActivateMenu(menuIndex);
+            if (Input.GetKeyDown(KeyCode.UpArrow) || nav.Up) menuIndex = (menuIndex + MenuItemCount - 1) % MenuItemCount;
+            else if (Input.GetKeyDown(KeyCode.DownArrow) || nav.Down) menuIndex = (menuIndex + 1) % MenuItemCount;
+            else if (Input.GetKeyDown(KeyCode.Return) || Input.GetKeyDown(KeyCode.KeypadEnter) || nav.Confirm) ActivateMenu(menuIndex);
         }
 
         /// <summary>Where the home page's parts sit (pure). Units of <c>s</c>: title 44 high, sub 24 at +46, rows 28 high from +86 at a pitch of 32, tips 18 high after them.</summary>
@@ -443,16 +484,18 @@ namespace HideNSeek
             if (Game.Run != null)
             {
                 DifficultyDefinition d = Game.Run.Difficulty;
-                diffLabel = "難度：" + d.Name + "  切換 [D]";
+                diffLabel = "難度：" + d.Name + (InputDeviceTracker.UsingGamepad ? "  [←/→] 切換" : "  切換 [D]");
                 diffSummary = d.Summary;
             }
 
             int unread = StoryBox.UnreadCount;
             string archive = unread > 0 ? "檔案庫  ● " + unread : "檔案庫";
-            string[] items = { "1 單人潛入", "2 雙人協力", diffLabel, archive, "離開 [Esc / Q]" };
+            string quitHint = InputDeviceTracker.UsingGamepad ? InputDeviceTracker.CancelLabel() : "[Esc / Q]";
+            string[] items = { "1 單人潛入", "2 雙人協力", diffLabel, archive, "0 校準測試帶（第 0 卷）", "離開 " + quitHint };
+            string soloTip = InputDeviceTracker.UsingGamepad ? "單人：支援鍵盤滑鼠與遊戲手把獨自脫逃" : "單人：鍵盤與滑鼠獨自脫逃";
             string[] tips = diffSummary != null
-                ? new[] { diffSummary, "單人：鍵盤與滑鼠獨自脫逃", "雙人：分割畫面（P1 鍵鼠，P2 遊戲手把）" }
-                : new[] { "單人：鍵盤與滑鼠獨自脫逃", "雙人：分割畫面（P1 鍵鼠，P2 遊戲手把）" };
+                ? new[] { diffSummary, soloTip, "雙人：分割畫面（P1 鍵鼠，P2 遊戲手把）" }
+                : new[] { soloTip, "雙人：分割畫面（P1 鍵鼠，P2 遊戲手把）" };
 
             MenuRects r = MenuLayout(new Rect(0f, 0f, Screen.width, Screen.height), items.Length, tips.Length);
 
@@ -507,7 +550,10 @@ namespace HideNSeek
             float titleH = TacticalUI.LegacyFontSize(26) + 10f * s;
             GUI.Label(new Rect(inset, topY, fieldW, titleH), "迷宮戰術偵察與撤離準備 // TACTICAL RECON", titleStyle);
             float hintH = 18f * s;
-            GUI.Label(new Rect(inset, topY + titleH + 2f * s, fieldW, hintH), "滑鼠拖曳 / [A][D] 旋轉 · 滾輪 / [W][S] 縮放 · [Esc] 返回", TacticalUI.MakeStyle(1, TacticalUI.TextMuted, TextAnchor.MiddleCenter));
+            string previewHint = InputDeviceTracker.UsingGamepad
+                ? "右搖桿旋轉／縮放 · " + InputDeviceTracker.CancelLabel() + " 返回"
+                : "滑鼠拖曳 / [A][D] 旋轉 · 滾輪 / [W][S] 縮放 · [Esc] 返回";
+            GUI.Label(new Rect(inset, topY + titleH + 2f * s, fieldW, hintH), previewHint, TacticalUI.MakeStyle(1, TacticalUI.TextMuted, TextAnchor.MiddleCenter));
 
             // Tactical recon deck (4 badges)
             var intel = Game.Run?.Intel;
@@ -570,7 +616,9 @@ namespace HideNSeek
             for (int i = 0; i < playerCount; i++)
             {
                 bool isReady = Game.Flow.ReadyOf(i);
-                string pTag = i == 0 ? "P1 鍵鼠 [Enter]" : "P2 手把 [X]";
+                string pTag = i == 0
+                    ? (InputDeviceTracker.UsingGamepad && playerCount == 1 ? "P1 手把 " + InputDeviceTracker.ConfirmLabel() : "P1 鍵鼠 [Enter]")
+                    : "P2 手把 " + GamepadBindingProfile.ButtonLabel(GamepadButtonId.South, InputDeviceTracker.Profile.GlyphStyle);
                 string statusText = pTag + " : " + (isReady ? "已就緒" : "等待準備");
                 Color old = textStyle.normal.textColor;
                 textStyle.normal.textColor = isReady ? TacticalUI.GreenAccent : new Color(0.9f, 0.75f, 0.3f);
@@ -590,7 +638,7 @@ namespace HideNSeek
 
             // Ready / deploy button
             bool p1Ready = Game.Flow.ReadyOf(0);
-            string btnText = p1Ready ? "已就緒（點選取消）" : "出發 [Space / Enter]";
+            string btnText = p1Ready ? "已就緒（點選取消）" : (InputDeviceTracker.UsingGamepad && playerCount == 1 ? "出發 " + InputDeviceTracker.ConfirmLabel() : "出發 [Space / Enter]");
             float btnW = Mathf.Min(360f * s, bottomDeckWidth - 24f * s);
             Rect readyBtnRect = new Rect(cx - btnW * 0.5f, statusY + hintRows * rowH + 6f * s, btnW, 32f * s);
             if (GUI.Button(readyBtnRect, btnText, readyButtonStyle))
@@ -653,15 +701,24 @@ namespace HideNSeek
             // The story's one line (a fragment that came with this death), between the stats and the options.
             StoryArchive.DrawFlash(new Rect(0f, y + lh * 4f + 8f * s, Screen.width, 30f * s), StoryScreen.Defeat, 2);
 
-            // Options: highlight bar on the hovered one; the keys work too (after the input delay).
-            string[] opts = { "> 重新連線 [Enter]", "  回首頁 [Esc]", "  離開 [Q]" };
+            // Options: highlight bar on the hovered or selected one; the keys and gamepad work too (after the input delay).
+            string[] opts =
+            {
+                "重新連線 " + InputDeviceTracker.ConfirmLabel(),
+                "回首頁 " + InputDeviceTracker.CancelLabel(),
+                "離開" + (InputDeviceTracker.UsingGamepad ? "" : " [Q]")
+            };
             Event e = Event.current;
             bool live = Game.OverAcceptsInput;
             float oy = y + lh * 4f + 40f * s;
             for (int i = 0; i < opts.Length; i++)
             {
                 Rect row = new Rect(x, oy + i * lh * 1.4f, w, lh * 1.3f);
-                bool hover = live && e != null && row.Contains(e.mousePosition);
+                if (live && e != null && e.type == EventType.MouseMove && row.Contains(e.mousePosition))
+                {
+                    overIndex = i;
+                }
+                bool hover = live && (overIndex == i || (e != null && row.Contains(e.mousePosition)));
                 if (hover)
                 {
                     old = GUI.color;
@@ -670,7 +727,7 @@ namespace HideNSeek
                     GUI.color = old;
                 }
                 GUIStyle st = TacticalUI.MakeStyle(2, hover ? new Color(0.01f, 0.05f, 0.04f, 1f) : (live ? TacticalUI.Phosphor : TacticalUI.PhosphorDim), TextAnchor.MiddleLeft);
-                GUI.Label(new Rect(row.x + 8f * s, row.y, row.width, row.height), opts[i], st);
+                GUI.Label(new Rect(row.x + 8f * s, row.y, row.width, row.height), (hover ? "> " : "  ") + opts[i], st);
                 if (live && e != null && e.type == EventType.MouseDown && row.Contains(e.mousePosition))
                 {
                     e.Use();

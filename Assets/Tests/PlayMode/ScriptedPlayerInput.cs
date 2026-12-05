@@ -12,6 +12,7 @@ namespace HideNSeek.Tests
             PlayerInputFrame frame = Current;
             Current.Jump = false;
             Current.Crouch = false;
+            Current.WallHug = false;
             Current.UseItem = false;
             Current.SelectSlot = 0;
             Current.CycleSlot = 0;

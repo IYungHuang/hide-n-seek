@@ -1,0 +1,115 @@
+{
+  "schema_version": "1.0",
+  "defaults": {
+    "export": {
+      "fps": 30,
+      "axis_forward": "-Z",
+      "axis_up": "Y",
+      "add_leaf_bones": false,
+      "apply_scale_options": "FBX_SCALE_ALL",
+      "bake_space_transform": true,
+      "bake_visual_keying": true,
+      "clear_constraints": true,
+      "bake_anim_simplify_factor": 0.0
+    },
+    "validation": {
+      "resolution": [768, 768],
+      "max_eval_rounds": 3,
+      "views": ["front", "side", "three_quarter"]
+    }
+  },
+  "characters": {
+    "survivor": {
+      "display_name": "Survivor",
+      "rig_type": "humanoid_mixamo",
+      "bone_prefix": "mixamorig:",
+      "armature_name": "Armature",
+      "has_fpv": true,
+      "fpv_head_bone": "mixamorig:Head",
+      "fpv_eye_offset_z": 0.10,
+      "source_blends": [
+        "~/Downloads/3d準備/FP_Body.blend",
+        "~/Downloads/3d準備/FP_Body_peek.blend",
+        "~/Downloads/3d準備/FP_Body_pry.blend",
+        "~/Downloads/3d準備/FP_Body_gel.blend",
+        "~/Downloads/3d準備/FP_Body_grips.blend",
+        "~/Downloads/3d準備/FP_Body_climb.blend",
+        "~/Downloads/3d準備/FP_Body_kick.blend",
+        "~/Downloads/3d準備/Survivor_PickUp.blend"
+      ],
+      "unity": {
+        "model_path": "Assets/Art/Characters/Survivor/Survivor.fbx",
+        "anim_dir": "Assets/Art/Characters/Survivor/Animations",
+        "clip_prefix": "",
+        "importer_method": "HideNSeek.EditorTools.SurvivorImport.ConfigureAll",
+        "pose_files": ["ArmPoses.fbx", "GelPoses.fbx"]
+      },
+      "validation_views": ["front", "side", "three_quarter", "fpv"],
+      "notes": "ArmPoses.fbx was exported from a Blender session no longer matching the .blend on disk (rebuilding from FP_Body_pry.blend shifts pry_heave right arm by 3.5 deg). Put new isolated pose takes in a separate pose FBX (like GelPoses.fbx) and register in SurvivorImport.PoseFiles unless rebuilding ArmPoses.fbx intentionally."
+    },
+    "heavy_oni": {
+      "display_name": "Heavy Oni (Breaker)",
+      "rig_type": "humanoid_mixamo",
+      "bone_prefix": "mixamorig:",
+      "armature_name": "Armature",
+      "has_fpv": false,
+      "source_blends": [
+        "~/Downloads/3d準備/oni/HeavyOni_Meshy_Rigged.blend",
+        "~/Downloads/3d準備/oni/HeavyOni_GrabPose_draft.blend"
+      ],
+      "unity": {
+        "model_path": "Assets/Art/Characters/HeavyOni.fbx",
+        "anim_dir": "Assets/Art/Characters/Animations",
+        "clip_prefix": "HeavyOni_",
+        "importer_method": "HideNSeek.EditorTools.CharacterPipeline.ReimportOniClips"
+      },
+      "validation_views": ["front", "side", "three_quarter"]
+    },
+    "stalker_oni": {
+      "display_name": "Stalker Oni",
+      "rig_type": "humanoid_mixamo",
+      "bone_prefix": "mixamorig:",
+      "armature_name": "Armature",
+      "has_fpv": false,
+      "source_blends": [
+        "~/Downloads/3d準備/oni/StalkerOni_Mixamo_Rigged.blend",
+        "~/Downloads/3d準備/oni/StalkerOni_GrabPose_draft.blend"
+      ],
+      "unity": {
+        "model_path": "Assets/Art/Characters/StalkerOni.fbx",
+        "anim_dir": "Assets/Art/Characters/Animations",
+        "clip_prefix": "Stalker_",
+        "importer_method": "HideNSeek.EditorTools.CharacterPipeline.ReimportOniClips"
+      },
+      "validation_views": ["front", "side", "three_quarter"]
+    }
+  },
+  "character_template": {
+    "display_name": "New Character Display Name",
+    "rig_type": "humanoid_mixamo | humanoid_rigify | humanoid_custom | generic",
+    "bone_prefix": "mixamorig:",
+    "armature_name": "Armature",
+    "has_fpv": false,
+    "fpv_head_bone": null,
+    "fpv_eye_offset_z": 0.10,
+    "ik_controls": {
+      "left_hand": null,
+      "right_hand": null,
+      "left_pole": null,
+      "right_pole": null,
+      "left_foot": null,
+      "right_foot": null
+    },
+    "source_blends": [
+      "~/Downloads/3d準備/<character>/<Model_Rigged>.blend"
+    ],
+    "unity": {
+      "model_path": "Assets/Art/Characters/<Character>.fbx",
+      "anim_dir": "Assets/Art/Characters/Animations",
+      "clip_prefix": "<Character>_",
+      "importer_method": "HideNSeek.EditorTools.CharacterPipeline.ReimportOniClips"
+    },
+    "validation_views": ["front", "side", "three_quarter"],
+    "notes": "Keep source .blend files outside Assets/ per AGENTS.md Git LFS rules."
+  }
+}

@@ -30,6 +30,9 @@ namespace HideNSeek.Core
         /// <summary>Crouch was pressed this frame (edge): toggles crouching, or starts a slide out of a sprint.</summary>
         public bool Crouch;
 
+        /// <summary>Wall-hug was pressed this frame (edge): toggles hugging the nearest wall (Key V / Gamepad left stick press).</summary>
+        public bool WallHug;
+
         /// <summary>Lean left around a corner is held.</summary>
         public bool LeanLeft;
 

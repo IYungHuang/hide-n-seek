@@ -265,6 +265,183 @@ namespace HideNSeek
             return CornerRects(half).TopLeft;
         }
 
+        private int pauseIndex;
+        private bool controlsMenuOpen;
+        private int controlsIndex;
+        private bool listeningRebind;
+
+        private static readonly Core.GameAction[] RebindActions =
+        {
+            Core.GameAction.Walk,
+            Core.GameAction.Sprint,
+            Core.GameAction.Jump,
+            Core.GameAction.Crouch,
+            Core.GameAction.WallHug,
+            Core.GameAction.PeekInteract,
+            Core.GameAction.UseItem,
+            Core.GameAction.Grip,
+            Core.GameAction.LeanLeft,
+            Core.GameAction.LeanRight,
+            Core.GameAction.MapStatus,
+            Core.GameAction.Pause
+        };
+
+        private string tutorialToast = "";
+        private float tutorialToastUntil;
+
+        private void Update()
+        {
+            if (Game != null && Game.Run != null && Game.Run.CurrentFloor == 0 && Game.IsPlaying && !Game.IsPaused && Game.Players.Count > 0)
+            {
+                PlayerRig rig0 = Game.Players[0];
+                PlayerController c0 = rig0 != null ? rig0.Controller : null;
+                if (c0 != null)
+                {
+                    bool moved = c0.IsMoving;
+                    bool sprinted = c0.IsSprinting;
+                    bool crouched = c0.Posture == Core.Posture.Crouch || c0.IsSliding;
+                    bool wallHugMoved = c0.WallHug != null && c0.WallHug.Moving;
+                    bool peeking = rig0.Peek != null && rig0.Peek.IsPeeking;
+                    bool itemUsedOrHeld = (rig0.Inventory != null && rig0.Inventory.HasItem) || Game.Stats.ItemsCollected > 0 || Game.Stats.ItemsUsed > 0;
+                    PlayerLean leanComp = rig0.GetComponent<PlayerLean>();
+                    bool leaned = leanComp != null && leanComp.IsLeaning;
+                    Core.CalibrationTutorial.ReportResult res = Game.Tutorial.Report(moved, sprinted, crouched, wallHugMoved, peeking, itemUsedOrHeld, leaned);
+                    if (res.JustUnlockedRoom1)
+                    {
+                        Game.OnTutorialRoom1Unlocked();
+                        tutorialToast = "✓ 氣密門已解鎖 — 前往門邊練習偷看與拾取裝備";
+                        tutorialToastUntil = Time.unscaledTime + 4.5f;
+                    }
+                    else if (res.AnyNewCheck)
+                    {
+                        if (GrayboxAudio.Instance != null)
+                        {
+                            GrayboxAudio.Instance.PlayLockpickTick();
+                        }
+                        tutorialToast = "✓ 項目通過：" + res.CompletedLabel;
+                        tutorialToastUntil = Time.unscaledTime + 2.5f;
+                    }
+                }
+            }
+
+            if (Game == null || !Game.IsPaused)
+            {
+                controlsMenuOpen = false;
+                listeningRebind = false;
+                return;
+            }
+
+            GamepadMenuInput.MenuNav nav = GamepadMenuInput.Read();
+
+            if (controlsMenuOpen)
+            {
+                if (listeningRebind)
+                {
+                    if (Input.GetKeyDown(KeyCode.Escape))
+                    {
+                        listeningRebind = false;
+                        return;
+                    }
+
+                    if (InputDeviceTracker.TryReadAnyPressedButton(out Core.GamepadButtonId pressed))
+                    {
+                        int actionIdx = controlsIndex - 1;
+                        if (actionIdx >= 0 && actionIdx < RebindActions.Length)
+                        {
+                            InputDeviceTracker.Profile.Set(RebindActions[actionIdx], pressed);
+                            InputDeviceTracker.SaveProfile();
+                        }
+                        listeningRebind = false;
+                    }
+                    return;
+                }
+
+                int totalRows = 1 + RebindActions.Length + 2; // style + actions + reset + back
+                if (Input.GetKeyDown(KeyCode.UpArrow) || nav.Up)
+                {
+                    controlsIndex = (controlsIndex + totalRows - 1) % totalRows;
+                }
+                else if (Input.GetKeyDown(KeyCode.DownArrow) || nav.Down)
+                {
+                    controlsIndex = (controlsIndex + 1) % totalRows;
+                }
+                else if (controlsIndex == 0 && (nav.Left || nav.Right || Input.GetKeyDown(KeyCode.LeftArrow) || Input.GetKeyDown(KeyCode.RightArrow)))
+                {
+                    InputDeviceTracker.Profile.GlyphStyle = Core.GamepadBindingProfile.NextStyle(InputDeviceTracker.Profile.GlyphStyle);
+                    InputDeviceTracker.SaveProfile();
+                }
+                else if (Input.GetKeyDown(KeyCode.Escape) || nav.Cancel)
+                {
+                    controlsMenuOpen = false;
+                }
+                else if (Input.GetKeyDown(KeyCode.Return) || Input.GetKeyDown(KeyCode.KeypadEnter) || nav.Confirm)
+                {
+                    ActivateControlsRow(controlsIndex);
+                }
+                return;
+            }
+
+            const int pauseCount = 6;
+            if (Input.GetKeyDown(KeyCode.UpArrow) || nav.Up)
+            {
+                pauseIndex = (pauseIndex + pauseCount - 1) % pauseCount;
+            }
+            else if (Input.GetKeyDown(KeyCode.DownArrow) || nav.Down)
+            {
+                pauseIndex = (pauseIndex + 1) % pauseCount;
+            }
+            else if (nav.Cancel)
+            {
+                Game.TogglePause();
+            }
+            else if (Input.GetKeyDown(KeyCode.Return) || Input.GetKeyDown(KeyCode.KeypadEnter) || nav.Confirm)
+            {
+                ActivatePauseRow(pauseIndex);
+            }
+        }
+
+        private void ActivatePauseRow(int i)
+        {
+            switch (i)
+            {
+                case 0: Game.TogglePause(); break;
+                case 1: Game.ToggleReduceMotion(); break;
+                case 2: Game.ToggleSimplifiedFx(); break;
+                case 3:
+                    controlsMenuOpen = true;
+                    controlsIndex = 0;
+                    listeningRebind = false;
+                    break;
+                case 4:
+                    Game.TogglePause();
+                    Game.ResetRound();
+                    break;
+                default: Game.QuitGame(); break;
+            }
+        }
+
+        private void ActivateControlsRow(int idx)
+        {
+            if (idx == 0)
+            {
+                InputDeviceTracker.Profile.GlyphStyle = Core.GamepadBindingProfile.NextStyle(InputDeviceTracker.Profile.GlyphStyle);
+                InputDeviceTracker.SaveProfile();
+            }
+            else if (idx <= RebindActions.Length)
+            {
+                listeningRebind = true;
+            }
+            else if (idx == RebindActions.Length + 1)
+            {
+                InputDeviceTracker.Profile.ResetDefaults();
+                InputDeviceTracker.SaveProfile();
+            }
+            else
+            {
+                controlsMenuOpen = false;
+            }
+        }
+
         private void OnGUI()
         {
             if (Game == null || Game.Players.Count == 0 ||
@@ -318,9 +495,106 @@ namespace HideNSeek
                 DrawPrompt(full, Game.Message, "", PromptKind.Info, -1f, true);
             }
 
+            if (Game.Run != null && Game.Run.CurrentFloor == 0 && Game.IsPlaying && !Game.IsPaused)
+            {
+                DrawTutorialDirective(Game.Players[0]);
+            }
+
             if (Game.IsPaused)
             {
                 DrawPauseOverlay();
+            }
+        }
+
+        private void DrawTutorialDirective(PlayerRig rig)
+        {
+            int s = TacticalUI.Scale;
+            PlayerController ctrl = rig != null ? rig.Controller : null;
+            bool pad = InputDeviceTracker.UsingGamepad || (ctrl != null && ctrl.InputSource is PadSlotInput);
+            Core.CalibrationTutorial tut = Game.Tutorial;
+
+            float lh = (TacticalUI.UnitSize(1) + 6) * s;
+            float hdrH = (TacticalUI.UnitSize(2) + 6) * s;
+            float x = ChromeInset + 10f * s;
+            float y = Screen.height * 0.25f;
+            float w = Mathf.Min(420f * s, Screen.width * 0.44f);
+
+            string sprintKey = InputDeviceTracker.Prompt(Core.GameAction.Sprint, ctrl);
+            string crouchKey = InputDeviceTracker.Prompt(Core.GameAction.Crouch, ctrl);
+            string leanLeftKey = InputDeviceTracker.Prompt(Core.GameAction.LeanLeft, ctrl);
+            string leanRightKey = InputDeviceTracker.Prompt(Core.GameAction.LeanRight, ctrl);
+            string hugKey = InputDeviceTracker.Prompt(Core.GameAction.WallHug, ctrl);
+            string peekKey = InputDeviceTracker.Prompt(Core.GameAction.PeekInteract, ctrl);
+            string useKey = InputDeviceTracker.Prompt(Core.GameAction.UseItem, ctrl);
+            string moveKey = pad ? "[左/右搖桿]" : "[WASD / 滑鼠]";
+
+            string title;
+            (bool done, string label)[] rows;
+            if (!tut.Room1Unlocked)
+            {
+                title = "第 0 卷 · 安全校準房（門鎖定中）";
+                rows = new[]
+                {
+                    (tut.Moved, "移動與視角  " + moveKey),
+                    (tut.Sprinted, "衝刺        " + sprintKey),
+                    (tut.Crouched, "蹲伏 / 滑鏟  " + crouchKey + "（衝刺中滑鏟）"),
+                    (tut.Leaned, "左右探頭    " + leanLeftKey + " / " + leanRightKey + "（轉角傾身窺看）"),
+                    (tut.WallHugged, "貼牆橫移    " + hugKey + "（靠牆切換並移動）")
+                };
+            }
+            else
+            {
+                title = "第 0 卷 · 實戰校準（無地刺 · 低速疊加體）";
+                string dir = "搜尋出口";
+                if (ExitGate.Instance != null && rig != null)
+                {
+                    Vector3 toExit = ExitGate.Instance.transform.position - rig.transform.position;
+                    toExit.y = 0f;
+                    if (toExit.sqrMagnitude > 0.01f)
+                    {
+                        toExit.Normalize();
+                        Vector3 fwd = rig.transform.forward;
+                        Vector3 right = rig.transform.right;
+                        fwd.y = 0f;
+                        right.y = 0f;
+                        dir = Core.CalibrationTutorial.RelativeDirection(Vector3.Dot(fwd.normalized, toExit), Vector3.Dot(right.normalized, toExit));
+                    }
+                }
+
+                rows = new[]
+                {
+                    (tut.Peeked, "門縫偷看    靠門按住 " + peekKey),
+                    (tut.UsedItem, "取用裝備    " + peekKey + " 拾取 / " + useKey + " 使用"),
+                    (false, "前往撤離門  方向：" + dir)
+                };
+            }
+
+            float h = hdrH + rows.Length * lh + 16f * s;
+            Color old = GUI.color;
+            GUI.color = new Color(0.01f, 0.06f, 0.045f, 0.88f);
+            GUI.DrawTexture(new Rect(x, y, w, h), TacticalUI.WhiteTexture);
+            GUI.color = old;
+            TacticalUI.DrawDeviceFrame(new Rect(x, y, w, h));
+
+            HudText(new Rect(x + 10f * s, y + 6f * s, w - 20f * s, hdrH), title, 2, TacticalUI.Notice);
+            for (int i = 0; i < rows.Length; i++)
+            {
+                bool ok = rows[i].done;
+                string mark = ok ? "[✓] " : "[ ] ";
+                Color c = ok ? TacticalUI.GreenAccent : TacticalUI.Phosphor;
+                HudText(new Rect(x + 10f * s, y + 8f * s + hdrH + i * lh, w - 20f * s, lh), mark + rows[i].label, 1, c);
+            }
+
+            if (Time.unscaledTime < tutorialToastUntil && !string.IsNullOrEmpty(tutorialToast))
+            {
+                float tw = Mathf.Min(580f * s, Screen.width - 80f * s);
+                float tx = Screen.width * 0.5f - tw * 0.5f;
+                float ty = ChromeInset + 10f * s;
+                GUI.color = new Color(0.02f, 0.14f, 0.08f, 0.94f);
+                GUI.DrawTexture(new Rect(tx, ty, tw, hdrH + 8f * s), TacticalUI.WhiteTexture);
+                GUI.color = old;
+                TacticalUI.DrawDeviceFrame(new Rect(tx, ty, tw, hdrH + 8f * s));
+                HudText(new Rect(tx + 8f * s, ty + 4f * s, tw - 16f * s, hdrH), tutorialToast, 2, TacticalUI.GreenAccent, TextAnchor.MiddleCenter);
             }
         }
 
@@ -361,22 +635,24 @@ namespace HideNSeek
 
         internal static string GetShortItemSummary(Core.PickupType type)
         {
+            string use = InputDeviceTracker.Prompt(Core.GameAction.UseItem);
+            string interact = InputDeviceTracker.Prompt(Core.GameAction.PeekInteract);
             switch (type)
             {
                 case Core.PickupType.MedicalInjector:
-                    return "[F] 使用 · 治癒 1 點生命與 50 體力";
+                    return use + " 使用 · 治癒 1 點生命與 50 體力";
                 case Core.PickupType.AdrenalineShot:
-                    return "[F] 使用 · 8 秒衝刺加速 +25%";
+                    return use + " 使用 · 8 秒衝刺加速 +25%";
                 case Core.PickupType.DecoyBeacon:
-                    return "[F] 投擲 · 拋射金屬罐聲東擊西調虎離山";
+                    return use + " 投擲 · 拋射金屬罐聲東擊西調虎離山";
                 case Core.PickupType.LockpickKit:
                     return "[被動] 開鎖速度提升 2.5 倍且不消耗髮夾";
                 case Core.PickupType.DoorJammer:
-                    return "[F / 面門按 E] 安裝卡死門板 (抗魔王 3 次猛砸)";
+                    return use + " / 面門按 " + interact + " 安裝卡死門板 (抗魔王 3 次猛砸)";
                 case Core.PickupType.SmokeGrenade:
-                    return "[F] 投擲 · 爆發 3.5m 濃霧遮蔽魔王視線 5s";
+                    return use + " 投擲 · 爆發 3.5m 濃霧遮蔽魔王視線 5s";
                 case Core.PickupType.TacticalFlashlight:
-                    return "[F] 開關燈 · 長按 [F] 強光閃 (耗一格電)";
+                    return use + " 開關燈 · 長按 " + use + " 強光閃 (耗一格電)";
                 case Core.PickupType.BlueKeycard:
                     return "[任務卡] 靠近氣壓防爆門自動解鎖刷卡槽";
                 case Core.PickupType.RedKeycard:
@@ -386,9 +662,9 @@ namespace HideNSeek
                 case Core.PickupType.FuseCell:
                     return "[任務耗材] 放入配電箱恢復電動門供電";
                 case Core.PickupType.Crowbar:
-                    return "[面裂牆按住 E] 撬 3 下破牆，比踢快也安靜";
+                    return "[面裂牆按住 " + interact + "] 撬 3 下破牆，比踢快也安靜";
                 case Core.PickupType.BreachGel:
-                    return "[F 面裂牆] 貼上 · 3 秒後爆開，聲音很大";
+                    return use + " 面裂牆貼上 · 3 秒後爆開，聲音很大";
                 default:
                     return "";
             }
@@ -546,13 +822,24 @@ namespace HideNSeek
                 HudText(new Rect(c.BottomLeft.x, c.BottomLeft.y + lh * 2f, c.BottomLeft.width, lh), "INJ ▲", u, TacticalUI.Notice);
             }
 
-            // Bottom right: the held item and its key.
+            // Bottom right: the held item, its key, and a short usage hint.
+            string useKey = InputDeviceTracker.Prompt(Core.GameAction.UseItem, rig.Controller);
             bool hasItem = rig.Inventory != null && rig.Inventory.HasItem;
             string itemText = hasItem
-                ? "[F] " + GetItemIcon(rig.Inventory.Slot) + " " + Core.TacticalItemInfo.GetName(rig.Inventory.Slot)
-                : "[F] --";
+                ? useKey + " " + GetItemIcon(rig.Inventory.Slot) + " " + Core.TacticalItemInfo.GetName(rig.Inventory.Slot)
+                : useKey + " --";
             HudText(new Rect(c.BottomRight.x, c.BottomRight.y, c.BottomRight.width, lh), itemText, u,
                 hasItem ? TacticalUI.Notice : TacticalUI.PhosphorDim, TextAnchor.MiddleRight);
+            if (hasItem)
+            {
+                string summary = GetShortItemSummary(rig.Inventory.Slot);
+                if (!string.IsNullOrEmpty(summary))
+                {
+                    float sumW = Mathf.Min(c.BottomRight.width * 1.4f, half.width * 0.55f);
+                    float sumY = (rig.Inventory != null && rig.Inventory.HasBackpack) ? c.BottomRight.y - lh : c.BottomRight.y + lh;
+                    HudText(new Rect(c.BottomRight.xMax - sumW, sumY, sumW, lh), summary, 1, TacticalUI.TextMuted, TextAnchor.MiddleRight);
+                }
+            }
             if (rig.Inventory != null && rig.Inventory.HasBackpack)
             {
                 HudText(new Rect(c.BottomRight.x, c.BottomRight.y + lh, c.BottomRight.width, lh),
@@ -873,8 +1160,10 @@ namespace HideNSeek
                 GUI.color = new Color(1f, 1f, 1f, alpha);
                 string tIcon = GetItemIcon(rig.LastAcquiredItem);
                 string tName = Core.TacticalItemInfo.GetName(rig.LastAcquiredItem);
-                string tDesc = Core.TacticalItemInfo.GetDescription(rig.LastAcquiredItem);
-                DrawPrompt(half, "拾獲道具 " + tIcon + " " + tName, tDesc + "  [按 F 使用]", PromptKind.Info);
+                string tUse = InputDeviceTracker.Prompt(Core.GameAction.UseItem, rig.Controller);
+                string tInt = InputDeviceTracker.Prompt(Core.GameAction.PeekInteract, rig.Controller);
+                string tDesc = Core.TacticalItemInfo.GetDescription(rig.LastAcquiredItem, tUse, tInt);
+                DrawPrompt(half, "拾獲道具 " + tIcon + " " + tName, tDesc, PromptKind.Info);
                 GUI.color = oldGuiColor;
             }
             else if (Time.time - rig.LastAcquiredTime < 3.2f && rig.HairpinCount > 0)
@@ -914,9 +1203,10 @@ namespace HideNSeek
                     {
                         if (rig.HasLockpickKit || rig.HairpinCount > 0)
                         {
+                            string interactKey = InputDeviceTracker.Prompt(Core.GameAction.PeekInteract, rig.Controller);
                             string toolText = rig.HasLockpickKit
-                                ? "【長按 E】使用專業工具包開鎖 (極速 1.5s)"
-                                : ("【長按 E】使用開鎖髮夾開鎖 (持有髮夾: x" + rig.HairpinCount + ")");
+                                ? ("【長按 " + interactKey + "】使用專業工具包開鎖 (極速 1.5s)")
+                                : ("【長按 " + interactKey + "】使用開鎖髮夾開鎖 (持有髮夾: x" + rig.HairpinCount + ")");
                             DrawPrompt(half, "逃生閘門已加鎖鎖死", toolText, PromptKind.Info);
                         }
                         else
@@ -933,7 +1223,7 @@ namespace HideNSeek
                 Door targetDoor = rig.Peek.FindDoor();
                 if (targetDoor != null && targetDoor.IsClosed && !targetDoor.IsBarricaded)
                 {
-                    DrawPrompt(half, "【按 F 鍵】安裝戰術阻門器", "卡死門板 · 抗 3 次猛撞", PromptKind.Notice);
+                    DrawPrompt(half, "【按 " + InputDeviceTracker.Prompt(Core.GameAction.UseItem, rig.Controller) + "】安裝戰術阻門器", "卡死門板 · 抗 3 次猛撞", PromptKind.Notice);
                 }
             }
 
@@ -943,21 +1233,22 @@ namespace HideNSeek
                 string nIcon = GetItemIcon(rig.NearbyPickup.Type);
                 string nName = Core.TacticalItemInfo.GetName(rig.NearbyPickup.Type);
 
+                string interactKey = InputDeviceTracker.Prompt(Core.GameAction.PeekInteract, rig.Controller);
                 string promptMsg;
                 if (Core.TacticalItemInfo.IsKeyItem(rig.NearbyPickup.Type))
                 {
-                    promptMsg = "按 [E] 拾取任務關鍵物品 " + nIcon + " " + nName + " (直接入袋)";
+                    promptMsg = "按 " + interactKey + " 拾取任務關鍵物品 " + nIcon + " " + nName + " (直接入袋)";
                 }
                 else if (!hasBackpack)
                 {
                     if (rig.Inventory.Slot == Core.PickupType.None)
-                        promptMsg = "按 [E] 拾取手持 " + nIcon + " " + nName;
+                        promptMsg = "按 " + interactKey + " 拾取手持 " + nIcon + " " + nName;
                     else
-                        promptMsg = "按 [E] 置換手持道具為 " + nIcon + " " + nName;
+                        promptMsg = "按 " + interactKey + " 置換手持道具為 " + nIcon + " " + nName;
                 }
                 else if (rig.Inventory.Slots[rig.Inventory.SelectedIndex] == Core.PickupType.None)
                 {
-                    promptMsg = "按 [E] 拾取 " + nIcon + " " + nName + " (裝備至第 " + (rig.Inventory.SelectedIndex + 1) + " 欄)";
+                    promptMsg = "按 " + interactKey + " 拾取 " + nIcon + " " + nName + " (裝備至第 " + (rig.Inventory.SelectedIndex + 1) + " 欄)";
                 }
                 else
                 {
@@ -967,10 +1258,10 @@ namespace HideNSeek
                         if (rig.Inventory.Slots[slot] == Core.PickupType.None) { hasEmpty = true; break; }
                     }
                     promptMsg = hasEmpty
-                        ? "按 [E] 拾取 " + nIcon + " " + nName + " (收納至背包空位)"
-                        : "背包已滿 · 按 [E] 置換第 " + (rig.Inventory.SelectedIndex + 1) + " 欄為 " + nIcon + " " + nName;
+                        ? "按 " + interactKey + " 拾取 " + nIcon + " " + nName + " (收納至背包空位)"
+                        : "背包已滿 · 按 " + interactKey + " 置換第 " + (rig.Inventory.SelectedIndex + 1) + " 欄為 " + nIcon + " " + nName;
                 }
-                DrawPrompt(half, promptMsg, "", PromptKind.Notice);
+                DrawPrompt(half, promptMsg, GetShortItemSummary(rig.NearbyPickup.Type), PromptKind.Notice);
             }
 
             // Prompt near a turnstile gate
@@ -1072,10 +1363,11 @@ namespace HideNSeek
             {
                 if (nearBulkhead.RequiresFuse && !nearBulkhead.HasPower)
                 {
+                    string interactKey = InputDeviceTracker.Prompt(Core.GameAction.PeekInteract, rig.Controller);
                     bool hasFuse = rig.Inventory != null && rig.Inventory.HasKeyItem(Core.PickupType.FuseCell);
                     if (hasFuse)
                     {
-                        DrawPrompt(half, "【配電箱保險絲燒毀】按 [E] 裝填【高壓保險絲】", "修復電路以啟動雙開氣動防爆門系統", PromptKind.Notice);
+                        DrawPrompt(half, "【配電箱保險絲燒毀】按 " + interactKey + " 裝填【高壓保險絲】", "修復電路以啟動雙開氣動防爆門系統", PromptKind.Notice);
                     }
                     else
                     {
@@ -1084,15 +1376,16 @@ namespace HideNSeek
                 }
                 else
                 {
+                    string interactKey = InputDeviceTracker.Prompt(Core.GameAction.PeekInteract, rig.Controller);
                     bool hasCard = rig.Inventory != null && rig.Inventory.HasKeyItem(nearBulkhead.RequiredKeycard);
                     string cardName = Core.TacticalItemInfo.GetName(nearBulkhead.RequiredKeycard);
                     if (nearBulkhead.IsBulkheadOpen)
                     {
-                        DrawPrompt(half, "【氣壓雙開防爆門 · 通行中】按 [E] 氣密閉鎖", "可關閉防爆門隔絕魔王追擊", PromptKind.Info);
+                        DrawPrompt(half, "【氣壓雙開防爆門 · 通行中】按 " + interactKey + " 氣密閉鎖", "可關閉防爆門隔絕魔王追擊", PromptKind.Info);
                     }
                     else if (hasCard)
                     {
-                        DrawPrompt(half, "【氣壓防爆門】按 [E] 感應【" + cardName + "】開啟", "RFID 授權通過 · 氣動活塞雙向卸壓滑動", PromptKind.Info);
+                        DrawPrompt(half, "【氣壓防爆門】按 " + interactKey + " 感應【" + cardName + "】開啟", "RFID 授權通過 · 氣動活塞雙向卸壓滑動", PromptKind.Info);
                     }
                     else
                     {
@@ -1104,7 +1397,7 @@ namespace HideNSeek
             if (!rig.IsActive)
             {
                 string state = rig.Status == Core.PlayerStatus.Escaped ? "撤離成功" : "OUT 倒地失聯";
-                string hint = rig.Id == 0 ? "按 [Tab] 查看地圖 / 隊友視角" : "按 [△] 查看地圖 / 隊友視角";
+                string hint = "按 " + InputDeviceTracker.Prompt(Core.GameAction.MapStatus, rig.Controller) + " 查看地圖 / 隊友視角";
                 DrawPrompt(half, state, hint, rig.Status == Core.PlayerStatus.Escaped ? PromptKind.Info : PromptKind.Danger);
                 return;
             }
@@ -1178,14 +1471,14 @@ namespace HideNSeek
                 return;
             }
 
-            string key = rig.Controller.InputSource is KeyboardMouseInput ? "[E]" : "[X]";
+            string key = InputDeviceTracker.Prompt(Core.GameAction.PeekInteract, rig.Controller);
             if (rig.Kick.Target != null && rig.Peek.FindDoor() == null)
             {
                 DrawPrompt(half, key + (rig.Kick.HasCrowbar ? " 撬牆" : " 踢牆"), "", PromptKind.Info);
             }
             else if (rig.Inventory != null && rig.Inventory.Slot == Core.PickupType.BreachGel && rig.Kick.TryStickGel(out _, out _, out _, out _))
             {
-                DrawPrompt(half, (rig.Controller.InputSource is KeyboardMouseInput ? "[F]" : "[RB]") + " 貼上凝膠", "", PromptKind.Info);
+                DrawPrompt(half, InputDeviceTracker.Prompt(Core.GameAction.UseItem, rig.Controller) + " 貼上凝膠", "", PromptKind.Info);
             }
         }
 
@@ -1213,7 +1506,7 @@ namespace HideNSeek
                 return;
             }
 
-            string key = rig.Controller.InputSource is KeyboardMouseInput ? "[右鍵/G]" : "[LT]";
+            string key = InputDeviceTracker.Prompt(Core.GameAction.Grip, rig.Controller);
             switch (rig.Grip.Mode)
             {
                 case Core.GripMode.Carry:
@@ -1274,26 +1567,40 @@ namespace HideNSeek
             HudText(new Rect(Screen.width - m - opW, Screen.height - m - lh * 2f, opW, lh), "OPERATOR: P1", 2, TacticalUI.Phosphor, TextAnchor.MiddleRight);
             HudText(new Rect(Screen.width - m - opW, Screen.height - m - lh, opW, lh), "FLOOR " + floor.ToString("00") + " / " + diff, 2, TacticalUI.Phosphor, TextAnchor.MiddleRight);
 
-            // Menu: five entries with a highlight bar on the hovered one.
-            string[] names = { "繼續", "減少畫面晃動", "螢幕特效", "重來本層", "離開" };
-            string[] keys = { "[Esc]", "[V]", "[B]", "[R]", "[Q]" };
+            if (controlsMenuOpen)
+            {
+                DrawControlsSubmenu(m, lh, s);
+                return;
+            }
+
+            // Menu: six entries with a highlight bar on the hovered or selected one.
+            bool pad = InputDeviceTracker.UsingGamepad;
+            string[] names = { "繼續", "減少畫面晃動", "螢幕特效", "控制設定", "重來本層", "離開" };
+            string[] keys = pad
+                ? new[] { InputDeviceTracker.Prompt(Core.GameAction.Pause), "", "", "", "", "" }
+                : new[] { "[Esc]", "[V]", "[B]", "", "[R]", "[Q]" };
             string[] values =
             {
                 "",
                 PlayerCameraBob.ReduceMotion ? "開" : "關",
                 Core.CrtScreen.SimplifiedFx ? "簡化" : "完整",
+                Core.GamepadBindingProfile.StyleDisplayName(InputDeviceTracker.Profile.GlyphStyle),
                 "",
                 ""
             };
             float rowH = lh * 1.4f;
             float menuW = Mathf.Min(420f * s, Screen.width * 0.45f);
             float menuX = m + 12f * s;
-            float menuY = Screen.height * 0.5f - rowH * 2.5f;
+            float menuY = Screen.height * 0.5f - rowH * 3f;
             Event e = Event.current;
             for (int i = 0; i < names.Length; i++)
             {
                 Rect row = new Rect(menuX, menuY + i * rowH, menuW, rowH);
-                bool hover = e != null && row.Contains(e.mousePosition);
+                if (e != null && e.type == EventType.MouseMove && row.Contains(e.mousePosition))
+                {
+                    pauseIndex = i;
+                }
+                bool hover = pauseIndex == i || (e != null && row.Contains(e.mousePosition));
                 if (hover)
                 {
                     old = GUI.color;
@@ -1302,38 +1609,119 @@ namespace HideNSeek
                     GUI.color = old;
                 }
                 Color text = hover ? new Color(0.01f, 0.06f, 0.045f, 1f) : TacticalUI.Phosphor;
-                HudText(new Rect(row.x + 8f * s, row.y, row.width * 0.6f, row.height), (hover ? "> " : "  ") + names[i] + (values[i].Length > 0 ? "：" + values[i] : ""), 2, text);
+                HudText(new Rect(row.x + 8f * s, row.y, row.width * 0.65f, row.height), (hover ? "> " : "  ") + names[i] + (values[i].Length > 0 ? "：" + values[i] : ""), 2, text);
                 HudText(new Rect(row.x, row.y, row.width - 8f * s, row.height), keys[i], 2, hover ? text : TacticalUI.TextMuted, TextAnchor.MiddleRight);
                 if (e != null && e.type == EventType.MouseDown && row.Contains(e.mousePosition))
                 {
                     e.Use();
-                    switch (i)
-                    {
-                        case 0: Game.TogglePause(); break;
-                        case 1: Game.ToggleReduceMotion(); break;
-                        case 2: Game.ToggleSimplifiedFx(); break;
-                        case 3: Game.TogglePause(); Game.ResetRound(); break;
-                        default: Game.QuitGame(); break;
-                    }
+                    pauseIndex = i;
+                    ActivatePauseRow(i);
                     return;
                 }
             }
 
-            // Controls as plain terminal text, right of the menu.
-            string[] controls =
-            {
-                "操作", "",
-                "W A S D      移動", "Shift        衝刺", "Ctrl         慢走", "Space        跳躍 / 滑行",
-                "C            蹲伏 / 滑行", "Q E          探頭", "1-4 滾輪     道具", "F            使用道具",
-                "Tab (按住)   狀態讀數", "Tab (出局)   地圖"
-            };
+            // Controls as adaptive terminal text, right of the menu.
+            string[] controls = pad
+                ? new[]
+                {
+                    "操作（手把 · " + Core.GamepadBindingProfile.StyleDisplayName(InputDeviceTracker.Profile.GlyphStyle) + "）", "",
+                    "左搖桿       移動",
+                    "右搖桿       視角",
+                    InputDeviceTracker.Prompt(Core.GameAction.Sprint).PadRight(13) + "衝刺",
+                    InputDeviceTracker.Prompt(Core.GameAction.Walk).PadRight(13) + "慢走（切換 / 輕推搖桿）",
+                    InputDeviceTracker.Prompt(Core.GameAction.Jump).PadRight(13) + "跳躍",
+                    InputDeviceTracker.Prompt(Core.GameAction.Crouch).PadRight(13) + "蹲伏（衝刺中滑鏟）",
+                    InputDeviceTracker.Prompt(Core.GameAction.WallHug).PadRight(13) + "貼牆橫移",
+                    InputDeviceTracker.Prompt(Core.GameAction.PeekInteract).PadRight(13) + "互動 / 偷看",
+                    (InputDeviceTracker.Prompt(Core.GameAction.LeanLeft) + " / " + InputDeviceTracker.Prompt(Core.GameAction.LeanRight)).PadRight(13) + "左右探頭",
+                    "[←] / [→]".PadRight(13) + "切換道具",
+                    InputDeviceTracker.Prompt(Core.GameAction.UseItem).PadRight(13) + "使用道具",
+                    InputDeviceTracker.Prompt(Core.GameAction.Grip).PadRight(13) + "抓取推拉",
+                    InputDeviceTracker.Prompt(Core.GameAction.MapStatus).PadRight(13) + "地圖 / 狀態",
+                    InputDeviceTracker.Prompt(Core.GameAction.Pause).PadRight(13) + "暫停"
+                }
+                : new[]
+                {
+                    "操作（鍵盤滑鼠）", "",
+                    "W A S D      移動", "Shift        衝刺", "Ctrl         慢走", "Space        跳躍",
+                    "C            蹲伏（衝刺中滑鏟）", "V            貼牆橫移", "Q E          左右探頭 / 互動", "1-4 滾輪     切換道具",
+                    "F            使用道具", "右鍵 / G     抓取推拉", "Tab          狀態 / 地圖"
+                };
             float cx = menuX + menuW + 40f * s;
             float cw = Screen.width - cx - m;
             if (cw > 200f * s)
             {
                 for (int i = 0; i < controls.Length; i++)
                 {
-                    HudText(new Rect(cx, menuY + i * lh * 0.9f, cw, lh), controls[i], 1, i == 0 ? TacticalUI.PhosphorDim : TacticalUI.Phosphor);
+                    HudText(new Rect(cx, menuY + i * lh * 0.85f, cw, lh), controls[i], 1, i == 0 ? TacticalUI.PhosphorDim : TacticalUI.Phosphor);
+                }
+            }
+        }
+
+        private void DrawControlsSubmenu(float m, float lh, int s)
+        {
+            float w = Mathf.Min(560f * s, Screen.width - m * 2f);
+            float x = Screen.width * 0.5f - w * 0.5f;
+            float rowH = Mathf.Min(lh * 1.15f, (Screen.height - m * 4f) / (RebindActions.Length + 5));
+            float y = m + lh * 1.6f;
+
+            HudText(new Rect(x, y, w, lh), "控制設定 · 手把按鍵自訂（點擊或按 " + InputDeviceTracker.ConfirmLabel() + " 改鍵）", 2, TacticalUI.Phosphor);
+            y += lh * 1.3f;
+
+            int totalRows = 1 + RebindActions.Length + 2;
+            Event e = Event.current;
+            for (int i = 0; i < totalRows; i++)
+            {
+                Rect row = new Rect(x, y + i * rowH, w, rowH);
+                if (!listeningRebind && e != null && e.type == EventType.MouseMove && row.Contains(e.mousePosition))
+                {
+                    controlsIndex = i;
+                }
+
+                bool selected = controlsIndex == i;
+                if (selected)
+                {
+                    Color old = GUI.color;
+                    GUI.color = new Color(TacticalUI.Phosphor.r, TacticalUI.Phosphor.g, TacticalUI.Phosphor.b, 0.85f);
+                    GUI.DrawTexture(row, TacticalUI.WhiteTexture);
+                    GUI.color = old;
+                }
+
+                Color text = selected ? new Color(0.01f, 0.06f, 0.045f, 1f) : TacticalUI.Phosphor;
+                string leftText;
+                string rightText = "";
+                if (i == 0)
+                {
+                    leftText = "手把圖示風格";
+                    rightText = Core.GamepadBindingProfile.StyleDisplayName(InputDeviceTracker.Profile.GlyphStyle);
+                }
+                else if (i <= RebindActions.Length)
+                {
+                    Core.GameAction act = RebindActions[i - 1];
+                    leftText = Core.GamepadBindingProfile.ActionDisplayName(act);
+                    rightText = (listeningRebind && selected) ? "請按下手把按鍵..." : InputDeviceTracker.Profile.ActionLabel(act, true);
+                }
+                else if (i == RebindActions.Length + 1)
+                {
+                    leftText = "重設預設按鍵";
+                }
+                else
+                {
+                    leftText = "返回";
+                }
+
+                HudText(new Rect(row.x + 8f * s, row.y, row.width * 0.6f, row.height), (selected ? "> " : "  ") + leftText, 1, text);
+                if (rightText.Length > 0)
+                {
+                    HudText(new Rect(row.x, row.y, row.width - 8f * s, row.height), rightText, 1, selected ? text : TacticalUI.Notice, TextAnchor.MiddleRight);
+                }
+
+                if (!listeningRebind && e != null && e.type == EventType.MouseDown && row.Contains(e.mousePosition))
+                {
+                    e.Use();
+                    controlsIndex = i;
+                    ActivateControlsRow(i);
+                    return;
                 }
             }
         }
@@ -1944,7 +2332,8 @@ namespace HideNSeek
             bool ready = run.HasPendingDraft;
             bool oldEnabled = GUI.enabled;
             GUI.enabled = ready;
-            string label = ready ? "啟動電梯 · 出發準備就緒 [Space]" : "請先選擇一項被動模組";
+            string advKey = InputDeviceTracker.UsingGamepad ? InputDeviceTracker.ConfirmLabel() : "[Space]";
+            string label = ready ? "啟動電梯 · 出發準備就緒 " + advKey : "請先選擇一項被動模組";
             if (GUI.Button(rect, label, cardButtonStyle))
             {
                 swapPlayer = -1;

@@ -14,16 +14,17 @@ namespace HideNSeek.EditorTools
         public const string Folder = "Assets/Art/Characters/Survivor";
         public const string ModelPath = Folder + "/Survivor.fbx";
         public const string ControllerPath = Folder + "/Survivor.controller";
+        public const string UpperBodyMaskPath = Folder + "/SurvivorUpperBody.mask";
         public const string TextureFolder = Folder + "/Textures";
         public const string MaterialFolder = "Assets/Materials/Characters";
         public const string MaterialP1Path = MaterialFolder + "/Mat_Survivor_P1.mat";
         public const string MaterialP2Path = MaterialFolder + "/Mat_Survivor_P2.mat";
 
-        public static readonly string[] LoopClips = { "Falling", "FallingIdle", "Idle", "Walking", "Running", "FastRun", "CrouchedWalking", "CrouchIdle", "InjuredStumbleIdle", "InjuredWalk", "InjuredIdle", "PullHeavy", "PushHeavy", "HeldStruggle", "DraggedForward", "DraggedBack" };
-        public static readonly string[] OneShotClips = { "RunningSlide", "StumbleBackwards", "Dying", "GettingUp", "GettingUp2", HideNSeek.Core.LiftRules.Clip, HideNSeek.Core.ClimbRules.Clip, "HeldYank", "HeldCollapse", "DragStumbleForward", "DragStumbleBack", HideNSeek.Core.CrackRules.KickClip, HideNSeek.Core.CrackRules.GelClip };
+        public static readonly string[] LoopClips = { "Falling", "FallingIdle", "Idle", "Walking", "Running", "FastRun", "CrouchedWalking", "CrouchIdle", "InjuredStumbleIdle", "InjuredWalk", "InjuredIdle", "PullHeavy", "PushHeavy", "HeldStruggle", "DraggedForward", "DraggedBack", "WallShimmy", "Lockpick" };
+        public static readonly string[] OneShotClips = { "RunningSlide", "StumbleBackwards", "Dying", "GettingUp", "GettingUp2", HideNSeek.Core.LiftRules.Clip, HideNSeek.Core.ClimbRules.Clip, "HeldYank", "HeldCollapse", "DragStumbleForward", "DragStumbleBack", HideNSeek.Core.CrackRules.KickClip, HideNSeek.Core.CrackRules.GelClip, "Jump", "RunningJump", "Throw", "JamDoor" };
 
         /// <summary>One-shot clips played in place (their travel left to the physics).</summary>
-        public static readonly string[] InPlaceOneShots = { HideNSeek.Core.FlingRules.FallClip, HideNSeek.Core.FlingRules.RiseClip, HideNSeek.Core.LiftRules.Clip, HideNSeek.Core.ClimbRules.Clip, "HeldYank", "HeldCollapse", "DragStumbleForward", "DragStumbleBack" };
+        public static readonly string[] InPlaceOneShots = { HideNSeek.Core.FlingRules.FallClip, HideNSeek.Core.FlingRules.RiseClip, HideNSeek.Core.LiftRules.Clip, HideNSeek.Core.ClimbRules.Clip, "HeldYank", "HeldCollapse", "DragStumbleForward", "DragStumbleBack", "Jump", "RunningJump", "Throw", "JamDoor" };
 
         /// <summary>Walking speeds (m/s) the locomotion blend tree puts each clip at; the crouch tree uses 0 and the first.</summary>
         public static readonly float[] LocomotionSpeeds = { 0f, 1.4f, 3.5f, 6f };
@@ -145,6 +146,16 @@ namespace HideNSeek.EditorTools
             // One take per file; it is the only clip, named after the file.
             ModelImporterClipAnimation clip = clips[0];
             clip.name = name;
+            if (name == "Jump" && clip.lastFrame >= 44f)
+            {
+                clip.firstFrame = 10f;
+                clip.lastFrame = 44f;
+            }
+            else if (name == "Throw" && clip.lastFrame >= 48f)
+            {
+                clip.firstFrame = 25f;
+                clip.lastFrame = 48f;
+            }
             clip.loopTime = loop;
             clip.loopPose = loop;
             // The clip plays in place (the Animator applies no root motion) and the physics decides where the body really goes.
@@ -450,6 +461,16 @@ namespace HideNSeek.EditorTools
             controller.AddParameter("DraggedRate", AnimatorControllerParameterType.Float);
             controller.AddParameter("Kicking", AnimatorControllerParameterType.Bool);
             controller.AddParameter("Gelling", AnimatorControllerParameterType.Bool);
+            controller.AddParameter("WallHug", AnimatorControllerParameterType.Bool);
+            controller.AddParameter("HugMoving", AnimatorControllerParameterType.Bool);
+            controller.AddParameter("HugMirror", AnimatorControllerParameterType.Bool);
+            controller.AddParameter(new AnimatorControllerParameter { name = "HugRate", type = AnimatorControllerParameterType.Float, defaultFloat = 1f });
+            controller.AddParameter("Jump", AnimatorControllerParameterType.Trigger);
+            controller.AddParameter("RunningJump", AnimatorControllerParameterType.Trigger);
+            controller.AddParameter("Airborne", AnimatorControllerParameterType.Bool);
+            controller.AddParameter("Throw", AnimatorControllerParameterType.Trigger);
+            controller.AddParameter("JamDoor", AnimatorControllerParameterType.Trigger);
+            controller.AddParameter("Lockpicking", AnimatorControllerParameterType.Bool);
 
             AnimatorStateMachine machine = controller.layers[0].stateMachine;
 
@@ -610,6 +631,42 @@ namespace HideNSeek.EditorTools
             fromPush.duration = 0.25f;
             fromPush.AddCondition(AnimatorConditionMode.IfNot, 0, "Pushing");
 
+            // Back to the wall (the user's pick, 2026-12-05; WallShimmy is authored going right, the left-going shuffle is its mirror): standing
+            // still against the wall holds the clip's planted first frame, shuffling plays it at a rate that follows the body's real speed
+            // (PlayerBodyView, HugRate = speed / the clip's own speed). Both start at the clip's first frame, so the two states cross-fade in place.
+            AnimationClip hugClip = LoadClip("WallShimmy");
+            AnimatorState hugIdle = machine.AddState("WallHugIdle");
+            hugIdle.motion = hugClip;
+            hugIdle.speed = 0f;
+            hugIdle.mirrorParameterActive = true;
+            hugIdle.mirrorParameter = "HugMirror";
+            AnimatorState hugMove = machine.AddState("WallHug");
+            hugMove.motion = hugClip;
+            hugMove.speedParameterActive = true;
+            hugMove.speedParameter = "HugRate";
+            hugMove.mirrorParameterActive = true;
+            hugMove.mirrorParameter = "HugMirror";
+            AnimatorStateTransition toHug = locomotion.AddTransition(hugIdle);
+            toHug.hasExitTime = false;
+            toHug.duration = 0.25f;
+            toHug.AddCondition(AnimatorConditionMode.If, 0, "WallHug");
+            AnimatorStateTransition hugGo = hugIdle.AddTransition(hugMove);
+            hugGo.hasExitTime = false;
+            hugGo.duration = 0.15f;
+            hugGo.AddCondition(AnimatorConditionMode.If, 0, "HugMoving");
+            AnimatorStateTransition hugStop = hugMove.AddTransition(hugIdle);
+            hugStop.hasExitTime = false;
+            hugStop.duration = 0.15f;
+            hugStop.AddCondition(AnimatorConditionMode.IfNot, 0, "HugMoving");
+            AnimatorStateTransition idleOut = hugIdle.AddTransition(locomotion);
+            idleOut.hasExitTime = false;
+            idleOut.duration = 0.25f;
+            idleOut.AddCondition(AnimatorConditionMode.IfNot, 0, "WallHug");
+            AnimatorStateTransition moveOut = hugMove.AddTransition(locomotion);
+            moveOut.hasExitTime = false;
+            moveOut.duration = 0.25f;
+            moveOut.AddCondition(AnimatorConditionMode.IfNot, 0, "WallHug");
+
             // Picking a prop up off the floor (LiftRules): the squat and the rise, then back to walking once the body stands.
             AnimatorState pick = machine.AddState("PickUp");
             AnimationClip pickClip = LoadClip(HideNSeek.Core.LiftRules.Clip);
@@ -651,6 +708,62 @@ namespace HideNSeek.EditorTools
             gelDone.duration = 0.2f;
             gelDone.AddCondition(AnimatorConditionMode.IfNot, 0, "Gelling");
 
+            AnimatorState jumpState = machine.AddState("Jump");
+            jumpState.motion = LoadClip("Jump");
+            AnimatorStateTransition intoJump = machine.AddAnyStateTransition(jumpState);
+            intoJump.hasExitTime = false;
+            intoJump.duration = 0.06f;
+            intoJump.canTransitionToSelf = false;
+            intoJump.AddCondition(AnimatorConditionMode.If, 0, "Jump");
+            AnimatorStateTransition jumpLanded = jumpState.AddTransition(locomotion);
+            jumpLanded.hasExitTime = false;
+            jumpLanded.duration = 0.14f;
+            jumpLanded.AddCondition(AnimatorConditionMode.IfNot, 0, "Airborne");
+            AnimatorStateTransition jumpDone = jumpState.AddTransition(locomotion);
+            jumpDone.hasExitTime = true;
+            jumpDone.exitTime = 0.92f;
+            jumpDone.duration = 0.15f;
+
+            AnimatorState runningJumpState = machine.AddState("RunningJump");
+            runningJumpState.motion = LoadClip("RunningJump");
+            AnimatorStateTransition intoRunningJump = machine.AddAnyStateTransition(runningJumpState);
+            intoRunningJump.hasExitTime = false;
+            intoRunningJump.duration = 0.06f;
+            intoRunningJump.canTransitionToSelf = false;
+            intoRunningJump.AddCondition(AnimatorConditionMode.If, 0, "RunningJump");
+            AnimatorStateTransition runningJumpLanded = runningJumpState.AddTransition(locomotion);
+            runningJumpLanded.hasExitTime = false;
+            runningJumpLanded.duration = 0.14f;
+            runningJumpLanded.AddCondition(AnimatorConditionMode.IfNot, 0, "Airborne");
+            AnimatorStateTransition runningJumpDone = runningJumpState.AddTransition(locomotion);
+            runningJumpDone.hasExitTime = true;
+            runningJumpDone.exitTime = 0.92f;
+            runningJumpDone.duration = 0.15f;
+
+            AnimatorState jamState = machine.AddState("JamDoor");
+            jamState.motion = LoadClip("JamDoor");
+            AnimatorStateTransition intoJam = machine.AddAnyStateTransition(jamState);
+            intoJam.hasExitTime = false;
+            intoJam.duration = 0.08f;
+            intoJam.canTransitionToSelf = false;
+            intoJam.AddCondition(AnimatorConditionMode.If, 0, "JamDoor");
+            AnimatorStateTransition jamDone = jamState.AddTransition(locomotion);
+            jamDone.hasExitTime = true;
+            jamDone.exitTime = 0.94f;
+            jamDone.duration = 0.15f;
+
+            AnimatorState lockpickState = machine.AddState("Lockpick");
+            lockpickState.motion = LoadClip("Lockpick");
+            AnimatorStateTransition intoLockpick = machine.AddAnyStateTransition(lockpickState);
+            intoLockpick.hasExitTime = false;
+            intoLockpick.duration = 0.12f;
+            intoLockpick.canTransitionToSelf = false;
+            intoLockpick.AddCondition(AnimatorConditionMode.If, 0, "Lockpicking");
+            AnimatorStateTransition lockpickDone = lockpickState.AddTransition(locomotion);
+            lockpickDone.hasExitTime = false;
+            lockpickDone.duration = 0.15f;
+            lockpickDone.AddCondition(AnimatorConditionMode.IfNot, 0, "Lockpicking");
+
             BuildHeldStates(machine, locomotion);
 
             while (controller.layers.Length > 1)
@@ -658,9 +771,57 @@ namespace HideNSeek.EditorTools
                 controller.RemoveLayer(controller.layers.Length - 1);
             }
 
-            AnimatorControllerLayer[] layers = controller.layers;
-            layers[0].iKPass = true;
-            controller.layers = layers;
+            AvatarMask upperMask = AssetDatabase.LoadAssetAtPath<AvatarMask>(UpperBodyMaskPath);
+            if (upperMask == null)
+            {
+                upperMask = new AvatarMask();
+                AssetDatabase.CreateAsset(upperMask, UpperBodyMaskPath);
+            }
+            for (int part = 0; part < (int)AvatarMaskBodyPart.LastBodyPart; part++)
+            {
+                AvatarMaskBodyPart bodyPart = (AvatarMaskBodyPart)part;
+                bool active = bodyPart == AvatarMaskBodyPart.Body
+                    || bodyPart == AvatarMaskBodyPart.Head
+                    || bodyPart == AvatarMaskBodyPart.LeftArm
+                    || bodyPart == AvatarMaskBodyPart.RightArm
+                    || bodyPart == AvatarMaskBodyPart.LeftFingers
+                    || bodyPart == AvatarMaskBodyPart.RightFingers;
+                upperMask.SetHumanoidBodyPartActive(bodyPart, active);
+            }
+            EditorUtility.SetDirty(upperMask);
+
+            AnimatorControllerLayer[] baseLayers = controller.layers;
+            baseLayers[0].iKPass = true;
+            controller.layers = baseLayers;
+
+            AnimatorStateMachine upperMachine = new AnimatorStateMachine { name = "UpperBody" };
+            AssetDatabase.AddObjectToAsset(upperMachine, controller);
+            AnimatorState upperEmpty = upperMachine.AddState("Empty");
+            upperEmpty.motion = null;
+            upperMachine.defaultState = upperEmpty;
+
+            AnimatorState upperThrow = upperMachine.AddState("Throw");
+            upperThrow.motion = LoadClip("Throw");
+            upperThrow.speed = 1.45f;
+            AnimatorStateTransition intoUpperThrow = upperMachine.AddAnyStateTransition(upperThrow);
+            intoUpperThrow.hasExitTime = false;
+            intoUpperThrow.duration = 0.02f;
+            intoUpperThrow.canTransitionToSelf = false;
+            intoUpperThrow.AddCondition(AnimatorConditionMode.If, 0, "Throw");
+            AnimatorStateTransition upperThrowDone = upperThrow.AddTransition(upperEmpty);
+            upperThrowDone.hasExitTime = true;
+            upperThrowDone.exitTime = 0.92f;
+            upperThrowDone.duration = 0.14f;
+
+            controller.AddLayer(new AnimatorControllerLayer
+            {
+                name = "UpperBody",
+                stateMachine = upperMachine,
+                avatarMask = upperMask,
+                blendingMode = AnimatorLayerBlendingMode.Override,
+                defaultWeight = 1f,
+                iKPass = false
+            });
             EditorUtility.SetDirty(controller);
         }
 

@@ -31,6 +31,7 @@ namespace HideNSeek
 
         public float DamageInterval = 1.5f;
         public int DamagePerTick = 15;
+        public bool Disabled { get; set; }
 
         public Room CurrentRoom { get; private set; }
 
@@ -222,6 +223,18 @@ namespace HideNSeek
                 {
                     EnterRoom(actualRoom);
                 }
+            }
+
+            if (Disabled)
+            {
+                if (CurrentRoom != null)
+                {
+                    SetHazard(CurrentRoom, false);
+                }
+
+                Cycle.Reset();
+                nextDamageAt = 0f;
+                return;
             }
 
             if (CurrentRoom == null ||

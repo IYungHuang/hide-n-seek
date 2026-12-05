@@ -322,9 +322,20 @@ namespace HideNSeek
         /// Whether the oni can physically pass through this doorway.
         /// Turnstiles, closed roll-up grates, and sealed bulkhead blast doors are impassable.
         /// </summary>
+        public bool TutorialLocked { get; private set; }
+
+        public void SetTutorialLocked(bool locked)
+        {
+            TutorialLocked = locked;
+            if (locked)
+            {
+                ForceClose();
+            }
+        }
+
         public bool CanOniPass()
         {
-            if (FacesNothing)
+            if (TutorialLocked || FacesNothing)
             {
                 return false;
             }
@@ -662,6 +673,12 @@ namespace HideNSeek
         {
             if (GrayboxGame.Instance != null && GrayboxGame.Instance.IsPaused)
             {
+                return;
+            }
+
+            if (TutorialLocked)
+            {
+                ForceClose();
                 return;
             }
 

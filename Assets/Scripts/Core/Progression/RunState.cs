@@ -78,10 +78,10 @@ namespace HideNSeek.Core
             CurrentFloorState = new FloorState(CurrentFloor, seed);
         }
 
-        /// <summary>Starts the run on this floor instead of the first (test hook and debug starts); only before play has begun.</summary>
+        /// <summary>Starts the run on this floor instead of the first (tutorial floor 0, test hook and debug starts); only before play has begun.</summary>
         public bool StartAtFloor(int floor)
         {
-            if (HasStarted || floor < 1)
+            if (HasStarted || floor < 0)
             {
                 return false;
             }
@@ -90,6 +90,22 @@ namespace HideNSeek.Core
             HighestFloor = Math.Max(HighestFloor, floor);
             CurrentFloorState = new FloorState(floor, MasterSeed);
             return true;
+        }
+
+        /// <summary>Advances from Floor 0 calibration tutorial into Floor 1 without granting a Floor-1 escape count or card draft.</summary>
+        public void CompleteTutorial()
+        {
+            if (CurrentFloor != 0)
+            {
+                return;
+            }
+
+            CurrentFloor = 1;
+            HighestFloor = Math.Max(HighestFloor, 1);
+            InCardDraft = false;
+            PendingDraftIndex = -1;
+            CurrentDraft.Clear();
+            CurrentFloorState = new FloorState(1, MasterSeed);
         }
 
         /// <summary>Changes the difficulty; only before the run's play has begun.</summary>

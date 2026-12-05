@@ -46,6 +46,7 @@ namespace HideNSeek
         public bool IsPaused { get; private set; }
 
         public RunState Run { get; set; }
+        public CalibrationTutorial Tutorial { get; } = new CalibrationTutorial();
         public GrayboxBootstrap Bootstrap { get; set; }
 
         /// <summary>Mode select, map preview, play, result. Nothing in the maze moves unless this is <see cref="MatchPhase.Playing"/>.</summary>
@@ -138,6 +139,7 @@ namespace HideNSeek
 
         private void Update()
         {
+            InputDeviceTracker.Tick();
             if (IsSimulationRunning)
             {
                 // Time spent watching onis through the observe camera is not play time: it has its own counter.
@@ -179,7 +181,9 @@ namespace HideNSeek
                 return;
             }
 
-            bool padPause = Players.Count > 1 && Players[1].Controller.InputSource is PadSlotInput pad && pad.PausePressed();
+            GamepadMenuInput.MenuNav nav = GamepadMenuInput.Read();
+            bool padPause = (Players.Count > 1 && Players[1].Controller.InputSource is PadSlotInput pad && pad.PausePressed())
+                || (Players.Count == 1 && nav.Pause);
             if ((Input.GetKeyDown(KeyCode.Escape) || padPause) && IsPlaying)
             {
                 TogglePause();
@@ -187,7 +191,7 @@ namespace HideNSeek
 
             if (IsPreviewShowing)
             {
-                if (Input.GetKeyDown(KeyCode.Space) || Input.GetKeyDown(KeyCode.Return))
+                if (Input.GetKeyDown(KeyCode.Space) || Input.GetKeyDown(KeyCode.Return) || (Players.Count == 1 && nav.Confirm))
                 {
                     Message = "";
                     BeginPlay();
@@ -536,6 +540,17 @@ namespace HideNSeek
         private void TriggerFloorClear(string outcomeMessage = null)
         {
             FinishFloor(FloorOutcome.Cleared);
+            if (Run != null && Run.CurrentFloor == 0)
+            {
+                Run.CompleteTutorial();
+                Message = "第 0 卷校準完成 — 下放至第 1 層觀測站";
+                if (Bootstrap != null)
+                {
+                    Bootstrap.RebuildFloor(Run.CurrentFloorState);
+                }
+                return;
+            }
+
             RoundOver = true;
             if (Run != null)
             {
@@ -584,20 +599,21 @@ namespace HideNSeek
                 return;
             }
 
+            GamepadMenuInput.MenuNav nav = GamepadMenuInput.Read();
             IntermissionInput input = new IntermissionInput
             {
                 Perk1 = Input.GetKeyDown(KeyCode.Alpha1) || Input.GetKeyDown(KeyCode.Keypad1),
                 Perk2 = Input.GetKeyDown(KeyCode.Alpha2) || Input.GetKeyDown(KeyCode.Keypad2),
                 Perk3 = Input.GetKeyDown(KeyCode.Alpha3) || Input.GetKeyDown(KeyCode.Keypad3),
-                Left = Input.GetKeyDown(KeyCode.LeftArrow),
-                Right = Input.GetKeyDown(KeyCode.RightArrow),
-                Up = Input.GetKeyDown(KeyCode.UpArrow),
-                Down = Input.GetKeyDown(KeyCode.DownArrow),
+                Left = Input.GetKeyDown(KeyCode.LeftArrow) || nav.Left,
+                Right = Input.GetKeyDown(KeyCode.RightArrow) || nav.Right,
+                Up = Input.GetKeyDown(KeyCode.UpArrow) || nav.Up,
+                Down = Input.GetKeyDown(KeyCode.DownArrow) || nav.Down,
                 Treat = Input.GetKeyDown(KeyCode.H),
-                Archive = Input.GetKeyDown(KeyCode.A),
+                Archive = Input.GetKeyDown(KeyCode.A) || nav.Alt,
             };
             bool padReady = Players.Count > 1 && Players[1].Controller.InputSource is PadSlotInput pad && pad.ReadyPressed();
-            input.Advance = Input.GetKeyDown(KeyCode.Space) || Input.GetKeyDown(KeyCode.Return) || Input.GetKeyDown(KeyCode.KeypadEnter) || padReady;
+            input.Advance = Input.GetKeyDown(KeyCode.Space) || Input.GetKeyDown(KeyCode.Return) || Input.GetKeyDown(KeyCode.KeypadEnter) || padReady || (Players.Count == 1 && nav.Confirm);
             ApplyIntermissionInput(input);
         }
 
@@ -849,7 +865,8 @@ namespace HideNSeek
             }
             else
             {
-                Message = "第 " + (Run != null ? Run.CurrentFloor : 1) + " 層迷宮已就緒 — 按 [Space] 或點選出發準備！";
+                string startKey = InputDeviceTracker.UsingGamepad ? InputDeviceTracker.ConfirmLabel() : "[Space]";
+                Message = "第 " + (Run != null ? Run.CurrentFloor : 1) + " 層迷宮已就緒 — 按 " + startKey + " 或點選出發準備！";
                 ShowPreview();
             }
         }
@@ -946,6 +963,76 @@ namespace HideNSeek
             }
 
             ShowPreview();
+        }
+
+        /// <summary>Starts the story-integrated Floor 0 calibration tutorial (1 slow oni, no spikes, descends to Floor 1 on clear).</summary>
+        public void StartTutorial()
+        {
+            if (Flow.Phase != MatchPhase.ModeSelect)
+            {
+                return;
+            }
+
+            Run.Reset((ulong)System.DateTime.UtcNow.Ticks);
+            Run.StartAtFloor(0);
+            Tutorial.Reset();
+            BuildMatch?.Invoke(1);
+            Flow.SelectPlayers(1);
+            if (Bootstrap != null)
+            {
+                Bootstrap.RebuildFloor(Run.CurrentFloorState);
+            }
+            StoryBox.OnSinglePlayerStart();
+            Message = "";
+            BeginPlay();
+            SetSpawnRoomDoorsLocked(true);
+            SetTutorialOnisEnabled(false);
+        }
+
+        internal void SetSpawnRoomDoorsLocked(bool locked)
+        {
+            if (Map == null)
+            {
+                return;
+            }
+
+            Room spawn = Map.Nearest(SpawnPosition);
+            if (spawn == null)
+            {
+                return;
+            }
+
+            RoomId spawnId = new RoomId(spawn.Coord.x, spawn.Coord.y);
+            for (int i = 0; i < Map.Doors.Count; i++)
+            {
+                Door door = Map.Doors[i];
+                if (door != null && (door.RoomA.Equals(spawnId) || door.RoomB.Equals(spawnId)))
+                {
+                    door.SetTutorialLocked(locked);
+                }
+            }
+        }
+
+        internal void SetTutorialOnisEnabled(bool active)
+        {
+            for (int i = 0; i < Onis.Count; i++)
+            {
+                if (Onis[i] != null)
+                {
+                    Onis[i].enabled = active;
+                }
+            }
+        }
+
+        public void OnTutorialRoom1Unlocked()
+        {
+            SetSpawnRoomDoorsLocked(false);
+            SetTutorialOnisEnabled(true);
+            if (GrayboxAudio.Instance != null)
+            {
+                GrayboxAudio.Instance.PlayGateOpened();
+                GrayboxAudio.Instance.PlayLockSuccess();
+            }
         }
 
         /// <summary>A new run on a new seed, on the floor the game was started for (1 unless <see cref="GrayboxBootstrap.StartFloor"/> says otherwise).</summary>

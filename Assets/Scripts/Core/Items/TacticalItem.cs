@@ -83,36 +83,38 @@ namespace HideNSeek.Core
             }
         }
 
-        public static string GetDescription(PickupType type)
+        public static string GetDescription(PickupType type) => GetDescription(type, "[F]", "[E]");
+
+        public static string GetDescription(PickupType type, string useKey, string interactKey)
         {
             switch (type)
             {
                 case PickupType.MedicalInjector:
-                    return "清除所有傷勢，並恢復 1 點生命值與 50 體力";
+                    return $"按 {useKey} 使用：清除所有傷勢，並恢復 1 點生命值與 50 體力";
                 case PickupType.AdrenalineShot:
-                    return "8 秒內移動速度 +25% 且體力快速回復";
+                    return $"按 {useKey} 使用：8 秒內移動速度 +25% 且體力快速回復";
                 case PickupType.DecoyBeacon:
-                    return "按住 F 舉手瞄準，放開丟出金屬罐（輕按直接丟），碰撞聲東擊西引誘魔王轉向";
+                    return $"按住 {useKey} 舉手瞄準，放開丟出金屬罐（輕按直接丟），碰撞聲東擊西引誘魔王轉向";
                 case PickupType.LockpickKit:
-                    return "專業開鎖工具，開鎖速度提升 2.5 倍且不消耗髮夾";
+                    return "被動生效：開鎖速度提升 2.5 倍且不消耗髮夾";
                 case PickupType.DoorJammer:
-                    return "對關閉的門長按 E 安裝卡死，魔王需猛砸 3 下才能破門";
+                    return $"對關閉的門按住 {interactKey}（或按 {useKey}）安裝卡死，魔王需猛砸 3 下才能破門";
                 case PickupType.SmokeGrenade:
-                    return "按住 F 舉手瞄準，放開丟出（輕按直接丟），落地後持續噴煙；煙會飄進相通的房間、被深淵吸走，擋住魔王的視線；被抓住時按 F 在腳邊爆開掙脫";
+                    return $"按住 {useKey} 舉手瞄準，放開丟出（輕按直接丟），落地噴煙遮蔽魔王視線；被抓住時按 {useKey} 腳邊爆開掙脫";
                 case PickupType.TacticalFlashlight:
-                    return "輕按 F 開關燈，長按 F 強光閃（耗一格電）晃暈看著燈的魔王；開燈時魔王看得到燈和光斑";
+                    return $"輕按 {useKey} 開關燈，長按 {useKey} 強光閃（耗一格電）晃暈看著燈的魔王；開燈時魔王看得到光斑";
                 case PickupType.BlueKeycard:
-                    return "1 級安防權限，靠近氣壓防爆門自動解鎖刷卡槽";
+                    return $"1 級安防權限，靠近氣壓防爆門按 {interactKey} 自動解鎖刷卡槽";
                 case PickupType.RedKeycard:
-                    return "2 級最高權限，解鎖深層隔離艙與重刑犯監區防爆門";
+                    return $"2 級最高權限，靠近隔離艙門按 {interactKey} 解鎖防爆門";
                 case PickupType.ManualCrank:
-                    return "可插入重型金屬格柵門齒輪箱，手動升起格柵通道";
+                    return $"靠近金屬格柵門齒輪箱按 {interactKey} 插入，手動升起格柵通道";
                 case PickupType.FuseCell:
-                    return "可更換燒毀的配電箱，恢復斷電區域電動氣密門供電";
+                    return $"靠近燒毀的配電箱按 {interactKey} 更換，恢復電動氣密門供電";
                 case PickupType.Crowbar:
-                    return "按住 E 對準裂牆撬動，三下撬開，比踢牆快也安靜；不會用掉";
+                    return $"對準裂牆按住 {interactKey} 撬動，三下撬開，比踢牆快也安靜；不會消耗";
                 case PickupType.BreachGel:
-                    return "按 F 貼在裂牆上，3 秒後爆開，聲音很大，附近的人會受傷；貼上後可以先走開";
+                    return $"對準裂牆按 {useKey} 貼上，3 秒後爆開（聲音很大且會傷及附近的人，貼上後先退開）";
                 default:
                     return "";
             }

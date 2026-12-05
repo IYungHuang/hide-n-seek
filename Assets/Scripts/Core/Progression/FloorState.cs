@@ -19,12 +19,28 @@ namespace HideNSeek.Core
         public float CarveRatio { get; }
         public float LoopRatio { get; }
 
+        public bool IsTutorial => FloorNumber == 0;
+        public bool SpikesEnabled => FloorNumber > 0;
+
         public FloorState(int floorNumber, ulong runSeed)
         {
-            FloorNumber = Math.Max(1, floorNumber);
+            FloorNumber = Math.Max(0, floorNumber);
             FloorSeed = SeededRandom.Derive(runSeed, (ulong)FloorNumber).NextUInt64();
 
             IRandom rng = new SeededRandom(FloorSeed);
+
+            if (FloorNumber == 0)
+            {
+                GridWidth = 3;
+                GridHeight = 2;
+                CarveRatio = 0.0f;
+                LoopRatio = 0.50f;
+                OniCount = 1;
+                OniSpeedMultiplier = 0.65f;
+                SpikeSafeSeconds = 20f;
+                PickupCount = 3;
+                return;
+            }
 
             // Progressive and varied grid size
             if (FloorNumber == 1)

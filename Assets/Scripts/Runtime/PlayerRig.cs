@@ -487,6 +487,8 @@ namespace HideNSeek
         public GelPlacer Gel => gel != null ? gel : (gel = GetComponent<GelPlacer>() ?? gameObject.AddComponent<GelPlacer>());
 
         public ThrowAim ThrowAim => throwAim != null ? throwAim : (throwAim = GetComponent<ThrowAim>() ?? gameObject.AddComponent<ThrowAim>());
+        public float LastThrowTime { get; private set; } = -999f;
+        public float LastJamDoorTime { get; private set; } = -999f;
 
         /// <summary>
         /// One frame of the use button. A throwable is aimed while it is held and thrown on release (a quick press throws at once);
@@ -553,6 +555,7 @@ namespace HideNSeek
 
             ThrownPayload payload = Inventory.Slot == Core.PickupType.SmokeGrenade ? ThrownPayload.Smoke : ThrownPayload.Decoy;
             Inventory.Use();
+            LastThrowTime = Time.time;
             Vector3 camPos = Camera != null ? Camera.transform.position : (transform.position + Vector3.up * 1.5f);
             Vector3 dir = velocity.sqrMagnitude > 0f ? velocity.normalized : transform.forward;
             ThrowableCanister.Launch(camPos + dir * 0.4f, velocity, Map, payload, transform);
@@ -663,6 +666,7 @@ namespace HideNSeek
                         {
                             Inventory.Use();
                             used = true;
+                            LastJamDoorTime = Time.time;
                             door.InstallBarricade(3);
                             if (GrayboxAudio.Instance != null)
                             {

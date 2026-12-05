@@ -106,11 +106,12 @@ namespace HideNSeek
 
         public static ArchiveInput ReadInput()
         {
+            GamepadMenuInput.MenuNav nav = GamepadMenuInput.Read();
             return new ArchiveInput
             {
-                Escape = Input.GetKeyDown(KeyCode.Escape),
-                Up = Input.GetKeyDown(KeyCode.UpArrow),
-                Down = Input.GetKeyDown(KeyCode.DownArrow),
+                Escape = Input.GetKeyDown(KeyCode.Escape) || nav.Cancel,
+                Up = Input.GetKeyDown(KeyCode.UpArrow) || nav.Up,
+                Down = Input.GetKeyDown(KeyCode.DownArrow) || nav.Down,
             };
         }
 
@@ -205,7 +206,7 @@ namespace HideNSeek
             TacticalUI.DrawDeviceFrame(new Rect(14f, 14f, screen.width - 28f, screen.height - 28f));
 
             GUI.Label(r.Header, "檔案庫 · ARCHIVE", TacticalUI.MakeStyle(2, TacticalUI.Phosphor, TextAnchor.MiddleLeft));
-            GUI.Label(r.Header, "[上下] 選擇 · [Esc] 關閉", TacticalUI.MakeStyle(1, TacticalUI.TextMuted, TextAnchor.MiddleRight));
+            GUI.Label(r.Header, "[↑/↓] 選擇 · " + InputDeviceTracker.CancelLabel() + " 關閉", TacticalUI.MakeStyle(1, TacticalUI.TextMuted, TextAnchor.MiddleRight));
 
             List<StoryEntry> list = ReceivedEntries();
             TacticalUI.DrawGlassPanel(r.List, TacticalUI.BgDark, TacticalUI.PhosphorDim);

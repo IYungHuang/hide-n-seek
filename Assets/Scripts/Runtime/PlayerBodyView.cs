@@ -134,6 +134,12 @@ namespace HideNSeek
         private Transform rightHandBone;
         private readonly Transform[,] fistBones = new Transform[4, 3];
         private Transform[] spine = new Transform[0];
+        private SurvivorHeadLook headLook;
+        private PlayerLean leanComp;
+
+        /// <summary>The wall-hug head turn (for tests).</summary>
+        public SurvivorHeadLook HeadLook => headLook;
+        private bool hugMirror;
         private HumanBodyBones[] spineIds = new HumanBodyBones[0];
 
         // The baked arm poses: every arm / hand / finger bone, and for each pose the local rotation it takes (null = as animated).
@@ -163,6 +169,9 @@ namespace HideNSeek
         public float LeanBlend => leanBlend;
         private bool sprintOn;
         private bool pickingBefore;
+        private float lastJumpTime = -999f;
+        private float lastThrowTime = -999f;
+        private float lastJamDoorTime = -999f;
 
         /// <summary>Picking a prop up off the floor: the body squats with the clip (its own trunk, no pose lift) and the eyes go down with the head.</summary>
         private bool Picking => (rig != null && rig.Grip != null && rig.Grip.IsLifting) || Climbing || Kicking || Gelling;
@@ -403,6 +412,8 @@ namespace HideNSeek
             }
 
             spine = chain.ToArray();
+            headLook = new SurvivorHeadLook(animator, head, spine, headForwardLocal);
+            leanComp = owner != null ? owner.GetComponent<PlayerLean>() : null;
             spineIds = chainIds.ToArray();
             LoadArmPoses();
             Transform ankle = animator.GetBoneTransform(HumanBodyBones.LeftFoot);
@@ -718,6 +729,50 @@ namespace HideNSeek
 
             animator.SetBool("Crouched", pose.Posture == Posture.Crouch);
             animator.SetBool("Sliding", controller != null && controller.IsSliding);
+            animator.SetBool("Airborne", controller != null && controller.IsAirborne);
+            if (controller != null && controller.LastJumpTime > lastJumpTime)
+            {
+                lastJumpTime = controller.LastJumpTime;
+                bool runningJump = controller.PlanarVelocity.magnitude >= 2.0f;
+                animator.SetTrigger(runningJump ? "RunningJump" : "Jump");
+            }
+
+            float throwTime = rig != null ? Mathf.Max(rig.LastThrowTime, rig.ThrowAim != null ? rig.ThrowAim.LastThrowTime : -999f) : -999f;
+            if (throwTime > lastThrowTime)
+            {
+                lastThrowTime = throwTime;
+                if (animator.layerCount > 1)
+                {
+                    animator.Play("Throw", 1, 0f);
+                    animator.Update(0f);
+                }
+                else
+                {
+                    animator.SetTrigger("Throw");
+                }
+            }
+
+            if (rig != null && rig.LastJamDoorTime > lastJamDoorTime)
+            {
+                lastJamDoorTime = rig.LastJamDoorTime;
+                animator.SetTrigger("JamDoor");
+            }
+
+            bool lockpicking = ExitGate.Instance != null && ExitGate.Instance.IsActivelyLockpicking && ExitGate.Instance.ActiveLockpicker == rig;
+            animator.SetBool("Lockpicking", lockpicking);
+
+            // Back to the wall (WallShimmy, a right-going clip; the left-going shuffle is its mirror). The clip's rate follows the body's real speed.
+            PlayerWallHug hug = controller != null ? controller.WallHug : null;
+            bool hugging = hug != null && hug.Active;
+            if (hugging && hug.Moving)
+            {
+                hugMirror = hug.LateralSpeed < 0f;
+            }
+
+            animator.SetBool("WallHug", hugging);
+            animator.SetBool("HugMoving", hugging && hug.Moving);
+            animator.SetBool("HugMirror", hugging && hugMirror);
+            animator.SetFloat("HugRate", hugging && hug.Moving ? Mathf.Max(0.1f, WallHugRules.ClipRate(hug.LateralSpeed)) : 1f);
 
             PlayerGrab grab = rig != null ? rig.Grab : null;
             bool held = grab != null && grab.HandOn;
@@ -1060,6 +1115,25 @@ namespace HideNSeek
                 armsRenderer.SetPropertyBlock(clipBlock);
             }
 
+            if (leanComp != null && Mathf.Abs(leanComp.Amount) > 0.001f && spine.Length > 0)
+            {
+                float stepDeg = (-leanComp.Amount * 22f) / spine.Length;
+                Quaternion roll = Quaternion.AngleAxis(stepDeg, rig.transform.forward);
+                for (int i = 0; i < spine.Length; i++)
+                {
+                    if (spine[i] != null)
+                    {
+                        spine[i].rotation = roll * spine[i].rotation;
+                    }
+                }
+            }
+
+            if (headLook != null && controller != null)
+            {
+                PlayerWallHug hugging = controller.WallHug;
+                headLook.Apply(rig.transform.eulerAngles.y, hugging.Active ? hugging.LookOffset : 0f, hugging.Active, dt);
+            }
+
             UpdateHeld();
         }
 
@@ -1110,6 +1184,15 @@ namespace HideNSeek
             }
 
             ThrowAim aim = rig.ThrowAim;
+            bool throwingClip = (aim == null || !aim.IsAiming) && (Time.time - lastThrowTime < 0.62f);
+            bool jammingClip = Time.time - lastJamDoorTime < 1.15f;
+            bool lockpickingClip = ExitGate.Instance != null && ExitGate.Instance.IsActivelyLockpicking && ExitGate.Instance.ActiveLockpicker == rig;
+            bool jumpingClip = controller != null && (controller.IsAirborne || Time.time - lastJumpTime < 0.65f);
+            if (throwingClip || jammingClip || lockpickingClip || jumpingClip)
+            {
+                return HandMode.None;
+            }
+
             if (aim.IsAiming || snapLeft > 0f)
             {
                 return HandMode.Aim;

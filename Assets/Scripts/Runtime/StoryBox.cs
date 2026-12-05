@@ -46,7 +46,10 @@ namespace HideNSeek
             StoryStore.Save();
             if (end == StoryFloorEnd.Cleared)
             {
-                Flash.Show(d.Title + " · [A] 檔案庫", StoryScreen.Intermission);
+                string archKey = InputDeviceTracker.UsingGamepad
+                    ? GamepadBindingProfile.ButtonLabel(GamepadButtonId.North, InputDeviceTracker.Profile.GlyphStyle)
+                    : "[A]";
+                Flash.Show(d.Title + " · " + archKey + " 檔案庫", StoryScreen.Intermission);
             }
             else
             {
