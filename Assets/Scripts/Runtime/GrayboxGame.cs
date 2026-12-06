@@ -307,7 +307,7 @@ namespace HideNSeek
                 if (Run != null)
                 {
                     Run.MarkDefeat();
-                    StoryBox.OnFloorEnded(Run.CurrentFloor, StoryFloorEnd.Died, Stats);
+                    StoryBox.OnFloorEnded(Run.CurrentFloor, StoryFloorEnd.Died, Stats, source);
                     EndRound(cause + " (Floor " + Run.CurrentFloor + ") — press R to restart", false, topple + DownHoldSeconds(rig));
                 }
                 else
@@ -427,6 +427,10 @@ namespace HideNSeek
             fellOut.Clear();
             Run.RerollFloor(SeededRandom.Derive(Run.MasterSeed, FallSeedSalt + (ulong)Run.Rerolls).NextUInt64());
             Bootstrap.RebuildFloor(Run.CurrentFloorState);
+            if (Players.Count <= 1)
+            {
+                StoryBox.OnPlayerFell(Run.CurrentFloor);
+            }
 
             for (int i = 0; i < Players.Count; i++)
             {
@@ -558,7 +562,8 @@ namespace HideNSeek
                 Run.TriggerFloorClear(new SeededRandom((ulong)System.DateTime.UtcNow.Ticks));
                 if (Players.Count <= 1)
                 {
-                    StoryBox.OnFloorEnded(Run.CurrentFloor, StoryFloorEnd.Cleared, Stats);
+                    bool hasStandard = Onis.Exists(o => o != null && o.Archetype == OniArchetype.Standard);
+                    StoryBox.OnFloorEnded(Run.CurrentFloor, StoryFloorEnd.Cleared, Stats, null, hasStandard);
                 }
 
                 Message = outcomeMessage ?? ("FLOOR " + Run.CurrentFloor + " CLEARED — 第 " + Run.CurrentFloor + " 層突破！");
@@ -829,6 +834,11 @@ namespace HideNSeek
             RoundOver = false;
             round = null;
             StoryBox.Flash.Clear();
+            if (Players.Count <= 1 && Run != null && Run.CurrentFloor >= 4)
+            {
+                StoryBox.OnFloorEntered(Run.CurrentFloor);
+            }
+
             Stats.Reset();
             metricsWritten = false;
 

@@ -29,15 +29,68 @@ namespace HideNSeek
             Debug.Log("STORYGOT " + string.Join(",", d.DocIds));
         }
 
-        public static void OnFloorEnded(int floor, StoryFloorEnd end, FloorStats stats)
+        public static void OnFloorEntered(int floor)
+        {
+            if (StoryStore.ReadOnly)
+            {
+                return;
+            }
+
+            StoryDelivery d = StoryRules.OnFloorEntered(StoryStore.Progress, floor, DateTime.Now);
+            if (d.Kind == StoryDeliveryKind.None)
+            {
+                return;
+            }
+
+            StoryStore.Save();
+            Flash.Show(d.Title + " · 首頁 [檔案庫]", StoryScreen.Preview);
+            Debug.Log("STORYGOT " + string.Join(",", d.DocIds));
+        }
+
+        public static void OnPlayerFell(int floor)
+        {
+            if (StoryStore.ReadOnly)
+            {
+                return;
+            }
+
+            StoryDelivery d = StoryRules.OnPlayerFell(StoryStore.Progress, floor);
+            StoryStore.Save();
+            if (d.Kind == StoryDeliveryKind.None)
+            {
+                return;
+            }
+
+            Flash.Show(d.Title + " · 首頁 [檔案庫]", StoryScreen.Preview);
+            Debug.Log("STORYGOT " + string.Join(",", d.DocIds));
+        }
+
+        public static void OnFloorEnded(int floor, StoryFloorEnd end, FloorStats stats, string defeatCause = null, bool encounteredStandardOni = false)
         {
             if (StoryStore.ReadOnly || stats == null)
             {
                 return;
             }
 
-            float seconds = ReelClock.ClippingSeconds(stats.FirstMoveAt, stats.FirstWarningAt, stats.Seconds);
-            StoryDelivery d = StoryRules.OnFloorEnded(StoryStore.Progress, floor, end, seconds);
+            float clippingSeconds = ReelClock.ClippingSeconds(stats.FirstMoveAt, stats.FirstWarningAt, stats.Seconds);
+            float peakSeconds = ReelClock.PeakSeconds(stats.FirstMoveAt, stats.FirstBreachAt, stats.FirstWarningAt, stats.Seconds);
+            StoryFloorContext ctx = new StoryFloorContext
+            {
+                ClippingSeconds = clippingSeconds,
+                ClearSeconds = stats.Seconds,
+                PeakSeconds = peakSeconds,
+                Today = DateTime.Now,
+                Cause = end == StoryFloorEnd.Cleared ? StoryEndCause.Cleared : StoryRules.ClassifyDeathCause(defeatCause),
+                EncounteredStandardOni = encounteredStandardOni,
+                WasDragged = stats.GrabsBy(GrabStyle.Drag) > 0,
+                WallBreached = !float.IsNaN(stats.FirstBreachAt),
+            };
+            StoryDelivery d = StoryRules.OnFloorEnded(
+                StoryStore.Progress,
+                floor,
+                end,
+                ctx,
+                new SeededRandom((ulong)DateTime.UtcNow.Ticks));
             if (d.Kind == StoryDeliveryKind.None)
             {
                 return;
@@ -59,7 +112,7 @@ namespace HideNSeek
             Debug.Log("STORYGOT " + string.Join(",", d.DocIds));
         }
 
-        /// <summary>The player opened this entry: every document in it counts as read once more.</summary>
+        /// <summary>The player opened this entry: every received document in it counts as read once more.</summary>
         public static void Opened(StoryEntry entry)
         {
             if (entry == null)
@@ -71,6 +124,11 @@ namespace HideNSeek
             string stamp = DateTime.Now.ToString("yyyy-MM-ddTHH:mm:ss");
             for (int i = 0; i < entry.DocIds.Length; i++)
             {
+                if (!progress.Has(entry.DocIds[i]))
+                {
+                    continue;
+                }
+
                 StoryRead r = progress.MarkOpened(entry.DocIds[i], stamp);
                 Debug.Log("STORYREAD " + entry.DocIds[i] + " first=" + r.FirstOpened + " count=" + r.Count);
             }

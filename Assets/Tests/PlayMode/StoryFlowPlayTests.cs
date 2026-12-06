@@ -140,14 +140,13 @@ namespace HideNSeek.Tests
         }
 
         [UnityTest]
-        public IEnumerator FallingAndRestartingHandNothingOver()
+        public IEnumerator FallingRecordsSubsidenceAndRestartingHandsNothingOver()
         {
             yield return Load(1);
             DisableOnis();
             GrayboxGame game = GrayboxGame.Instance;
             PlayerRig rig = game.Players[0];
             int fixedBefore = StoryStore.Progress.FixedIssued;
-            string[] fragments = StoryStore.Progress.Fragments.ToArray();
 
             game.PlayerFell(rig);
             float start = Time.realtimeSinceStartup;
@@ -158,11 +157,15 @@ namespace HideNSeek.Tests
 
             Assert.AreEqual(0, game.Stats.Falls, "the floor started over");
             Assert.AreEqual(fixedBefore, StoryStore.Progress.FixedIssued);
-            CollectionAssert.AreEqual(fragments, StoryStore.Progress.Fragments.ToArray());
+            Assert.AreEqual(1, StoryStore.Progress.TotalFalls);
+            Assert.IsTrue(StoryStore.Progress.Has("fall.first"));
+            Assert.AreEqual(18, StoryStore.Progress.CurrentSensorNumber);
 
+            string[] fragments = StoryStore.Progress.Fragments.ToArray();
             game.ResetRound();
             yield return null;
             Assert.AreEqual(fixedBefore, StoryStore.Progress.FixedIssued, "R hands nothing over either");
+            CollectionAssert.AreEqual(fragments, StoryStore.Progress.Fragments.ToArray());
             Assert.AreEqual("", StoryBox.Flash.Text, "and a restart clears the line");
         }
 
