@@ -395,5 +395,65 @@ namespace HideNSeek.Tests
             Assert.IsTrue(player.Grab.IsBusy || player.Health.CurrentHealth < hp, "the oni caught the player across the door the move opened");
             Assert.IsNotNull(b);
         }
+
+        [UnityTest]
+        public IEnumerator AfterAMoveEachOniStartsWithOnlyItsOwnRoomExploredAndExploresOutward()
+        {
+            yield return LoadFloor(3, 52UL, onis: true);
+            OniController[] onis = Object.FindObjectsOfType<OniController>().Where(o => o.gameObject.activeSelf).ToArray();
+            Assert.Greater(onis.Length, 0);
+            foreach (OniController oni in onis)
+            {
+                Assert.IsNotNull(oni.CognitiveMap);
+                Assert.IsFalse(oni.CognitiveMap.IsUncertain, "before any move the floor map is known");
+                oni.HoldOff(600f);
+            }
+
+            int done = game.Reconfig.Done;
+            Time.timeScale = 4f;
+            game.Reconfig.TriggerNow();
+            float start = Time.time;
+            while (game.Reconfig.Done == done && Time.time - start < 60f)
+            {
+                yield return null;
+            }
+
+            Time.timeScale = 1f;
+            Assert.AreEqual(done + 1, game.Reconfig.Done);
+            yield return new WaitForFixedUpdate();
+
+            foreach (OniController oni in onis)
+            {
+                if (oni.gameObject.activeSelf)
+                {
+                    Assert.IsTrue(oni.CognitiveMap.IsUncertain, oni.name + " cognitive map turns uncertain after move");
+                    Assert.AreEqual(1, oni.CognitiveMap.ExploredCount, oni.name + " starts knowing only its own room");
+                }
+
+                oni.HoldOff(0f);
+            }
+
+            Time.timeScale = 3f;
+            float walkStart = Time.time;
+            while (Time.time - walkStart < 45f && !onis.All(o => o.gameObject.activeSelf && o.CognitiveMap.ExploredCount > 1))
+            {
+                player.Health.SetCurrent(100);
+                yield return null;
+            }
+
+            Time.timeScale = 1f;
+            foreach (OniController oni in onis)
+            {
+                Assert.IsTrue(oni.gameObject.activeSelf, oni.name + " active");
+                Assert.Greater(oni.CognitiveMap.ExploredCount, 1, oni.name + " explored beyond its starting room");
+            }
+
+            game.ResetRound();
+            yield return new WaitForFixedUpdate();
+            foreach (OniController oni in onis)
+            {
+                Assert.IsFalse(oni.CognitiveMap.IsUncertain, oni.name + " restored full map on round reset");
+            }
+        }
     }
 }

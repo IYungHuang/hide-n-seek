@@ -51,8 +51,12 @@ namespace HideNSeek
         /// <summary>This oni's own memory of the run (belief, habits, passage habits); never shared with another oni.</summary>
         public OniIntel Intel => brain?.Intel;
 
+        /// <summary>This oni's own cognitive map of the floor (complete until a reconfiguration, then explored live).</summary>
+        public OniCognitiveMap CognitiveMap => cognitiveMap;
+
         public OniState State => brain != null ? brain.State : OniState.Patrol;
         public bool IsChasing => State == OniState.Chase;
+        public bool IsExploring => brain != null && brain.IsExploring;
         /// <summary>The oni currently sees at least one player.</summary>
         public bool CanSeePlayer => canSeePlayer;
         public int OniId { get; private set; }
@@ -552,6 +556,7 @@ namespace HideNSeek
         private float scanTime;
         private RoomMap map;
         private OniBrain brain;
+        private OniCognitiveMap cognitiveMap;
         private Room startingRoom;
         private float nextCatchAt;
         private float nextVisionAt;
@@ -637,7 +642,8 @@ namespace HideNSeek
             // An oni plans through a cracked wall as through a door: it breaks it down (D-082, the user's rule 2026-11-08). The wrapper reads
             // the floor's layout live, so the layout being reused after a move or a wall breaking shows to it at once.
             IMapLayout way = roomMap.Layout is ArrangedLayout arranged ? new OniWayLayout(arranged) : roomMap.Layout;
-            brain = new OniBrain(way, random, Tuning, intel, oniId);
+            cognitiveMap = new OniCognitiveMap(way);
+            brain = new OniBrain(cognitiveMap, random, Tuning, intel, oniId);
             brain.CanTraverseEdge = (a, b) => map != null && map.CanOniPassBetween(a, b) && BodyFitsDoor(a, b);
             PassagePlay = new PassageGame(Passage);
             ulong passageSeed = (ulong)(uint)random.NextInt(int.MaxValue) * 0x9E3779B97F4A7C15UL ^ (ulong)(oniId + 1);
@@ -835,6 +841,10 @@ namespace HideNSeek
             {
                 brain.Reset(RoomMap.ToId(startingRoom));
                 PlaceOnFloor();
+                if (GrayboxGame.Instance != null && GrayboxGame.Instance.Reconfig != null && GrayboxGame.Instance.Reconfig.Done > 0)
+                {
+                    brain.OnReconfigured(RoomMap.ToId(startingRoom), null);
+                }
             }
 
             legWanted = default;
@@ -861,6 +871,24 @@ namespace HideNSeek
             stuckSeconds = 0f;
             unstickTimer = 0f;
             unstickDir = Vector3.zero;
+        }
+
+        /// <summary>
+        /// The floor reconfigured and docked: drop doorway/in-room steering, stop any crack bash in progress, and reset this oni's
+        /// cognitive map to its current room so it must explore the rearranged floor itself.
+        /// </summary>
+        public void OnFloorReconfigured(IReadOnlyCollection<RoomId> movedRooms)
+        {
+            ForgetRoute();
+            StopBashingCrack();
+            IsAtAmbushSpot = false;
+            IsScanning = false;
+            PassagePlay?.Clear();
+            CurrentRoom = map != null ? (map.Nearest(transform.position) ?? startingRoom) : CurrentRoom;
+            if (brain != null && CurrentRoom != null)
+            {
+                brain.OnReconfigured(RoomMap.ToId(CurrentRoom), movedRooms);
+            }
         }
 
         /// <summary>

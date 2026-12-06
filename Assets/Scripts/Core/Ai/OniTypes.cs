@@ -64,6 +64,9 @@ namespace HideNSeek.Core
         public RoomId AmbushRoom;
 
         public RoomId AmbushWatch;
+
+        /// <summary>True when heading toward an unexplored frontier room after a floor reconfiguration.</summary>
+        public bool Exploring;
     }
 
     /// <summary>Tunable AI numbers. Distances are in world units, times in seconds.</summary>

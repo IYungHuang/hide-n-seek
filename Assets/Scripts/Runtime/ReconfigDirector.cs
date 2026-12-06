@@ -496,6 +496,12 @@ namespace HideNSeek
                         }
                     }
 
+                    RoomId[] movedRooms = new RoomId[moves.Count];
+                    for (int i = 0; i < moves.Count; i++)
+                    {
+                        movedRooms[i] = moves[i].Room;
+                    }
+
                     moves = new RoomMove[0];
                     SettleDoors();
                     RoomEdgeApplier.HideSpentFrames(map);
@@ -507,7 +513,7 @@ namespace HideNSeek
                     {
                         if (oni != null)
                         {
-                            oni.ForgetRoute();
+                            oni.OnFloorReconfigured(movedRooms);
                         }
                     }
                 }

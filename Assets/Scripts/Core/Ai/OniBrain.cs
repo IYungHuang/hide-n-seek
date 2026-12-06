@@ -43,6 +43,7 @@ namespace HideNSeek.Core
         private readonly List<PlayerObservation> feltScratch = new List<PlayerObservation>();
 
         private readonly OniIntel intel;
+        private readonly OniCognitiveMap cognitiveMap;
         private readonly bool ownsIntel;
         private readonly int oniId;
         private RoomId? dwellRoom;
@@ -56,11 +57,20 @@ namespace HideNSeek.Core
         private float ambushHoldUntil;
         private bool ambushHolding;
         private float ambushBeganAt;
+        private RoomId? exploreGoal;
+        private RoomId? fallbackGoal;
+        private readonly List<(RoomId Room, int Distance)> frontierScratch = new List<(RoomId, int)>();
 
         public OniState State { get; private set; }
 
         /// <summary>What this brain knows: shared when one was given, otherwise this oni's own.</summary>
         public OniIntel Intel => intel;
+
+        /// <summary>This oni's cognitive map when backed by <see cref="OniCognitiveMap"/>, otherwise null.</summary>
+        public OniCognitiveMap CognitiveMap => cognitiveMap;
+
+        /// <summary>True when the latest intent moves toward an unexplored frontier room.</summary>
+        public bool IsExploring { get; private set; }
 
         public OniTuning Tuning
         {
@@ -84,6 +94,7 @@ namespace HideNSeek.Core
         public OniBrain(IMapLayout layout, IRandom random, OniTuning tuning, OniIntel intel = null, int oniId = 0)
         {
             this.layout = layout;
+            cognitiveMap = layout as OniCognitiveMap;
             this.random = random;
             this.tuning = tuning;
             this.oniId = oniId;
@@ -96,6 +107,9 @@ namespace HideNSeek.Core
             currentRoom = startRoom;
             State = OniState.Patrol;
             goal = null;
+            exploreGoal = null;
+            fallbackGoal = null;
+            IsExploring = false;
             lastKnownRoom = null;
             previousKnownRoom = null;
             searchCenter = null;
@@ -126,10 +140,46 @@ namespace HideNSeek.Core
             ambushHoldUntil = 0f;
             ambushHolding = false;
             AtAmbushSpot = true;
+            cognitiveMap?.ResetFull();
             intel.ReleaseClaim(oniId);
             if (ownsIntel)
             {
                 intel.Reset();
+            }
+        }
+
+        /// <summary>
+        /// The floor reconfigured (moving rooms, B-029 plan 3): drop route memory, reset the cognitive map to
+        /// <paramref name="currentRoom"/> alone, invalidate moved rooms in <see cref="OniIntel"/>, and begin exploring anew.
+        /// </summary>
+        public void OnReconfigured(RoomId currentRoom, IReadOnlyCollection<RoomId> movedRooms = null)
+        {
+            this.currentRoom = currentRoom;
+            cognitiveMap?.OnReconfigured(currentRoom);
+            LeaveAmbush();
+            State = OniState.Patrol;
+            goal = null;
+            exploreGoal = null;
+            fallbackGoal = null;
+            IsExploring = false;
+            lastKnownRoom = null;
+            previousKnownRoom = null;
+            searchCenter = null;
+            searchUntil = 0f;
+            chaseGoal = null;
+            chaseGoalForRoom = null;
+            nextChaseDecisionAt = 0f;
+            scanUntil = 0f;
+            glimpsedLight = null;
+            cameFrom = null;
+            allyRooms.Clear();
+            dwellRoom = currentRoom;
+            roomDwell = 0f;
+            arrivedAt = clock;
+            intel.ReleaseClaim(oniId);
+            if (ownsIntel)
+            {
+                intel.OnReconfigured(movedRooms);
             }
         }
 
@@ -150,6 +200,11 @@ namespace HideNSeek.Core
             if (State == OniState.Patrol && goal.HasValue && LeadsThroughAlly(goal.Value))
             {
                 goal = null;
+            }
+
+            if (State == OniState.Patrol && exploreGoal.HasValue && LeadsThroughAlly(exploreGoal.Value))
+            {
+                exploreGoal = null;
             }
         }
 
@@ -225,6 +280,20 @@ namespace HideNSeek.Core
         {
             clock += deltaTime;
             currentRoom = oniRoom;
+            if (cognitiveMap != null && cognitiveMap.IsUncertain)
+            {
+                cognitiveMap.ObserveRoom(oniRoom);
+                if (exploreGoal.HasValue && (exploreGoal.Value == currentRoom || cognitiveMap.IsExplored(exploreGoal.Value)))
+                {
+                    exploreGoal = null;
+                }
+            }
+
+            if (fallbackGoal.HasValue && fallbackGoal.Value == currentRoom)
+            {
+                fallbackGoal = null;
+            }
+
             players = WithFeltContact(players);
             if (ownsIntel)
             {
@@ -493,7 +562,7 @@ namespace HideNSeek.Core
             searchCenter = null;
             searchUntil = 0f;
 
-            if (tuning.UseBeliefMap && intel.TryBeginAmbush(oniId, currentRoom, out AmbushSpot spot))
+            if (tuning.UseBeliefMap && intel.TryBeginAmbush(oniId, currentRoom, out AmbushSpot spot, CanTraverseEdge))
             {
                 BeginAmbush(spot);
                 return;
@@ -576,6 +645,7 @@ namespace HideNSeek.Core
 
         private OniIntent BuildIntent(IReadOnlyList<PlayerObservation> players, int targetIndex)
         {
+            IsExploring = false;
             OniIntent intent = new OniIntent { State = State, TargetPlayerId = targetPlayerId };
 
             if (State == OniState.Chase && targetIndex >= 0)
@@ -586,6 +656,8 @@ namespace HideNSeek.Core
                      (CanTraverseEdge == null || CanTraverseEdge(currentRoom, target.Room)));
                 if (canDirectPursue)
                 {
+                    exploreGoal = null;
+                    fallbackGoal = null;
                     intent.PursueDirect = true;
                     return intent;
                 }
@@ -593,6 +665,8 @@ namespace HideNSeek.Core
 
             if (State == OniState.Ambush && ambushSpot.HasValue)
             {
+                exploreGoal = null;
+                fallbackGoal = null;
                 intent.AmbushRoom = ambushSpot.Value.Room;
                 intent.AmbushWatch = ambushSpot.Value.Watch;
                 if (currentRoom == ambushSpot.Value.Room)
@@ -602,7 +676,7 @@ namespace HideNSeek.Core
                 }
                 else
                 {
-                    intent.NextRoom = NextStepToward(ambushSpot.Value.Room);
+                    intent.NextRoom = NextStepToward(ambushSpot.Value.Room, out _);
                 }
 
                 return intent;
@@ -621,7 +695,9 @@ namespace HideNSeek.Core
                 goal = Reselect(targetIndex >= 0 ? players[targetIndex].Room : (RoomId?)null);
             }
 
-            intent.NextRoom = NextStepToward(goal.Value);
+            intent.NextRoom = NextStepToward(goal.Value, out bool exploring);
+            IsExploring = exploring;
+            intent.Exploring = exploring;
             return intent;
         }
 
@@ -741,15 +817,50 @@ namespace HideNSeek.Core
             return at == to ? steps : int.MaxValue;
         }
 
-        private RoomId NextStepToward(RoomId destination)
+        private RoomId NextStepToward(RoomId destination, out bool exploring)
         {
+            exploring = false;
             if (destination != currentRoom &&
                 RoomPathing.TryNextStep(layout, currentRoom, destination, out RoomId step, CanTraverseEdge))
             {
+                fallbackGoal = null;
+                exploring = cognitiveMap != null && cognitiveMap.IsUncertain && !cognitiveMap.IsExplored(destination);
+                exploreGoal = exploring ? destination : (RoomId?)null;
                 return step;
             }
 
-            return RandomNeighbor() ?? currentRoom;
+            if (cognitiveMap != null && cognitiveMap.IsUncertain)
+            {
+                if (exploreGoal.HasValue &&
+                    exploreGoal.Value != currentRoom &&
+                    !cognitiveMap.IsExplored(exploreGoal.Value) &&
+                    RoomPathing.TryNextStep(layout, currentRoom, exploreGoal.Value, out RoomId expStep, CanTraverseEdge))
+                {
+                    fallbackGoal = null;
+                    exploring = true;
+                    return expStep;
+                }
+
+                exploreGoal = ChooseExplorationGoal();
+                if (exploreGoal.HasValue &&
+                    RoomPathing.TryNextStep(layout, currentRoom, exploreGoal.Value, out RoomId newExpStep, CanTraverseEdge))
+                {
+                    fallbackGoal = null;
+                    exploring = true;
+                    return newExpStep;
+                }
+            }
+
+            exploreGoal = null;
+            if (fallbackGoal.HasValue &&
+                fallbackGoal.Value != currentRoom &&
+                RoomPathing.TryNextStep(layout, currentRoom, fallbackGoal.Value, out RoomId fbStep, CanTraverseEdge))
+            {
+                return fbStep;
+            }
+
+            fallbackGoal = RandomNeighbor();
+            return fallbackGoal ?? currentRoom;
         }
 
         private RoomId? RandomNeighbor()
@@ -859,12 +970,32 @@ namespace HideNSeek.Core
                 return null;
             }
 
+            if (cognitiveMap != null && cognitiveMap.IsUncertain &&
+                searchCenter.Value != currentRoom &&
+                !RoomPathing.TryNextStep(layout, currentRoom, searchCenter.Value, out _, CanTraverseEdge))
+            {
+                RoomId? explore = ChooseExplorationGoal();
+                if (explore.HasValue)
+                {
+                    return explore;
+                }
+            }
+
             if (tuning.UseBeliefMap)
             {
-                RoomId? likely = intel.PickRoom(oniId, currentRoom, random);
+                RoomId? likely = intel.PickRoom(oniId, currentRoom, random, null, CanTraverseEdge);
                 if (likely.HasValue)
                 {
                     return likely;
+                }
+            }
+
+            if (cognitiveMap != null && cognitiveMap.IsUncertain)
+            {
+                RoomId? explore = ChooseExplorationGoal();
+                if (explore.HasValue)
+                {
+                    return explore;
                 }
             }
 
@@ -890,30 +1021,109 @@ namespace HideNSeek.Core
             return RoomPathing.TryNextStep(layout, currentRoom, target, out RoomId step, CanTraverseEdge) && step == cameFrom.Value;
         }
 
-        private RoomId? ChoosePatrolRoom()
+        private List<System.Func<RoomId, bool>> BuildSkips()
         {
             bool avoiding = AnyAllySeen();
             bool backtrackWindow = cameFrom.HasValue && clock - arrivedAt < tuning.NoBacktrackSeconds;
             // In order: neither back the way it came nor toward a seen ally; then not back (a U-turn through the door it just came
             // through is what shows); then not toward the ally; then anything.
-            var skips = new System.Collections.Generic.List<System.Func<RoomId, bool>>();
+            var skips = new List<System.Func<RoomId, bool>>();
             if (avoiding && backtrackWindow) skips.Add(room => LeadsThroughAlly(room) || Backtracks(room));
             if (backtrackWindow) skips.Add(Backtracks);
             if (avoiding) skips.Add(LeadsThroughAlly);
+            return skips;
+        }
 
+        private RoomId? ChooseExplorationGoal()
+        {
+            if (cognitiveMap == null || !cognitiveMap.IsUncertain)
+            {
+                return null;
+            }
+
+            cognitiveMap.CollectFrontiers(currentRoom, frontierScratch, CanTraverseEdge);
+            if (frontierScratch.Count == 0)
+            {
+                return null;
+            }
+
+            List<System.Func<RoomId, bool>> skips = BuildSkips();
+            foreach (System.Func<RoomId, bool> skip in skips)
+            {
+                RoomId? picked = intel.PickFrontier(oniId, currentRoom, frontierScratch, random, skip, tuning.UseBeliefMap);
+                if (picked.HasValue)
+                {
+                    return picked;
+                }
+            }
+
+            RoomId? chosen = intel.PickFrontier(oniId, currentRoom, frontierScratch, random, null, tuning.UseBeliefMap);
+            if (chosen.HasValue)
+            {
+                return chosen;
+            }
+
+            // All frontiers are claimed by allies in shared-intel setups: pick randomly among closest frontiers so it never stalls.
+            int minDist = frontierScratch[0].Distance;
+            for (int i = 1; i < frontierScratch.Count; i++)
+            {
+                if (frontierScratch[i].Distance < minDist)
+                {
+                    minDist = frontierScratch[i].Distance;
+                }
+            }
+
+            int closestCount = 0;
+            for (int i = 0; i < frontierScratch.Count; i++)
+            {
+                if (frontierScratch[i].Distance == minDist)
+                {
+                    closestCount++;
+                }
+            }
+
+            int pick = random != null ? random.NextInt(closestCount) : 0;
+            for (int i = 0; i < frontierScratch.Count; i++)
+            {
+                if (frontierScratch[i].Distance == minDist)
+                {
+                    if (pick == 0)
+                    {
+                        return frontierScratch[i].Room;
+                    }
+
+                    pick--;
+                }
+            }
+
+            return frontierScratch[0].Room;
+        }
+
+        private RoomId? ChoosePatrolRoom()
+        {
+            if (cognitiveMap != null && cognitiveMap.IsUncertain)
+            {
+                RoomId? explore = ChooseExplorationGoal();
+                if (explore.HasValue)
+                {
+                    return explore;
+                }
+            }
+
+            List<System.Func<RoomId, bool>> skips = BuildSkips();
             if (tuning.UseBeliefMap)
             {
                 RoomId? likely = null;
                 foreach (System.Func<RoomId, bool> skip in skips)
                 {
-                    likely = intel.PickRoom(oniId, currentRoom, random, skip);
+                    likely = intel.PickRoom(oniId, currentRoom, random, skip, CanTraverseEdge);
                     if (likely.HasValue)
                     {
                         break;
                     }
                 }
 
-                likely = likely ?? intel.PickRoom(oniId, currentRoom, random);
+                likely = likely ?? intel.PickRoom(oniId, currentRoom, random, null, CanTraverseEdge);
                 if (likely.HasValue)
                 {
                     return likely;

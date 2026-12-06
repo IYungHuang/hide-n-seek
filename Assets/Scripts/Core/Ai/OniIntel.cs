@@ -79,6 +79,21 @@ namespace HideNSeek.Core
             SecondsSinceEvidence = ClockStart;
         }
 
+        /// <summary>
+        /// Invalidates moved rooms' beliefs and route habits after a floor reconfiguration, clears claims/ambush state,
+        /// and backs off the ambush clock while preserving relative staggering between onis.
+        /// </summary>
+        public void OnReconfigured(IReadOnlyCollection<RoomId> movedRooms)
+        {
+            Belief.Invalidate(movedRooms);
+            Habits.Invalidate(movedRooms);
+            claims.Clear();
+            ambusher = null;
+            lastEvidenceRoom = null;
+            pendingRoom = null;
+            SecondsSinceEvidence = Math.Min(ClockStart * 0.5f, tuning.AmbushAfterSeconds * 0.5f);
+        }
+
         /// <summary>Call once per tick for the whole group: time passes and the belief spreads.</summary>
         public void Advance(float deltaTime)
         {
@@ -120,21 +135,27 @@ namespace HideNSeek.Core
             Belief.Clear(room, rate * deltaTime, tuning.ClearToNeighborsShare);
         }
 
-        /// <summary>A weighted-random room worth going to: likely, close, not the current room, not another oni's claim, none <paramref name="skip"/> leaves out.</summary>
-        public RoomId? PickRoom(int oniId, RoomId from, IRandom picker, Func<RoomId, bool> skip = null)
+        /// <summary>A weighted-random reachable room worth going to: likely, close, not the current room, not another oni's claim, none <paramref name="skip"/> leaves out.</summary>
+        public RoomId? PickRoom(
+            int oniId,
+            RoomId from,
+            IRandom picker,
+            Func<RoomId, bool> skip = null,
+            Func<RoomId, RoomId, bool> canTraverse = null)
         {
             knownOnis.Add(oniId);
+            Dictionary<RoomId, int> distances = ComputeDistances(from, canTraverse, 64);
             List<RoomId> candidates = new List<RoomId>();
             List<double> weights = new List<double>();
             double best = 0.0;
             foreach (RoomId room in layout.Rooms)
             {
-                if (room == from || IsClaimedByOther(oniId, room) || (skip != null && skip(room)))
+                if (room == from || IsClaimedByOther(oniId, room) || (skip != null && skip(room)) || !distances.TryGetValue(room, out int dist))
                 {
                     continue;
                 }
 
-                double score = Math.Max(Belief[room] / (1.0 + tuning.DistanceCost * PathLength(from, room)), 0.0);
+                double score = Math.Max(Belief[room] / (1.0 + tuning.DistanceCost * dist), 0.0);
                 candidates.Add(room);
                 weights.Add(score);
                 best = Math.Max(best, score);
@@ -177,8 +198,78 @@ namespace HideNSeek.Core
             return candidates[chosen];
         }
 
+        /// <summary>Picks an unexplored frontier room from <paramref name="frontiers"/>, biased toward closer rooms and higher belief.</summary>
+        public RoomId? PickFrontier(
+            int oniId,
+            RoomId from,
+            IReadOnlyList<(RoomId Room, int Distance)> frontiers,
+            IRandom picker,
+            Func<RoomId, bool> skip = null,
+            bool useBelief = true)
+        {
+            knownOnis.Add(oniId);
+            if (frontiers == null || frontiers.Count == 0)
+            {
+                return null;
+            }
+
+            List<RoomId> candidates = new List<RoomId>();
+            List<double> weights = new List<double>();
+            double best = 0.0;
+            for (int i = 0; i < frontiers.Count; i++)
+            {
+                RoomId room = frontiers[i].Room;
+                int dist = frontiers[i].Distance;
+                if (room == from || IsClaimedByOther(oniId, room) || (skip != null && skip(room)))
+                {
+                    continue;
+                }
+
+                double baseWeight = useBelief ? Math.Max(Belief[room], 1e-4) : 1.0;
+                double score = baseWeight / (1.0 + tuning.DistanceCost * dist);
+                candidates.Add(room);
+                weights.Add(score);
+                best = Math.Max(best, score);
+            }
+
+            if (candidates.Count == 0)
+            {
+                return null;
+            }
+
+            double total = 0.0;
+            for (int i = 0; i < weights.Count; i++)
+            {
+                weights[i] = best <= 0.0 ? 0.0 : Math.Pow(weights[i] / best, tuning.ExploreSharpness);
+                total += weights[i];
+            }
+
+            int chosen;
+            if (picker == null || total <= 1e-12)
+            {
+                chosen = picker != null ? picker.NextInt(candidates.Count) : 0;
+            }
+            else
+            {
+                double roll = picker.NextFloat() * total;
+                chosen = candidates.Count - 1;
+                for (int i = 0; i < candidates.Count; i++)
+                {
+                    roll -= weights[i];
+                    if (roll <= 0.0)
+                    {
+                        chosen = i;
+                        break;
+                    }
+                }
+            }
+
+            claims[oniId] = candidates[chosen];
+            return candidates[chosen];
+        }
+
         /// <summary>Opens an ambush for this oni if nothing has been found for long enough and nobody else is ambushing.</summary>
-        public bool TryBeginAmbush(int oniId, RoomId oniRoom, out AmbushSpot spot)
+        public bool TryBeginAmbush(int oniId, RoomId oniRoom, out AmbushSpot spot, Func<RoomId, RoomId, bool> canTraverse = null)
         {
             spot = default;
             knownOnis.Add(oniId);
@@ -190,6 +281,7 @@ namespace HideNSeek.Core
                 return false;
             }
 
+            Dictionary<RoomId, int> distances = ComputeDistances(oniRoom, canTraverse, tuning.AmbushMaxRooms);
             List<RoomId> candidates = new List<RoomId>();
             List<double> weights = new List<double>();
             double total = 0.0;
@@ -197,7 +289,7 @@ namespace HideNSeek.Core
             {
                 if (layout.Neighbors(room).Count == 0 ||
                     IsClaimedByOther(oniId, room) ||
-                    PathLength(oniRoom, room) > tuning.AmbushMaxRooms)
+                    !distances.ContainsKey(room))
                 {
                     continue;
                 }
@@ -218,8 +310,8 @@ namespace HideNSeek.Core
                 total += weights[i];
             }
 
-            RoomId chosen = ChooseAmbushRoom(oniRoom, candidates, weights, total);
-            RoomId watch = HottestNeighbor(chosen);
+            RoomId chosen = ChooseAmbushRoom(distances, candidates, weights, total);
+            RoomId watch = HottestNeighbor(chosen, canTraverse);
             spot = new AmbushSpot(chosen, watch);
             ambusher = oniId;
             claims[oniId] = chosen;
@@ -248,7 +340,7 @@ namespace HideNSeek.Core
             }
         }
 
-        private RoomId ChooseAmbushRoom(RoomId oniRoom, List<RoomId> candidates, List<double> weights, double total)
+        private RoomId ChooseAmbushRoom(Dictionary<RoomId, int> distances, List<RoomId> candidates, List<double> weights, double total)
         {
             if (random != null && total > 1e-12)
             {
@@ -271,7 +363,7 @@ namespace HideNSeek.Core
             {
                 bool better = weights[i] > weights[best] + 1e-9 ||
                               (Math.Abs(weights[i] - weights[best]) <= 1e-9 &&
-                               PathLength(oniRoom, candidates[i]) < PathLength(oniRoom, candidates[best]));
+                               distances[candidates[i]] < distances[candidates[best]]);
                 if (better)
                 {
                     best = i;
@@ -281,15 +373,30 @@ namespace HideNSeek.Core
             return candidates[best];
         }
 
-        private RoomId HottestNeighbor(RoomId room)
+        private RoomId HottestNeighbor(RoomId room, Func<RoomId, RoomId, bool> canTraverse)
         {
             IReadOnlyList<RoomId> neighbors = layout.Neighbors(room);
             RoomId best = neighbors[0];
-            for (int i = 1; i < neighbors.Count; i++)
+            bool foundTraversable = false;
+            for (int i = 0; i < neighbors.Count; i++)
             {
-                if (Belief[neighbors[i]] > Belief[best])
+                RoomId nb = neighbors[i];
+                bool traversable = canTraverse == null || canTraverse(room, nb);
+                if (!foundTraversable && traversable)
                 {
-                    best = neighbors[i];
+                    best = nb;
+                    foundTraversable = true;
+                    continue;
+                }
+
+                if (foundTraversable && !traversable)
+                {
+                    continue;
+                }
+
+                if (Belief[nb] > Belief[best])
+                {
+                    best = nb;
                 }
             }
 
@@ -362,16 +469,45 @@ namespace HideNSeek.Core
             pendingRoom = null;
         }
 
-        private int PathLength(RoomId from, RoomId to)
+        private Dictionary<RoomId, int> ComputeDistances(RoomId from, Func<RoomId, RoomId, bool> canTraverse, int maxDepth)
         {
-            int steps = 0;
-            RoomId at = from;
-            while (at != to && steps < 64 && RoomPathing.TryNextStep(layout, at, to, out at))
+            Dictionary<RoomId, int> distances = new Dictionary<RoomId, int>();
+            if (!layout.Contains(from))
             {
-                steps++;
+                return distances;
             }
 
-            return at == to ? steps : 64;
+            Queue<RoomId> queue = new Queue<RoomId>();
+            distances[from] = 0;
+            queue.Enqueue(from);
+
+            while (queue.Count > 0)
+            {
+                RoomId current = queue.Dequeue();
+                int d = distances[current];
+                if (d >= maxDepth)
+                {
+                    continue;
+                }
+
+                IReadOnlyList<RoomId> neighbors = layout.Neighbors(current);
+                for (int i = 0; i < neighbors.Count; i++)
+                {
+                    RoomId next = neighbors[i];
+                    if (!distances.ContainsKey(next))
+                    {
+                        if (canTraverse != null && !canTraverse(current, next))
+                        {
+                            continue;
+                        }
+
+                        distances[next] = d + 1;
+                        queue.Enqueue(next);
+                    }
+                }
+            }
+
+            return distances;
         }
     }
 }
