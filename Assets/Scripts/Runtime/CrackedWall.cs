@@ -453,6 +453,7 @@ namespace HideNSeek
             GrayboxGame game = GrayboxGame.Instance;
             if (game != null)
             {
+                game.Stats.NoteBreach();
                 foreach (OniController oni in game.Onis)
                 {
                     if (oni != null)

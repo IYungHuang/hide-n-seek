@@ -54,6 +54,8 @@ namespace HideNSeek.Core
 
         public float FirstMoveAt { get; private set; } = float.NaN;
 
+        public float FirstBreachAt { get; private set; } = float.NaN;
+
         public void NoteWarning()
         {
             if (float.IsNaN(FirstWarningAt))
@@ -67,6 +69,14 @@ namespace HideNSeek.Core
             if (float.IsNaN(FirstMoveAt))
             {
                 FirstMoveAt = Seconds;
+            }
+        }
+
+        public void NoteBreach()
+        {
+            if (float.IsNaN(FirstBreachAt))
+            {
+                FirstBreachAt = Seconds;
             }
         }
 
@@ -167,6 +177,7 @@ namespace HideNSeek.Core
             Outcome = FloorOutcome.None;
             FirstWarningAt = float.NaN;
             FirstMoveAt = float.NaN;
+            FirstBreachAt = float.NaN;
             Seconds = 0f;
             ObservedSeconds = 0f;
             Chases = 0;

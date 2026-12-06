@@ -31,6 +31,8 @@ namespace HideNSeek
         static int openedFrame = -1;
         static int closedFrame = -1;
         static int selected;
+        static float listScrollY;
+        static int lastShown = -1;
 
         /// <summary>The archive has the keys: open, or closed within this very frame (the Esc that closed it must not also quit).</summary>
         public static bool BlocksInput => IsOpen || closedFrame == Time.frameCount;
@@ -41,6 +43,8 @@ namespace HideNSeek
             openedFrame = -1;
             closedFrame = -1;
             selected = 0;
+            listScrollY = 0f;
+            lastShown = -1;
         }
 
         /// <summary>The entries the player has received, in catalog order.</summary>
@@ -76,6 +80,8 @@ namespace HideNSeek
 
             IsOpen = true;
             openedFrame = Time.frameCount;
+            listScrollY = 0f;
+            lastShown = -1;
             List<StoryEntry> list = ReceivedEntries();
             selected = 0;
             for (int i = 0; i < list.Count; i++)
@@ -223,10 +229,11 @@ namespace HideNSeek
 
         static void DrawList(Rect area, List<StoryEntry> list, int shown, int s)
         {
-            Event e = Event.current;
-            float y = area.y + 8f * s;
             float rowH = 26f * s;
-            GUIStyle group = TacticalUI.MakeStyle(1, TacticalUI.TextMuted, TextAnchor.MiddleLeft);
+            float headerStep = 18f * s;
+            float contentH = 8f * s;
+            float shownTop = 0f;
+            float shownBottom = rowH;
             for (int g = 0; g < StoryCatalog.Groups.Length; g++)
             {
                 bool any = false;
@@ -240,28 +247,96 @@ namespace HideNSeek
                     if (!any)
                     {
                         any = true;
-                        GUI.Label(new Rect(area.x + 10f * s, y, area.width - 20f * s, 16f * s), StoryCatalog.Groups[g], group);
-                        y += 18f * s;
+                        contentH += headerStep;
                     }
 
-                    Rect row = new Rect(area.x + 4f * s, y, area.width - 8f * s, rowH);
-                    bool on = i == shown;
-                    if (on)
+                    if (i == shown)
                     {
-                        Color old = GUI.color;
-                        GUI.color = new Color(TacticalUI.Phosphor.r, TacticalUI.Phosphor.g, TacticalUI.Phosphor.b, 0.88f);
-                        GUI.DrawTexture(row, TacticalUI.WhiteTexture);
-                        GUI.color = old;
+                        shownTop = contentH;
+                        shownBottom = contentH + rowH;
                     }
 
-                    GUIStyle st = TacticalUI.MakeStyle(1, on ? new Color(0.01f, 0.06f, 0.045f, 1f) : TacticalUI.Phosphor, TextAnchor.MiddleLeft);
-                    st.fontSize = TacticalUI.UnitSize(2) * s;
-                    string mark = StoryBox.IsUnread(list[i]) ? "● " : "  ";
-                    GUI.Label(new Rect(row.x + 6f * s, row.y, row.width - 12f * s, row.height), mark + list[i].Title, st);
-                    if (e != null && e.type == EventType.MouseDown && row.Contains(e.mousePosition))
+                    contentH += rowH + 2f * s;
+                }
+
+                if (any)
+                {
+                    contentH += 6f * s;
+                }
+            }
+
+            contentH += 8f * s;
+            float maxScroll = Mathf.Max(0f, contentH - area.height);
+            Event e = Event.current;
+            if (e != null && e.type == EventType.ScrollWheel && area.Contains(e.mousePosition))
+            {
+                listScrollY += e.delta.y * 28f * s;
+                e.Use();
+            }
+
+            if (shown != lastShown)
+            {
+                lastShown = shown;
+                if (shownTop - headerStep < listScrollY)
+                {
+                    listScrollY = Mathf.Max(0f, shownTop - headerStep);
+                }
+                else if (shownBottom + 8f * s > listScrollY + area.height)
+                {
+                    listScrollY = shownBottom + 8f * s - area.height;
+                }
+            }
+
+            listScrollY = Mathf.Clamp(listScrollY, 0f, maxScroll);
+
+            GUIStyle group = TacticalUI.MakeStyle(1, TacticalUI.TextMuted, TextAnchor.MiddleLeft);
+            GUI.BeginGroup(area);
+            float y = 8f * s - listScrollY;
+            for (int g = 0; g < StoryCatalog.Groups.Length; g++)
+            {
+                bool any = false;
+                for (int i = 0; i < list.Count; i++)
+                {
+                    if (list[i].Group != StoryCatalog.Groups[g])
                     {
-                        e.Use();
-                        Select(i);
+                        continue;
+                    }
+
+                    if (!any)
+                    {
+                        any = true;
+                        float labelH = 16f * s;
+                        if (y + labelH >= 0f && y <= area.height)
+                        {
+                            GUI.Label(new Rect(10f * s, y, area.width - 20f * s, labelH), StoryCatalog.Groups[g], group);
+                        }
+
+                        y += headerStep;
+                    }
+
+                    Rect row = new Rect(4f * s, y, area.width - 8f * s, rowH);
+                    if (row.yMax >= 0f && row.y <= area.height)
+                    {
+                        bool on = i == shown;
+                        if (on)
+                        {
+                            Color old = GUI.color;
+                            GUI.color = new Color(TacticalUI.Phosphor.r, TacticalUI.Phosphor.g, TacticalUI.Phosphor.b, 0.88f);
+                            GUI.DrawTexture(row, TacticalUI.WhiteTexture);
+                            GUI.color = old;
+                        }
+
+                        GUIStyle st = TacticalUI.MakeStyle(1, on ? new Color(0.01f, 0.06f, 0.045f, 1f) : TacticalUI.Phosphor, TextAnchor.MiddleLeft);
+                        st.fontSize = TacticalUI.UnitSize(2) * s;
+                        string mark = StoryBox.IsUnread(list[i]) ? "● " : "  ";
+                        GUI.Label(new Rect(row.x + 6f * s, row.y, row.width - 12f * s, row.height), mark + list[i].Title, st);
+                        if (e != null && e.type == EventType.MouseDown
+                            && e.mousePosition.y >= 0f && e.mousePosition.y <= area.height
+                            && row.Contains(e.mousePosition))
+                        {
+                            e.Use();
+                            Select(i);
+                        }
                     }
 
                     y += rowH + 2f * s;
@@ -272,6 +347,8 @@ namespace HideNSeek
                     y += 6f * s;
                 }
             }
+
+            GUI.EndGroup();
         }
 
         static Color TextColor(StoryDocKind kind)

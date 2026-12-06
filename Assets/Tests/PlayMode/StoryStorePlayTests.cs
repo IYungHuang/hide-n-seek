@@ -35,12 +35,20 @@ namespace HideNSeek.Tests
         [Test]
         public void EveryFieldComesBackFromTheFile()
         {
+            System.DateTime day = new System.DateTime(2026, 11, 26);
             StoryProgress p = StoryStore.Progress;
-            StoryRules.OnSinglePlayerStart(p, new System.DateTime(2026, 11, 26));
+            StoryRules.OnSinglePlayerStart(p, day);
             StoryRules.OnFloorEnded(p, 1, StoryFloorEnd.Died, 1f);
             StoryRules.OnFloorEnded(p, 3, StoryFloorEnd.Cleared, 600f);
             StoryRules.OnFloorEnded(p, 1, StoryFloorEnd.Died, 1f);
             StoryRules.OnFloorEnded(p, 1, StoryFloorEnd.Died, 1f);
+            StoryRules.OnPlayerFell(p, 3);
+            StoryRules.OnFloorEntered(p, 4, day);
+            StoryRules.OnFloorEnded(p, 6, StoryFloorEnd.Cleared, new StoryFloorContext { ClearSeconds = 60f, Today = day, EncounteredStandardOni = true });
+            StoryRules.OnFloorEntered(p, 7, day);
+            StoryRules.OnFloorEnded(p, 9, StoryFloorEnd.Cleared, new StoryFloorContext { ClearSeconds = 90f, PeakSeconds = 40f, Today = day });
+            StoryRules.OnFloorEntered(p, 10, day);
+            StoryRules.OnFloorEnded(p, 12, StoryFloorEnd.Cleared, new StoryFloorContext { ClearSeconds = 120f, Today = day });
             p.MarkOpened("box1", "2026-11-26T10:00:00");
             p.MarkOpened("box1", "2026-11-26T10:05:00");
             Assert.IsTrue(StoryStore.Save());
@@ -51,11 +59,23 @@ namespace HideNSeek.Tests
             CollectionAssert.AreEqual(p.Boxes, q.Boxes);
             CollectionAssert.AreEqual(p.Envelopes, q.Envelopes);
             CollectionAssert.AreEqual(p.Fragments, q.Fragments);
+            CollectionAssert.AreEqual(p.FallenSensors, q.FallenSensors);
+            CollectionAssert.AreEqual(p.SpecialEvents, q.SpecialEvents);
             Assert.AreEqual(2, q.FixedIssued);
             Assert.IsTrue(q.Comment1Issued);
             Assert.AreEqual("2026.11.26", q.Box1Date);
             Assert.AreEqual(p.ClippingTime, q.ClippingTime);
             Assert.AreNotEqual("", q.ClippingTime);
+            Assert.AreEqual(p.Box2Date, q.Box2Date);
+            Assert.AreEqual(p.Box2RecentYear, q.Box2RecentYear);
+            Assert.AreEqual(p.Box2StillSource, q.Box2StillSource);
+            Assert.AreEqual(p.Box3Date, q.Box3Date);
+            Assert.AreEqual(p.Box3TapeDate, q.Box3TapeDate);
+            Assert.AreEqual(p.Box4Date, q.Box4Date);
+            Assert.AreEqual(p.Box4TapeDate, q.Box4TapeDate);
+            Assert.IsTrue(q.GameCleared);
+            Assert.AreEqual(1, q.TotalFalls);
+            Assert.AreEqual(18, q.CurrentSensorNumber);
             Assert.AreEqual(1, q.Reads.Count);
             Assert.AreEqual("box1", q.Reads[0].Id);
             Assert.AreEqual(2, q.Reads[0].Count);

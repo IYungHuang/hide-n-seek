@@ -9,7 +9,31 @@ namespace HideNSeek.Tests
     {
         static StoryProgress Filled()
         {
-            return new StoryProgress { Box1Date = "2026.12.31", ClippingTime = "上午 12 時 59 分" };
+            StoryProgress p = new StoryProgress
+            {
+                Box1Date = "2026.12.31",
+                ClippingTime = "上午 12 時 59 分",
+                Box2Date = "2026.12.31",
+                Box2RecentYear = "2025",
+                Box2StillSource = "[靜止畫面 · 第 6 卷 · 疊加體迫近]\n畫面失焦。裝甲左側僅辨識末三碼：419\n右側刻有第二組編號（查無司法登錄）",
+                Box2StillTime = "2025-03-19 20:59",
+                Box3Date = "2026.12.31",
+                Box3TapeDate = "2026.12.28",
+                Box3PeakTime = "22 時 59 分",
+                Box3LatePeakTime = "23 時 04 分",
+                Box4Date = "2026.12.31",
+                Box4TapeDate = "2027.1.3",
+                ClearDate = "2026.12.31",
+                Box1AfterDate = "2027.1.5",
+                FirstFallSensor = 99,
+                TotalFalls = 25,
+            };
+            for (int i = 0; i < 25; i++)
+            {
+                p.FallenSensors.Add(17 + i);
+            }
+
+            return p;
         }
 
         [Test]
@@ -37,7 +61,9 @@ namespace HideNSeek.Tests
         [Test]
         public void GroupsAreInOrder()
         {
-            CollectionAssert.AreEqual(new[] { "第 1 盒", "帶子", "紙袋", "頻道" }, StoryCatalog.Groups);
+            CollectionAssert.AreEqual(
+                new[] { "第 1 盒", "帶子", "紙袋", "頻道", "第 2 盒", "第 3 盒", "第 4 盒", "零碎紀錄" },
+                StoryCatalog.Groups);
             string last = null;
             int g = -1;
             foreach (StoryEntry e in StoryCatalog.Entries)
@@ -48,7 +74,7 @@ namespace HideNSeek.Tests
                 last = e.Group;
             }
 
-            Assert.AreEqual("頻道", last);
+            Assert.AreEqual("零碎紀錄", last);
         }
 
         [Test]
@@ -87,14 +113,39 @@ namespace HideNSeek.Tests
         }
 
         [Test]
-        public void TheTwoTokensAreFilled()
+        public void AllTokensAreFilledWithNoBracesLeft()
         {
             StoryProgress p = Filled();
             string note = StoryCatalog.Fill(StoryCatalog.Doc("fixed1").Body, p);
             StringAssert.StartsWith("2026.12.31\n", note);
-            Assert.IsFalse(note.Contains("{"));
             string clip = StoryCatalog.Fill(StoryCatalog.Doc("env1.clipping").Body, p);
             StringAssert.Contains("昨日上午 12 時 59 分記錄", clip);
+
+            foreach (StoryDoc d in StoryCatalog.Docs)
+            {
+                string filled = StoryCatalog.Fill(d.Body, p);
+                Assert.IsFalse(filled.Contains("{"), d.Id + " still contains '{'");
+                Assert.IsFalse(filled.Contains("}"), d.Id + " still contains '}'");
+            }
+        }
+
+        [Test]
+        public void PoolItemsReferenceValidDocsAndDuplicates()
+        {
+            Assert.Greater(StoryCatalog.Pool.Count, 0);
+            HashSet<string> ids = new HashSet<string>();
+            foreach (StoryPoolItem item in StoryCatalog.Pool)
+            {
+                Assert.IsTrue(ids.Add(item.DocId), "duplicate pool id " + item.DocId);
+                Assert.IsNotNull(StoryCatalog.Doc(item.DocId), item.DocId);
+                Assert.IsNotNull(StoryCatalog.EntryOfDoc(item.DocId), item.DocId);
+                Assert.That(item.MinDepth, Is.InRange(1, 4), item.DocId);
+                if (!string.IsNullOrEmpty(item.DuplicateDocId))
+                {
+                    Assert.IsNotNull(StoryCatalog.Doc(item.DuplicateDocId), item.DuplicateDocId);
+                    Assert.IsNotNull(StoryCatalog.EntryOfDoc(item.DuplicateDocId), item.DuplicateDocId);
+                }
+            }
         }
 
         [Test]
