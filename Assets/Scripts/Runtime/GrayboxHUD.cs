@@ -309,7 +309,7 @@ namespace HideNSeek
                     if (res.JustUnlockedRoom1)
                     {
                         Game.OnTutorialRoom1Unlocked();
-                        tutorialToast = "✓ 氣密門已解鎖 — 前往門邊練習偷看與拾取裝備";
+                        tutorialToast = "[OK] 氣密門已解鎖 — 前往門邊練習偷看與拾取裝備";
                         tutorialToastUntil = Time.unscaledTime + 4.5f;
                     }
                     else if (res.AnyNewCheck)
@@ -318,7 +318,7 @@ namespace HideNSeek
                         {
                             GrayboxAudio.Instance.PlayLockpickTick();
                         }
-                        tutorialToast = "✓ 項目通過：" + res.CompletedLabel;
+                        tutorialToast = "[OK] 項目通過：" + res.CompletedLabel;
                         tutorialToastUntil = Time.unscaledTime + 2.5f;
                     }
                 }
@@ -580,7 +580,7 @@ namespace HideNSeek
             for (int i = 0; i < rows.Length; i++)
             {
                 bool ok = rows[i].done;
-                string mark = ok ? "[✓] " : "[ ] ";
+                string mark = ok ? "[V] " : "[ ] ";
                 Color c = ok ? TacticalUI.GreenAccent : TacticalUI.Phosphor;
                 HudText(new Rect(x + 10f * s, y + 8f * s + hdrH + i * lh, w - 20f * s, lh), mark + rows[i].label, 1, c);
             }
