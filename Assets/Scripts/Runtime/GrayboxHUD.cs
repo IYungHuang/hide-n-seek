@@ -454,7 +454,11 @@ namespace HideNSeek
 
             if (Game.IsInIntermission)
             {
-                if (StoryArchive.IsOpen)
+                if (StoryVideoOverlay.IsPlaying)
+                {
+                    StoryVideoOverlay.Draw();
+                }
+                else if (StoryArchive.IsOpen)
                 {
                     StoryArchive.Draw();
                 }

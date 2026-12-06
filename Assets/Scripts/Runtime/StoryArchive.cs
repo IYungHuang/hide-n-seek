@@ -7,7 +7,7 @@ namespace HideNSeek
     /// <summary>One frame of the keys the archive reads.</summary>
     public struct ArchiveInput
     {
-        public bool Escape, Up, Down;
+        public bool Escape, Up, Down, PlayVideo;
     }
 
     /// <summary>Where the archive's parts sit on a screen. Pure: tests check it without drawing.</summary>
@@ -118,11 +118,22 @@ namespace HideNSeek
                 Escape = Input.GetKeyDown(KeyCode.Escape) || nav.Cancel,
                 Up = Input.GetKeyDown(KeyCode.UpArrow) || nav.Up,
                 Down = Input.GetKeyDown(KeyCode.DownArrow) || nav.Down,
+                PlayVideo = Input.GetKeyDown(KeyCode.Space) || Input.GetKeyDown(KeyCode.Return) || Input.GetKeyDown(KeyCode.KeypadEnter) || nav.Confirm,
             };
         }
 
         public static void Tick(ArchiveInput input)
         {
+            if (StoryVideoOverlay.BlocksInput)
+            {
+                if (StoryVideoOverlay.IsPlaying)
+                {
+                    StoryVideoOverlay.Tick();
+                }
+
+                return;
+            }
+
             if (!IsOpen || Time.frameCount == openedFrame)
             {
                 return;
@@ -132,6 +143,17 @@ namespace HideNSeek
             {
                 Close();
                 return;
+            }
+
+            if (input.PlayVideo)
+            {
+                StoryEntry cur = Selected;
+                string vf = cur != null ? StoryVideoCatalog.VideoFileForEntry(cur.Id) : null;
+                if (vf != null)
+                {
+                    StoryVideoOverlay.Play(vf, cur.Title);
+                    return;
+                }
             }
 
             int step = input.Up ? -1 : input.Down ? 1 : 0;
@@ -201,6 +223,12 @@ namespace HideNSeek
         /// <summary>Draws the whole archive over everything and answers clicks on its list.</summary>
         public static void Draw()
         {
+            if (StoryVideoOverlay.IsPlaying)
+            {
+                StoryVideoOverlay.Draw();
+                return;
+            }
+
             Rect screen = new Rect(0f, 0f, Screen.width, Screen.height);
             int s = TacticalUI.ScaleFor(screen.height);
             ArchiveRects r = Layout(screen);
@@ -212,7 +240,11 @@ namespace HideNSeek
             TacticalUI.DrawDeviceFrame(new Rect(14f, 14f, screen.width - 28f, screen.height - 28f));
 
             GUI.Label(r.Header, "檔案庫 · ARCHIVE", TacticalUI.MakeStyle(2, TacticalUI.Phosphor, TextAnchor.MiddleLeft));
-            GUI.Label(r.Header, "[↑/↓] 選擇 · " + InputDeviceTracker.CancelLabel() + " 關閉", TacticalUI.MakeStyle(1, TacticalUI.TextMuted, TextAnchor.MiddleRight));
+            StoryEntry current = Selected;
+            string hint = current != null && StoryVideoCatalog.HasVideo(current.Id)
+                ? "[↑/↓] 選擇 · [Enter] 播放錄影 · " + InputDeviceTracker.CancelLabel() + " 關閉"
+                : "[↑/↓] 選擇 · " + InputDeviceTracker.CancelLabel() + " 關閉";
+            GUI.Label(r.Header, hint, TacticalUI.MakeStyle(1, TacticalUI.TextMuted, TextAnchor.MiddleRight));
 
             List<StoryEntry> list = ReceivedEntries();
             TacticalUI.DrawGlassPanel(r.List, TacticalUI.BgDark, TacticalUI.PhosphorDim);
@@ -371,7 +403,19 @@ namespace HideNSeek
             int units = r.Units;
             GUIStyle title = TacticalUI.MakeStyle(1, TacticalUI.TextMuted, TextAnchor.MiddleLeft);
             float line = (TacticalUI.UnitSize(units) + 4f) * s;
-            GUI.Label(new Rect(r.Body.x, r.Body.y, r.Body.width, line), entry.Group + " · " + entry.Title, title);
+            bool hasVideo = StoryVideoCatalog.HasVideo(entry.Id);
+            float titleW = hasVideo ? Mathf.Max(40f * s, r.Body.width - 128f * s) : r.Body.width;
+            GUI.Label(new Rect(r.Body.x, r.Body.y, titleW, line), entry.Group + " · " + entry.Title, title);
+            if (hasVideo)
+            {
+                Rect btnRect = new Rect(r.Body.xMax - 120f * s, r.Body.y, 120f * s, line);
+                GUIStyle btnStyle = TacticalUI.MakeStyle(1, TacticalUI.Notice, TextAnchor.MiddleCenter);
+                TacticalUI.DrawGlassPanel(btnRect, TacticalUI.BgCard, TacticalUI.Notice);
+                if (GUI.Button(btnRect, "[播放錄影]", btnStyle))
+                {
+                    StoryVideoOverlay.Play(StoryVideoCatalog.VideoFileForEntry(entry.Id), entry.Title);
+                }
+            }
 
             bool pair = entry.DocIds.Length == 2;
             for (int d = 0; d < entry.DocIds.Length; d++)

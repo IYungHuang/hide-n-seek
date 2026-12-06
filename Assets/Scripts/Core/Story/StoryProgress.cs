@@ -53,6 +53,7 @@ namespace HideNSeek.Core
         public string Box1AfterDate = "";
 
         public bool GameCleared;
+        public bool IntroVideoPlayed;
         public bool Sensor17Used;
         public int CurrentSensorNumber;
         public int NextSensorNumber = 17;

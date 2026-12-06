@@ -108,6 +108,7 @@ namespace HideNSeek
         private void Awake()
         {
             Instance = this;
+            StoryVideoOverlay.ResetForScene();
             StoryArchive.ResetForScene();
             StoryBox.ResetForScene();
             PlayerCameraBob.ReduceMotion = PlayerPrefs.GetInt(ReduceMotionPref, 0) == 1;
@@ -598,6 +599,16 @@ namespace HideNSeek
         /// <summary>Keyboard side of the intermission (the HUD handles clicks): 1-3 pick a perk, arrows reorder the belt, H bandages (Harsh), Space leaves.</summary>
         private void UpdateIntermission()
         {
+            if (StoryVideoOverlay.BlocksInput)
+            {
+                if (StoryVideoOverlay.IsPlaying)
+                {
+                    StoryVideoOverlay.Tick();
+                }
+
+                return;
+            }
+
             if (StoryArchive.IsOpen)
             {
                 StoryArchive.Tick(StoryArchive.ReadInput());

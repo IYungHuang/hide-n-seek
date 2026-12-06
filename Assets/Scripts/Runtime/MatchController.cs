@@ -21,6 +21,131 @@ namespace HideNSeek
         private GUIStyle readyButtonStyle;
         private GUIStyle badgeStyle;
         private GUIStyle intelStyle;
+        private bool introTriggeredThisSession;
+        private float menuReveal = 1f;
+        private AudioSource standbyHumSource;
+        private AudioClip standbyHumClip;
+
+        private void OnEnable()
+        {
+            StoryVideoOverlay.OnPlaybackEnded += HandleVideoEnded;
+        }
+
+        private void OnDisable()
+        {
+            StoryVideoOverlay.OnPlaybackEnded -= HandleVideoEnded;
+        }
+
+        private void OnDestroy()
+        {
+            if (standbyHumClip != null)
+            {
+                Destroy(standbyHumClip);
+                standbyHumClip = null;
+            }
+        }
+
+        private void Start()
+        {
+            TryStartIntroVideo();
+        }
+
+        private bool TryStartIntroVideo()
+        {
+            if (Game == null
+                || Game.Flow.Phase != MatchPhase.ModeSelect
+                || GrayboxBootstrap.SkipMenu
+                || Application.isBatchMode
+                || StoryStore.ReadOnly
+                || StoryStore.Progress.IntroVideoPlayed
+                || introTriggeredThisSession)
+            {
+                return false;
+            }
+
+            introTriggeredThisSession = true;
+            StoryStore.Progress.IntroVideoPlayed = true;
+            StoryStore.Save();
+            return StoryVideoOverlay.Play(StoryVideoCatalog.OpeningVideoFile, "V-00 · 深夜收件");
+        }
+
+        private void HandleVideoEnded()
+        {
+            if (Game == null || Game.Flow.Phase != MatchPhase.ModeSelect || StoryArchive.IsOpen)
+            {
+                return;
+            }
+
+            menuReveal = 0f;
+            if (Game.MenuCamera != null)
+            {
+                RetroIndustrialCameraEffect fx = Game.MenuCamera.GetComponent<RetroIndustrialCameraEffect>();
+                if (fx != null)
+                {
+                    fx.Screen.WarmUp();
+                    fx.TriggerGlitchBurst(0.85f, 0.28f);
+                }
+            }
+        }
+
+        private void TickStandbyHum(bool active)
+        {
+            if (Application.isBatchMode)
+            {
+                return;
+            }
+
+            if (active && standbyHumSource == null)
+            {
+                standbyHumSource = gameObject.AddComponent<AudioSource>();
+                standbyHumSource.playOnAwake = false;
+                standbyHumSource.loop = true;
+                standbyHumSource.spatialBlend = 0f;
+                standbyHumSource.volume = 0f;
+                standbyHumClip = BuildStandbyHumClip();
+                standbyHumSource.clip = standbyHumClip;
+            }
+
+            if (standbyHumSource == null)
+            {
+                return;
+            }
+
+            float targetVol = active ? 0.045f : 0f;
+            if (active && !standbyHumSource.isPlaying)
+            {
+                standbyHumSource.Play();
+            }
+
+            standbyHumSource.volume = Mathf.MoveTowards(standbyHumSource.volume, targetVol, Time.unscaledDeltaTime * 0.12f);
+            if (!active && standbyHumSource.volume <= 0.0001f && standbyHumSource.isPlaying)
+            {
+                standbyHumSource.Pause();
+            }
+        }
+
+        private static AudioClip BuildStandbyHumClip()
+        {
+            const int rate = 44100;
+            const float secs = 2.0f;
+            int samples = Mathf.RoundToInt(rate * secs);
+            float[] data = new float[samples];
+            System.Random rng = new System.Random(19650414);
+            float lp = 0f;
+            for (int i = 0; i < samples; i++)
+            {
+                float t = i / (float)rate;
+                float hum = Mathf.Sin(2f * Mathf.PI * 60f * t) * 0.45f
+                          + Mathf.Sin(2f * Mathf.PI * 120f * t) * 0.22f;
+                float white = (float)(rng.NextDouble() * 2.0 - 1.0);
+                lp = lp * 0.94f + white * 0.06f;
+                data[i] = Mathf.Clamp(hum + lp * 0.6f, -1f, 1f);
+            }
+
+            AudioClip clip = AudioClip.Create("CrtStandbyHum", samples, 1, rate, false);
+            clip.SetData(data, 0);
+            return clip;
+        }
 
         private void Update()
         {
@@ -30,6 +155,28 @@ namespace HideNSeek
             }
 
             InputDeviceTracker.Tick();
+            bool wantHum = Game.Flow.Phase == MatchPhase.ModeSelect && !StoryVideoOverlay.IsPlaying;
+            TickStandbyHum(wantHum);
+            if (!StoryVideoOverlay.IsPlaying && menuReveal < 1f)
+            {
+                menuReveal = Mathf.MoveTowards(menuReveal, 1f, Time.unscaledDeltaTime / 0.55f);
+            }
+
+            if (StoryVideoOverlay.BlocksInput)
+            {
+                if (StoryVideoOverlay.IsPlaying)
+                {
+                    StoryVideoOverlay.Tick();
+                }
+
+                return;
+            }
+
+            if (TryStartIntroVideo())
+            {
+                return;
+            }
+
             // The archive has every key while it is open, and on the frame it closes.
             if (StoryArchive.IsOpen || StoryArchive.BlocksInput)
             {
@@ -319,6 +466,12 @@ namespace HideNSeek
             }
 
             EnsureStyles();
+            if (StoryVideoOverlay.IsPlaying)
+            {
+                StoryVideoOverlay.Draw();
+                return;
+            }
+
             float cx = Screen.width * 0.5f;
             float cy = Screen.height * 0.5f;
 
@@ -397,7 +550,7 @@ namespace HideNSeek
 
         internal static readonly string[] MenuLabels =
         {
-            "HIDE - N - SEEK", "// 終端待機 · 等待操作員 //", "單人潛入", "雙人協力", "難度", "切換", "離開",
+            "N-TAP-E", "// 終端待機 · 等待操作員 //", "單人潛入", "雙人協力", "難度", "切換", "離開",
             "單人：鍵盤與滑鼠獨自脫逃", "雙人：分割畫面（P1 鍵鼠，P2 遊戲手把）",
             "檔案庫", "包裹已收到", "新紀錄", "紙袋已拆", "校準測試帶"
         };
@@ -500,11 +653,11 @@ namespace HideNSeek
             MenuRects r = MenuLayout(new Rect(0f, 0f, Screen.width, Screen.height), items.Length, tips.Length);
 
             // A dark plate behind the menu so the 3D map does not fight the text.
-            GUI.color = new Color(0.01f, 0.05f, 0.04f, 0.88f);
+            GUI.color = new Color(0.01f, 0.05f, 0.04f, 0.88f * menuReveal);
             GUI.DrawTexture(r.Plate, TacticalUI.WhiteTexture);
-            GUI.color = old;
+            GUI.color = new Color(1f, 1f, 1f, menuReveal);
 
-            GUI.Label(r.Title, "HIDE - N - SEEK", title);
+            GUI.Label(r.Title, "N-TAP-E", title);
             GUI.Label(r.Sub, "// 終端待機 · 等待操作員 //", sub);
 
             Event e = Event.current;
@@ -516,10 +669,9 @@ namespace HideNSeek
                 bool selected = menuIndex == i || (e != null && row.Contains(e.mousePosition));
                 if (selected)
                 {
-                    old = GUI.color;
-                    GUI.color = new Color(TacticalUI.Phosphor.r, TacticalUI.Phosphor.g, TacticalUI.Phosphor.b, 0.88f);
+                    GUI.color = new Color(TacticalUI.Phosphor.r, TacticalUI.Phosphor.g, TacticalUI.Phosphor.b, 0.88f * menuReveal);
                     GUI.DrawTexture(row, TacticalUI.WhiteTexture);
-                    GUI.color = old;
+                    GUI.color = new Color(1f, 1f, 1f, menuReveal);
                 }
                 GUIStyle st = TacticalUI.MakeStyle(2, selected ? new Color(0.01f, 0.06f, 0.045f, 1f) : TacticalUI.Phosphor, TextAnchor.MiddleLeft);
                 GUI.Label(new Rect(row.x + 10f * s, row.y, row.width - 20f * s, row.height), (selected ? "> " : "  ") + items[i], st);
@@ -528,6 +680,7 @@ namespace HideNSeek
                     e.Use();
                     menuIndex = i;
                     ActivateMenu(i);
+                    GUI.color = old;
                     return;
                 }
             }
@@ -536,6 +689,7 @@ namespace HideNSeek
             {
                 GUI.Label(r.Tips[i], tips[i], tip);
             }
+            GUI.color = old;
         }
 
         private void DrawPreview(float cx)

@@ -1,0 +1,31 @@
+namespace HideNSeek.Core
+{
+    /// <summary>
+    /// Maps narrative story entries to optional pre-rendered video files under
+    /// <c>StreamingAssets/Videos/</c>. Pure data; runtime handles playback.
+    /// </summary>
+    public static class StoryVideoCatalog
+    {
+        public const string OpeningVideoFile = "v00_opening.mp4";
+
+        public static string VideoFileForEntry(string entryId)
+        {
+            switch (entryId)
+            {
+                case "fixed1":
+                    return OpeningVideoFile;
+                case "fixed2":
+                case "env2.seismo":
+                    return "f01_observatory_1965.mp4";
+                case "fixed3":
+                    return "f02_sensor17_face.mp4";
+                case "pool.clear.d1a":
+                    return "f04_missed_call.mp4";
+                default:
+                    return null;
+            }
+        }
+
+        public static bool HasVideo(string entryId) => VideoFileForEntry(entryId) != null;
+    }
+}
