@@ -33,5 +33,47 @@ namespace HideNSeek.Core
             counts.Clear();
             totals.Clear();
         }
+
+        /// <summary>Drops recorded transitions entering or leaving any room in <paramref name="invalidatedRooms"/> (null clears all).</summary>
+        public void Invalidate(IReadOnlyCollection<RoomId> invalidatedRooms)
+        {
+            if (invalidatedRooms == null)
+            {
+                Reset();
+                return;
+            }
+
+            if (invalidatedRooms.Count == 0 || counts.Count == 0)
+            {
+                return;
+            }
+
+            HashSet<RoomId> stale = new HashSet<RoomId>(invalidatedRooms);
+            List<(RoomId from, RoomId to)> toRemove = new List<(RoomId from, RoomId to)>();
+            foreach ((RoomId from, RoomId to) key in counts.Keys)
+            {
+                if (stale.Contains(key.from) || stale.Contains(key.to))
+                {
+                    toRemove.Add(key);
+                }
+            }
+
+            if (toRemove.Count == 0)
+            {
+                return;
+            }
+
+            for (int i = 0; i < toRemove.Count; i++)
+            {
+                counts.Remove(toRemove[i]);
+            }
+
+            totals.Clear();
+            foreach (KeyValuePair<(RoomId from, RoomId to), int> entry in counts)
+            {
+                totals.TryGetValue(entry.Key.from, out int total);
+                totals[entry.Key.from] = total + entry.Value;
+            }
+        }
     }
 }

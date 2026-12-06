@@ -27,6 +27,9 @@ namespace HideNSeek.Core
         public float DistanceCost = 0.8f;
         public float GoalSharpness = 12f;
 
+        /// <summary>Weight sharpness when choosing an unexplored frontier room after a reconfiguration.</summary>
+        public float ExploreSharpness = 4f;
+
         /// <summary>Kept low on purpose: the ambush spot should be a likely door, not always the single best one.</summary>
         public float AmbushSharpness = 2f;
 

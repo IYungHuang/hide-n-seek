@@ -54,6 +54,76 @@ namespace HideNSeek.Core
             }
         }
 
+        /// <summary>
+        /// Resets belief on moved/reconfigured rooms to uniform while preserving the relative belief among untouched rooms.
+        /// Passing null invalidates the whole floor (<see cref="Reset"/>).
+        /// </summary>
+        public void Invalidate(IReadOnlyCollection<RoomId> invalidatedRooms)
+        {
+            if (mass.Length == 0)
+            {
+                return;
+            }
+
+            if (invalidatedRooms == null)
+            {
+                Reset();
+                return;
+            }
+
+            if (invalidatedRooms.Count == 0)
+            {
+                return;
+            }
+
+            bool[] stale = new bool[mass.Length];
+            int staleCount = 0;
+            foreach (RoomId room in invalidatedRooms)
+            {
+                if (index.TryGetValue(room, out int i) && !stale[i])
+                {
+                    stale[i] = true;
+                    staleCount++;
+                }
+            }
+
+            if (staleCount == 0)
+            {
+                return;
+            }
+
+            if (staleCount >= mass.Length)
+            {
+                Reset();
+                return;
+            }
+
+            double uniform = 1.0 / mass.Length;
+            double keptSum = 0.0;
+            for (int i = 0; i < mass.Length; i++)
+            {
+                if (!stale[i])
+                {
+                    keptSum += mass[i];
+                }
+            }
+
+            double targetKeptSum = 1.0 - staleCount * uniform;
+            for (int i = 0; i < mass.Length; i++)
+            {
+                if (stale[i])
+                {
+                    mass[i] = uniform;
+                }
+                else
+                {
+                    mass[i] = keptSum > 1e-12 ? mass[i] * targetKeptSum / keptSum : uniform;
+                }
+            }
+
+            Normalize();
+        }
+
         public void Collapse(RoomId room)
         {
             if (!index.TryGetValue(room, out int target))
