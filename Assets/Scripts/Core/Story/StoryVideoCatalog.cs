@@ -19,8 +19,16 @@ namespace HideNSeek.Core
                     return "f01_observatory_1965.mp4";
                 case "fixed3":
                     return "f02_sensor17_face.mp4";
+                case "env4.drilling":
+                case "pool.caught.leap":
+                    return "f03_drilling_1957.mp4";
                 case "pool.clear.d1a":
                     return "f04_missed_call.mp4";
+                case "env3.tape":
+                    return "f05_reel8_reflection.mp4";
+                case "env4.still":
+                case "ending.comment":
+                    return "f06_channel_upload.mp4";
                 default:
                     return null;
             }
