@@ -108,12 +108,16 @@
 | 編號 | 檔案名稱 | 規格 | 狀態 |
 |---|---|---|---|
 | **V-00** | `opening_pilot_v5.mp4` | 16.88s · 720p/24fps | 定案（風格基準） |
+| **V-01** | `v01_box1_documents_pilot_v2.mp4` | 7.50s · 720p/24fps | 定案 |
+| **V-02** | `v02_box2_mailbox_pilot_v2.mp4` | 7.50s · 720p/24fps | 定案 |
+| **V-03** | `v03_box3_hand_delivered_pilot_v2.mp4` | 7.50s · 720p/24fps | 定案 |
+| **V-04** | `v04_box4_on_desk_pilot_v2.mp4` | 7.50s · 720p/24fps | 定案 |
 | **F-01** | `frag01_observatory_1965_pilot_v2.mp4` | 13.88s · 720p/24fps | 定案 |
 | **F-02** | `frag02_sensor17_face_pilot_v4.mp4` | 8.04s · 720p/24fps | 定案 |
 | **F-03** | `frag03_drilling_1957_pilot_v2.mp4` | 9.50s · 720p/24fps（18fps 節奏） | 定案 |
 | **F-04** | `frag04_missed_call_pilot_v5.mp4` | 17.00s · 720p/24fps | 定案 |
 | **F-05** | `frag05_reel8_reflection_pilot_v2.mp4` | 7.17s · 720p/24fps | 定案 |
-| **F-06** | `frag06_channel_upload_pilot_v3.mp4` | 8.00s · 720p/24fps | 定案 |
+| **F-06** | `frag06_channel_upload_pilot_v4.mp4` | 8.00s · 720p/24fps | 定案 |
 
 ### 3.2 定稿後的 Unity 整合建議（本階段暫不更動專案程式）
 

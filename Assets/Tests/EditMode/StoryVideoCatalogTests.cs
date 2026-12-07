@@ -10,6 +10,12 @@ namespace HideNSeek.Tests
         {
             Assert.AreEqual("v00_opening.mp4", StoryVideoCatalog.OpeningVideoFile);
             Assert.AreEqual("v00_opening.mp4", StoryVideoCatalog.VideoFileForEntry("fixed1"));
+            Assert.AreEqual("v01_box1_documents.mp4", StoryVideoCatalog.VideoFileForEntry("env1.reports"));
+            Assert.AreEqual("v01_box1_documents.mp4", StoryVideoCatalog.VideoFileForEntry("env1.clipping"));
+            Assert.AreEqual("v02_box2_mailbox.mp4", StoryVideoCatalog.VideoFileForEntry("box2"));
+            Assert.AreEqual("v02_box2_mailbox.mp4", StoryVideoCatalog.VideoFileForEntry("box2.note"));
+            Assert.AreEqual("v03_box3_hand_delivered.mp4", StoryVideoCatalog.VideoFileForEntry("box3"));
+            Assert.AreEqual("v04_box4_on_desk.mp4", StoryVideoCatalog.VideoFileForEntry("box4"));
             Assert.AreEqual("f01_observatory_1965.mp4", StoryVideoCatalog.VideoFileForEntry("fixed2"));
             Assert.AreEqual("f01_observatory_1965.mp4", StoryVideoCatalog.VideoFileForEntry("env2.seismo"));
             Assert.AreEqual("f02_sensor17_face.mp4", StoryVideoCatalog.VideoFileForEntry("fixed3"));

@@ -14,6 +14,16 @@ namespace HideNSeek.Core
             {
                 case "fixed1":
                     return OpeningVideoFile;
+                case "env1.reports":
+                case "env1.clipping":
+                    return "v01_box1_documents.mp4";
+                case "box2":
+                case "box2.note":
+                    return "v02_box2_mailbox.mp4";
+                case "box3":
+                    return "v03_box3_hand_delivered.mp4";
+                case "box4":
+                    return "v04_box4_on_desk.mp4";
                 case "fixed2":
                 case "env2.seismo":
                     return "f01_observatory_1965.mp4";
