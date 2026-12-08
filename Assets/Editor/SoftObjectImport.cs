@@ -5,7 +5,8 @@ using UnityEngine;
 namespace HideNSeek.EditorTools
 {
     /// <summary>
-    /// Configures standalone soft objects (<c>Whip.fbx</c>, <c>Tentacle.fbx</c>) under <c>Assets/Resources/SoftObjects</c>.
+    /// Configures standalone soft objects (<c>Whip.fbx</c>, <c>Tentacle.fbx</c>, <c>TatteredCloak.fbx</c>,
+    /// <c>ArmourWaistcloth.fbx</c>) under <c>Assets/Resources/SoftObjects</c>.
     /// </summary>
     public static class SoftObjectImport
     {
@@ -14,6 +15,10 @@ namespace HideNSeek.EditorTools
         public const string WhipMatResource = "SoftObjects/Mat_Whip";
         public const string TentacleResource = "SoftObjects/Tentacle";
         public const string TentacleMatResource = "SoftObjects/Mat_Tentacle";
+        public const string TatteredCloakResource = "SoftObjects/TatteredCloak";
+        public const string TatteredCloakMatResource = "SoftObjects/Mat_TatteredCloak";
+        public const string ArmourWaistclothResource = "SoftObjects/ArmourWaistcloth";
+        public const string ArmourWaistclothMatResource = "SoftObjects/Mat_ArmourWaistcloth";
 
         [MenuItem("Hide-N-Seek/Configure Soft Objects")]
         public static void Configure()
@@ -21,8 +26,10 @@ namespace HideNSeek.EditorTools
             AssetDatabase.Refresh();
             ConfigureOne("Whip", 0f, 0.28f);
             ConfigureOne("Tentacle", 0.05f, 0.55f);
+            ConfigureOne("TatteredCloak", 0f, 0.10f);
+            ConfigureOne("ArmourWaistcloth", 0.08f, 0.25f);
             AssetDatabase.SaveAssets();
-            Debug.Log("[SoftObjectImport] Configured Whip and Tentacle in Resources/SoftObjects.");
+            Debug.Log("[SoftObjectImport] Configured Whip, Tentacle, TatteredCloak, and ArmourWaistcloth in Resources/SoftObjects.");
         }
 
         private static void ConfigureOne(string name, float metallic, float glossiness)

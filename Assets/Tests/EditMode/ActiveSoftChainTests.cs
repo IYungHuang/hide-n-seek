@@ -131,5 +131,37 @@ namespace HideNSeek.Tests
                 Assert.AreEqual(11, bones, $"{pair.Item1} has Soft_0..Soft_10");
             }
         }
+
+        [Test]
+        public void OniClothAttachmentsImportAsGenericWithThirteenBones()
+        {
+            foreach (var pair in new[]
+            {
+                (SoftObjectImport.TatteredCloakResource, SoftObjectImport.TatteredCloakMatResource, "Assets/Resources/SoftObjects/TatteredCloak.fbx"),
+                (SoftObjectImport.ArmourWaistclothResource, SoftObjectImport.ArmourWaistclothMatResource, "Assets/Resources/SoftObjects/ArmourWaistcloth.fbx")
+            })
+            {
+                ModelImporter importer = AssetImporter.GetAtPath(pair.Item3) as ModelImporter;
+                Assert.NotNull(importer, pair.Item3);
+                Assert.AreEqual(ModelImporterAnimationType.Generic, importer.animationType);
+
+                GameObject prefab = Resources.Load<GameObject>(pair.Item1);
+                Assert.NotNull(prefab, pair.Item1);
+
+                Material mat = Resources.Load<Material>(pair.Item2);
+                Assert.NotNull(mat, pair.Item2);
+
+                int bones = 0;
+                foreach (Transform t in prefab.GetComponentsInChildren<Transform>(true))
+                {
+                    if (t.name.StartsWith("Cape_"))
+                    {
+                        bones++;
+                    }
+                }
+
+                Assert.AreEqual(13, bones, $"{pair.Item1} has Cape_Root + Cape_{{L,C,R}}_{{1..4}}");
+            }
+        }
     }
 }

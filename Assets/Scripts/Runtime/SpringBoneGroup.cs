@@ -17,6 +17,7 @@ namespace HideNSeek
         private const int BonesPerChain = 4;
 
         public SoftMaterialKind MaterialKind = SoftMaterialKind.HeavyCanvas;
+        public Vector3 ExternalWind;
         public SoftMaterialSpec ActiveMaterial { get; private set; }
         public SpringBoneSolver Solver { get; private set; }
         public int ChainCount => chains != null ? chains.Length : 0;
@@ -47,7 +48,53 @@ namespace HideNSeek
         private Vector3 chestBackLocal = Vector3.back;
         private Vector3 hipsBackLocal = Vector3.back;
         private float modelScale = 1f;
+        private float? floorYOverride;
         private bool initialized;
+
+        public void SetFloorY(float floorY) => floorYOverride = floorY;
+
+        public void SetExternalWind(Vector3 worldAccel) => ExternalWind = worldAccel;
+
+        /// <summary>
+        /// Spawns a standalone cloth attachment from <c>Resources/</c> without binding to any character rig.
+        /// </summary>
+        public static SpringBoneGroup SpawnStandalone(
+            string resourceModelPath,
+            string resourceMaterialPath,
+            Transform parent,
+            SoftMaterialKind material,
+            Vector3 localPosition = default,
+            Quaternion? localRotation = null)
+        {
+            GameObject prefab = Resources.Load<GameObject>(resourceModelPath);
+            if (prefab == null)
+            {
+                return null;
+            }
+
+            GameObject instance = Object.Instantiate(prefab, parent);
+            instance.name = prefab.name;
+            instance.transform.localPosition = localPosition;
+            instance.transform.localRotation = localRotation ?? Quaternion.identity;
+
+            if (!string.IsNullOrEmpty(resourceMaterialPath))
+            {
+                Material mat = Resources.Load<Material>(resourceMaterialPath);
+                if (mat != null)
+                {
+                    foreach (Renderer r in instance.GetComponentsInChildren<Renderer>(true))
+                    {
+                        r.sharedMaterial = mat;
+                    }
+                }
+            }
+
+            SpringBoneGroup group = instance.GetComponent<SpringBoneGroup>() ?? instance.AddComponent<SpringBoneGroup>();
+            group.MaterialKind = material;
+            group.SetFloorY(0f);
+            group.Initialize(instance, null, null);
+            return group;
+        }
 
         /// <summary>
         /// Initializes a <see cref="SpringBoneGroup"/> on <paramref name="capeRoot"/> while the character is standing in bind alignment.
@@ -276,8 +323,9 @@ namespace HideNSeek
             CaptureBindRestNodes();
             BuildColliders();
 
-            float floorY = floorRoot != null ? floorRoot.position.y : 0f;
-            Solver.Step(Time.deltaTime, restWorldNodes, colliders, colliderCount, floorY);
+            float floorY = floorYOverride ?? (floorRoot != null ? floorRoot.position.y : 0f);
+            var wind = new SpringVec3(ExternalWind.x, ExternalWind.y, ExternalWind.z);
+            Solver.Step(Time.deltaTime, restWorldNodes, colliders, colliderCount, floorY, wind);
 
             for (int c = 0; c < chains.Length; c++)
             {

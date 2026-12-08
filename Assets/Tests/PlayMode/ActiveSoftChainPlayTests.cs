@@ -66,5 +66,68 @@ namespace HideNSeek.Tests
             Object.Destroy(root);
             Time.captureFramerate = 0;
         }
+
+        [UnityTest]
+        public IEnumerator StandaloneTatteredCloakAndArmourWaistclothRespondDistinctlyByMaterial()
+        {
+            Time.captureFramerate = 60;
+            var root = new GameObject("StandaloneClothTestRoot");
+
+            var cloakAnchor = new GameObject("TatteredCloakAnchor");
+            cloakAnchor.transform.SetParent(root.transform, false);
+            cloakAnchor.transform.position = new Vector3(-0.7f, 1.5f, 0f);
+            SpringBoneGroup cloak = SpringBoneGroup.SpawnStandalone(
+                "SoftObjects/TatteredCloak",
+                "SoftObjects/Mat_TatteredCloak",
+                cloakAnchor.transform,
+                SoftMaterialKind.ThinCloth);
+
+            var waistAnchor = new GameObject("ArmourWaistclothAnchor");
+            waistAnchor.transform.SetParent(root.transform, false);
+            waistAnchor.transform.position = new Vector3(0.7f, 1.5f, 0f);
+            SpringBoneGroup waist = SpringBoneGroup.SpawnStandalone(
+                "SoftObjects/ArmourWaistcloth",
+                "SoftObjects/Mat_ArmourWaistcloth",
+                waistAnchor.transform,
+                SoftMaterialKind.Leather);
+
+            Assert.That(cloak, Is.Not.Null);
+            Assert.That(waist, Is.Not.Null);
+            Assert.That(cloak.ChainCount, Is.EqualTo(3));
+            Assert.That(waist.ChainCount, Is.EqualTo(3));
+            Assert.That(cloak.ActiveMaterial.Kind, Is.EqualTo(SoftMaterialKind.ThinCloth));
+            Assert.That(waist.ActiveMaterial.Kind, Is.EqualTo(SoftMaterialKind.Leather));
+
+            // Apply identical lateral wind impulse and measure tip deflection
+            Vector3 wind = new Vector3(0f, 0f, -14f);
+            cloak.SetExternalWind(wind);
+            waist.SetExternalWind(wind);
+
+            for (int i = 0; i < 20; i++)
+            {
+                yield return null;
+            }
+
+            float cloakDeflection = Mathf.Abs(FindTipZ(cloak) - cloakAnchor.transform.position.z);
+            float waistDeflection = Mathf.Abs(FindTipZ(waist) - waistAnchor.transform.position.z);
+            Assert.That(cloakDeflection, Is.GreaterThan(waistDeflection),
+                $"ThinCloth ({cloakDeflection:F3}m) should deflect further under wind than Leather ({waistDeflection:F3}m).");
+
+            Object.Destroy(root);
+            Time.captureFramerate = 0;
+        }
+
+        private static float FindTipZ(SpringBoneGroup group)
+        {
+            foreach (Transform t in group.GetComponentsInChildren<Transform>(true))
+            {
+                if (t.name == "Cape_C_4")
+                {
+                    return t.position.z;
+                }
+            }
+            Assert.Fail("Cape_C_4 not found");
+            return 0f;
+        }
     }
 }
