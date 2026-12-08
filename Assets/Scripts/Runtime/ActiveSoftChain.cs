@@ -1,0 +1,253 @@
+using System.Collections.Generic;
+using HideNSeek.Core;
+using UnityEngine;
+
+namespace HideNSeek
+{
+    /// <summary>
+    /// Standalone post-Animator <c>LateUpdate</c> driver for active soft-body chains (whips &amp; tentacles).
+    /// Completely character-agnostic and ready to mount onto any socket or stand on demand.
+    /// </summary>
+    [DefaultExecutionOrder(10100)]
+    public sealed class ActiveSoftChain : MonoBehaviour
+    {
+        public SoftMaterialKind MaterialKind = SoftMaterialKind.RubberWhip;
+        public ActiveSoftChainSolver Solver { get; private set; }
+        public int NodeCount => Solver != null ? Solver.NodeCount : 0;
+        public Vector3 TipWorldPosition => Solver != null ? ToVector3(Solver.GetNode(Solver.NodeCount - 1)) : transform.position;
+
+        private Transform[] simBones;
+        private Quaternion[] restLocalRotations;
+        private Vector3[] localAimAxes;
+        private Vector3 tipLocalOffset;
+        private SpringVec3[] restWorldNodes;
+        private SpringCapsule[] colliders = new SpringCapsule[0];
+        private int colliderCount;
+        private float floorY = -100f;
+        private bool initialized;
+
+        public static ActiveSoftChain Spawn(
+            string resourceModelPath,
+            string resourceMaterialPath,
+            Transform parent,
+            SoftMaterialKind material,
+            Vector3 localPosition = default,
+            Quaternion? localRotation = null)
+        {
+            GameObject prefab = Resources.Load<GameObject>(resourceModelPath);
+            if (prefab == null)
+            {
+                return null;
+            }
+
+            GameObject obj = Instantiate(prefab, parent);
+            obj.name = prefab.name;
+            obj.transform.localPosition = localPosition;
+            obj.transform.localRotation = localRotation ?? Quaternion.identity;
+
+            Material mat = Resources.Load<Material>(resourceMaterialPath);
+            foreach (SkinnedMeshRenderer smr in obj.GetComponentsInChildren<SkinnedMeshRenderer>(true))
+            {
+                if (mat != null)
+                {
+                    smr.sharedMaterial = mat;
+                }
+
+                smr.updateWhenOffscreen = true;
+            }
+
+            ActiveSoftChain chain = obj.AddComponent<ActiveSoftChain>();
+            chain.MaterialKind = material;
+            chain.Initialize();
+            return chain;
+        }
+
+        private void Awake()
+        {
+            if (!initialized)
+            {
+                Initialize();
+            }
+        }
+
+        public void Initialize()
+        {
+            if (initialized)
+            {
+                return;
+            }
+
+            var byName = new Dictionary<string, Transform>();
+            foreach (Transform t in GetComponentsInChildren<Transform>(true))
+            {
+                byName[t.name] = t;
+            }
+
+            var bones = new List<Transform>();
+            for (int i = 1; i <= 32; i++)
+            {
+                if (byName.TryGetValue($"Soft_{i}", out Transform b))
+                {
+                    bones.Add(b);
+                }
+                else
+                {
+                    break;
+                }
+            }
+
+            if (bones.Count < 2)
+            {
+                enabled = false;
+                return;
+            }
+
+            simBones = bones.ToArray();
+            int bCount = simBones.Length;
+            restLocalRotations = new Quaternion[bCount];
+            localAimAxes = new Vector3[bCount];
+            restWorldNodes = new SpringVec3[bCount + 1];
+
+            for (int i = 0; i < bCount; i++)
+            {
+                Transform b = simBones[i];
+                restLocalRotations[i] = b.localRotation;
+
+                Vector3 worldSeg = i + 1 < bCount
+                    ? simBones[i + 1].position - b.position
+                    : b.position - simBones[i - 1].position;
+                if (i + 1 == bCount)
+                {
+                    tipLocalOffset = b.InverseTransformVector(worldSeg);
+                }
+
+                Vector3 localDir = b.InverseTransformDirection(worldSeg);
+                localAimAxes[i] = localDir.sqrMagnitude > 1e-8f ? localDir.normalized : Vector3.up;
+            }
+
+            CaptureRestNodes();
+            Solver = new ActiveSoftChainSolver(restWorldNodes, SpringBoneConfig.FromMaterial(MaterialKind));
+            initialized = true;
+        }
+
+        public void TriggerWhipCrack(Vector3 forwardWorld, Vector3 upWorld, float duration = 0.65f, float amplitude = 0.42f)
+        {
+            if (!initialized || Solver == null)
+            {
+                return;
+            }
+
+            Vector3 fwd = forwardWorld.sqrMagnitude > 1e-6f ? forwardWorld.normalized : transform.forward;
+            Vector3 up = upWorld.sqrMagnitude > 1e-6f ? upWorld.normalized : transform.up;
+            Vector3 side = Vector3.Cross(up, fwd).normalized;
+            Solver.TriggerWhipCrack(ToSpringVec3(fwd), ToSpringVec3(up), ToSpringVec3(side), duration, amplitude);
+        }
+
+        public void SetTentacleSlither(bool enabled, float amplitude = 0.16f, float frequency = 3.0f, float waveCount = 1.6f)
+        {
+            if (!initialized || Solver == null)
+            {
+                return;
+            }
+
+            Solver.SetSlither(enabled, amplitude, frequency, waveCount);
+        }
+
+        public void SetReachTarget(Vector3? worldTarget, float strength = 0.85f)
+        {
+            if (!initialized || Solver == null)
+            {
+                return;
+            }
+
+            Solver.SetReachTarget(worldTarget.HasValue ? ToSpringVec3(worldTarget.Value) : (SpringVec3?)null, strength);
+        }
+
+        public void SetFloorY(float y) => floorY = y;
+
+        public void SetColliders(SpringCapsule[] buffer, int count)
+        {
+            colliders = buffer ?? new SpringCapsule[0];
+            colliderCount = Mathf.Clamp(count, 0, colliders.Length);
+        }
+
+        public void SnapToRest()
+        {
+            if (!initialized || Solver == null)
+            {
+                return;
+            }
+
+            ResetBonesToRest();
+            CaptureRestNodes();
+            Solver.SnapToPose(restWorldNodes);
+        }
+
+        public Vector3 GetNodeWorldPosition(int index)
+        {
+            if (!initialized || Solver == null)
+            {
+                return transform.position;
+            }
+
+            return ToVector3(Solver.GetNode(index));
+        }
+
+        private void LateUpdate()
+        {
+            if (!initialized || Solver == null)
+            {
+                return;
+            }
+
+            if (GrayboxGame.Instance != null && !GrayboxGame.Instance.IsSimulationRunning)
+            {
+                return;
+            }
+
+            ResetBonesToRest();
+            CaptureRestNodes();
+            Solver.Step(
+                Time.deltaTime,
+                restWorldNodes,
+                ToSpringVec3(transform.forward),
+                ToSpringVec3(transform.up),
+                colliders,
+                colliderCount,
+                floorY);
+
+            for (int i = 0; i < simBones.Length; i++)
+            {
+                Transform bone = simBones[i];
+                Vector3 currentAim = bone.TransformDirection(localAimAxes[i]);
+                Vector3 targetDir = ToVector3(Solver.GetNode(i + 1)) - bone.position;
+                if (currentAim.sqrMagnitude > 1e-6f && targetDir.sqrMagnitude > 1e-6f)
+                {
+                    bone.rotation = Quaternion.FromToRotation(currentAim.normalized, targetDir.normalized) * bone.rotation;
+                }
+            }
+        }
+
+        private void ResetBonesToRest()
+        {
+            for (int i = 0; i < simBones.Length; i++)
+            {
+                simBones[i].localRotation = restLocalRotations[i];
+            }
+        }
+
+        private void CaptureRestNodes()
+        {
+            int bCount = simBones.Length;
+            for (int i = 0; i < bCount; i++)
+            {
+                restWorldNodes[i] = ToSpringVec3(simBones[i].position);
+            }
+
+            restWorldNodes[bCount] = ToSpringVec3(simBones[bCount - 1].TransformPoint(tipLocalOffset));
+        }
+
+        private static SpringVec3 ToSpringVec3(Vector3 v) => new SpringVec3(v.x, v.y, v.z);
+        private static Vector3 ToVector3(SpringVec3 v) => new Vector3(v.X, v.Y, v.Z);
+    }
+}

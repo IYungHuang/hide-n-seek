@@ -1,0 +1,135 @@
+using System;
+using HideNSeek.Core;
+using HideNSeek.EditorTools;
+using NUnit.Framework;
+using UnityEditor;
+using UnityEngine;
+
+namespace HideNSeek.Tests
+{
+    public class ActiveSoftChainTests
+    {
+        private static SpringVec3[] BuildLinearChain(int segCount = 10, float segLen = 0.18f)
+        {
+            var nodes = new SpringVec3[segCount + 1];
+            for (int i = 0; i <= segCount; i++)
+            {
+                nodes[i] = new SpringVec3(0f, 1.5f, i * segLen);
+            }
+
+            return nodes;
+        }
+
+        [Test]
+        public void WhipCrackPropagatesWaveAndAcceleratesTip()
+        {
+            SpringVec3[] rest = BuildLinearChain(10, 0.18f);
+            var solver = new ActiveSoftChainSolver(rest, SpringBoneConfig.FromMaterial(SoftMaterialKind.RubberWhip));
+
+            solver.TriggerWhipCrack(
+                new SpringVec3(0f, 0f, 1f),
+                new SpringVec3(0f, 1f, 0f),
+                new SpringVec3(1f, 0f, 0f),
+                duration: 0.65f,
+                amplitude: 0.45f);
+
+            float dt = 1f / 60f;
+            for (int step = 0; step < 50; step++)
+            {
+                solver.Step(dt, rest, new SpringVec3(0f, 0f, 1f), new SpringVec3(0f, 1f, 0f), null, 0, 0f);
+                for (int i = 1; i < solver.NodeCount; i++)
+                {
+                    float len = SpringVec3.Distance(solver.GetNode(i), solver.GetNode(i - 1));
+                    Assert.AreEqual(solver.GetSegmentLength(i), len, 1e-3f, $"step {step} seg {i}");
+                }
+            }
+
+            Assert.Greater(solver.PeakTipSpeed, 8f, $"whip tip should accelerate sharply (peak={solver.PeakTipSpeed:F2} m/s)");
+            Assert.AreEqual(ActiveSoftMode.Passive, solver.Mode, "whip returns to passive after follow-through");
+        }
+
+        [Test]
+        public void TentacleSlitherGeneratesTravelingWaveAndPreservesLengths()
+        {
+            SpringVec3[] rest = BuildLinearChain(10, 0.16f);
+            var solver = new ActiveSoftChainSolver(rest, SpringBoneConfig.FromMaterial(SoftMaterialKind.Leather));
+            solver.SetSlither(true, amplitude: 0.22f, frequency: 3.0f, waveCount: 1.6f);
+
+            float minX = float.MaxValue;
+            float maxX = float.MinValue;
+            float dt = 1f / 60f;
+
+            for (int step = 0; step < 45; step++)
+            {
+                solver.Step(dt, rest, new SpringVec3(0f, 0f, 1f), new SpringVec3(0f, 1f, 0f), null, 0, 0f);
+                SpringVec3 tip = solver.GetNode(solver.NodeCount - 1);
+                minX = Mathf.Min(minX, tip.X);
+                maxX = Mathf.Max(maxX, tip.X);
+
+                for (int i = 1; i < solver.NodeCount; i++)
+                {
+                    float len = SpringVec3.Distance(solver.GetNode(i), solver.GetNode(i - 1));
+                    Assert.AreEqual(solver.GetSegmentLength(i), len, 1e-3f);
+                }
+            }
+
+            Assert.Greater(maxX - minX, 0.20f, "tentacle slither produces organic lateral sweep");
+        }
+
+        [Test]
+        public void TentacleReachPullsTipTowardTargetWhileRespectingFloorAndLengths()
+        {
+            SpringVec3[] rest = BuildLinearChain(10, 0.16f);
+            var solver = new ActiveSoftChainSolver(rest, SpringBoneConfig.FromMaterial(SoftMaterialKind.Leather));
+            var target = new SpringVec3(0.55f, 1.85f, 1.15f);
+            solver.SetReachTarget(target, strength: 0.90f);
+
+            float dt = 1f / 60f;
+            for (int step = 0; step < 60; step++)
+            {
+                solver.Step(dt, rest, new SpringVec3(0f, 0f, 1f), new SpringVec3(0f, 1f, 0f), null, 0, 0.2f);
+            }
+
+            float distToTarget = SpringVec3.Distance(solver.GetNode(solver.NodeCount - 1), target);
+            Assert.Less(distToTarget, 0.12f, $"tentacle tip reached target (dist={distToTarget:F3}m)");
+            for (int i = 1; i < solver.NodeCount; i++)
+            {
+                Assert.GreaterOrEqual(solver.GetNode(i).Y, 0.2f + solver.Config.NodeRadius - 1e-3f);
+                float len = SpringVec3.Distance(solver.GetNode(i), solver.GetNode(i - 1));
+                Assert.AreEqual(solver.GetSegmentLength(i), len, 1e-3f);
+            }
+        }
+
+        [Test]
+        public void SoftObjectAssetsImportAsGenericWithElevenBones()
+        {
+            foreach (var pair in new[]
+            {
+                (SoftObjectImport.WhipResource, SoftObjectImport.WhipMatResource, "Assets/Resources/SoftObjects/Whip.fbx"),
+                (SoftObjectImport.TentacleResource, SoftObjectImport.TentacleMatResource, "Assets/Resources/SoftObjects/Tentacle.fbx")
+            })
+            {
+                ModelImporter importer = AssetImporter.GetAtPath(pair.Item3) as ModelImporter;
+                Assert.NotNull(importer, pair.Item3);
+                Assert.AreEqual(ModelImporterAnimationType.Generic, importer.animationType);
+
+                GameObject prefab = Resources.Load<GameObject>(pair.Item1);
+                Assert.NotNull(prefab, pair.Item1);
+
+                Material mat = Resources.Load<Material>(pair.Item2);
+                Assert.NotNull(mat, pair.Item2);
+
+                int bones = 0;
+                foreach (Transform t in prefab.GetComponentsInChildren<Transform>(true))
+                {
+                    if (t.name.StartsWith("Soft_"))
+                    {
+                        bones++;
+                    }
+                }
+
+                Assert.AreEqual(11, bones, $"{pair.Item1} has Soft_0..Soft_10");
+            }
+        }
+    }
+}

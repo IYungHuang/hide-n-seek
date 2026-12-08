@@ -1,0 +1,76 @@
+using System.IO;
+using UnityEditor;
+using UnityEngine;
+
+namespace HideNSeek.EditorTools
+{
+    /// <summary>
+    /// Configures standalone soft objects (<c>Whip.fbx</c>, <c>Tentacle.fbx</c>) under <c>Assets/Resources/SoftObjects</c>.
+    /// </summary>
+    public static class SoftObjectImport
+    {
+        public const string Folder = "Assets/Resources/SoftObjects";
+        public const string WhipResource = "SoftObjects/Whip";
+        public const string WhipMatResource = "SoftObjects/Mat_Whip";
+        public const string TentacleResource = "SoftObjects/Tentacle";
+        public const string TentacleMatResource = "SoftObjects/Mat_Tentacle";
+
+        [MenuItem("Hide-N-Seek/Configure Soft Objects")]
+        public static void Configure()
+        {
+            AssetDatabase.Refresh();
+            ConfigureOne("Whip", 0f, 0.28f);
+            ConfigureOne("Tentacle", 0.05f, 0.55f);
+            AssetDatabase.SaveAssets();
+            Debug.Log("[SoftObjectImport] Configured Whip and Tentacle in Resources/SoftObjects.");
+        }
+
+        private static void ConfigureOne(string name, float metallic, float glossiness)
+        {
+            string modelPath = $"{Folder}/{name}.fbx";
+            ModelImporter model = AssetImporter.GetAtPath(modelPath) as ModelImporter;
+            if (model == null)
+            {
+                Debug.LogError("[SoftObjectImport] Missing FBX at " + modelPath);
+                return;
+            }
+
+            model.animationType = ModelImporterAnimationType.Generic;
+            model.importAnimation = false;
+            model.importCameras = false;
+            model.importLights = false;
+            model.materialImportMode = ModelImporterMaterialImportMode.None;
+            model.globalScale = 1f;
+            model.useFileScale = true;
+            model.isReadable = true;
+            model.SaveAndReimport();
+
+            string texPath = $"{Folder}/{name}_albedo.png";
+            TextureImporter tex = AssetImporter.GetAtPath(texPath) as TextureImporter;
+            if (tex != null)
+            {
+                tex.textureType = TextureImporterType.Default;
+                tex.sRGBTexture = true;
+                tex.maxTextureSize = 512;
+                tex.SaveAndReimport();
+            }
+
+            Directory.CreateDirectory(Folder);
+            string matPath = $"{Folder}/Mat_{name}.mat";
+            Shader shader = Shader.Find("Standard");
+            Material mat = AssetDatabase.LoadAssetAtPath<Material>(matPath);
+            if (mat == null)
+            {
+                mat = new Material(shader);
+                AssetDatabase.CreateAsset(mat, matPath);
+            }
+
+            mat.shader = shader;
+            mat.SetTexture("_MainTex", AssetDatabase.LoadAssetAtPath<Texture2D>(texPath));
+            mat.SetColor("_Color", Color.white);
+            mat.SetFloat("_Metallic", metallic);
+            mat.SetFloat("_Glossiness", glossiness);
+            EditorUtility.SetDirty(mat);
+        }
+    }
+}
