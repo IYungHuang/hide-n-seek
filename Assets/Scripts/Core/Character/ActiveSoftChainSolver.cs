@@ -166,7 +166,9 @@ namespace HideNSeek.Core
             SpringCapsule[] colliders,
             int colliderCount,
             float floorY,
-            SpringVec3 externalAccel = default)
+            SpringVec3 externalAccel = default,
+            SpringBox[] boxes = null,
+            int boxCount = 0)
         {
             if (dt <= 1e-6f)
             {
@@ -186,7 +188,7 @@ namespace HideNSeek.Core
 
             if (subSteps == 1)
             {
-                StepSub(stepDt, restWorldNodes, rootForward, rootUp, colliders, colliderCount, floorY, externalAccel);
+                StepSub(stepDt, restWorldNodes, rootForward, rootUp, colliders, colliderCount, floorY, externalAccel, boxes, boxCount);
                 return;
             }
 
@@ -204,7 +206,7 @@ namespace HideNSeek.Core
                     subRest[i] = SpringVec3.Lerp(startRest[i], restWorldNodes[i], t);
                 }
 
-                StepSub(stepDt, subRest, rootForward, rootUp, colliders, colliderCount, floorY, externalAccel);
+                StepSub(stepDt, subRest, rootForward, rootUp, colliders, colliderCount, floorY, externalAccel, boxes, boxCount);
             }
         }
 
@@ -216,7 +218,9 @@ namespace HideNSeek.Core
             SpringCapsule[] colliders,
             int colliderCount,
             float floorY,
-            SpringVec3 externalAccel)
+            SpringVec3 externalAccel,
+            SpringBox[] boxes,
+            int boxCount)
         {
             elapsedTime += stepDt;
             if (crackActive)
@@ -284,13 +288,14 @@ namespace HideNSeek.Core
                     ApplyFabrikReach(reachTarget.Value, reachStrength * (0.45f / iterations));
                 }
 
-                ApplyCollisions(colliders, colliderCount, floorY);
+                ApplyCollisions(colliders, colliderCount, boxes, boxCount, floorY);
                 RelaxSegmentLengths(restNodes);
             }
 
             ApplySegmentLengths(restNodes);
-            ApplyCollisions(colliders, colliderCount, floorY);
+            ApplyCollisions(colliders, colliderCount, boxes, boxCount, floorY);
             ApplySegmentLengths(restNodes);
+            ApplyCollisions(colliders, colliderCount, boxes, boxCount, floorY);
 
             SpringVec3 tipDelta = current[n - 1] - previous[n - 1];
             CurrentTipSpeed = tipDelta.Length / stepDt;
@@ -502,7 +507,7 @@ namespace HideNSeek.Core
             }
         }
 
-        private void ApplyCollisions(SpringCapsule[] colliders, int colliderCount, float floorY)
+        private void ApplyCollisions(SpringCapsule[] colliders, int colliderCount, SpringBox[] boxes, int boxCount, float floorY)
         {
             float minY = floorY + Config.NodeRadius;
             float bounce = Clamp(Config.CollisionBounce, 0f, 0.9f);
@@ -523,6 +528,14 @@ namespace HideNSeek.Core
                     for (int k = 0; k < colliderCount; k++)
                     {
                         p = SpringCapsule.PushOut(p, Config.NodeRadius, in colliders[k]);
+                    }
+                }
+
+                if (boxes != null)
+                {
+                    for (int b = 0; b < boxCount; b++)
+                    {
+                        p = SpringBox.PushOut(p, Config.NodeRadius, in boxes[b]);
                     }
                 }
 

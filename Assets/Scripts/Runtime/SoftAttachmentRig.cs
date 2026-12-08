@@ -103,18 +103,30 @@ namespace HideNSeek
             }
             else
             {
+                Animator colliderAnimator = EnableBodyColliders ? GetComponentInChildren<Animator>() : null;
                 ActiveSoftChain chain = ActiveSoftChain.Spawn(
                     desc.ModelResource,
                     desc.MaterialResource,
                     socket,
                     matKind,
                     entry.LocalPosition,
-                    localRot);
+                    localRot,
+                    colliderAnimator);
                 if (chain != null)
                 {
                     if (entry.PhysicsMaterialOverride != null)
                     {
                         chain.SetPhysicsMaterial(entry.PhysicsMaterialOverride);
+                    }
+
+                    if (entry.ObjectId == SoftObjectId.Tentacle && chain.Solver != null)
+                    {
+                        SpringBoneConfig cfg = chain.Solver.Config;
+                        if (cfg.NodeRadius < 0.075f)
+                        {
+                            cfg.NodeRadius = 0.075f;
+                            chain.Solver.Config = cfg;
+                        }
                     }
 
                     if (entry.AutoSlither)

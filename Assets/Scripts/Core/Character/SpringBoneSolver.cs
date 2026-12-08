@@ -100,6 +100,96 @@ namespace HideNSeek.Core
         private static float Clamp01(float v) => v < 0f ? 0f : (v > 1f ? 1f : v);
     }
 
+    /// <summary>Analytical oriented bounding box (walls, doorframes, pillars) for soft-body collision.</summary>
+    public struct SpringBox
+    {
+        public SpringVec3 Center;
+        public SpringVec3 AxisX;
+        public SpringVec3 AxisY;
+        public SpringVec3 AxisZ;
+        public SpringVec3 HalfExtents;
+
+        public SpringBox(
+            SpringVec3 center,
+            SpringVec3 axisX,
+            SpringVec3 axisY,
+            SpringVec3 axisZ,
+            SpringVec3 halfExtents)
+        {
+            Center = center;
+            AxisX = axisX;
+            AxisY = axisY;
+            AxisZ = axisZ;
+            HalfExtents = halfExtents;
+        }
+
+        public static SpringVec3 PushOut(SpringVec3 point, float pointRadius, in SpringBox box)
+        {
+            if (pointRadius < 0f)
+            {
+                pointRadius = 0f;
+            }
+
+            SpringVec3 d = point - box.Center;
+            float lx = SpringVec3.Dot(d, box.AxisX);
+            float ly = SpringVec3.Dot(d, box.AxisY);
+            float lz = SpringVec3.Dot(d, box.AxisZ);
+
+            float hx = box.HalfExtents.X;
+            float hy = box.HalfExtents.Y;
+            float hz = box.HalfExtents.Z;
+
+            float cx = Clamp(lx, -hx, hx);
+            float cy = Clamp(ly, -hy, hy);
+            float cz = Clamp(lz, -hz, hz);
+
+            float dx = lx - cx;
+            float dy = ly - cy;
+            float dz = lz - cz;
+            float distSq = dx * dx + dy * dy + dz * dz;
+
+            if (distSq >= pointRadius * pointRadius)
+            {
+                return point;
+            }
+
+            float plx = lx;
+            float ply = ly;
+            float plz = lz;
+
+            if (distSq > 1e-10f)
+            {
+                float invDist = 1f / (float)Math.Sqrt(distSq);
+                plx = cx + dx * invDist * pointRadius;
+                ply = cy + dy * invDist * pointRadius;
+                plz = cz + dz * invDist * pointRadius;
+            }
+            else
+            {
+                float penX = hx - Math.Abs(lx);
+                float penY = hy - Math.Abs(ly);
+                float penZ = hz - Math.Abs(lz);
+
+                if (penX <= penY && penX <= penZ)
+                {
+                    plx = (lx >= 0f ? 1f : -1f) * (hx + pointRadius);
+                }
+                else if (penY <= penZ)
+                {
+                    ply = (ly >= 0f ? 1f : -1f) * (hy + pointRadius);
+                }
+                else
+                {
+                    plz = (lz >= 0f ? 1f : -1f) * (hz + pointRadius);
+                }
+            }
+
+            return box.Center + box.AxisX * plx + box.AxisY * ply + box.AxisZ * plz;
+        }
+
+        private static float Clamp(float v, float min, float max) => v < min ? min : (v > max ? max : v);
+    }
+
     /// <summary>Lateral or diagonal fabric cohesion constraint between two simulated nodes on adjacent chains.</summary>
     public struct SpringLink
     {
@@ -286,7 +376,9 @@ namespace HideNSeek.Core
             SpringCapsule[] colliders,
             int colliderCount,
             float floorY,
-            SpringVec3 externalAccel = default)
+            SpringVec3 externalAccel = default,
+            SpringBox[] boxes = null,
+            int boxCount = 0)
         {
             if (dt <= 1e-6f)
             {
@@ -307,7 +399,7 @@ namespace HideNSeek.Core
 
             if (subSteps == 1)
             {
-                StepSub(stepDt, restWorldNodes, colliders, colliderCount, floorY, externalAccel);
+                StepSub(stepDt, restWorldNodes, colliders, colliderCount, floorY, externalAccel, boxes, boxCount);
                 return;
             }
 
@@ -331,7 +423,7 @@ namespace HideNSeek.Core
                     }
                 }
 
-                StepSub(stepDt, subRest, colliders, colliderCount, floorY, externalAccel);
+                StepSub(stepDt, subRest, colliders, colliderCount, floorY, externalAccel, boxes, boxCount);
             }
         }
 
@@ -341,7 +433,9 @@ namespace HideNSeek.Core
             SpringCapsule[] colliders,
             int colliderCount,
             float floorY,
-            SpringVec3 externalAccel)
+            SpringVec3 externalAccel,
+            SpringBox[] boxes,
+            int boxCount)
         {
             float dtRatio = prevDt > 1e-5f ? Clamp(stepDt / prevDt, 0.5f, 2.0f) : 1f;
             float airRet = (float)Math.Exp(-Math.Max(0f, Config.Drag) * stepDt);
@@ -385,13 +479,13 @@ namespace HideNSeek.Core
             for (int iter = 0; iter < iterations; iter++)
             {
                 ApplyLinks();
-                ApplyCollisions(colliders, colliderCount, floorY);
+                ApplyCollisions(colliders, colliderCount, boxes, boxCount, floorY);
                 ApplySegmentLengths(restWorldNodes);
             }
 
             // Final length + anti-clip pass so nodes never get pulled back into torso/pelvis capsules.
             ApplySegmentLengths(restWorldNodes);
-            ApplyCollisions(colliders, colliderCount, floorY);
+            ApplyCollisions(colliders, colliderCount, boxes, boxCount, floorY);
 
             prevDt = stepDt;
         }
@@ -429,7 +523,7 @@ namespace HideNSeek.Core
             }
         }
 
-        private void ApplyCollisions(SpringCapsule[] colliders, int colliderCount, float floorY)
+        private void ApplyCollisions(SpringCapsule[] colliders, int colliderCount, SpringBox[] boxes, int boxCount, float floorY)
         {
             float minY = floorY + Config.NodeRadius;
             float bounce = Clamp(Config.CollisionBounce, 0f, 0.9f);
@@ -453,6 +547,14 @@ namespace HideNSeek.Core
                         for (int k = 0; k < colliderCount; k++)
                         {
                             p = SpringCapsule.PushOut(p, Config.NodeRadius, in colliders[k]);
+                        }
+                    }
+
+                    if (boxes != null)
+                    {
+                        for (int b = 0; b < boxCount; b++)
+                        {
+                            p = SpringBox.PushOut(p, Config.NodeRadius, in boxes[b]);
                         }
                     }
 

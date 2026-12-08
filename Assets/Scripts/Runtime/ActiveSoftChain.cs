@@ -14,6 +14,7 @@ namespace HideNSeek
         public SoftMaterialKind MaterialKind = SoftMaterialKind.RubberWhip;
         public SoftPhysicsMaterial PhysicsMaterial;
         public Vector3 ExternalWind;
+        public bool AutoCollectObstacles = true;
         public SoftMaterialSpec ActiveMaterial => PhysicsMaterial != null ? PhysicsMaterial.ToSpec() : SoftMaterialCatalog.For(MaterialKind);
         public SoftAcousticSpec ActiveAcousticSpec => PhysicsMaterial != null ? PhysicsMaterial.ToAcousticSpec() : SoftAcousticCatalog.For(MaterialKind);
         public ActiveSoftChainSolver Solver { get; private set; }
@@ -29,6 +30,16 @@ namespace HideNSeek
         private SpringVec3[] restWorldNodes;
         private SpringCapsule[] colliders = new SpringCapsule[0];
         private int colliderCount;
+        private readonly SpringCapsule[] mergedCapsules = new SpringCapsule[24];
+        private readonly SpringBox[] obstacleBoxes = new SpringBox[16];
+        private Animator bodyAnimator;
+        private float bodyModelScale = 1f;
+        private Transform hips;
+        private Transform spine;
+        private Transform chest;
+        private Transform head;
+        private Transform leftUpperArm;
+        private Transform rightUpperArm;
         private float floorY = -100f;
         private bool initialized;
 
@@ -38,7 +49,8 @@ namespace HideNSeek
             Transform parent,
             SoftMaterialKind material,
             Vector3 localPosition = default,
-            Quaternion? localRotation = null)
+            Quaternion? localRotation = null,
+            Animator bodyColliderAnimator = null)
         {
             GameObject prefab = Resources.Load<GameObject>(resourceModelPath);
             if (prefab == null)
@@ -64,7 +76,32 @@ namespace HideNSeek
 
             ActiveSoftChain chain = obj.AddComponent<ActiveSoftChain>();
             chain.SetMaterial(material);
+            if (bodyColliderAnimator != null)
+            {
+                chain.BindBodyColliders(bodyColliderAnimator);
+            }
+
             return chain;
+        }
+
+        public void BindBodyColliders(Animator characterAnimator)
+        {
+            bodyAnimator = characterAnimator;
+            if (bodyAnimator == null)
+            {
+                hips = spine = chest = head = leftUpperArm = rightUpperArm = null;
+                bodyModelScale = 1f;
+                return;
+            }
+
+            bodyModelScale = Mathf.Max(0.01f, bodyAnimator.transform.lossyScale.y);
+            hips = bodyAnimator.GetBoneTransform(HumanBodyBones.Hips);
+            spine = bodyAnimator.GetBoneTransform(HumanBodyBones.Spine);
+            chest = bodyAnimator.GetBoneTransform(HumanBodyBones.UpperChest)
+                    ?? bodyAnimator.GetBoneTransform(HumanBodyBones.Chest);
+            head = bodyAnimator.GetBoneTransform(HumanBodyBones.Head);
+            leftUpperArm = bodyAnimator.GetBoneTransform(HumanBodyBones.LeftUpperArm);
+            rightUpperArm = bodyAnimator.GetBoneTransform(HumanBodyBones.RightUpperArm);
         }
 
         private void Awake()
@@ -250,16 +287,43 @@ namespace HideNSeek
 
             ResetBonesToRest();
             CaptureRestNodes();
+
+            int mergedCapCount = 0;
+            if (colliders != null)
+            {
+                int copyCount = Mathf.Min(colliderCount, mergedCapsules.Length);
+                for (int i = 0; i < copyCount; i++)
+                {
+                    mergedCapsules[mergedCapCount++] = colliders[i];
+                }
+            }
+
+            AppendHostBodyColliders(ref mergedCapCount);
+
+            int boxCount = 0;
+            if (AutoCollectObstacles)
+            {
+                SoftObstacleCollider.CollectNearby(
+                    transform.position,
+                    Solver.TotalLength + 0.75f,
+                    mergedCapsules,
+                    ref mergedCapCount,
+                    obstacleBoxes,
+                    ref boxCount);
+            }
+
             Vector3 totalWind = ExternalWind + SoftWindZone.SampleTotalWind(transform.position, Time.time);
             Solver.Step(
                 Time.deltaTime,
                 restWorldNodes,
                 ToSpringVec3(transform.forward),
                 ToSpringVec3(transform.up),
-                colliders,
-                colliderCount,
+                mergedCapsules,
+                mergedCapCount,
                 floorY,
-                ToSpringVec3(totalWind));
+                ToSpringVec3(totalWind),
+                obstacleBoxes,
+                boxCount);
 
             IsFloorContacting = TipWorldPosition.y <= floorY + Solver.Config.NodeRadius + 0.04f;
 
@@ -292,6 +356,54 @@ namespace HideNSeek
             }
 
             restWorldNodes[bCount] = ToSpringVec3(simBones[bCount - 1].TransformPoint(tipLocalOffset));
+        }
+
+        private void AppendHostBodyColliders(ref int count)
+        {
+            if (bodyAnimator == null)
+            {
+                return;
+            }
+
+            float s = bodyModelScale;
+            if (spine != null && chest != null)
+            {
+                AddMergedCapsule(ref count, spine.position, chest.position, 0.20f * s);
+            }
+            else if (chest != null)
+            {
+                AddMergedCapsule(ref count, chest.position, chest.position, 0.21f * s);
+            }
+
+            if (hips != null)
+            {
+                AddMergedCapsule(ref count, hips.position, hips.position, 0.19f * s);
+            }
+
+            if (head != null)
+            {
+                AddMergedCapsule(ref count, head.position, head.position, 0.15f * s);
+            }
+
+            if (leftUpperArm != null)
+            {
+                AddMergedCapsule(ref count, leftUpperArm.position, leftUpperArm.position, 0.11f * s);
+            }
+
+            if (rightUpperArm != null)
+            {
+                AddMergedCapsule(ref count, rightUpperArm.position, rightUpperArm.position, 0.11f * s);
+            }
+        }
+
+        private void AddMergedCapsule(ref int count, Vector3 a, Vector3 b, float radius)
+        {
+            if (count >= mergedCapsules.Length)
+            {
+                return;
+            }
+
+            mergedCapsules[count++] = new SpringCapsule(ToSpringVec3(a), ToSpringVec3(b), radius);
         }
 
         private static SpringVec3 ToSpringVec3(Vector3 v) => new SpringVec3(v.x, v.y, v.z);

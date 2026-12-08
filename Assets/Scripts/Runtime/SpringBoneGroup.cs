@@ -19,6 +19,7 @@ namespace HideNSeek
         public SoftMaterialKind MaterialKind = SoftMaterialKind.HeavyCanvas;
         public SoftPhysicsMaterial PhysicsMaterial;
         public Vector3 ExternalWind;
+        public bool AutoCollectObstacles = true;
         public SoftMaterialSpec ActiveMaterial { get; private set; }
         public SoftAcousticSpec ActiveAcousticSpec => PhysicsMaterial != null ? PhysicsMaterial.ToAcousticSpec() : SoftAcousticCatalog.For(MaterialKind);
         public SpringBoneSolver Solver { get; private set; }
@@ -32,7 +33,8 @@ namespace HideNSeek
         private Vector3[] tipLocalOffsets;
 
         private SpringVec3[][] restWorldNodes;
-        private readonly SpringCapsule[] colliders = new SpringCapsule[9];
+        private readonly SpringCapsule[] colliders = new SpringCapsule[24];
+        private readonly SpringBox[] obstacleBoxes = new SpringBox[16];
         private int colliderCount;
 
         private Transform floorRoot;
@@ -345,10 +347,22 @@ namespace HideNSeek
             CaptureBindRestNodes();
             BuildColliders();
 
+            int boxCount = 0;
+            if (AutoCollectObstacles)
+            {
+                SoftObstacleCollider.CollectNearby(
+                    transform.position,
+                    1.6f * modelScale,
+                    colliders,
+                    ref colliderCount,
+                    obstacleBoxes,
+                    ref boxCount);
+            }
+
             float floorY = floorYOverride ?? (floorRoot != null ? floorRoot.position.y : 0f);
             Vector3 totalWind = ExternalWind + SoftWindZone.SampleTotalWind(transform.position, Time.time);
             var wind = new SpringVec3(totalWind.x, totalWind.y, totalWind.z);
-            Solver.Step(Time.deltaTime, restWorldNodes, colliders, colliderCount, floorY, wind);
+            Solver.Step(Time.deltaTime, restWorldNodes, colliders, colliderCount, floorY, wind, obstacleBoxes, boxCount);
 
             if (chains.Length > 0)
             {
