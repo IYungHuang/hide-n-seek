@@ -114,6 +114,21 @@ class AnimPipelineTests(unittest.TestCase):
         audit = lib.audit_pose_anatomy(arm.name, [0], grounded_feet={0: ("Right",)})
         self.assertLessEqual(audit["frames"][0]["right_ankle_twist_deg"], 5.0)
 
+        # High side-kick 'thrust' mode test
+        arm, _ = _import_clean_fbx(SURVIVOR_FBX)
+        lib.set_pose_bone_world(arm.name, "mixamorig:Hips", frame=0, world_location=(0.10, 0.0, 0.85), world_rotation_deg=(-30.0, 75.0, 0.0))
+        lib.solve_leg_ik_with_foot(
+            arm.name, "Left", (0.14, -0.05, 0.0),
+            mode="flat", forward_dir_world=(0.8, -0.6, 0.0), frame=0,
+        )
+        lib.solve_leg_ik_with_foot(
+            arm.name, "Right", (0.04, -0.65, 1.25),
+            mode="thrust", forward_dir_world=(0.8, 0.0, 0.6), frame=0,
+        )
+        audit_kick = lib.audit_pose_anatomy(arm.name, [0], grounded_feet={0: ("Left",)})
+        self.assertTrue(audit_kick["passed"], f"Thrust kick audit failed: {audit_kick['warnings']}")
+        self.assertLessEqual(audit_kick["frames"][0]["right_ankle_twist_deg"], 10.0)
+
     def test_03_slerp_and_ballistic_arc_math(self):
         v0 = Vector((0.0, -1.0, 0.0))
         v1 = Vector((0.0, 0.8660254, -0.5))  # 150 deg away
@@ -328,6 +343,67 @@ class AnimPipelineTests(unittest.TestCase):
         lib.pose_hand_fist(arm.name, "Right", curl=0.0, frame=0)
         res_open = lib.audit_pose_anatomy(arm.name, [0], grounded_feet={0: ("Left", "Right")}, profile="upright")
         self.assertTrue(res_open["passed"], f"Open palm triggered false warning: {res_open['warnings']}")
+
+    def test_08_stateless_clavicle_hyperflexion_head_clip_and_loop_closure(self):
+        # 8a. Stateless aim_bone_chain_two_bone never accumulates clavicle rotation & closes loop with 0.0° drift
+        arm, _ = _import_clean_fbx(SURVIVOR_FBX)
+        hips = lib._get_pbone(arm, "Hips", "mixamorig:")
+        hloc = arm.matrix_world @ hips.head
+        for f, x_off in ((0, -0.28), (1, -0.35), (2, -0.25), (3, -0.28)):
+            tgt = hloc + Vector((x_off, -0.40, 0.35))
+            pole = lib.compute_anatomical_pole(arm.name, "Right", "arm", tgt)
+            lib.aim_bone_chain_two_bone(
+                arm.name, "mixamorig:RightArm", "mixamorig:RightForeArm", "mixamorig:RightHand",
+                tgt, pole, frame=f, clavicle_bone="mixamorig:RightShoulder", clavicle_weight=0.35, max_clavicle_deg=25.0,
+            )
+            rsh = lib._get_pbone(arm, "RightShoulder", "mixamorig:")
+            self.assertLessEqual(math.degrees(rsh.matrix_basis.to_quaternion().angle), 25.05)
+
+        loop_ok = lib.audit_loop_closure(arm.name, 0, 3)
+        self.assertTrue(loop_ok["passed"], f"Stateless loop closure failed: {loop_ok['warnings']}")
+        self.assertLessEqual(loop_ok["max_rot_drift_deg"], 1.5)
+
+        # 8b. Dislocated clavicle (>32 deg) fails audit_pose_anatomy
+        rsh = lib._get_pbone(arm, "RightShoulder", "mixamorig:")
+        rsh.rotation_quaternion = Euler((0.0, 0.0, math.radians(70.0)), "XYZ").to_quaternion()
+        rsh.keyframe_insert(data_path="rotation_quaternion", frame=3)
+        bpy.context.view_layer.update()
+        res_clav = lib.audit_pose_anatomy(arm.name, [3], profile="upright")
+        self.assertFalse(res_clav["passed"])
+        self.assertTrue(any("clavicle" in w.lower() for w in res_clav["warnings"]), res_clav["warnings"])
+
+        # 8c. Folded 170° elbow / hand-in-shoulder & hand-in-head fail guardrails
+        arm, _ = _import_clean_fbx(SURVIVOR_FBX)
+        r_sh_pos = arm.matrix_world @ lib._get_pbone(arm, "RightArm", "mixamorig:").head
+        pole = lib.compute_anatomical_pole(arm.name, "Right", "arm", r_sh_pos + Vector((0.0, -0.05, 0.0)))
+        lib.aim_bone_chain_two_bone(
+            arm.name, "mixamorig:RightArm", "mixamorig:RightForeArm", "mixamorig:RightHand",
+            r_sh_pos + Vector((0.0, -0.05, 0.0)), pole, frame=0,
+        )
+        res_fold = lib.audit_pose_anatomy(arm.name, [0], profile="upright")
+        self.assertFalse(res_fold["passed"])
+        self.assertTrue(any("hyper-flexed" in w.lower() or "collapsed into shoulder" in w.lower() for w in res_fold["warnings"]), res_fold["warnings"])
+
+        head_pb = lib._get_pbone(arm, "Head", "mixamorig:")
+        head_c = (arm.matrix_world @ head_pb.head).lerp(arm.matrix_world @ head_pb.tail, 0.45)
+        pole_h = lib.compute_anatomical_pole(arm.name, "Right", "arm", head_c)
+        lib.aim_bone_chain_two_bone(
+            arm.name, "mixamorig:RightArm", "mixamorig:RightForeArm", "mixamorig:RightHand",
+            head_c, pole_h, frame=0,
+        )
+        res_head = lib.audit_mesh_deformation(arm.name, [0])
+        self.assertFalse(res_head["passed"])
+        self.assertTrue(any("head/face" in w.lower() for w in res_head["warnings"]), res_head["warnings"])
+
+        # 8d. Broken loop closure fails audit_loop_closure
+        arm, _ = _import_clean_fbx(SURVIVOR_FBX)
+        sp = lib._get_pbone(arm, "Spine2", "mixamorig:")
+        sp.rotation_quaternion = Quaternion((1.0, 0.0, 0.0, 0.0))
+        sp.keyframe_insert(data_path="rotation_quaternion", frame=0)
+        sp.rotation_quaternion = Euler((0.0, 0.0, math.radians(25.0)), "XYZ").to_quaternion()
+        sp.keyframe_insert(data_path="rotation_quaternion", frame=5)
+        loop_bad = lib.audit_loop_closure(arm.name, 0, 5)
+        self.assertFalse(loop_bad["passed"])
 
 
 if __name__ == "__main__":

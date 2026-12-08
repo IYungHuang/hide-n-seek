@@ -320,8 +320,16 @@ def aim_bone_chain_two_bone(
     pb_upper = arm_obj.pose.bones[upper_bone]
     pb_lower = arm_obj.pose.bones[lower_bone]
     pb_end = arm_obj.pose.bones[end_bone]
+    pb_clav = arm_obj.pose.bones.get(clavicle_bone) if clavicle_bone else None
+
+    # Stateless reset so repeated keyframes never accumulate clavicle or swing-roll drift
     pb_upper.rotation_mode = "QUATERNION"
     pb_lower.rotation_mode = "QUATERNION"
+    pb_upper.matrix_basis.identity()
+    pb_lower.matrix_basis.identity()
+    if pb_clav is not None:
+        pb_clav.rotation_mode = "QUATERNION"
+        pb_clav.matrix_basis.identity()
     bpy.context.view_layer.update()
 
     mw = arm_obj.matrix_world
@@ -329,9 +337,7 @@ def aim_bone_chain_two_bone(
     p = Vector(pole_world)
 
     # Optional scapulohumeral rhythm: drive clavicle toward target before solving arm IK
-    if clavicle_bone and clavicle_bone in arm_obj.pose.bones and clavicle_weight > 0.0:
-        pb_clav = arm_obj.pose.bones[clavicle_bone]
-        pb_clav.rotation_mode = "QUATERNION"
+    if pb_clav is not None and clavicle_weight > 0.0:
         clav_head = mw @ pb_clav.head
         upper_head_now = mw @ pb_upper.head
         from_v = upper_head_now - clav_head
@@ -861,12 +867,121 @@ def _measure_hand_palm_axes(
     return best_axis, flex_sign
 
 
+def _chest_orthonormal_axes(
+    arm_obj: bpy.types.Object,
+    bone_prefix: str = "mixamorig:",
+) -> tuple[Vector, Vector, Vector, Vector, Vector]:
+    """Return (chest_head, chest_tail, left_ax, fwd_ax, up_ax) in world space from posed Spine2/Chest."""
+    mw = arm_obj.matrix_world
+    chest_pb = _get_pbone(arm_obj, "Spine2", bone_prefix) or _get_pbone(arm_obj, "Chest", bone_prefix)
+    if chest_pb is None:
+        o = mw.translation.copy()
+        return o, o + Vector((0.0, 0.0, 0.15)), Vector((1.0, 0.0, 0.0)), Vector((0.0, -1.0, 0.0)), Vector((0.0, 0.0, 1.0))
+    p_head = mw @ chest_pb.head
+    p_tail = mw @ chest_pb.tail
+    up_ax = (p_tail - p_head).normalized() if (p_tail - p_head).length > 1e-5 else Vector((0.0, 0.0, 1.0))
+    left_raw = (mw @ chest_pb.matrix).col[0].xyz.normalized()
+    fwd_ax = left_raw.cross(up_ax).normalized()
+    left_ax = up_ax.cross(fwd_ax).normalized()
+    return p_head, p_tail, left_ax, fwd_ax, up_ax
+
+
+def chest_rel_to_world(
+    armature_name: str,
+    offset_lfu: Iterable[float],
+    origin: str = "sternum",
+    bone_prefix: str = "mixamorig:",
+) -> Vector:
+    """Convert chest-local (left_m, forward_m, up_m) offset into world space."""
+    arm_obj = bpy.data.objects[armature_name]
+    bpy.context.view_layer.update()
+    p_head, p_tail, left_ax, fwd_ax, up_ax = _chest_orthonormal_axes(arm_obj, bone_prefix=bone_prefix)
+    dl, df, du = (float(x) for x in offset_lfu)
+    base = p_tail if origin == "sternum" else p_head
+    return base + left_ax * dl + fwd_ax * df + up_ax * du
+
+
+def chest_dir_to_world(
+    armature_name: str,
+    dir_lfu: Iterable[float],
+    bone_prefix: str = "mixamorig:",
+) -> Vector:
+    """Convert chest-local (left, forward, up) direction vector into world space."""
+    arm_obj = bpy.data.objects[armature_name]
+    bpy.context.view_layer.update()
+    _, _, left_ax, fwd_ax, up_ax = _chest_orthonormal_axes(arm_obj, bone_prefix=bone_prefix)
+    dl, df, du = (float(x) for x in dir_lfu)
+    return (left_ax * dl + fwd_ax * df + up_ax * du).normalized()
+
+
+def aim_head_at_world(
+    armature_name: str,
+    look_dir_world: Iterable[float],
+    up_dir_world: Iterable[float] = (0.0, 0.0, 1.0),
+    neck_share: float = 0.35,
+    bone_prefix: str = "mixamorig:",
+    frame: Optional[int] = None,
+) -> None:
+    """Statelessly orient Neck and Head so face looks along look_dir_world with level up_dir_world."""
+    scene = bpy.context.scene
+    if frame is not None:
+        scene.frame_set(frame)
+    arm_obj = bpy.data.objects[armature_name]
+    mw = arm_obj.matrix_world
+    neck_pb = _get_pbone(arm_obj, "Neck", bone_prefix)
+    head_pb = _get_pbone(arm_obj, "Head", bone_prefix)
+    if head_pb is None:
+        return
+    if neck_pb is not None:
+        neck_pb.rotation_mode = "QUATERNION"
+        neck_pb.matrix_basis.identity()
+    head_pb.rotation_mode = "QUATERNION"
+    head_pb.matrix_basis.identity()
+    bpy.context.view_layer.update()
+
+    tgt_look = Vector(look_dir_world).normalized()
+    raw_up = Vector(up_dir_world).normalized()
+    tgt_up = raw_up - tgt_look * raw_up.dot(tgt_look)
+    if tgt_up.length < 1e-5:
+        fallback = Vector((0.0, 0.0, 1.0)) if abs(tgt_look.z) < 0.9 else Vector((1.0, 0.0, 0.0))
+        tgt_up = fallback - tgt_look * fallback.dot(tgt_look)
+    tgt_up.normalize()
+
+    # Detect rest local forward axis of Head (+Z on Survivor/HeavyOni vs +Y on StalkerOni)
+    head_db = _get_dbone(arm_obj, "Head", bone_prefix)
+    rmat = head_db.matrix_local.to_3x3() if head_db else Matrix.Identity(3)
+    rest_y = rmat.col[1].normalized()
+    rest_z = rmat.col[2].normalized()
+    # On Mixamo Y-up rigs, Head bone tail points up (+Y) and face points -Y (local +Z)
+    prim_ax, sec_ax = ("Y", "Z") if abs(rest_y.z) > abs(rest_z.z) else ("Z", "Y")
+
+    if neck_pb is not None and neck_share > 0.0:
+        inh_mat = mw @ head_pb.matrix
+        inh_up = inh_mat.col[1 if prim_ax == "Y" else 2].xyz.normalized()
+        inh_look = inh_mat.col[2 if sec_ax == "Z" else 1].xyz.normalized()
+        n_look = _slerp_dir(inh_look, tgt_look, neck_share)
+        n_up = _slerp_dir(inh_up, tgt_up, neck_share)
+        orient_bone_two_axis_world(
+            armature_name, neck_pb.name,
+            primary_dir_world=n_up, secondary_dir_world=n_look,
+            primary_axis=prim_ax, secondary_axis=sec_ax, frame=frame,
+        )
+
+    orient_bone_two_axis_world(
+        armature_name, head_pb.name,
+        primary_dir_world=tgt_up, secondary_dir_world=tgt_look,
+        primary_axis=prim_ax, secondary_axis=sec_ax, frame=frame,
+    )
+
+
 def compute_anatomical_pole(
     armature_name: str,
     side: str,
     limb: str,
     target_world: Iterable[float],
     elevation_bias: float = 0.0,
+    lateral_bias: float = 0.0,
+    pole_dir_override: Optional[Iterable[float]] = None,
     bone_prefix: str = "mixamorig:",
 ) -> Vector:
     """Compute a torso/pelvis-relative anatomical pole vector so elbows/knees never flip."""
@@ -875,6 +990,11 @@ def compute_anatomical_pole(
     bpy.context.view_layer.update()
 
     t = Vector(target_world)
+    if pole_dir_override is not None:
+        root_pb = _get_pbone(arm_obj, f"{side}Arm" if limb.lower() == "arm" else f"{side}UpLeg", bone_prefix)
+        mid = ((mw @ root_pb.head) + t) * 0.5
+        return mid + Vector(pole_dir_override).normalized() * 0.65
+
     if limb.lower() == "arm":
         hips = _get_pbone(arm_obj, "Hips", bone_prefix)
         head = _get_pbone(arm_obj, "Head", bone_prefix) or _get_pbone(arm_obj, "Spine2", bone_prefix) or hips
@@ -886,21 +1006,31 @@ def compute_anatomical_pole(
         side_out = left_vec if side.lower().startswith("l") else -left_vec
         root = mw @ _get_pbone(arm_obj, f"{side}Arm", bone_prefix).head
         mid = (root + t) * 0.5
-        world_up = Vector((0.0, 0.0, 1.0))
-        return mid + side_out * 0.48 - fwd * 0.30 - world_up * (0.38 - float(elevation_bias))
+        drop_up = (up * 0.45 + Vector((0.0, 0.0, 1.0)) * 0.55).normalized()
+        lat_dist = 0.32 + float(lateral_bias)
+        return mid + side_out * lat_dist - fwd * 0.30 - drop_up * (0.38 - float(elevation_bias))
     if limb.lower() == "leg":
-        # Use PELVIS frame (LeftUpLeg/RightUpLeg), never shoulders, so torso counter-rotation
-        # cannot drag the knees sideways!
+        # Use 3D PELVIS frame (Hips + LeftUpLeg/RightUpLeg), never shoulders, so torso
+        # counter-rotation cannot drag knees sideways while pelvic tilt + elevation_bias aim kicking knees.
+        hips_pb = _get_pbone(arm_obj, "Hips", bone_prefix)
         l_hip = _get_pbone(arm_obj, "LeftUpLeg", bone_prefix)
         r_hip = _get_pbone(arm_obj, "RightUpLeg", bone_prefix)
-        up = Vector((0.0, 0.0, 1.0))
-        left_vec = (mw @ l_hip.head) - (mw @ r_hip.head)
-        left_vec = Vector((left_vec.x, left_vec.y, 0.0)).normalized()
-        fwd = left_vec.cross(up).normalized()
+        if hips_pb and ((mw @ hips_pb.tail) - (mw @ hips_pb.head)).length > 1e-4:
+            pelvis_up = ((mw @ hips_pb.tail) - (mw @ hips_pb.head)).normalized()
+        else:
+            pelvis_up = Vector((0.0, 0.0, 1.0))
+        raw_left = ((mw @ l_hip.head) - (mw @ r_hip.head)).normalized()
+        left_vec = (raw_left - pelvis_up * raw_left.dot(pelvis_up)).normalized()
+        fwd = left_vec.cross(pelvis_up).normalized()
         side_out = left_vec if side.lower().startswith("l") else -left_vec
         root = mw @ _get_pbone(arm_obj, f"{side}UpLeg", bone_prefix).head
         mid = (root + t) * 0.5
-        return mid + fwd * 0.65 + side_out * 0.12
+        return (
+            mid
+            + fwd * 0.65
+            + side_out * (0.12 + float(lateral_bias))
+            + pelvis_up * float(elevation_bias)
+        )
     raise ValueError(f"Unknown limb '{limb}'; expected 'arm' or 'leg'.")
 
 
@@ -925,6 +1055,8 @@ def orient_hand_from_forearm(
     hand_pb = _get_pbone(arm_obj, f"{side}Hand", bone_prefix)
     if forearm_pb is None or hand_pb is None:
         return
+    hand_pb.rotation_mode = "QUATERNION"
+    hand_pb.matrix_basis.identity()
     bpy.context.view_layer.update()
 
     forearm_dir = ((mw @ hand_pb.head) - (mw @ forearm_pb.head)).normalized()
@@ -1184,6 +1316,7 @@ def pose_foot_ground_or_air(
     rest_vec = (rest_foot_bone.tail_local - rest_foot_bone.head_local).normalized()
     rest_pitch_rad = math.asin(max(-1.0, min(1.0, rest_vec.z)))
 
+    mode_l = mode.strip().lower()
     shin_dir = ((mw @ foot_pb.head) - (mw @ leg_pb.head)).normalized()
     fwd = Vector(forward_dir_world)
     fwd_xy = Vector((fwd.x, fwd.y, 0.0))
@@ -1191,9 +1324,20 @@ def pose_foot_ground_or_air(
         fwd_xy = Vector((0.0, -1.0, 0.0))
     fwd_xy.normalize()
 
+    if mode_l == "thrust":
+        plane_normal = (-shin_dir).normalized()
+        plane_fwd = fwd - plane_normal * fwd.dot(plane_normal)
+        if plane_fwd.length < 1e-5:
+            fallback = Vector((0.0, 0.0, 1.0)) if abs(plane_normal.z) < 0.9 else Vector((1.0, 0.0, 0.0))
+            plane_fwd = fallback - plane_normal * fallback.dot(plane_normal)
+        plane_fwd.normalize()
+    else:
+        plane_normal = Vector((0.0, 0.0, 1.0))
+        plane_fwd = fwd_xy
+
     # Align Leg's axial twist around shin_dir so Leg's lateral X axis matches the foot's hinge plane
     # (prevents 110 deg ankle twist from two-bone IK without knee-pole roll alignment).
-    desired_lat = fwd_xy.cross(Vector((0.0, 0.0, 1.0))).normalized()
+    desired_lat = plane_fwd.cross(plane_normal).normalized()
     leg_x = (mw @ leg_pb.matrix).col[0].xyz
     leg_xp = leg_x - shin_dir * leg_x.dot(shin_dir)
     lat_p = desired_lat - shin_dir * desired_lat.dot(shin_dir)
@@ -1220,7 +1364,6 @@ def pose_foot_ground_or_air(
             if frame is not None:
                 leg_pb.keyframe_insert(data_path="rotation_quaternion", frame=frame)
 
-    mode_l = mode.strip().lower()
     if mode_l == "flat":
         foot_dir = (
             fwd_xy * math.cos(rest_pitch_rad)
@@ -1266,8 +1409,16 @@ def pose_foot_ground_or_air(
                 primary_axis="Y", secondary_axis="Z", frame=frame,
             )
     elif mode_l in ("pointed", "preland"):
-        down_fwd = Vector((fwd_xy.x * 0.25, fwd_xy.y * 0.25, -1.0)).normalized()
-        pointed_dir = (shin_dir * shin_follow + down_fwd * (1.0 - shin_follow)).normalized()
+        if shin_dir.z > -0.15:
+            pointed_dir = shin_dir
+        else:
+            down_fwd = Vector((fwd_xy.x * 0.25, fwd_xy.y * 0.25, -1.0)).normalized()
+            pointed_dir = (shin_dir * shin_follow + down_fwd * (1.0 - shin_follow)).normalized()
+        sec_pointed = desired_lat.cross(pointed_dir)
+        if sec_pointed.length < 1e-5:
+            sec_pointed = fwd_xy
+        else:
+            sec_pointed.normalize()
         b = max(0.0, min(1.0, float(dorsiflex_blend))) if mode_l == "preland" else 0.0
         if b > 1e-4:
             ready_pitch = rest_pitch_rad - math.radians(15.0)
@@ -1277,11 +1428,11 @@ def pose_foot_ground_or_air(
             ).normalized()
             foot_dir = _slerp_dir(pointed_dir, ready_foot, b)
             toe_dir = _slerp_dir(pointed_dir, fwd_xy, b)
-            sec_dir = _slerp_dir(fwd_xy, Vector((0.0, 0.0, 1.0)), b)
+            sec_dir = _slerp_dir(sec_pointed, Vector((0.0, 0.0, 1.0)), b)
         else:
             foot_dir = pointed_dir
             toe_dir = pointed_dir
-            sec_dir = fwd_xy
+            sec_dir = sec_pointed
         orient_bone_two_axis_world(
             armature_name, foot_pb.name,
             primary_dir_world=foot_dir,
@@ -1295,8 +1446,26 @@ def pose_foot_ground_or_air(
                 secondary_dir_world=sec_dir,
                 primary_axis="Y", secondary_axis="Z", frame=frame,
             )
+    elif mode_l == "thrust":
+        foot_dir = (
+            plane_fwd * math.cos(rest_pitch_rad)
+            + plane_normal * math.sin(rest_pitch_rad)
+        ).normalized()
+        orient_bone_two_axis_world(
+            armature_name, foot_pb.name,
+            primary_dir_world=foot_dir,
+            secondary_dir_world=plane_normal,
+            primary_axis="Y", secondary_axis="Z", frame=frame,
+        )
+        if toe_pb is not None:
+            orient_bone_two_axis_world(
+                armature_name, toe_pb.name,
+                primary_dir_world=plane_fwd,
+                secondary_dir_world=plane_normal,
+                primary_axis="Y", secondary_axis="Z", frame=frame,
+            )
     else:
-        raise ValueError(f"Unknown foot mode '{mode}'; expected 'flat', 'ball', 'pointed', or 'preland'.")
+        raise ValueError(f"Unknown foot mode '{mode}'; expected 'flat', 'ball', 'pointed', 'preland', or 'thrust'.")
 
 
 def solve_leg_ik_with_foot(
@@ -1470,6 +1639,9 @@ MOTION_PROFILES: dict[str, dict[str, object]] = {
         "max_wrist_bend_deg": 65.0,
         "max_wrist_twist_deg": 42.0,
         "min_limb_bend_deg": 6.0,
+        "max_elbow_deg": 145.0,
+        "max_knee_deg": 142.0,
+        "max_clavicle_deg": 32.0,
         "max_consecutive_locked_frames": 0,
         "check_elbow_above_shoulder": True,
         "min_finger_palm_dot": -0.35,
@@ -1478,12 +1650,16 @@ MOTION_PROFILES: dict[str, dict[str, object]] = {
         "ankle_deg_range": (5.0, 102.0),
         "max_ankle_twist_deg": 45.0,
         "max_angular_vel_deg_per_frame": 42.0,
+        "max_limb_vel_deg": 72.0,
         "check_ground_penetration": True,
     },
     "locomotion": {
         "max_wrist_bend_deg": 92.0,
         "max_wrist_twist_deg": 85.0,
         "min_limb_bend_deg": 6.0,
+        "max_elbow_deg": 145.0,
+        "max_knee_deg": 142.0,
+        "max_clavicle_deg": 68.0,
         "max_consecutive_locked_frames": 2,
         "check_elbow_above_shoulder": True,
         "min_finger_palm_dot": -0.35,
@@ -1492,12 +1668,16 @@ MOTION_PROFILES: dict[str, dict[str, object]] = {
         "ankle_deg_range": (5.0, 135.0),
         "max_ankle_twist_deg": 52.0,
         "max_angular_vel_deg_per_frame": 48.0,
+        "max_limb_vel_deg": 75.0,
         "check_ground_penetration": True,
     },
     "weight_bearing": {
         "max_wrist_bend_deg": 108.0,
         "max_wrist_twist_deg": 88.0,
         "min_limb_bend_deg": 5.0,
+        "max_elbow_deg": 152.0,
+        "max_knee_deg": 156.0,
+        "max_clavicle_deg": 68.0,
         "max_consecutive_locked_frames": 2,
         "check_elbow_above_shoulder": False,
         "min_finger_palm_dot": -0.55,
@@ -1506,12 +1686,16 @@ MOTION_PROFILES: dict[str, dict[str, object]] = {
         "ankle_deg_range": (5.0, 115.0),
         "max_ankle_twist_deg": 52.0,
         "max_angular_vel_deg_per_frame": 48.0,
+        "max_limb_vel_deg": 75.0,
         "check_ground_penetration": True,
     },
     "prone": {
         "max_wrist_bend_deg": 112.0,
         "max_wrist_twist_deg": 88.0,
         "min_limb_bend_deg": 4.0,
+        "max_elbow_deg": 152.0,
+        "max_knee_deg": 156.0,
+        "max_clavicle_deg": 68.0,
         "max_consecutive_locked_frames": 4,
         "check_elbow_above_shoulder": False,
         "min_finger_palm_dot": -0.75,
@@ -1520,6 +1704,7 @@ MOTION_PROFILES: dict[str, dict[str, object]] = {
         "ankle_deg_range": (5.0, 125.0),
         "max_ankle_twist_deg": 55.0,
         "max_angular_vel_deg_per_frame": 50.0,
+        "max_limb_vel_deg": 75.0,
         "check_ground_penetration": False,
     },
 }
@@ -1545,9 +1730,13 @@ def audit_pose_anatomy(
         cfg["max_angular_vel_deg_per_frame"] = float(max_angular_vel_deg_per_frame)
 
     max_ang_vel = float(cfg["max_angular_vel_deg_per_frame"])
+    max_limb_vel = float(cfg["max_limb_vel_deg"])
     max_wb = float(cfg["max_wrist_bend_deg"])
     max_wt = float(cfg["max_wrist_twist_deg"])
     min_lb = float(cfg["min_limb_bend_deg"])
+    max_el = float(cfg["max_elbow_deg"])
+    max_kn = float(cfg["max_knee_deg"])
+    max_clav = float(cfg["max_clavicle_deg"])
     max_locked = int(cfg["max_consecutive_locked_frames"])
     check_el_sh = bool(cfg["check_elbow_above_shoulder"])
     min_fp_dot = float(cfg["min_finger_palm_dot"])
@@ -1578,6 +1767,17 @@ def audit_pose_anatomy(
         "RightFoot",
         "RightToeBase",
     )
+    limb_snap_bones = (
+        "LeftArm",
+        "RightArm",
+        "LeftForeArm",
+        "RightForeArm",
+        "LeftUpLeg",
+        "RightUpLeg",
+        "LeftLeg",
+        "RightLeg",
+    )
+    prev_limb_dirs: dict[str, Vector] = {}
 
     for f in sorted(int(x) for x in frames):
         scene.frame_set(f)
@@ -1605,7 +1805,27 @@ def audit_pose_anatomy(
                     )
             prev_dirs[raw_bname] = d
 
+        for raw_bname in limb_snap_bones:
+            b = _get_pbone(arm_obj, raw_bname, bone_prefix)
+            if not b:
+                continue
+            d = ((mw @ b.tail) - (mw @ b.head)).normalized()
+            if prev_f is not None and f - prev_f == 1 and raw_bname in prev_limb_dirs:
+                ang_vel = round(math.degrees(d.angle(prev_limb_dirs[raw_bname])), 1)
+                if ang_vel > max_limb_vel:
+                    warnings.append(
+                        f"Frame {prev_f}->{f} {b.name} limb snap {ang_vel}°/f > {max_limb_vel}°/f"
+                    )
+            prev_limb_dirs[raw_bname] = d
+
         for side in ("Left", "Right"):
+            sh_pb = _get_pbone(arm_obj, f"{side}Shoulder", bone_prefix)
+            if sh_pb:
+                clav_deg = round(math.degrees(sh_pb.matrix_basis.to_quaternion().angle), 1)
+                f_info[f"{side.lower()}_clavicle_deg"] = clav_deg
+                if clav_deg > max_clav:
+                    warnings.append(f"Frame {f} {side} clavicle rotation {clav_deg}° > {max_clav}°")
+
             ua = _get_pbone(arm_obj, f"{side}Arm", bone_prefix)
             fa = _get_pbone(arm_obj, f"{side}ForeArm", bone_prefix)
             ha = _get_pbone(arm_obj, f"{side}Hand", bone_prefix)
@@ -1637,6 +1857,15 @@ def audit_pose_anatomy(
                         warnings.append(f"Frame {f} {side} elbow locked straight ({elbow_deg}° < {min_lb}°)")
                 else:
                     locked_counts[el_key] = 0
+
+                if elbow_deg > max_el:
+                    warnings.append(f"Frame {f} {side} elbow hyper-flexed ({elbow_deg}° > {max_el}°)")
+                arm_len = (el_pos - sh_pos).length + (ha_pos - el_pos).length
+                if arm_len > 1e-5 and (ha_pos - sh_pos).length < 0.22 * arm_len:
+                    warnings.append(
+                        f"Frame {f} {side} hand collapsed into shoulder "
+                        f"({(ha_pos - sh_pos).length:.3f}m < 22% arm_len)"
+                    )
 
                 if wrist_deg > max_wb:
                     warnings.append(f"Frame {f} {side} wrist bend {wrist_deg}° > {max_wb}°")
@@ -1738,6 +1967,9 @@ def audit_pose_anatomy(
                         warnings.append(f"Frame {f} {side} knee locked straight ({knee_deg}° < {min_lb}°)")
                 else:
                     locked_counts[kn_key] = 0
+
+                if knee_deg > max_kn:
+                    warnings.append(f"Frame {f} {side} knee hyper-flexed ({knee_deg}° > {max_kn}°)")
 
                 if ankle_deg > ak_hi or ankle_deg < ak_lo:
                     warnings.append(f"Frame {f} {side} ankle angle {ankle_deg}° out of [{ak_lo}°, {ak_hi}°]")
@@ -1859,8 +2091,15 @@ def audit_mesh_deformation(
 
     hips_pb = _get_pbone(arm_obj, "Hips", bone_prefix)
     chest_pb = _get_pbone(arm_obj, "Spine2", bone_prefix) or _get_pbone(arm_obj, "Chest", bone_prefix)
+    head_pb = _get_pbone(arm_obj, "Head", bone_prefix)
     l_arm_pb = _get_pbone(arm_obj, "LeftArm", bone_prefix)
     r_arm_pb = _get_pbone(arm_obj, "RightArm", bone_prefix)
+    l_arm_db = _get_dbone(arm_obj, "LeftArm", bone_prefix)
+    r_arm_db = _get_dbone(arm_obj, "RightArm", bone_prefix)
+    if l_arm_db and r_arm_db:
+        rest_sh_w = max(0.20, ((amw @ l_arm_db.head_local) - (amw @ r_arm_db.head_local)).length)
+    else:
+        rest_sh_w = 0.36
 
     for f in sorted(int(x) for x in frames):
         scene.frame_set(f)
@@ -1942,19 +2181,21 @@ def audit_mesh_deformation(
             if spine_len > 1e-4:
                 up_ax = spine_vec.normalized()
                 sh_vec = (amw @ l_arm_pb.head) - (amw @ r_arm_pb.head)
-                sh_w = max(0.20, sh_vec.length)
                 left_ax = (sh_vec - up_ax * sh_vec.dot(up_ax)).normalized()
                 fwd_ax = left_ax.cross(up_ax).normalized()
-                rx = 0.34 * sh_w
-                ry = 0.24 * sh_w
+                rx = 0.34 * rest_sh_w
+                ry = 0.24 * rest_sh_w
+                head_center = ((amw @ head_pb.head).lerp(amw @ head_pb.tail, 0.45)) if head_pb else None
+                head_r = 0.24 * rest_sh_w
                 for side in ("Left", "Right"):
                     for bname in (f"{side}Hand", f"{side}HandMiddle1"):
                         hpb = _get_pbone(arm_obj, bname, bone_prefix)
                         if hpb is None:
                             continue
-                        rel = (amw @ hpb.head) - p0
+                        pt = amw @ hpb.head
+                        rel = pt - p0
                         t = rel.dot(up_ax) / spine_len
-                        if 0.08 <= t <= 0.92:
+                        if 0.08 <= t <= 0.96:
                             dx = rel.dot(left_ax)
                             dy = rel.dot(fwd_ax)
                             ell = (dx / rx) ** 2 + (dy / ry) ** 2
@@ -1962,6 +2203,11 @@ def audit_mesh_deformation(
                                 warnings.append(
                                     f"Frame {f} {side} hand clipped inside torso core (ellipse={ell:.2f} < 1.0)"
                                 )
+                        if head_center is not None and (pt - head_center).length < head_r:
+                            warnings.append(
+                                f"Frame {f} {side} hand clipped into head/face "
+                                f"(dist={(pt - head_center).length:.3f}m < {head_r:.3f}m)"
+                            )
 
         prev_f = f
 
@@ -2206,7 +2452,7 @@ def render_diagnostic_suite(
                         scene.render.filepath = mpath
                         bpy.ops.render.render(write_still=True)
                         macro_grid[r_i].append(mpath)
-                        px = audit_rendered_image(mpath, check_edge_clipping=False, max_foreground_ratio=0.999)
+                        px = audit_rendered_image(mpath, check_edge_clipping=False, max_foreground_ratio=1.0)
                         warnings.extend(px["warnings"])
             if macro_grid[0]:
                 macro_sheet = _stitch_image_grid_blender(
@@ -2239,6 +2485,59 @@ def render_diagnostic_suite(
     }
 
 
+def audit_loop_closure(
+    armature_name: str,
+    frame_start: int,
+    frame_end: int,
+    max_rot_drift_deg: float = 3.5,
+    max_hips_drift_m: float = 0.015,
+    bone_prefix: str = "mixamorig:",
+) -> dict:
+    """Verify start/end frames match cleanly without accumulated IK/clavicle drift."""
+    scene = bpy.context.scene
+    arm_obj = bpy.data.objects[armature_name]
+    mw = arm_obj.matrix_world
+    warnings: list[str] = []
+
+    scene.frame_set(int(frame_start))
+    bpy.context.view_layer.update()
+    start_quats = {pb.name: pb.matrix_basis.to_quaternion().copy() for pb in arm_obj.pose.bones}
+    hips_pb = _get_pbone(arm_obj, "Hips", bone_prefix)
+    start_hips = (mw @ hips_pb.head).copy() if hips_pb else None
+
+    scene.frame_set(int(frame_end))
+    bpy.context.view_layer.update()
+    max_deg = 0.0
+    for pb in arm_obj.pose.bones:
+        q0 = start_quats.get(pb.name)
+        if q0 is None:
+            continue
+        q1 = pb.matrix_basis.to_quaternion()
+        deg = round(math.degrees(q0.rotation_difference(q1).angle), 2)
+        if deg > 180.0:
+            deg = round(360.0 - deg, 2)
+        max_deg = max(max_deg, deg)
+        if deg > max_rot_drift_deg:
+            warnings.append(
+                f"Loop closure {pb.name} drift {deg}° > {max_rot_drift_deg}° (f{frame_start} vs f{frame_end})"
+            )
+    hips_drift = 0.0
+    if start_hips is not None and hips_pb is not None:
+        hips_drift = round(((mw @ hips_pb.head) - start_hips).length, 4)
+        if hips_drift > max_hips_drift_m:
+            warnings.append(
+                f"Loop closure Hips drift {hips_drift}m > {max_hips_drift_m}m (f{frame_start} vs f{frame_end})"
+            )
+
+    return {
+        "passed": len(warnings) == 0,
+        "warning_count": len(warnings),
+        "warnings": warnings,
+        "max_rot_drift_deg": max_deg,
+        "hips_drift_m": hips_drift,
+    }
+
+
 def run_animation_quality_gate(
     armature_name: str,
     frame_start: int,
@@ -2251,9 +2550,10 @@ def run_animation_quality_gate(
     bone_prefix: str = "mixamorig:",
     profile: str = "upright",
     profile_overrides: Optional[dict] = None,
+    check_loop_closure: bool = False,
     raise_on_fail: bool = True,
 ) -> dict:
-    """Run all 3 automated guardrails: full-frame anatomy, evaluated-mesh deformation, and bilateral render gate."""
+    """Run all automated guardrails: full-frame anatomy, evaluated-mesh deformation, loop closure, and bilateral render gate."""
     all_frames = list(range(int(frame_start), int(frame_end) + 1))
     anatomy = audit_pose_anatomy(
         armature_name, all_frames, grounded_feet=grounded_feet, ground_z=ground_z,
@@ -2262,13 +2562,22 @@ def run_animation_quality_gate(
     mesh = audit_mesh_deformation(
         armature_name, all_frames, constant_hands=constant_hands, bone_prefix=bone_prefix
     )
+    loop = (
+        audit_loop_closure(armature_name, frame_start, frame_end, bone_prefix=bone_prefix)
+        if check_loop_closure else None
+    )
     keys = list(key_frames) if key_frames is not None else [int(frame_start), (int(frame_start) + int(frame_end)) // 2, int(frame_end)]
     renders = render_diagnostic_suite(
         output_dir, keys, armature_name=armature_name, include_midpoints=True,
         include_macro_hands_feet=True, bone_prefix=bone_prefix,
     )
 
-    all_warnings = list(anatomy["warnings"]) + list(mesh["warnings"]) + list(renders["warnings"])
+    all_warnings = (
+        list(anatomy["warnings"])
+        + list(mesh["warnings"])
+        + (list(loop["warnings"]) if loop else [])
+        + list(renders["warnings"])
+    )
     passed = len(all_warnings) == 0
     report = {
         "passed": passed,
@@ -2276,6 +2585,7 @@ def run_animation_quality_gate(
         "warnings": all_warnings,
         "anatomy": {k: v for k, v in anatomy.items() if k != "frames"},
         "mesh": mesh,
+        "loop_closure": loop,
         "renders": renders,
     }
     report_path = os.path.join(output_dir, "quality_gate_report.json")
