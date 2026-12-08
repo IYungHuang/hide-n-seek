@@ -141,5 +141,61 @@ namespace HideNSeek.Tests
             Object.Destroy(rigRoot);
             Time.captureFramerate = 0;
         }
+
+        [UnityTest]
+        public IEnumerator MountTentacleFan_SpawnsMultipleOutOfPhaseTentaclesAndUnmountsCleanly()
+        {
+            Time.captureFramerate = 60;
+
+            var rigRoot = new GameObject("TentacleBossRigRoot");
+            var upperChest = new GameObject("UpperChest");
+            upperChest.transform.SetParent(rigRoot.transform, false);
+            upperChest.transform.localPosition = new Vector3(0f, 1.45f, 0f);
+
+            var rig = rigRoot.AddComponent<SoftAttachmentRig>();
+            var spawned = rig.MountTentacleFan(SoftSocketBone.UpperChest, 4, new Vector3(0f, 0f, -0.1f));
+            Assert.That(spawned.Count, Is.EqualTo(4));
+            Assert.That(rig.MountedChains.Count, Is.EqualTo(4));
+
+            for (int i = 0; i < 15; i++)
+            {
+                yield return null;
+            }
+
+            Vector3 tip0 = rig.MountedChains[0].TipWorldPosition;
+            Vector3 tip1 = rig.MountedChains[1].TipWorldPosition;
+            Assert.That(rig.MountedChains[0].Solver.Mode, Is.EqualTo(ActiveSoftMode.TentacleSlither));
+            Assert.That(rig.MountedChains[1].Solver.Mode, Is.EqualTo(ActiveSoftMode.TentacleSlither));
+            Assert.That(Vector3.Distance(tip0, tip1), Is.GreaterThan(0.05f));
+
+            rig.UnmountAll();
+            yield return null;
+
+            Assert.That(rig.MountedObjects.Count, Is.EqualTo(0));
+            Assert.That(rig.MountedChains.Count, Is.EqualTo(0));
+
+            Object.Destroy(rigRoot);
+            Time.captureFramerate = 0;
+        }
+
+#if UNITY_EDITOR
+        [Test]
+        public void CharacterPrefabs_HaveNoAutoBoundSoftAttachmentRig()
+        {
+            string[] paths =
+            {
+                "Assets/Art/Characters/HeavyOni.prefab",
+                "Assets/Art/Characters/StalkerOni.prefab",
+                "Assets/Art/Characters/Survivor/Survivor.fbx"
+            };
+
+            foreach (string path in paths)
+            {
+                GameObject asset = UnityEditor.AssetDatabase.LoadAssetAtPath<GameObject>(path);
+                Assert.That(asset, Is.Not.Null, $"Missing character asset at {path}");
+                Assert.That(asset.GetComponentInChildren<SoftAttachmentRig>(true), Is.Null, $"{path} must remain unbound by default.");
+            }
+        }
+#endif
     }
 }

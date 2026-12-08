@@ -180,14 +180,14 @@ namespace HideNSeek
             Solver.TriggerWhipCrack(ToSpringVec3(fwd), ToSpringVec3(up), ToSpringVec3(side), duration, amplitude);
         }
 
-        public void SetTentacleSlither(bool enabled, float amplitude = 0.16f, float frequency = 3.0f, float waveCount = 1.6f)
+        public void SetTentacleSlither(bool enabled, float amplitude = 0.16f, float frequency = 3.0f, float waveCount = 1.6f, float phaseOffset = 0f)
         {
             if (!initialized || Solver == null)
             {
                 return;
             }
 
-            Solver.SetSlither(enabled, amplitude, frequency, waveCount);
+            Solver.SetSlither(enabled, amplitude, frequency, waveCount, phaseOffset);
         }
 
         public void SetReachTarget(Vector3? worldTarget, float strength = 0.85f)

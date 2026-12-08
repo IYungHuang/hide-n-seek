@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 
 namespace HideNSeek.Core
@@ -59,6 +60,42 @@ namespace HideNSeek.Core
             DriverKind = driverKind;
             DefaultMaterial = defaultMaterial;
             DefaultSocket = defaultSocket;
+        }
+    }
+
+    /// <summary>Pure-data slot transform and slither parameters for a multi-tentacle boss cluster.</summary>
+    public readonly struct SoftClusterSlot
+    {
+        public readonly float LocalPosX;
+        public readonly float LocalPosY;
+        public readonly float LocalPosZ;
+        public readonly float LocalPitchDeg;
+        public readonly float LocalYawDeg;
+        public readonly float LocalRollDeg;
+        public readonly float Scale;
+        public readonly float SlitherPhaseOffset;
+        public readonly float SlitherFrequency;
+
+        public SoftClusterSlot(
+            float localPosX,
+            float localPosY,
+            float localPosZ,
+            float localPitchDeg,
+            float localYawDeg,
+            float localRollDeg,
+            float scale,
+            float slitherPhaseOffset,
+            float slitherFrequency)
+        {
+            LocalPosX = localPosX;
+            LocalPosY = localPosY;
+            LocalPosZ = localPosZ;
+            LocalPitchDeg = localPitchDeg;
+            LocalYawDeg = localYawDeg;
+            LocalRollDeg = localRollDeg;
+            Scale = scale;
+            SlitherPhaseOffset = slitherPhaseOffset;
+            SlitherFrequency = slitherFrequency;
         }
     }
 
@@ -129,6 +166,54 @@ namespace HideNSeek.Core
             }
 
             return Entries[0];
+        }
+
+        /// <summary>
+        /// Computes a symmetric, staggered back-arc fan of tentacle mount slots with out-of-phase slither parameters
+        /// so multi-tentacle boss prototypes move organically instead of in unison.
+        /// </summary>
+        public static SoftClusterSlot[] BuildTentacleFanLayout(
+            int count,
+            float arcSpanDeg = 140f,
+            float basePitchDeg = -18f,
+            float radiusMeters = 0.18f,
+            float verticalSpreadMeters = 0.14f,
+            float baseFrequency = 2.2f)
+        {
+            if (count <= 0)
+            {
+                return Array.Empty<SoftClusterSlot>();
+            }
+
+            var slots = new SoftClusterSlot[count];
+            const float degToRad = (float)(Math.PI / 180.0);
+
+            for (int i = 0; i < count; i++)
+            {
+                float t = count == 1 ? 0.5f : i / (float)(count - 1);
+                float yawDeg = (t - 0.5f) * arcSpanDeg;
+                float yawRad = yawDeg * degToRad;
+
+                float x = (float)Math.Sin(yawRad) * radiusMeters;
+                float z = -(float)Math.Cos(yawRad) * radiusMeters * 0.45f;
+                float y = count >= 4 ? ((i % 2 == 0) ? 0.5f : -0.5f) * verticalSpreadMeters : 0f;
+
+                float localYaw = 180f + yawDeg;
+                float localPitch = basePitchDeg + ((i % 2 == 0) ? -10f : 8f);
+                float centerProximity = 1f - Math.Abs(t - 0.5f) * 2f; // 0 at outer edges, 1 at center
+                float scale = 0.90f + 0.18f * centerProximity;
+                float phaseOffset = i * (2f * (float)Math.PI / count) + (i % 2) * 0.7f;
+                float frequency = baseFrequency * (0.88f + 0.24f * (((i * 37) % 10) / 9f));
+
+                slots[i] = new SoftClusterSlot(
+                    x, y, z,
+                    localPitch, localYaw, 0f,
+                    scale,
+                    phaseOffset,
+                    frequency);
+            }
+
+            return slots;
         }
     }
 }

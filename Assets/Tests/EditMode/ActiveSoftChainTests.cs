@@ -164,5 +164,30 @@ namespace HideNSeek.Tests
                 Assert.AreEqual(13, bones, $"{pair.Item1} has Cape_Root + Cape_{{L,C,R}}_{{1..4}}");
             }
         }
+
+        [Test]
+        public void TentacleSlither_DifferentPhaseOffsets_ProduceDistinctTipPositions()
+        {
+            SpringVec3[] rest = BuildLinearChain(10, 0.16f);
+            var solverA = new ActiveSoftChainSolver(rest, SpringBoneConfig.FromMaterial(SoftMaterialKind.RubberWhip));
+            var solverB = new ActiveSoftChainSolver(rest, SpringBoneConfig.FromMaterial(SoftMaterialKind.RubberWhip));
+
+            solverA.SetSlither(true, amplitude: 0.18f, frequency: 2.5f, waveCount: 1.6f, phaseOffset: 0f);
+            solverB.SetSlither(true, amplitude: 0.18f, frequency: 2.5f, waveCount: 1.6f, phaseOffset: (float)(Math.PI * 0.5));
+
+            float dt = 1f / 60f;
+            var fwd = new SpringVec3(0f, 0f, 1f);
+            var up = new SpringVec3(0f, 1f, 0f);
+            for (int step = 0; step < 30; step++)
+            {
+                solverA.Step(dt, rest, fwd, up, null, 0, 0f);
+                solverB.Step(dt, rest, fwd, up, null, 0, 0f);
+            }
+
+            SpringVec3 tipA = solverA.GetNode(solverA.NodeCount - 1);
+            SpringVec3 tipB = solverB.GetNode(solverB.NodeCount - 1);
+            float separation = SpringVec3.Distance(tipA, tipB);
+            Assert.Greater(separation, 0.05f, "Out-of-phase slither should produce distinct tip trajectories.");
+        }
     }
 }

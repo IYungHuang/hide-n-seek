@@ -39,5 +39,30 @@ namespace HideNSeek.Tests
                 Assert.That(actual.CollisionFriction, Is.EqualTo(expected.CollisionFriction).Within(1e-4f));
             }
         }
+
+        [Test]
+        public void BuildTentacleFanLayout_CreatesSymmetricStaggeredSlots()
+        {
+            SoftClusterSlot[] empty = SoftAttachmentCatalog.BuildTentacleFanLayout(0);
+            Assert.That(empty.Length, Is.EqualTo(0));
+
+            SoftClusterSlot[] slots = SoftAttachmentCatalog.BuildTentacleFanLayout(6);
+            Assert.That(slots.Length, Is.EqualTo(6));
+
+            for (int i = 0; i < slots.Length; i++)
+            {
+                Assert.That(slots[i].Scale, Is.GreaterThan(0f));
+                Assert.That(slots[i].SlitherFrequency, Is.GreaterThan(0f));
+            }
+
+            // Symmetric X placement across left/right pairs
+            Assert.That(slots[0].LocalPosX + slots[5].LocalPosX, Is.EqualTo(0f).Within(1e-5f));
+            Assert.That(slots[1].LocalPosX + slots[4].LocalPosX, Is.EqualTo(0f).Within(1e-5f));
+            Assert.That(slots[2].LocalPosX + slots[3].LocalPosX, Is.EqualTo(0f).Within(1e-5f));
+
+            // Out-of-phase slither offsets
+            Assert.That(Mathf.Abs(slots[0].SlitherPhaseOffset - slots[1].SlitherPhaseOffset), Is.GreaterThan(0.1f));
+            Assert.That(Mathf.Abs(slots[1].SlitherPhaseOffset - slots[2].SlitherPhaseOffset), Is.GreaterThan(0.1f));
+        }
     }
 }

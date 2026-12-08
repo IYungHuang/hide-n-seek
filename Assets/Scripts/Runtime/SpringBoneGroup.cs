@@ -85,7 +85,8 @@ namespace HideNSeek
             Transform parent,
             SoftMaterialKind material,
             Vector3 localPosition = default,
-            Quaternion? localRotation = null)
+            Quaternion? localRotation = null,
+            Animator bodyColliderAnimator = null)
         {
             GameObject prefab = Resources.Load<GameObject>(resourceModelPath);
             if (prefab == null)
@@ -113,7 +114,7 @@ namespace HideNSeek
             SpringBoneGroup group = instance.GetComponent<SpringBoneGroup>() ?? instance.AddComponent<SpringBoneGroup>();
             group.MaterialKind = material;
             group.SetFloorY(0f);
-            group.Initialize(instance, null, null);
+            group.Initialize(instance, bodyColliderAnimator, null);
             return group;
         }
 

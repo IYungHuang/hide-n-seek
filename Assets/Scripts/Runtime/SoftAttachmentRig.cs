@@ -17,6 +17,10 @@ namespace HideNSeek
         public bool OverrideMaterial;
         public SoftMaterialKind MaterialOverride;
         public SoftPhysicsMaterial PhysicsMaterialOverride;
+        public bool AutoSlither;
+        public float SlitherAmplitude;
+        public float SlitherFrequency;
+        public float SlitherPhaseOffset;
     }
 
     [CreateAssetMenu(menuName = "Hide-N-Seek/Soft Attachment Profile", fileName = "SoftAttachmentProfile")]
@@ -34,12 +38,15 @@ namespace HideNSeek
     {
         public SoftAttachmentProfile Profile;
         public bool AutoApplyOnStart = false;
+        public bool EnableBodyColliders = true;
 
         private readonly List<GameObject> mountedObjects = new List<GameObject>();
         private readonly List<SpringBoneGroup> mountedCloths = new List<SpringBoneGroup>();
         private readonly List<ActiveSoftChain> mountedChains = new List<ActiveSoftChain>();
 
         public IReadOnlyList<GameObject> MountedObjects => mountedObjects;
+        public IReadOnlyList<SpringBoneGroup> MountedCloths => mountedCloths;
+        public IReadOnlyList<ActiveSoftChain> MountedChains => mountedChains;
 
         private void Start()
         {
@@ -74,13 +81,15 @@ namespace HideNSeek
             GameObject spawned = null;
             if (desc.DriverKind == SoftDriverKind.SpringCloth)
             {
+                Animator colliderAnimator = EnableBodyColliders ? GetComponentInChildren<Animator>() : null;
                 SpringBoneGroup cloth = SpringBoneGroup.SpawnStandalone(
                     desc.ModelResource,
                     desc.MaterialResource,
                     socket,
                     matKind,
                     entry.LocalPosition,
-                    localRot);
+                    localRot,
+                    colliderAnimator);
                 if (cloth != null)
                 {
                     if (entry.PhysicsMaterialOverride != null)
@@ -108,6 +117,13 @@ namespace HideNSeek
                         chain.SetPhysicsMaterial(entry.PhysicsMaterialOverride);
                     }
 
+                    if (entry.AutoSlither)
+                    {
+                        float amp = entry.SlitherAmplitude > 0f ? entry.SlitherAmplitude : 0.16f;
+                        float freq = entry.SlitherFrequency > 0f ? entry.SlitherFrequency : 2.4f;
+                        chain.SetTentacleSlither(true, amp, freq, 1.6f, entry.SlitherPhaseOffset);
+                    }
+
                     spawned = chain.gameObject;
                     mountedChains.Add(chain);
                 }
@@ -121,6 +137,52 @@ namespace HideNSeek
             spawned.transform.localScale = entry.LocalScale.sqrMagnitude > 1e-6f ? entry.LocalScale : Vector3.one;
             mountedObjects.Add(spawned);
             return spawned;
+        }
+
+        public List<GameObject> MountTentacleFan(
+            SoftSocketBone socketBone,
+            int count,
+            Vector3 centerOffset,
+            float arcSpanDeg = 140f,
+            float basePitchDeg = -18f,
+            float radiusMeters = 0.18f,
+            float verticalSpreadMeters = 0.14f,
+            float scale = 1f,
+            float slitherAmplitude = 0.18f,
+            float baseFrequency = 2.2f)
+        {
+            var result = new List<GameObject>();
+            SoftClusterSlot[] slots = SoftAttachmentCatalog.BuildTentacleFanLayout(
+                count,
+                arcSpanDeg,
+                basePitchDeg,
+                radiusMeters,
+                verticalSpreadMeters,
+                baseFrequency);
+
+            for (int i = 0; i < slots.Length; i++)
+            {
+                SoftClusterSlot slot = slots[i];
+                GameObject spawned = Mount(new SoftAttachmentEntry
+                {
+                    ObjectId = SoftObjectId.Tentacle,
+                    SocketBone = socketBone,
+                    LocalPosition = centerOffset + new Vector3(slot.LocalPosX, slot.LocalPosY, slot.LocalPosZ),
+                    LocalEulerAngles = new Vector3(slot.LocalPitchDeg, slot.LocalYawDeg, slot.LocalRollDeg),
+                    LocalScale = Vector3.one * (scale * slot.Scale),
+                    AutoSlither = true,
+                    SlitherAmplitude = slitherAmplitude,
+                    SlitherFrequency = slot.SlitherFrequency,
+                    SlitherPhaseOffset = slot.SlitherPhaseOffset
+                });
+
+                if (spawned != null)
+                {
+                    result.Add(spawned);
+                }
+            }
+
+            return result;
         }
 
         public void UnmountAll()

@@ -41,6 +41,7 @@ namespace HideNSeek.Core
         private float slitherAmplitude = 0.16f;
         private float slitherFrequency = 3.2f;
         private float slitherWaveCount = 1.6f;
+        private float slitherPhaseOffset;
 
         // Tentacle reach state
         private SpringVec3? reachTarget;
@@ -116,12 +117,13 @@ namespace HideNSeek.Core
             Mode = ActiveSoftMode.WhipCrack;
         }
 
-        public void SetSlither(bool enabled, float amplitude = 0.16f, float frequency = 3.2f, float waveCount = 1.6f)
+        public void SetSlither(bool enabled, float amplitude = 0.16f, float frequency = 3.2f, float waveCount = 1.6f, float phaseOffset = 0f)
         {
             slitherEnabled = enabled;
             slitherAmplitude = amplitude;
             slitherFrequency = frequency;
             slitherWaveCount = waveCount;
+            slitherPhaseOffset = phaseOffset;
             UpdateMode();
         }
 
@@ -363,7 +365,7 @@ namespace HideNSeek.Core
                 for (int i = 1; i < n; i++)
                 {
                     float s = i / (float)(n - 1);
-                    float phase = slitherWaveCount * 2f * (float)Math.PI * s - slitherFrequency * 2f * (float)Math.PI * elapsedTime;
+                    float phase = slitherWaveCount * 2f * (float)Math.PI * s - slitherFrequency * 2f * (float)Math.PI * elapsedTime + slitherPhaseOffset;
                     float amp = slitherAmplitude * (0.15f + 0.85f * s);
                     SpringVec3 restDir = (restNodes[i] - restNodes[i - 1]).Normalized;
                     SpringVec3 waveOffset = side * ((float)Math.Sin(phase) * amp) + up * ((float)Math.Cos(phase * 0.85f) * amp * 0.55f);
