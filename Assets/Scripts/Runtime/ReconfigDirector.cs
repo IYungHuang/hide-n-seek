@@ -456,6 +456,10 @@ namespace HideNSeek
 
             if (from == ReconfigPhase.Warning && to == ReconfigPhase.Spreading)
             {
+                if (game != null)
+                {
+                    game.CloseLayoutScan();
+                }
                 BeginMove();
             }
 

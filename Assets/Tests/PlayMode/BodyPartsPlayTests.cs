@@ -313,6 +313,8 @@ namespace HideNSeek.Tests
 
                     BodyPartSolver.PushUpperParts = true;
                     Rehang();
+                    // BodyPartSolver runs in LateUpdate; wait one frame past LateUpdate before sampling so i=0 does not read the unsolved Rehang pose.
+                    yield return null;
                     float with = 0f;
                     for (int i = 0; i < 20; i++)
                     {

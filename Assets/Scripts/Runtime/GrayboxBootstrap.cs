@@ -1464,6 +1464,7 @@ namespace HideNSeek
             game.Air = gameObject.AddComponent<SmokeAir>();
             game.Air.Build(roomMap);
             game.SpawnPosition = rooms[SpawnCoord].Center + Vector3.up * 0.1f;
+            game.MazeBounds = mazeBounds;
             game.Preview = MapView.Create("PreviewMap", new Rect(0f, 0f, 1f, 1f), mazeBounds, false);
             game.Preview.ApplyIntel(game.Run != null ? game.Run.Intel : default);
             var mapFx = game.Preview.gameObject.AddComponent<RetroIndustrialCameraEffect>();
@@ -2601,6 +2602,7 @@ namespace HideNSeek
                 }
 
                 game.SpawnPosition = rooms[SpawnCoord].Center + Vector3.up * 0.1f;
+                game.MazeBounds = mazeBounds;
                 if (game.Preview != null)
                 {
                     game.Preview.Frame(mazeBounds);
@@ -2779,6 +2781,30 @@ namespace HideNSeek
                 // Cracked walls come only with moving rooms (D-082), so only those floors have anything to use a crowbar or a charge on.
                 availableTypes.Add(PickupType.Crowbar);
                 availableTypes.Add(PickupType.BreachGel);
+            }
+
+            // B-029 Plan 4: Floor 6+ (floors with a 2nd reconfiguration) spawn one LayoutScanner unless a player already carries one.
+            bool anyPlayerHasScanner = false;
+            GrayboxGame activeGame = GrayboxGame.Instance;
+            if (activeGame != null && activeGame.Players != null)
+            {
+                for (int p = 0; p < activeGame.Players.Count; p++)
+                {
+                    PlayerInventory inv = activeGame.Players[p]?.Inventory;
+                    if (inv != null && inv.IndexOf(PickupType.LayoutScanner) >= 0)
+                    {
+                        anyPlayerHasScanner = true;
+                        break;
+                    }
+                }
+            }
+
+            if (ReconfigRules.ShouldSpawnLayoutScanner(floor.FloorNumber, anyPlayerHasScanner) && candidates.Count > 0)
+            {
+                int scanIdx = rng.NextInt(candidates.Count);
+                Room scanRoom = candidates[scanIdx];
+                candidates.RemoveAt(scanIdx);
+                PickupItem.Create(scanRoom.Center + Vector3.back * 1.5f, PickupType.LayoutScanner, scanRoom.transform);
             }
 
             for (int i = 0; i < count && candidates.Count > 0; i++)

@@ -688,6 +688,10 @@ namespace HideNSeek
                     used = SpendStrobe();
                     break;
 
+                case PickupType.LayoutScanner:
+                    used = GrayboxGame.Instance != null && GrayboxGame.Instance.ToggleLayoutScan(this);
+                    break;
+
                 default:
                     used = false;
                     break;

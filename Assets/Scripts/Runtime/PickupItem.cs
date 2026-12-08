@@ -121,6 +121,7 @@ namespace HideNSeek
                 case PickupType.FuseCell: return new Color(0.3f, 1.0f, 0.5f);
                 case PickupType.Crowbar: return new Color(0.75f, 0.8f, 0.9f);
                 case PickupType.BreachGel: return new Color(1f, 0.45f, 0.15f);
+                case PickupType.LayoutScanner: return new Color(0.22f, 0.88f, 0.92f);
                 default: return Color.white;
             }
         }

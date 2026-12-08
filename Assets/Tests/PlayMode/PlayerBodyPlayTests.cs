@@ -1194,7 +1194,7 @@ namespace HideNSeek.Tests
             Assert.Less(drawn, early, "the right hand has gone back");
             input.Current.UseItemHeld = false;
             yield return Seconds(0.05f);
-            Assert.AreEqual(PlayerBodyView.ArmPose.AimRelease, rig.BodyView.Pose, "right after the throw");
+            Assert.IsTrue(rig.BodyView.Animator.GetCurrentAnimatorStateInfo(1).IsName("Throw"), "right after the throw");
             yield return Seconds(0.8f);
             Assert.AreEqual(PlayerBodyView.ArmPose.None, rig.BodyView.Pose);
         }
@@ -1211,7 +1211,7 @@ namespace HideNSeek.Tests
             input.Current.UseItemHeld = false;
             yield return Seconds(0.1f);
             Assert.Greater(rig.ThrowAim.ThrowCount, before, "the tap threw");
-            Assert.AreEqual(PlayerBodyView.ArmPose.AimRelease, rig.BodyView.Pose);
+            Assert.IsTrue(rig.BodyView.Animator.GetCurrentAnimatorStateInfo(1).IsName("Throw"));
             Assert.AreEqual(0f, rig.BodyView.AimCharge, 1e-3f, "never wound up");
         }
 

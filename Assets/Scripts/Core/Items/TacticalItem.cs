@@ -15,7 +15,8 @@ namespace HideNSeek.Core
         ManualCrank = 10,
         FuseCell = 11,
         Crowbar = 12,
-        BreachGel = 13
+        BreachGel = 13,
+        LayoutScanner = 14
     }
 
     /// <summary>What an item does when its holder is grabbed. Data only: the struggle never switches on item type.</summary>
@@ -39,6 +40,9 @@ namespace HideNSeek.Core
         {
             return type == PickupType.Crowbar || type == PickupType.BreachGel;
         }
+
+        /// <summary>Floor 6+ reconnaissance scanner showing the true 45-degree layout until the next reconfiguration (B-029 Plan 4).</summary>
+        public static bool IsLayoutScanner(PickupType type) => type == PickupType.LayoutScanner;
 
         public static bool IsKeyItem(PickupType type)
         {
@@ -78,6 +82,8 @@ namespace HideNSeek.Core
                     return "撬棍";
                 case PickupType.BreachGel:
                     return "破牆凝膠";
+                case PickupType.LayoutScanner:
+                    return "配置圖掃描器";
                 default:
                     return "無道具";
             }
@@ -115,6 +121,8 @@ namespace HideNSeek.Core
                     return $"對準裂牆按住 {interactKey} 撬動，三下撬開，比踢牆快也安靜；不會消耗";
                 case PickupType.BreachGel:
                     return $"對準裂牆按 {useKey} 貼上，3 秒後爆開（聲音很大且會傷及附近的人，貼上後先退開）";
+                case PickupType.LayoutScanner:
+                    return $"按 {useKey} 掃描目前樓層真實配置（45 度全圖，再按 {useKey} 或 Esc 關閉；可跨層攜帶，每次重組後需重新掃描）";
                 default:
                     return "";
             }

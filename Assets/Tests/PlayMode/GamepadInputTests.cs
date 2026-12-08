@@ -70,12 +70,12 @@ namespace HideNSeek.Tests
         public void ShouldersSprintAndWalk()
         {
             GamepadInput input = new GamepadInput(pad);
-            Push(pad, new GamepadState().WithButton(GamepadButton.RightShoulder));
+            Push(pad, new GamepadState { leftStick = Vector2.up }.WithButton(GamepadButton.LeftStick));
             PlayerInputFrame frame = input.Read();
             Assert.IsTrue(frame.Sprint);
             Assert.IsFalse(frame.Walk);
 
-            Push(pad, new GamepadState().WithButton(GamepadButton.LeftShoulder));
+            Push(pad, new GamepadState { leftStick = Vector2.up }.WithButton(GamepadButton.DpadDown));
             frame = input.Read();
             Assert.IsTrue(frame.Walk);
             Assert.IsFalse(frame.Sprint);
@@ -107,12 +107,12 @@ namespace HideNSeek.Tests
         public void DpadLeansWhileHeld()
         {
             GamepadInput input = new GamepadInput(pad);
-            Push(pad, new GamepadState().WithButton(GamepadButton.DpadRight));
+            Push(pad, new GamepadState().WithButton(GamepadButton.RightShoulder));
             PlayerInputFrame frame = input.Read();
             Assert.IsTrue(frame.LeanRight);
             Assert.IsFalse(frame.LeanLeft);
 
-            Push(pad, new GamepadState().WithButton(GamepadButton.DpadLeft));
+            Push(pad, new GamepadState().WithButton(GamepadButton.LeftShoulder));
             frame = input.Read();
             Assert.IsTrue(frame.LeanLeft);
             Assert.IsFalse(frame.LeanRight);

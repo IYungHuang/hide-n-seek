@@ -470,6 +470,12 @@ namespace HideNSeek
                 return;
             }
 
+            if (Game.IsLayoutScanOpen)
+            {
+                DrawLayoutScanOverlay();
+                return;
+            }
+
             int count = Game.Players.Count;
             if (count == 1 && Game.Flow.Phase == Core.MatchPhase.Over)
             {
@@ -508,6 +514,22 @@ namespace HideNSeek
             {
                 DrawPauseOverlay();
             }
+        }
+
+        private void DrawLayoutScanOverlay()
+        {
+            float w = Mathf.Min(760f, Screen.width - 32f);
+            float h = 36f;
+            Rect bar = new Rect((Screen.width - w) * 0.5f, 16f, w, h);
+            Color prev = GUI.color;
+            GUI.color = new Color(0.03f, 0.08f, 0.09f, 0.90f);
+            GUI.DrawTexture(bar, TacticalUI.WhiteTexture);
+            GUI.color = new Color(0.22f, 0.88f, 0.92f, 0.95f);
+            GUI.DrawTexture(new Rect(bar.x, bar.y, bar.width, 2f), TacticalUI.WhiteTexture);
+            GUI.DrawTexture(new Rect(bar.x, bar.yMax - 2f, bar.width, 2f), TacticalUI.WhiteTexture);
+            GUIStyle centered = new GUIStyle(headerStyle) { alignment = TextAnchor.MiddleCenter };
+            GUI.Label(bar, "測站配置掃描 // SITE LAYOUT   [F / ESC] 關閉   [Q / E] 旋轉   [滾輪] 縮放", centered);
+            GUI.color = prev;
         }
 
         private void DrawTutorialDirective(PlayerRig rig)
@@ -632,6 +654,8 @@ namespace HideNSeek
                     return "BAR";
                 case Core.PickupType.BreachGel:
                     return "GEL";
+                case Core.PickupType.LayoutScanner:
+                    return "SCN";
                 default:
                     return "BOX";
             }
@@ -669,6 +693,8 @@ namespace HideNSeek
                     return "[面裂牆按住 " + interact + "] 撬 3 下破牆，比踢快也安靜";
                 case Core.PickupType.BreachGel:
                     return use + " 面裂牆貼上 · 3 秒後爆開，聲音很大";
+                case Core.PickupType.LayoutScanner:
+                    return use + " 掃描目前樓層配置（重組後需重新掃描）";
                 default:
                     return "";
             }
@@ -2184,6 +2210,12 @@ namespace HideNSeek
             TacticalUI.DrawGlassPanel(rect, TacticalUI.BgCard, TacticalUI.AmberAccent, 1.5f);
             GUI.Label(new Rect(rect.x + 14f, rect.y + 10f, rect.width - 28f, 30f), "戰術背包整頓 LOADOUT", pauseHeaderStyle);
             GUI.Label(new Rect(rect.x + 14f, rect.y + 40f, rect.width - 28f, 24f), "點兩格互換 · [←][→] 移動手上道具 · [↑][↓] 選格", slotTabStyle);
+
+            if (Game.IsLayoutScanOpen)
+            {
+                DrawLayoutScanOverlay();
+                return;
+            }
 
             int count = Game.Players.Count;
             float blockTop = rect.y + 70f;

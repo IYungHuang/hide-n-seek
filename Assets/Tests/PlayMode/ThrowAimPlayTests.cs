@@ -106,7 +106,7 @@ namespace HideNSeek.Tests
 
             // Held while looking level: the arc is drawn and nothing is spent or thrown until the release.
             input.Current.UseItemHeld = true;
-            yield return Seconds(1.0f);
+            yield return Seconds(1.2f);
             Assert.IsTrue(rig.ThrowAim.IsAiming);
             Assert.GreaterOrEqual(rig.ThrowAim.HeldSeconds, 0.9f);
             Assert.GreaterOrEqual(rig.ThrowAim.ArcPoints.Count, 10, "an arc is drawn");

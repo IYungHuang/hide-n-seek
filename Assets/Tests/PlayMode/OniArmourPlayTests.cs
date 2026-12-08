@@ -130,6 +130,7 @@ namespace HideNSeek.Tests
                 // With its rotation frozen the engine reads the tensor as zero from the first physics step on (the test used to pass only when it read it before that step).
                 RigidbodyConstraints frozen = oni.Rigid.constraints;
                 oni.Rigid.constraints = RigidbodyConstraints.None;
+                RigidCharacter.KeepCapsuleMassProperties(oni.Rigid, oni.Capsule);
                 Vector3 actual = oni.Rigid.inertiaTensor;
                 oni.Rigid.constraints = frozen;
                 Debug.Log($"MEASURE inertia engine {expected} ours {actual}");

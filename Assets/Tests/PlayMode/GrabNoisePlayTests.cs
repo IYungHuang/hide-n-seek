@@ -146,7 +146,9 @@ namespace HideNSeek.Tests
 
             Assert.IsFalse(rig.Grab.CanBeGrabbed);
             Assert.IsFalse(rig.Grab.Begin(second, 0f), "no new grab in the first second");
-            second.transform.position = rig.transform.position + new Vector3(1f, 0.9f, 0f);
+            second.MoveTo(rig.transform.position + new Vector3(0.8f, 0.9f, 0f));
+            second.transform.rotation = Quaternion.LookRotation(Vector3.left);
+            Physics.SyncTransforms();
             second.enabled = true;
             yield return Seconds(0.8f);
             Assert.IsFalse(rig.Grab.IsBusy, "only grazes while the guard runs");

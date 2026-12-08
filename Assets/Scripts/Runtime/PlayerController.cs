@@ -377,12 +377,15 @@ namespace HideNSeek
         /// rotation back on the transform in a frame without a physics step, which would undo that, so the rigidbody takes the
         /// transform's facing at the end of every frame.
         /// </summary>
+        private float pendingGroundYaw;
+
         private void LateUpdate()
         {
             // Standing on a room that turns, the feet carry the body round: the facing turns with the floor (the view with it).
-            if (GrayboxGame.Instance == null || GrayboxGame.Instance.IsSimulationRunning)
+            if (pendingGroundYaw != 0f)
             {
-                transform.Rotate(Vector3.up, GroundYawRate * Time.deltaTime, Space.World);
+                transform.Rotate(Vector3.up, pendingGroundYaw, Space.World);
+                pendingGroundYaw = 0f;
             }
 
             RigidCharacter.TakeFacing(Rigid, transform);
@@ -403,16 +406,27 @@ namespace HideNSeek
                 GrayboxGame.Instance.PlayerFell(Rig);
             }
 
-            if (Frozen || (GrayboxGame.Instance != null && !GrayboxGame.Instance.IsSimulationRunning))
+            if (Frozen)
             {
                 IsMoving = false;
                 IsSprinting = false;
                 CurrentGait = Gait.Idle;
                 StopSlide();
-                // Nobody is running: the legs brake to a stop (a paused game does not step the physics at all).
+                // Nobody is running: the legs brake to a stop.
                 legMode = LegMode.Free;
                 legWanted = default;
                 legEffort = 1f;
+                pressing = Vector3.zero;
+                SendPose(0f);
+                return;
+            }
+
+            if (GrayboxGame.Instance != null && !GrayboxGame.Instance.IsSimulationRunning)
+            {
+                // Paused or previewing: physics is not stepped, so keep legWanted intact for the first FixedUpdate after resuming.
+                IsMoving = false;
+                IsSprinting = false;
+                CurrentGait = Gait.Idle;
                 pressing = Vector3.zero;
                 SendPose(0f);
                 return;
@@ -537,6 +551,11 @@ namespace HideNSeek
             KeepBalance();
 
             float dt = Time.fixedDeltaTime;
+            if (groundPlatform != null && (GrayboxGame.Instance == null || GrayboxGame.Instance.IsSimulationRunning))
+            {
+                pendingGroundYaw += groundPlatform.YawRate * dt;
+            }
+
             if (Climb.IsClimbing)
             {
                 Climb.Step(dt);

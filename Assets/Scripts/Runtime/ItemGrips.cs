@@ -105,6 +105,7 @@ namespace HideNSeek
                 // The crowbar and the breach gel are held in the approved bar take (tools/blender/grip_poses.py `crowbar`, `gel`: the model laid at the bar's GripPlace, nothing solved again).
                 case PickupType.Crowbar: return new ItemModel("Crowbar", "Crowbar", ToWrist);
                 case PickupType.BreachGel: return new ItemModel("Gel", "Gel", ToWrist);
+                case PickupType.LayoutScanner: return new ItemModel("Card", "Card", Vector3.left);
                 default: return null;
             }
         }
@@ -137,6 +138,8 @@ namespace HideNSeek
                     return new ItemLook(GripKind.Bar, PropShape.Cylinder, new Vector3(0.04f, 0.65f, 0.04f), Grey);
                 case PickupType.BreachGel:
                     return new ItemLook(GripKind.Bar, PropShape.Cylinder, new Vector3(0.038f, 0.17f, 0.038f), new Color(0.3f, 0.35f, 0.2f));
+                case PickupType.LayoutScanner:
+                    return new ItemLook(GripKind.Card, PropShape.Box, new Vector3(0.012f, 0.085f, 0.125f), new Color(0.18f, 0.55f, 0.62f));
                 default:
                     return new ItemLook(GripKind.None, PropShape.Box, Vector3.zero, Grey);
             }

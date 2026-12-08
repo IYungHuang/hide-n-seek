@@ -398,10 +398,22 @@ namespace HideNSeek.Tests
             game.Players[0].Pressure.SetSafeSeconds(100000f);
             Time.timeScale = 5f;
             game.Reconfig.TriggerNow();
-            yield return Until(() => game.Reconfig.Done == 1, 60f, "the first move to close");
-            float closedAt = Time.time;
-            yield return Until(() => game.Reconfig.Phase == ReconfigPhase.Warning, 200f, "the second warning");
-            Assert.AreEqual(ReconfigRules.NextDelay - ReconfigRules.WarningSeconds, Time.time - closedAt, 0.6f);
+            float waitStart = Time.time;
+            while (game.Reconfig.Done != 1)
+            {
+                Assert.Less(Time.time - waitStart, 60f, "timed out waiting for the first move to close");
+                yield return new WaitForFixedUpdate();
+            }
+
+            float closedAt = Time.fixedTime;
+            waitStart = Time.time;
+            while (game.Reconfig.Phase != ReconfigPhase.Warning)
+            {
+                Assert.Less(Time.time - waitStart, 200f, "timed out waiting for the second warning");
+                yield return new WaitForFixedUpdate();
+            }
+
+            Assert.AreEqual(ReconfigRules.NextDelay - ReconfigRules.WarningSeconds, Time.fixedTime - closedAt, 0.6f);
         }
     }
 }

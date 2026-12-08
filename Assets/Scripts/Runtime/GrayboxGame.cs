@@ -54,6 +54,9 @@ namespace HideNSeek
 
         /// <summary>Full-screen map shown behind the menu and during the preview.</summary>
         public MapView Preview;
+        public Bounds MazeBounds;
+        public bool IsLayoutScanOpen { get; private set; }
+        private PlayerRig layoutScanRig;
 
         /// <summary>Camera showing a dark CRT tube during the mode-select menu (B-024).</summary>
         public Camera MenuCamera;
@@ -64,7 +67,7 @@ namespace HideNSeek
         /// <summary>Skip the map preview when a round restarts (tests drive the maze directly).</summary>
         public bool SkipPreview;
 
-        public bool IsPreviewShowing => Preview != null && Preview.Camera != null && Preview.Camera.enabled;
+        public bool IsPreviewShowing => Flow.Phase == MatchPhase.MapPreview && Preview != null && Preview.Camera != null && Preview.Camera.enabled;
         public bool IsPlaying => Flow.Phase == MatchPhase.Playing;
 
         /// <summary>The floor was cleared and the players are in the intermission room (debrief, loadout, perk, medical).</summary>
@@ -187,7 +190,32 @@ namespace HideNSeek
                 || (Players.Count == 1 && nav.Pause);
             if ((Input.GetKeyDown(KeyCode.Escape) || padPause) && IsPlaying)
             {
-                TogglePause();
+                if (IsLayoutScanOpen)
+                {
+                    CloseLayoutScan();
+                }
+                else
+                {
+                    TogglePause();
+                }
+            }
+
+            if (IsLayoutScanOpen && IsPlaying && !IsPaused && Preview != null)
+            {
+                if (Input.GetKey(KeyCode.Q))
+                {
+                    Preview.Rotate(-90f * Time.deltaTime);
+                }
+                else if (Input.GetKey(KeyCode.E))
+                {
+                    Preview.Rotate(90f * Time.deltaTime);
+                }
+
+                float scroll = Input.mouseScrollDelta.y;
+                if (Mathf.Abs(scroll) > 0.01f)
+                {
+                    Preview.Zoom(scroll * 0.15f);
+                }
             }
 
             if (IsPreviewShowing)
@@ -286,6 +314,11 @@ namespace HideNSeek
                 return;
             }
 
+            if (IsLayoutScanOpen && (layoutScanRig == null || layoutScanRig == rig))
+            {
+                CloseLayoutScan();
+            }
+
             bool alone = Players.Count <= 1;
             PlayerCameraBob bob = alone ? rig.GetComponent<PlayerCameraBob>() : null;
             float topple = bob != null && PlayerCameraBob.Enabled ? PlayerCameraBob.ToppleSeconds : 0f;
@@ -366,6 +399,10 @@ namespace HideNSeek
             }
 
             Stats.AddFall();
+            bool heldByOni = rig.Grab != null && rig.Grab.IsHolding;
+            string reconfigPhase = Reconfig != null ? Reconfig.Phase.ToString() : "None";
+            int rerolls = Run != null ? Run.Rerolls : -1;
+            Debug.LogWarning($"[B-038] PlayerFell pos={rig.transform.position} held={heldByOni} reconfig={reconfigPhase} rerolls={rerolls}");
             if (Players.Count <= 1)
             {
                 BeginRestartAfterFall(DownHoldSeconds(rig), rig);
@@ -378,6 +415,7 @@ namespace HideNSeek
 
         private void BeginRestartAfterFall(float delay, PlayerRig collapsing = null)
         {
+            CloseLayoutScan();
             if (fallRoutine != null)
             {
                 return;
@@ -544,6 +582,7 @@ namespace HideNSeek
 
         private void TriggerFloorClear(string outcomeMessage = null)
         {
+            CloseLayoutScan();
             FinishFloor(FloorOutcome.Cleared);
             if (Run != null && Run.CurrentFloor == 0)
             {
@@ -1183,6 +1222,67 @@ namespace HideNSeek
             Cursor.visible = true;
         }
 
+        /// <summary>Toggles the Floor 6+ LayoutScanner 45-degree true-layout view (B-029 Plan 4).</summary>
+        public bool ToggleLayoutScan(PlayerRig rig)
+        {
+            if (!IsPlaying || Preview == null || Preview.Camera == null || rig == null || !rig.IsInPlay)
+            {
+                return false;
+            }
+
+            if (IsLayoutScanOpen)
+            {
+                CloseLayoutScan();
+                return true;
+            }
+
+            layoutScanRig = rig;
+            if (MazeBounds.size.sqrMagnitude > 0.01f)
+            {
+                Preview.Frame(MazeBounds);
+            }
+
+            if (Run != null)
+            {
+                Preview.ApplyIntel(Run.Intel);
+            }
+
+            Preview.Camera.enabled = true;
+            foreach (PlayerRig p in Players)
+            {
+                p.HideCameras();
+            }
+
+            IsLayoutScanOpen = true;
+            return true;
+        }
+
+        public void CloseLayoutScan()
+        {
+            if (!IsLayoutScanOpen)
+            {
+                return;
+            }
+
+            IsLayoutScanOpen = false;
+            layoutScanRig = null;
+            if (Preview != null && Preview.Camera != null)
+            {
+                Preview.Camera.enabled = false;
+            }
+
+            if (IsPlaying)
+            {
+                foreach (PlayerRig p in Players)
+                {
+                    if (p != null && p.IsInPlay)
+                    {
+                        p.ShowFirstPerson();
+                    }
+                }
+            }
+        }
+
         private void BeginPlay()
         {
             if (Run != null)
@@ -1224,6 +1324,7 @@ namespace HideNSeek
 
         public void ResetRound()
         {
+            CloseLayoutScan();
             FinishFloor(FloorOutcome.Abandoned);
             StoryBox.Flash.Clear();
             if (resetRoutine != null)

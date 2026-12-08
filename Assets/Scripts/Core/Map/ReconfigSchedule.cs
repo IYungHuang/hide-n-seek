@@ -42,6 +42,13 @@ namespace HideNSeek.Core
             return floor <= 5 ? 1 : 2;
         }
 
+        /// <summary>Floors with a second reconfiguration (Floor 6+) spawn a LayoutScanner in the maze (B-029 Plan 4).</summary>
+        public static bool SpawnsLayoutScanner(int floor) => CountFor(floor) >= 2;
+
+        /// <summary>True when a floor should place one LayoutScanner (Floor 6+ and no player already carries one).</summary>
+        public static bool ShouldSpawnLayoutScanner(int floor, bool anyPlayerHasScanner) =>
+            SpawnsLayoutScanner(floor) && !anyPlayerHasScanner;
+
         /// <summary>
         /// Fraction (0..1) of the way after <paramref name="t"/> seconds of a move that takes <paramref name="seconds"/>:
         /// a trapezoid of speed, rising over <see cref="RampUpSeconds"/>, cruising, falling to 0 over <see cref="DockSeconds"/>.
