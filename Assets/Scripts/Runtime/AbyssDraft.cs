@@ -21,6 +21,7 @@ namespace HideNSeek
         private Door door;
         private AudioSource wind;
         private ParticleSystem dust;
+        private SoftWindZone softWind;
 
         /// <summary>The draft is blowing here now.</summary>
         public bool IsDrawing { get; private set; }
@@ -29,6 +30,7 @@ namespace HideNSeek
         public float Strength { get; private set; }
 
         public float DustPerSecond => dust != null ? dust.emission.rateOverTime.constant : 0f;
+        public SoftWindZone WindZone => softWind;
 
         private void Awake()
         {
@@ -43,6 +45,20 @@ namespace HideNSeek
             wind.dopplerLevel = 0f;
             wind.volume = 0f;
             BuildDust();
+            BuildSoftWind();
+        }
+
+        private void BuildSoftWind()
+        {
+            GameObject holder = new GameObject("AbyssSoftWind");
+            holder.transform.SetParent(transform, false);
+            softWind = holder.AddComponent<SoftWindZone>();
+            softWind.Radius = 6.5f;
+            softWind.GustFrequency = 1.1f;
+            softWind.BaseStrength = 0f;
+            softWind.GustStrength = 0f;
+            softWind.TurbulenceStrength = 0f;
+            softWind.enabled = false;
         }
 
         private void BuildDust()
@@ -122,7 +138,27 @@ namespace HideNSeek
             IsDrawing = door != null && !door.IsWithdrawn && (door.FacesNothing || apart) && game != null && NearAPlayer(game);
             Strength = IsDrawing ? AbyssDraftRules.Strength(OpenDegrees()) : 0f;
 
-            AimDust();
+            Vector3 outward = AimDust();
+            if (softWind != null)
+            {
+                if (IsDrawing && Strength > 0.001f)
+                {
+                    softWind.transform.position = door.Midpoint + Vector3.up * 1.3f;
+                    softWind.Direction = -outward;
+                    softWind.BaseStrength = Strength * 14f;
+                    softWind.GustStrength = Strength * 6f;
+                    softWind.TurbulenceStrength = Strength * 2.5f;
+                    softWind.enabled = true;
+                }
+                else
+                {
+                    softWind.BaseStrength = 0f;
+                    softWind.GustStrength = 0f;
+                    softWind.TurbulenceStrength = 0f;
+                    softWind.enabled = false;
+                }
+            }
+
             ParticleSystem.EmissionModule emission = dust.emission;
             emission.rateOverTime = IsDrawing ? DustPerSecondOutside : 0f;
 
@@ -152,7 +188,7 @@ namespace HideNSeek
         }
 
         /// <summary>The dust hangs in the dark past the door, on the side away from the room.</summary>
-        private void AimDust()
+        private Vector3 AimDust()
         {
             Room room = GetComponentInParent<Room>();
             Vector3 outward = room != null ? door.Midpoint - room.Center : door.Normal;
@@ -164,6 +200,7 @@ namespace HideNSeek
 
             outward.Normalize();
             dust.transform.SetPositionAndRotation(door.Midpoint + outward * 2f + Vector3.up * 1.4f, Quaternion.LookRotation(outward));
+            return outward;
         }
 
         private bool NearAPlayer(GrayboxGame game)

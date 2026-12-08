@@ -130,6 +130,16 @@ namespace HideNSeek
                         continue;
                     }
 
+                    Vector3 lossy = obs.transform.lossyScale;
+                    float approxHalfDiag = obs.AutoSyncFromUnityCollider
+                        ? lossy.magnitude * 0.6f
+                        : Vector3.Scale(obs.BoxSize, lossy).magnitude * 0.6f;
+                    float broadMax = searchRadius + approxHalfDiag + 1.0f;
+                    if ((queryCenter - obs.transform.position).sqrMagnitude > broadMax * broadMax)
+                    {
+                        continue;
+                    }
+
                     SpringBox box = obs.ToSpringBox();
                     var center = new Vector3(box.Center.X, box.Center.Y, box.Center.Z);
                     float diag = new Vector3(box.HalfExtents.X, box.HalfExtents.Y, box.HalfExtents.Z).magnitude;
@@ -142,6 +152,12 @@ namespace HideNSeek
                 else
                 {
                     if (capsuleBuf == null || capsuleCount >= capsuleBuf.Length)
+                    {
+                        continue;
+                    }
+
+                    float broadMax = searchRadius + obs.CapsuleHeight * 0.6f + obs.CapsuleRadius + 1.0f;
+                    if ((queryCenter - obs.transform.position).sqrMagnitude > broadMax * broadMax)
                     {
                         continue;
                     }

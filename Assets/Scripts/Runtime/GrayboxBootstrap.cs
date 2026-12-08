@@ -1260,6 +1260,7 @@ namespace HideNSeek
             );
             wall.transform.rotation = Quaternion.LookRotation(outward, Vector3.up);
             wall.layer = GrayboxLayers.TallWall;
+            wall.AddComponent<SoftObstacleCollider>();
             mapCopy = CreateMapWall(centre, new Vector3(length, MapWallHeight, thickness), wallMaterial, wall.transform.rotation, owner.transform);
             return wall;
         }
