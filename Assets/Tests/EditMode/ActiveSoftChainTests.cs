@@ -106,7 +106,8 @@ namespace HideNSeek.Tests
             foreach (var pair in new[]
             {
                 (SoftObjectImport.WhipResource, SoftObjectImport.WhipMatResource, "Assets/Resources/SoftObjects/Whip.fbx"),
-                (SoftObjectImport.TentacleResource, SoftObjectImport.TentacleMatResource, "Assets/Resources/SoftObjects/Tentacle.fbx")
+                (SoftObjectImport.TentacleResource, SoftObjectImport.TentacleMatResource, "Assets/Resources/SoftObjects/Tentacle.fbx"),
+                (SoftObjectImport.MetalChainResource, SoftObjectImport.MetalChainMatResource, "Assets/Resources/SoftObjects/MetalChain.fbx")
             })
             {
                 ModelImporter importer = AssetImporter.GetAtPath(pair.Item3) as ModelImporter;

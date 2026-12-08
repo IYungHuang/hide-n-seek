@@ -17,6 +17,7 @@ namespace HideNSeek
         private const int BonesPerChain = 4;
 
         public SoftMaterialKind MaterialKind = SoftMaterialKind.HeavyCanvas;
+        public SoftPhysicsMaterial PhysicsMaterial;
         public Vector3 ExternalWind;
         public SoftMaterialSpec ActiveMaterial { get; private set; }
         public SpringBoneSolver Solver { get; private set; }
@@ -54,6 +55,21 @@ namespace HideNSeek
         public void SetFloorY(float floorY) => floorYOverride = floorY;
 
         public void SetExternalWind(Vector3 worldAccel) => ExternalWind = worldAccel;
+
+        public void SetPhysicsMaterial(SoftPhysicsMaterial material)
+        {
+            PhysicsMaterial = material;
+            if (material != null)
+            {
+                MaterialKind = material.BaseKind;
+            }
+
+            if (initialized && Solver != null)
+            {
+                ActiveMaterial = PhysicsMaterial != null ? PhysicsMaterial.ToSpec() : SoftMaterialCatalog.For(MaterialKind);
+                Solver.Config = SpringBoneConfig.FromSpec(ActiveMaterial);
+            }
+        }
 
         /// <summary>
         /// Spawns a standalone cloth attachment from <c>Resources/</c> without binding to any character rig.
@@ -185,7 +201,7 @@ namespace HideNSeek
 
             CaptureBindRestNodes();
 
-            ActiveMaterial = SoftMaterialCatalog.For(MaterialKind);
+            ActiveMaterial = PhysicsMaterial != null ? PhysicsMaterial.ToSpec() : SoftMaterialCatalog.For(MaterialKind);
             var links = new List<SpringLink>();
             if (cCount >= 2)
             {
@@ -207,7 +223,7 @@ namespace HideNSeek
                 }
             }
 
-            Solver = new SpringBoneSolver(restWorldNodes, links.ToArray(), SpringBoneConfig.FromMaterial(MaterialKind));
+            Solver = new SpringBoneSolver(restWorldNodes, links.ToArray(), SpringBoneConfig.FromSpec(ActiveMaterial));
             CacheCharacterColliders(characterAnimator);
             initialized = true;
         }

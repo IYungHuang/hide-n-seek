@@ -235,11 +235,14 @@ namespace HideNSeek.Core
             previous[0] = current[0];
             current[0] = restNodes[0];
 
+            float follow = Clamp01(Config.RootInertiaFollow);
             for (int i = 1; i < n; i++)
             {
                 SpringVec3 worldDisp = (current[i] - previous[i]) * dtRatio;
-                SpringVec3 relDisp = worldDisp - rootDisp;
-                SpringVec3 disp = rootDisp * airRet + relDisp * (airRet * intRet);
+                SpringVec3 rootPart = rootDisp * (airRet * follow);
+                SpringVec3 relPart = (worldDisp - rootDisp * follow) * (airRet * intRet);
+                SpringVec3 disp = rootPart + relPart;
+
                 float dispLen = disp.Length;
                 if (dispLen > Config.MaxStepDisplacement && dispLen > 1e-7f)
                 {
@@ -273,7 +276,7 @@ namespace HideNSeek.Core
                 }
 
                 ApplyCollisions(colliders, colliderCount, floorY);
-                ApplySegmentLengths(restNodes);
+                RelaxSegmentLengths(restNodes);
             }
 
             ApplySegmentLengths(restNodes);
@@ -448,6 +451,29 @@ namespace HideNSeek.Core
                 else
                 {
                     current[i] = p;
+                }
+            }
+        }
+
+        private void RelaxSegmentLengths(SpringVec3[] restNodes)
+        {
+            for (int i = 1; i < current.Length; i++)
+            {
+                SpringVec3 seg = current[i] - current[i - 1];
+                float len = seg.Length;
+                SpringVec3 dir = len > 1e-6f
+                    ? seg * (1f / len)
+                    : (restNodes[i] - restNodes[i - 1]).Normalized;
+                float diff = len - restLengths[i];
+                if (i == 1)
+                {
+                    current[1] = current[0] + dir * restLengths[1];
+                }
+                else
+                {
+                    SpringVec3 corr = dir * (diff * 0.5f);
+                    current[i - 1] = current[i - 1] + corr;
+                    current[i] = current[i] - corr;
                 }
             }
         }

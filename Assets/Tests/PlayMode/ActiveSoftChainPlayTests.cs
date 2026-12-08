@@ -117,6 +117,48 @@ namespace HideNSeek.Tests
             Time.captureFramerate = 0;
         }
 
+        [UnityTest]
+        public IEnumerator StandaloneMetalChainUsesMetalChainMaterialAndRespectsFloor()
+        {
+            Time.captureFramerate = 60;
+            var root = new GameObject("MetalChainTestRoot");
+            root.transform.position = new Vector3(0f, 1.5f, 0f);
+
+            ActiveSoftChain chain = ActiveSoftChain.Spawn(
+                "SoftObjects/MetalChain",
+                "SoftObjects/Mat_MetalChain",
+                root.transform,
+                SoftMaterialKind.MetalChain);
+            Assert.That(chain, Is.Not.Null);
+            Assert.That(chain.ActiveMaterial.Kind, Is.EqualTo(SoftMaterialKind.MetalChain));
+            chain.SetFloorY(0f);
+
+            // Deliberate lateral swing (0.55 Hz, +/-0.45m) should lag heavily below anchor without floating up
+            for (int i = 0; i < 45; i++)
+            {
+                float t = i / 60f;
+                root.transform.position = new Vector3(Mathf.Sin(t * 0.55f * Mathf.PI * 2f) * 0.45f, 1.5f, 0f);
+                yield return null;
+                Vector3 swingTip = chain.TipWorldPosition;
+                Assert.That(swingTip.y, Is.LessThan(root.transform.position.y - 0.5f),
+                    $"Heavy MetalChain tip ({swingTip.y:F2}m) should stay well below anchor ({root.transform.position.y:F2}m) during swing.");
+            }
+
+            // Lower anchor so chain drags on the floor
+            for (int i = 0; i < 30; i++)
+            {
+                float t = i / 60f;
+                root.transform.position = new Vector3(Mathf.Sin(t * 4f) * 0.4f, Mathf.Lerp(1.5f, 0.45f, i / 29f), 0f);
+                yield return null;
+            }
+
+            Vector3 tip = chain.TipWorldPosition;
+            Assert.That(tip.y, Is.GreaterThanOrEqualTo(-0.04f), "MetalChain tip should not sink below floorY=0.");
+
+            Object.Destroy(root);
+            Time.captureFramerate = 0;
+        }
+
         private static float FindTipZ(SpringBoneGroup group)
         {
             foreach (Transform t in group.GetComponentsInChildren<Transform>(true))

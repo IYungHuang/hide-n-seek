@@ -12,6 +12,8 @@ namespace HideNSeek
     public sealed class ActiveSoftChain : MonoBehaviour
     {
         public SoftMaterialKind MaterialKind = SoftMaterialKind.RubberWhip;
+        public SoftPhysicsMaterial PhysicsMaterial;
+        public SoftMaterialSpec ActiveMaterial => PhysicsMaterial != null ? PhysicsMaterial.ToSpec() : SoftMaterialCatalog.For(MaterialKind);
         public ActiveSoftChainSolver Solver { get; private set; }
         public int NodeCount => Solver != null ? Solver.NodeCount : 0;
         public Vector3 TipWorldPosition => Solver != null ? ToVector3(Solver.GetNode(Solver.NodeCount - 1)) : transform.position;
@@ -57,8 +59,7 @@ namespace HideNSeek
             }
 
             ActiveSoftChain chain = obj.AddComponent<ActiveSoftChain>();
-            chain.MaterialKind = material;
-            chain.Initialize();
+            chain.SetMaterial(material);
             return chain;
         }
 
@@ -126,8 +127,40 @@ namespace HideNSeek
             }
 
             CaptureRestNodes();
-            Solver = new ActiveSoftChainSolver(restWorldNodes, SpringBoneConfig.FromMaterial(MaterialKind));
+            Solver = new ActiveSoftChainSolver(restWorldNodes, SpringBoneConfig.FromSpec(ActiveMaterial));
             initialized = true;
+        }
+
+        public void SetMaterial(SoftMaterialKind material)
+        {
+            MaterialKind = material;
+            PhysicsMaterial = null;
+            if (!initialized)
+            {
+                Initialize();
+                return;
+            }
+
+            ResetBonesToRest();
+            CaptureRestNodes();
+            Solver = new ActiveSoftChainSolver(restWorldNodes, SpringBoneConfig.FromSpec(ActiveMaterial));
+        }
+
+        public void SetPhysicsMaterial(SoftPhysicsMaterial material)
+        {
+            PhysicsMaterial = material;
+            if (material != null)
+            {
+                MaterialKind = material.BaseKind;
+            }
+
+            if (!initialized)
+            {
+                Initialize();
+                return;
+            }
+
+            Solver.Config = SpringBoneConfig.FromSpec(ActiveMaterial);
         }
 
         public void TriggerWhipCrack(Vector3 forwardWorld, Vector3 upWorld, float duration = 0.65f, float amplitude = 0.42f)

@@ -168,9 +168,16 @@ namespace HideNSeek.Core
         /// <summary>Number of PBD constraint relaxation iterations per step.</summary>
         public int ConstraintIterations;
 
+        /// <summary>How strongly child nodes inherit root displacement (0 = heavy world-space inertia, 1 = light attached).</summary>
+        public float RootInertiaFollow;
+
         public static SpringBoneConfig FromMaterial(SoftMaterialKind kind)
         {
-            SoftMaterialSpec spec = SoftMaterialCatalog.For(kind);
+            return FromSpec(SoftMaterialCatalog.For(kind));
+        }
+
+        public static SpringBoneConfig FromSpec(SoftMaterialSpec spec)
+        {
             return new SpringBoneConfig
             {
                 Drag = spec.AirDrag,
@@ -186,7 +193,8 @@ namespace HideNSeek.Core
                 MaxDeltaTime = 0.05f,
                 MaxSubStep = 1f / 120f,
                 MaxStepDisplacement = 0.35f,
-                ConstraintIterations = 3
+                ConstraintIterations = 3,
+                RootInertiaFollow = spec.RootInertiaFollow
             };
         }
 

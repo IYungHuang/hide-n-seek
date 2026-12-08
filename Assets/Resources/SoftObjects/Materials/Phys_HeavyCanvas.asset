@@ -1,0 +1,25 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 52628bea0566d4d1ca81c7cbe1eb8b7b, type: 3}
+  m_Name: Phys_HeavyCanvas
+  m_EditorClassIdentifier: HideNSeek.Runtime::HideNSeek.SoftPhysicsMaterial
+  BaseKind: 0
+  GravityScale: 1.15
+  RootInertiaFollow: 0.85
+  AirDrag: 3.8
+  InternalDamping: 6.5
+  RootBendingStiffness: 4
+  MaxBendAngleDeg: 42
+  CollisionBounce: 0
+  CollisionFriction: 0.55
+  LateralMinRatio: 0.78
+  LateralMaxRatio: 1.04

@@ -1,4 +1,6 @@
+using System;
 using System.IO;
+using HideNSeek.Core;
 using UnityEditor;
 using UnityEngine;
 
@@ -19,6 +21,8 @@ namespace HideNSeek.EditorTools
         public const string TatteredCloakMatResource = "SoftObjects/Mat_TatteredCloak";
         public const string ArmourWaistclothResource = "SoftObjects/ArmourWaistcloth";
         public const string ArmourWaistclothMatResource = "SoftObjects/Mat_ArmourWaistcloth";
+        public const string MetalChainResource = "SoftObjects/MetalChain";
+        public const string MetalChainMatResource = "SoftObjects/Mat_MetalChain";
 
         [MenuItem("Hide-N-Seek/Configure Soft Objects")]
         public static void Configure()
@@ -28,8 +32,34 @@ namespace HideNSeek.EditorTools
             ConfigureOne("Tentacle", 0.05f, 0.55f);
             ConfigureOne("TatteredCloak", 0f, 0.10f);
             ConfigureOne("ArmourWaistcloth", 0.08f, 0.25f);
+            ConfigureOne("MetalChain", 0.85f, 0.58f);
+            GeneratePhysicsMaterials();
             AssetDatabase.SaveAssets();
-            Debug.Log("[SoftObjectImport] Configured Whip, Tentacle, TatteredCloak, and ArmourWaistcloth in Resources/SoftObjects.");
+            Debug.Log("[SoftObjectImport] Configured Whip, Tentacle, TatteredCloak, ArmourWaistcloth, MetalChain, and SoftPhysicsMaterials.");
+        }
+
+        [MenuItem("Hide-N-Seek/Generate Soft Physics Materials")]
+        public static void GeneratePhysicsMaterials()
+        {
+            string matFolder = $"{Folder}/Materials";
+            Directory.CreateDirectory(matFolder);
+
+            foreach (SoftMaterialKind kind in Enum.GetValues(typeof(SoftMaterialKind)))
+            {
+                string assetPath = $"{matFolder}/Phys_{kind}.asset";
+                SoftPhysicsMaterial asset = AssetDatabase.LoadAssetAtPath<SoftPhysicsMaterial>(assetPath);
+                if (asset == null)
+                {
+                    asset = ScriptableObject.CreateInstance<SoftPhysicsMaterial>();
+                    asset.CopyFrom(SoftMaterialCatalog.For(kind));
+                    AssetDatabase.CreateAsset(asset, assetPath);
+                }
+                else
+                {
+                    asset.CopyFrom(SoftMaterialCatalog.For(kind));
+                    EditorUtility.SetDirty(asset);
+                }
+            }
         }
 
         private static void ConfigureOne(string name, float metallic, float glossiness)
