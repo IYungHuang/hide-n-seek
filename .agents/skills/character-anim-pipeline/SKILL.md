@@ -80,14 +80,18 @@ Guardrails:
 
 ### 4. Author Keyframes
 Use `tools/blender/anim_pipeline_lib.py`:
-- For FK Mixamo/custom rigs without IK constraints, call `aim_bone_chain_two_bone(armature_name, upper_bone, lower_bone, end_bone, target_world, pole_world, frame=...)`.
-- For individual bone world-space placement/orientation, call `set_pose_bone_world(...)`.
-- For finger wrapping around props/doors, reuse `tools/blender/grip_lib.py`.
+- For FK Mixamo/custom rigs without IK constraints, call `aim_bone_chain_two_bone(armature_name, upper_bone, lower_bone, end_bone, target_world, pole_world, frame=..., soft_limit=0.96, clavicle_bone=...)`. Always pass `clavicle_bone` for arms (scapulohumeral rhythm) and use `compute_anatomical_pole(...)` instead of hand-guessing world pole coordinates (which can invert elbows).
+- For individual bone world-space placement/orientation, call `set_pose_bone_world(...)` or `orient_bone_two_axis_world(...)` (when twist/roll matters).
+- **Hands & Fists**: Always call `orient_hand_from_forearm(...)` (which shares 72% of axial twist with `ForeArm`, clamps wrist bend `<= 50°`, and locks palm normal) and `pose_hand_fist(...)` (rest-pose-invariant `data.bones` palm/flexion measurement + finger adduction + deterministic local-space 3-segment thumb opposition with zero frame-to-frame wobble) instead of single-vector `rotation_difference` or hardcoded thumb Eulers. For prop/door wrapping, reuse `tools/blender/grip_lib.py`.
+- **Feet & Grounded Locomotion / Jumps**: Use `sample_ballistic_arc(...)` for airborne CoM trajectories (constant horizontal velocity + gravity parabola), `solve_leg_ik_with_foot(..., mode="flat"|"ball"|"pointed"|"preland")` for ball-pinned ground contacts and smooth pre-landing toe readiness, and `bake_grounded_leg_contacts(...)` to bake per-frame foot locks across grounded intervals (preventing underground penetration and sliding).
+- **Quaternion Continuity**: Call `fix_quaternion_continuity(action)` after keying so consecutive keyframes never flip 360°.
 
-### 5. Visual Self-Eval Loop (Max 3 Rounds)
-Render validation views with `capture_validation_views()` (works in both BlenderMCP and headless `blender -b`):
-- Always capture the character's `validation_views` (`front`, `side`, `three_quarter`, plus `fpv` when `has_fpv` is `true`).
-- Evaluate every rendered PNG against all 4 checks:
+### 5. Automated 3-Layer Quality Gate & Visual Self-Eval Loop (Max 3 Rounds)
+1. **Run `run_animation_quality_gate()` across ALL interpolated frames**: Before any Unity FBX export or user preview delivery, call `run_animation_quality_gate(armature_name, frame_start, frame_end, output_dir, key_frames=..., grounded_feet=..., constant_hands=...)` and require `"passed": true` (`0` warnings):
+   - **Layer 1 (`audit_pose_anatomy`)**: Full-frame skeletal checks (wrist bend `> 60°`, wrist twist `> 38°`, elbow/knee straight-lock `< 6°`, elbow-above-shoulder flip, thumb tuck gap `> 0.085 m`, finger dorsal hyper-extension, local finger snap `> 48°/f`, ankle angle out of `[5°, 98°]`, ankle twist `> 38°`, ground penetration, floating grounded ball `> 0.030 m`, foot slide `> 0.015 m`, or single-frame angular snap `> 38°/f`).
+   - **Layer 2 (`audit_mesh_deformation`)**: Evaluates real `depsgraph` deformed meshes across all frames for severe edge tears, hand-local rubber vertex jumps (`> 0.045 m`), constant-fist mesh drift (`> 0.015 m`), hand volume span collapse, and hand-into-torso core clipping.
+   - **Layer 3 (`render_diagnostic_suite` + `audit_rendered_image`)**: Auto-expands midpoint frames and renders bilateral 4-row full-body views (`front`, `right_side`, `left_side`, `three_quarter`) + 3-row macro close-ups (`right_hand`, `left_hand`, `feet_contact`) to `multiview_sheet.png` and `macro_hands_feet_sheet.png`, checking every cell for blankness, flat renders, or silhouette border clipping.
+2. **Inspect the generated sheets** (`multiview_sheet.png`, `macro_hands_feet_sheet.png`, plus `fpv` via `capture_validation_views` when `has_fpv=true`) against the 4-point visual rubric:
 
 | Check | Views | Pass Criteria | Fix on Fail |
 | :--- | :--- | :--- | :--- |
@@ -138,3 +142,10 @@ To add any new character (humanoid or non-humanoid) to the production line:
 
 - Per `AGENTS.md`, `.fbx` files in `Assets/` are tracked by Git LFS.
 - Source `.blend` files and reference renders must stay **outside** `Assets/` (e.g., `~/Downloads/3d準備/` or `/tmp/` for temporary eval PNGs) so Unity does not import them.
+
+## Automated Pipeline Regression Tests
+
+Run after any edit to `tools/blender/anim_pipeline_lib.py`:
+```bash
+/Applications/Blender.app/Contents/MacOS/Blender -b --python tools/blender/tests/test_anim_pipeline.py
+```

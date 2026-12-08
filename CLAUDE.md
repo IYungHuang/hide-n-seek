@@ -19,6 +19,11 @@ Run tests (add `-testFilter <name>` for a single test):
 Unity -batchmode -nographics -projectPath "$(pwd)" -runTests -testPlatform EditMode -testResults results.xml -logFile /tmp/hide-n-seek-tests.log
 ```
 
+Run Blender animation pipeline regression tests (headless Blender, covers Survivor / HeavyOni / StalkerOni):
+```bash
+/Applications/Blender.app/Contents/MacOS/Blender -b --python tools/blender/tests/test_anim_pipeline.py
+```
+
 Regenerate scene (also compiles scripts):
 ```bash
 Unity -batchmode -nographics -quit -projectPath "$(pwd)" \
