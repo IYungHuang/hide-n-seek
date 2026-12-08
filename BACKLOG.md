@@ -14,3 +14,11 @@
 
 - [ ] **獨立軟體物件角色掛載排程**
   - 目前 6 個獨立軟體物件（`SurvivorCape`、`TatteredCloak`、`ArmourWaistcloth`、`Whip`、`Tentacle`、`MetalChain`）與 `SoftAttachmentRig` 皆維持無自動綁定狀態，待後續決定各角色（`Survivor`、`HeavyOni`、`StalkerOni`）的掛載部位與組合後再套用。
+
+- [ ] **多觸手新魔王實戰原型預備（獨立 Profile 資產＋抓取／拉扯玩法契約）**
+  - 延續已完成的 [SoftTentacleClusterController.cs](Assets/Scripts/Runtime/SoftTentacleClusterController.cs) 與螺旋勾捲（`TargetWrapRadius`），建立可重用的獨立 `SoftAttachmentProfile` 範本，並在 `HideNSeek.Core` 補上「觸手攔截／減速／拉扯」純邏輯契約與單元測試（維持不改動現有 `HeavyOni` / `StalkerOni` Prefab）。
+
+## 角色動作與品質審校（Character Animation）
+
+- [ ] **Oni 角色動作多視角審校與精修（`HeavyOni` / `StalkerOni`）**
+  - 比照 `Survivor` 8 向 BlendTree 的審校標準，針對 `HeavyOni` 與 `StalkerOni` 的走路、跑步、側移、後退、轉向、咆哮與攻擊進行多視角影片檢視，修補滑步、關節翻折或動作銜接硬切問題。
