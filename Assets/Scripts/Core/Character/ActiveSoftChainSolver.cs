@@ -46,6 +46,8 @@ namespace HideNSeek.Core
         // Tentacle reach state
         private SpringVec3? reachTarget;
         private float reachStrength = 0.85f;
+        private float reachWrapRadius;
+        private float reachWrapDirection = 1f;
 
         public SpringBoneConfig Config { get; set; }
         public int NodeCount => current.Length;
@@ -127,10 +129,12 @@ namespace HideNSeek.Core
             UpdateMode();
         }
 
-        public void SetReachTarget(SpringVec3? worldTarget, float strength = 0.85f)
+        public void SetReachTarget(SpringVec3? worldTarget, float strength = 0.85f, float wrapRadius = 0f, float wrapDirection = 1f)
         {
             reachTarget = worldTarget;
             reachStrength = Clamp01(strength);
+            reachWrapRadius = wrapRadius > 0f ? wrapRadius : 0f;
+            reachWrapDirection = wrapDirection >= 0f ? 1f : -1f;
             UpdateMode();
         }
 
@@ -387,8 +391,94 @@ namespace HideNSeek.Core
                 fabrik[i] = current[i];
             }
 
-            fabrik[n - 1] = target;
-            for (int i = n - 2; i >= 1; i--)
+            if (reachWrapRadius <= 1e-4f || n < 5)
+            {
+                RunFabrikSubchain(0, n - 1, target);
+                for (int i = 1; i < n; i++)
+                {
+                    current[i] = SpringVec3.Lerp(current[i], fabrik[i], blend);
+                }
+
+                return;
+            }
+
+            float surfaceR = reachWrapRadius + Config.NodeRadius;
+            SpringVec3 toTarget = target - current[0];
+            SpringVec3 approach = toTarget.LengthSq > 1e-6f ? toTarget.Normalized : new SpringVec3(0f, 0f, -1f);
+            SpringVec3 refUp = Math.Abs(approach.Y) < 0.92f ? new SpringVec3(0f, 1f, 0f) : new SpringVec3(1f, 0f, 0f);
+            SpringVec3 side = SpringVec3.Cross(refUp, approach).Normalized;
+            SpringVec3 wrapAxis = (SpringVec3.Cross(approach, side).Normalized + side * (0.25f * reachWrapDirection)).Normalized;
+            SpringVec3 tangent = SpringVec3.Cross(wrapAxis, approach).Normalized * reachWrapDirection;
+            SpringVec3 radial0 = ((approach * -0.78f) + (tangent * -0.62f)).Normalized;
+            SpringVec3 tangent0 = SpringVec3.Cross(wrapAxis, radial0).Normalized * reachWrapDirection;
+            SpringVec3 entryPoint = target + radial0 * surfaceR;
+
+            float entryDist = SpringVec3.Distance(current[0], entryPoint);
+            if (entryDist >= TotalLength * 0.96f)
+            {
+                RunFabrikSubchain(0, n - 1, entryPoint);
+                for (int i = 1; i < n; i++)
+                {
+                    current[i] = SpringVec3.Lerp(current[i], fabrik[i], blend);
+                }
+
+                return;
+            }
+
+            int wrapStart = n - 3;
+            float accum = 0f;
+            for (int i = 1; i < n; i++)
+            {
+                accum += restLengths[i];
+                if (accum >= entryDist * 0.92f)
+                {
+                    wrapStart = i;
+                    break;
+                }
+            }
+
+            if (wrapStart < 2)
+            {
+                wrapStart = 2;
+            }
+
+            if (wrapStart > n - 3)
+            {
+                wrapStart = n - 3;
+            }
+
+            RunFabrikSubchain(0, wrapStart, entryPoint);
+
+            float theta = 0f;
+            float safeR = Math.Max(0.08f, surfaceR);
+            for (int i = wrapStart + 1; i < n; i++)
+            {
+                theta = Math.Min(5.0f, theta + restLengths[i] / safeR);
+                SpringVec3 radial = radial0 * (float)Math.Cos(theta) + tangent0 * (float)Math.Sin(theta);
+                SpringVec3 helixPitch = wrapAxis * (0.06f * reachWrapDirection * (theta / 3.14159265f));
+                float pulse = 1f + 0.04f * (float)Math.Sin(elapsedTime * 3.5f + theta);
+                fabrik[i] = target + radial * (surfaceR * pulse) + helixPitch;
+            }
+
+            float distalBlend = Clamp01(blend * 1.6f);
+            for (int i = 1; i < n; i++)
+            {
+                SpringVec3 blended = SpringVec3.Lerp(current[i], fabrik[i], i >= wrapStart ? distalBlend : blend);
+                SpringVec3 offset = blended - target;
+                float dist = offset.Length;
+                if (dist < surfaceR * 0.96f && dist > 1e-5f)
+                {
+                    blended = target + offset * (surfaceR / dist);
+                }
+
+                current[i] = blended;
+            }
+        }
+
+        private void RunFabrikSubchain(int startIdx, int endIdx, SpringVec3 target)
+        {
+            fabrik[endIdx] = target;
+            for (int i = endIdx - 1; i >= startIdx + 1; i--)
             {
                 SpringVec3 dir = (fabrik[i] - fabrik[i + 1]).Normalized;
                 if (dir.LengthSq < 0.5f)
@@ -399,8 +489,8 @@ namespace HideNSeek.Core
                 fabrik[i] = fabrik[i + 1] + dir * restLengths[i + 1];
             }
 
-            fabrik[0] = current[0];
-            for (int i = 1; i < n; i++)
+            fabrik[startIdx] = current[startIdx];
+            for (int i = startIdx + 1; i <= endIdx; i++)
             {
                 SpringVec3 dir = (fabrik[i] - fabrik[i - 1]).Normalized;
                 if (dir.LengthSq < 0.5f)
@@ -409,11 +499,6 @@ namespace HideNSeek.Core
                 }
 
                 fabrik[i] = fabrik[i - 1] + dir * restLengths[i];
-            }
-
-            for (int i = 1; i < n; i++)
-            {
-                current[i] = SpringVec3.Lerp(current[i], fabrik[i], blend);
             }
         }
 

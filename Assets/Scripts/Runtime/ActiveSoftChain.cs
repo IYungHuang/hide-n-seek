@@ -190,14 +190,18 @@ namespace HideNSeek
             Solver.SetSlither(enabled, amplitude, frequency, waveCount, phaseOffset);
         }
 
-        public void SetReachTarget(Vector3? worldTarget, float strength = 0.85f)
+        public void SetReachTarget(Vector3? worldTarget, float strength = 0.85f, float wrapRadius = 0f, float wrapDirection = 1f)
         {
             if (!initialized || Solver == null)
             {
                 return;
             }
 
-            Solver.SetReachTarget(worldTarget.HasValue ? ToSpringVec3(worldTarget.Value) : (SpringVec3?)null, strength);
+            Solver.SetReachTarget(
+                worldTarget.HasValue ? ToSpringVec3(worldTarget.Value) : (SpringVec3?)null,
+                strength,
+                wrapRadius,
+                wrapDirection);
         }
 
         public void SetFloorY(float y) => floorY = y;

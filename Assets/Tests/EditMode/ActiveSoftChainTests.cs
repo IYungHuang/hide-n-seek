@@ -189,5 +189,45 @@ namespace HideNSeek.Tests
             float separation = SpringVec3.Distance(tipA, tipB);
             Assert.Greater(separation, 0.05f, "Out-of-phase slither should produce distinct tip trajectories.");
         }
+
+        [Test]
+        public void TentacleReach_WithWrapRadius_CoilsDistalNodesAroundTargetSurface()
+        {
+            SpringVec3[] rest = BuildLinearChain(10, 0.18f);
+            var solver = new ActiveSoftChainSolver(rest, SpringBoneConfig.FromMaterial(SoftMaterialKind.RubberWhip));
+
+            var target = new SpringVec3(0.25f, 1.45f, 0.80f);
+            const float wrapRadius = 0.18f;
+            solver.SetReachTarget(target, strength: 0.95f, wrapRadius: wrapRadius, wrapDirection: 1f);
+
+            float dt = 1f / 60f;
+            var fwd = new SpringVec3(0f, 0f, 1f);
+            var up = new SpringVec3(0f, 1f, 0f);
+            for (int step = 0; step < 90; step++)
+            {
+                solver.Step(dt, rest, fwd, up, null, 0, 0f);
+            }
+
+            int n = solver.NodeCount;
+            for (int i = n - 3; i < n; i++)
+            {
+                float d = SpringVec3.Distance(solver.GetNode(i), target);
+                Assert.GreaterOrEqual(d, wrapRadius * 0.85f, $"Distal node {i} pierced target core.");
+                Assert.LessOrEqual(d, wrapRadius + 0.25f, $"Distal node {i} did not hug target surface.");
+            }
+
+            // Compute total angular sweep across the distal half around target
+            float totalSweepRad = 0f;
+            int halfStart = n / 2;
+            for (int i = halfStart; i < n - 1; i++)
+            {
+                SpringVec3 v0 = (solver.GetNode(i) - target).Normalized;
+                SpringVec3 v1 = (solver.GetNode(i + 1) - target).Normalized;
+                float dot = Math.Max(-1f, Math.Min(1f, SpringVec3.Dot(v0, v1)));
+                totalSweepRad += (float)Math.Acos(dot);
+            }
+
+            Assert.Greater(totalSweepRad, 1.57f, "Distal half should curl > 90 deg around the target.");
+        }
     }
 }
