@@ -176,14 +176,24 @@ namespace HideNSeek.Tests
             Assert.NotNull(controller);
             BlendTree tree = StateMotion(controller, "Locomotion") as BlendTree;
             Assert.NotNull(tree, "Locomotion is a blend tree");
-            Assert.AreEqual("Speed", tree.blendParameter);
-            float[] thresholds = { 0f, 1.4f, 3.5f, 6f };
-            string[] clips = { "Idle", "Walking", "Running", "FastRun" };
-            Assert.AreEqual(4, tree.children.Length);
-            for (int i = 0; i < 4; i++)
+            Assert.AreEqual(BlendTreeType.Direct, tree.blendType);
+            string[] expectedParams =
             {
-                Assert.AreEqual(thresholds[i], tree.children[i].threshold, 0.001f, clips[i]);
-                Assert.AreEqual(clips[i], ((AnimationClip)tree.children[i].motion).name);
+                HideNSeek.Core.SurvivorLocomotion.WeightIdle,
+                HideNSeek.Core.SurvivorLocomotion.WeightWalk,
+                HideNSeek.Core.SurvivorLocomotion.WeightRun,
+                HideNSeek.Core.SurvivorLocomotion.WeightFastRun,
+                HideNSeek.Core.SurvivorLocomotion.WeightWalkBack,
+                HideNSeek.Core.SurvivorLocomotion.WeightRunBack,
+                HideNSeek.Core.SurvivorLocomotion.WeightSideRight,
+                HideNSeek.Core.SurvivorLocomotion.WeightSideLeft
+            };
+            Assert.AreEqual(8, tree.children.Length);
+            for (int i = 0; i < 8; i++)
+            {
+                AssertParameter(controller, expectedParams[i], AnimatorControllerParameterType.Float);
+                Assert.AreEqual(expectedParams[i], tree.children[i].directBlendParameter);
+                Assert.NotNull(tree.children[i].motion as AnimationClip, expectedParams[i]);
             }
 
             BlendTree crouch = StateMotion(controller, "Crouch") as BlendTree;

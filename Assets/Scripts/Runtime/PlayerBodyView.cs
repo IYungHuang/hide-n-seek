@@ -119,6 +119,10 @@ namespace HideNSeek
         private SkinnedMeshRenderer othersRenderer;
         private SkinnedMeshRenderer armsRenderer;
         private SkinnedMeshRenderer armsOthersRenderer;
+        private GameObject capeRoot;
+        private SkinnedMeshRenderer capeSelfRenderer;
+        private SkinnedMeshRenderer capeOthersRenderer;
+        private SkinnedMeshRenderer capeShadowRenderer;
         private GameObject itemBox;
         private GameObject itemCylinder;
         private GameObject torch;
@@ -144,6 +148,7 @@ namespace HideNSeek
         /// <summary>The wall-hug head turn (for tests).</summary>
         public SurvivorHeadLook HeadLook => headLook;
         private bool hugMirror;
+        private float strafeBackBlend;
         private HumanBodyBones[] spineIds = new HumanBodyBones[0];
 
         // The baked arm poses: every arm / hand / finger bone, and for each pose the local rotation it takes (null = as animated).
@@ -325,6 +330,15 @@ namespace HideNSeek
         /// <summary>The torso copy everyone else draws (same mesh and skeleton as <see cref="SelfRenderer"/>); null for a lone player.</summary>
         public SkinnedMeshRenderer OthersBodyRenderer => othersRenderer;
 
+        /// <summary>The owner's tactical short cape renderer (on <see cref="GrayboxLayers.SelfBody"/>); null if no cape asset is present.</summary>
+        public SkinnedMeshRenderer CapeRenderer => capeSelfRenderer;
+
+        /// <summary>The cape copy everyone else sees; null for a lone player or if no cape asset is present.</summary>
+        public SkinnedMeshRenderer CapeOthersRenderer => capeOthersRenderer;
+
+        /// <summary>Runtime post-Animator spring-bone solver driving the attached cape chains.</summary>
+        public SpringBoneGroup CapeSpringBones { get; private set; }
+
         public bool ShowsItem => (itemBox != null && itemBox.activeSelf) || (itemCylinder != null && itemCylinder.activeSelf) || (heldModel != null && heldModel.activeSelf);
         public bool ShowsTorch => torch != null && torch.activeSelf;
 
@@ -498,6 +512,10 @@ namespace HideNSeek
             }
 
             BuildShadowCopies();
+            if (CapeEnabled)
+            {
+                AttachCape(showToOthers);
+            }
             // Nobody sees a lone player's whole body, and the map must not show a floating head.
             headRenderer.enabled = showToOthers;
             // The owner's copy casts no shadow of its own (B-022 is not in scope); the whole body does for the others.
@@ -521,6 +539,9 @@ namespace HideNSeek
 
         /// <summary>The capsules of this body (D-060); null when the model has no humanoid rig.</summary>
         public BodyParts Parts { get; private set; }
+
+        /// <summary>Opt-in switch for equipping the modular tactical cape on spawn (off by default until scheduled for character assignment).</summary>
+        public static bool CapeEnabled;
 
         /// <summary>The owner's headless torso goes on <paramref name="selfLayer"/>; head, hair and the whole-body copy on <paramref name="othersLayer"/>.</summary>
         public void SetLayers(int selfLayer, int othersLayer)
@@ -553,6 +574,21 @@ namespace HideNSeek
             if (armsOthersRenderer != null)
             {
                 armsOthersRenderer.gameObject.layer = GrayboxLayers.OthersArms + rig.Id;
+            }
+
+            if (capeSelfRenderer != null)
+            {
+                capeSelfRenderer.gameObject.layer = selfLayer;
+            }
+
+            if (capeShadowRenderer != null)
+            {
+                capeShadowRenderer.gameObject.layer = selfLayer;
+            }
+
+            if (capeOthersRenderer != null)
+            {
+                capeOthersRenderer.gameObject.layer = othersLayer;
             }
         }
 
@@ -591,6 +627,72 @@ namespace HideNSeek
             copy.localBounds = source.localBounds;
             copy.sharedMaterials = source.sharedMaterials;
             return copy;
+        }
+
+        /// <summary>Equips the modular tactical short cape on demand (or when <see cref="CapeEnabled"/> is true).</summary>
+        public void AttachCape(bool showToOthers)
+        {
+            if (capeRoot != null)
+            {
+                return;
+            }
+
+            GameObject prefab = Resources.Load<GameObject>("Characters/SurvivorCape");
+            if (prefab == null)
+            {
+                return;
+            }
+
+            Material capeMat = Resources.Load<Material>("Characters/Mat_SurvivorCape");
+            Quaternion was = transform.localRotation;
+            transform.localRotation = facing;
+
+            capeRoot = Instantiate(prefab, transform.position, transform.rotation);
+            capeRoot.name = "SurvivorCape";
+            Transform anchor = animator.GetBoneTransform(HumanBodyBones.UpperChest)
+                               ?? animator.GetBoneTransform(HumanBodyBones.Chest)
+                               ?? animator.GetBoneTransform(HumanBodyBones.Spine);
+            if (anchor != null)
+            {
+                capeRoot.transform.SetParent(anchor, true);
+            }
+            else
+            {
+                capeRoot.transform.SetParent(transform, true);
+            }
+
+            capeSelfRenderer = capeRoot.GetComponentInChildren<SkinnedMeshRenderer>(true);
+            if (capeSelfRenderer != null)
+            {
+                if (capeMat != null)
+                {
+                    capeSelfRenderer.sharedMaterial = capeMat;
+                }
+
+                capeSelfRenderer.updateWhenOffscreen = true;
+                capeSelfRenderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                capeSelfRenderer.receiveShadows = false;
+
+                capeShadowRenderer = CopyRenderer(capeSelfRenderer, "Shadow_SurvivorCape");
+                capeShadowRenderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.ShadowsOnly;
+                capeShadowRenderer.receiveShadows = false;
+                capeShadowRenderer.updateWhenOffscreen = true;
+
+                if (showToOthers)
+                {
+                    capeOthersRenderer = CopyRenderer(capeSelfRenderer, "SurvivorCape_Others");
+                    capeOthersRenderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.On;
+                    capeOthersRenderer.receiveShadows = true;
+                    capeOthersRenderer.updateWhenOffscreen = true;
+                }
+            }
+
+            CapeSpringBones = SpringBoneGroup.Attach(capeRoot, animator, rig != null ? rig.transform : transform);
+            transform.localRotation = was;
+            if (rig != null)
+            {
+                SetLayers(GrayboxLayers.SelfBody + rig.Id, GrayboxLayers.FirstBody + rig.Id);
+            }
         }
 
         /// <summary>Turns the model so the way its toes point is the player's forward (the import's axes decide this, not us).</summary>
@@ -744,14 +846,40 @@ namespace HideNSeek
                 return;
             }
 
-            float speed = controller != null ? controller.PlanarVelocity.magnitude : 0f;
+            Vector3 vel = controller != null ? controller.PlanarVelocity : Vector3.zero;
+            float speed = vel.magnitude;
+            Transform bodyRef = rig != null ? rig.transform : transform;
+            float localFwd = Vector3.Dot(vel, bodyRef.forward);
+            float localRight = Vector3.Dot(vel, bodyRef.right);
+            SurvivorLocomotion.Weights w = SurvivorLocomotion.Mix(localFwd, localRight);
+            float rate = SurvivorLocomotion.PlaybackRate(localFwd, localRight);
+            strafeBackBlend = Mathf.Clamp01(w.SideLeft + w.SideRight + w.WalkBack + w.RunBack);
+
             if (deltaTime > 0f)
             {
                 animator.SetFloat("Speed", speed, 0.08f, deltaTime);
+                animator.SetFloat(SurvivorLocomotion.WeightIdle, w.Idle, 0.08f, deltaTime);
+                animator.SetFloat(SurvivorLocomotion.WeightWalk, w.Walk, 0.08f, deltaTime);
+                animator.SetFloat(SurvivorLocomotion.WeightRun, w.Run, 0.08f, deltaTime);
+                animator.SetFloat(SurvivorLocomotion.WeightFastRun, w.FastRun, 0.08f, deltaTime);
+                animator.SetFloat(SurvivorLocomotion.WeightWalkBack, w.WalkBack, 0.08f, deltaTime);
+                animator.SetFloat(SurvivorLocomotion.WeightRunBack, w.RunBack, 0.08f, deltaTime);
+                animator.SetFloat(SurvivorLocomotion.WeightSideRight, w.SideRight, 0.08f, deltaTime);
+                animator.SetFloat(SurvivorLocomotion.WeightSideLeft, w.SideLeft, 0.08f, deltaTime);
+                animator.SetFloat(SurvivorLocomotion.LocoRateParam, rate, 0.08f, deltaTime);
             }
             else
             {
                 animator.SetFloat("Speed", speed);
+                animator.SetFloat(SurvivorLocomotion.WeightIdle, w.Idle);
+                animator.SetFloat(SurvivorLocomotion.WeightWalk, w.Walk);
+                animator.SetFloat(SurvivorLocomotion.WeightRun, w.Run);
+                animator.SetFloat(SurvivorLocomotion.WeightFastRun, w.FastRun);
+                animator.SetFloat(SurvivorLocomotion.WeightWalkBack, w.WalkBack);
+                animator.SetFloat(SurvivorLocomotion.WeightRunBack, w.RunBack);
+                animator.SetFloat(SurvivorLocomotion.WeightSideRight, w.SideRight);
+                animator.SetFloat(SurvivorLocomotion.WeightSideLeft, w.SideLeft);
+                animator.SetFloat(SurvivorLocomotion.LocoRateParam, rate);
             }
 
             animator.SetBool("Crouched", pose.Posture == Posture.Crouch);
@@ -1131,6 +1259,10 @@ namespace HideNSeek
             clipBlock.SetFloat("_EyeClip", ClipRadius);
             clipBlock.SetVector("_EyePos", cam.position);
             selfRenderer.SetPropertyBlock(clipBlock);
+            if (capeSelfRenderer != null)
+            {
+                capeSelfRenderer.SetPropertyBlock(clipBlock);
+            }
             if (!ArmsOnHandsLayer)
             {
                 armsRenderer.SetPropertyBlock(clipBlock);
@@ -1140,6 +1272,29 @@ namespace HideNSeek
                 // Item poses keep the whole hand (the flashlight sits by the cheek); the sprint swing brings a sleeve past the lens.
                 clipBlock.SetFloat("_EyeClip", Pose == ArmPose.Sprint ? EyeClipRadius : 0f);
                 armsRenderer.SetPropertyBlock(clipBlock);
+            }
+
+            bool isWallHugging = controller != null && controller.WallHug != null && controller.WallHug.Active;
+            bool isDown = rig != null && rig.Grab != null && (rig.Grab.IsKnockedDown || rig.Grab.IsThrownDown);
+            if (strafeBackBlend > 0.01f && !PoseActive && !isWallHugging && !Held && !isDown && !Picking)
+            {
+                Vector3 headFlat = Vector3.ProjectOnPlane(head.TransformDirection(headForwardLocal), Vector3.up);
+                Vector3 viewFlat = Vector3.ProjectOnPlane(rig.transform.forward, Vector3.up);
+                if (headFlat.sqrMagnitude > 1e-4f && viewFlat.sqrMagnitude > 1e-4f)
+                {
+                    float yawErr = Vector3.SignedAngle(headFlat.normalized, viewFlat.normalized, Vector3.up);
+                    float w = strafeBackBlend;
+                    if (spine.Length > 0)
+                    {
+                        Transform upper = spine[spine.Length - 1];
+                        upper.rotation = Quaternion.AngleAxis(yawErr * w * 0.45f, Vector3.up) * upper.rotation;
+                    }
+                    if (neck != null)
+                    {
+                        neck.rotation = Quaternion.AngleAxis(yawErr * w * 0.25f, Vector3.up) * neck.rotation;
+                    }
+                    head.rotation = Quaternion.AngleAxis(yawErr * w * 0.30f, Vector3.up) * head.rotation;
+                }
             }
 
             if (leanComp != null && Mathf.Abs(leanComp.Amount) > 0.001f && spine.Length > 0)
@@ -1281,8 +1436,9 @@ namespace HideNSeek
                 return false;
             }
 
-            float speed = controller.PlanarVelocity.magnitude;
-            sprintOn = speed >= (sprintOn ? SprintExitSpeed : SprintEnterSpeed);
+            Transform bodyRef = rig != null ? rig.transform : transform;
+            float localFwd = Vector3.Dot(controller.PlanarVelocity, bodyRef.forward);
+            sprintOn = localFwd >= (sprintOn ? SprintExitSpeed : SprintEnterSpeed);
             return sprintOn;
         }
 

@@ -20,7 +20,7 @@ namespace HideNSeek.EditorTools
         public const string MaterialP1Path = MaterialFolder + "/Mat_Survivor_P1.mat";
         public const string MaterialP2Path = MaterialFolder + "/Mat_Survivor_P2.mat";
 
-        public static readonly string[] LoopClips = { "Falling", "FallingIdle", "Idle", "Walking", "Running", "FastRun", "CrouchedWalking", "CrouchIdle", "InjuredStumbleIdle", "InjuredWalk", "InjuredIdle", "PullHeavy", "PushHeavy", "HeldStruggle", "DraggedForward", "DraggedBack", "WallShimmy", "Lockpick", "LadderClimb", "LowCrawl", "CrawlFast", "CrawlBack" };
+        public static readonly string[] LoopClips = { "Falling", "FallingIdle", "Idle", "Walking", "Running", "FastRun", "StrafeRight", "CrouchedWalking", "CrouchIdle", "InjuredStumbleIdle", "InjuredWalk", "InjuredIdle", "PullHeavy", "PushHeavy", "HeldStruggle", "DraggedForward", "DraggedBack", "WallShimmy", "Lockpick", "LadderClimb", "LowCrawl", "CrawlFast", "CrawlBack" };
         public static readonly string[] OneShotClips = { "RunningSlide", "StumbleBackwards", "Dying", "GettingUp", "GettingUp2", HideNSeek.Core.LiftRules.Clip, HideNSeek.Core.ClimbRules.Clip, "HeldYank", "HeldCollapse", "DragStumbleForward", "DragStumbleBack", HideNSeek.Core.CrackRules.KickClip, HideNSeek.Core.CrackRules.GelClip, "Jump", "RunningJump", "Throw", "JamDoor", "LadderClimbTop", "CrouchToStand" };
 
         /// <summary>One-shot clips played in place (their travel left to the physics).</summary>
@@ -62,6 +62,10 @@ namespace HideNSeek.EditorTools
             ConfigureArmPoses();
             BuildMaterials();
             BuildController();
+            if (File.Exists(SurvivorCapeImport.ModelPath))
+            {
+                SurvivorCapeImport.Configure();
+            }
             AssetDatabase.SaveAssets();
             AssetDatabase.Refresh();
             Debug.Log("[SurvivorImport] Survivor model, clips, materials and controller are set up.");
@@ -177,7 +181,31 @@ namespace HideNSeek.EditorTools
             clip.keepOriginalPositionY = true;
             clip.keepOriginalPositionXZ = false;
             clip.heightOffset = 0f;
-            importer.clipAnimations = new[] { clip };
+            if (name == "StrafeRight")
+            {
+                var mirrorClip = new ModelImporterClipAnimation
+                {
+                    name = "StrafeLeft",
+                    takeName = clip.takeName,
+                    firstFrame = clip.firstFrame,
+                    lastFrame = clip.lastFrame,
+                    loopTime = true,
+                    loopPose = true,
+                    mirror = true,
+                    lockRootRotation = true,
+                    lockRootHeightY = true,
+                    lockRootPositionXZ = false,
+                    keepOriginalOrientation = true,
+                    keepOriginalPositionY = true,
+                    keepOriginalPositionXZ = false,
+                    heightOffset = 0f
+                };
+                importer.clipAnimations = new[] { clip, mirrorClip };
+            }
+            else
+            {
+                importer.clipAnimations = new[] { clip };
+            }
             importer.SaveAndReimport();
         }
 
@@ -424,6 +452,44 @@ namespace HideNSeek.EditorTools
             return null;
         }
 
+        private static void AddFloatParameter(AnimatorController controller, string name, float defaultValue)
+        {
+            controller.AddParameter(new AnimatorControllerParameter
+            {
+                name = name,
+                type = AnimatorControllerParameterType.Float,
+                defaultFloat = defaultValue
+            });
+        }
+
+        private static AnimationClip LoadSharedClip(string assetPath)
+        {
+            foreach (Object asset in AssetDatabase.LoadAllAssetsAtPath(assetPath))
+            {
+                if (asset is AnimationClip clip && !clip.name.StartsWith("__preview__"))
+                {
+                    return clip;
+                }
+            }
+
+            Debug.LogError("[SurvivorImport] No shared clip at " + assetPath);
+            return null;
+        }
+
+        private static AnimationClip LoadSharedClipNamed(string assetPath, string clipName)
+        {
+            foreach (Object asset in AssetDatabase.LoadAllAssetsAtPath(assetPath))
+            {
+                if (asset is AnimationClip clip && clip.name == clipName)
+                {
+                    return clip;
+                }
+            }
+
+            Debug.LogError($"[SurvivorImport] No shared clip '{clipName}' at {assetPath}");
+            return null;
+        }
+
         /// <summary>Rebuilds the Animator controller from scratch, so it always matches what the body view sets.</summary>
         public static void BuildController()
         {
@@ -447,6 +513,15 @@ namespace HideNSeek.EditorTools
             }
 
             controller.AddParameter("Speed", AnimatorControllerParameterType.Float);
+            AddFloatParameter(controller, HideNSeek.Core.SurvivorLocomotion.WeightIdle, 1f);
+            AddFloatParameter(controller, HideNSeek.Core.SurvivorLocomotion.WeightWalk, 0f);
+            AddFloatParameter(controller, HideNSeek.Core.SurvivorLocomotion.WeightRun, 0f);
+            AddFloatParameter(controller, HideNSeek.Core.SurvivorLocomotion.WeightFastRun, 0f);
+            AddFloatParameter(controller, HideNSeek.Core.SurvivorLocomotion.WeightWalkBack, 0f);
+            AddFloatParameter(controller, HideNSeek.Core.SurvivorLocomotion.WeightRunBack, 0f);
+            AddFloatParameter(controller, HideNSeek.Core.SurvivorLocomotion.WeightSideRight, 0f);
+            AddFloatParameter(controller, HideNSeek.Core.SurvivorLocomotion.WeightSideLeft, 0f);
+            AddFloatParameter(controller, HideNSeek.Core.SurvivorLocomotion.LocoRateParam, 1f);
             controller.AddParameter("Crouched", AnimatorControllerParameterType.Bool);
             controller.AddParameter("Sliding", AnimatorControllerParameterType.Bool);
             controller.AddParameter("KnockedDown", AnimatorControllerParameterType.Trigger);
@@ -489,14 +564,32 @@ namespace HideNSeek.EditorTools
 
             BlendTree locomotionTree;
             AnimatorState locomotion = controller.CreateBlendTreeInController("Locomotion", out locomotionTree);
-            locomotionTree.blendType = BlendTreeType.Simple1D;
-            locomotionTree.blendParameter = "Speed";
+            locomotion.speedParameterActive = true;
+            locomotion.speedParameter = HideNSeek.Core.SurvivorLocomotion.LocoRateParam;
+            locomotionTree.blendType = BlendTreeType.Direct;
             locomotionTree.useAutomaticThresholds = false;
-            string[] moveClips = { "Idle", "Walking", "Running", "FastRun" };
-            for (int i = 0; i < moveClips.Length; i++)
+            (string param, AnimationClip clip)[] directClips =
             {
-                locomotionTree.AddChild(LoadClip(moveClips[i]), LocomotionSpeeds[i]);
+                (HideNSeek.Core.SurvivorLocomotion.WeightIdle, LoadClip("Idle")),
+                (HideNSeek.Core.SurvivorLocomotion.WeightWalk, LoadClip("Walking")),
+                (HideNSeek.Core.SurvivorLocomotion.WeightRun, LoadClip("Running")),
+                (HideNSeek.Core.SurvivorLocomotion.WeightFastRun, LoadClip("FastRun")),
+                (HideNSeek.Core.SurvivorLocomotion.WeightWalkBack, LoadSharedClip("Assets/Art/Characters/Animations/HeavyOni_WalkBack.fbx")),
+                (HideNSeek.Core.SurvivorLocomotion.WeightRunBack, LoadSharedClip("Assets/Art/Characters/Animations/HeavyOni_RunBack.fbx")),
+                (HideNSeek.Core.SurvivorLocomotion.WeightSideRight, LoadSharedClipNamed(ClipPath("StrafeRight"), "StrafeRight")),
+                (HideNSeek.Core.SurvivorLocomotion.WeightSideLeft, LoadSharedClipNamed(ClipPath("StrafeRight"), "StrafeLeft"))
+            };
+            var children = new ChildMotion[directClips.Length];
+            for (int i = 0; i < directClips.Length; i++)
+            {
+                children[i] = new ChildMotion
+                {
+                    motion = directClips[i].clip,
+                    timeScale = 1f,
+                    directBlendParameter = directClips[i].param
+                };
             }
+            locomotionTree.children = children;
 
             BlendTree crouchTree;
             AnimatorState crouch = controller.CreateBlendTreeInController("Crouch", out crouchTree);
