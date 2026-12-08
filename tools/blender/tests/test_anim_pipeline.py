@@ -291,6 +291,44 @@ class AnimPipelineTests(unittest.TestCase):
             self.assertFalse(res_clip["passed"])
             self.assertTrue(any("clipped at frame border" in w.lower() for w in res_clip["warnings"]), res_clip["warnings"])
 
+    def test_07_diverse_shipped_game_clips_across_motion_profiles(self):
+        cases = [
+            ("Assets/Art/Characters/Survivor/Animations/GelKneel.fbx", "upright", "mixamorig:"),
+            ("Assets/Art/Characters/Survivor/Animations/FastRun.fbx", "locomotion", "mixamorig:"),
+            ("Assets/Art/Characters/Animations/HeavyOni_Attack.fbx", "locomotion", ""),
+            ("Assets/Art/Characters/Survivor/Animations/ClimbUp.fbx", "weight_bearing", "mixamorig:"),
+            ("Assets/Art/Characters/Survivor/Animations/CrawlFast.fbx", "prone", "mixamorig:"),
+            ("Assets/Art/Characters/Survivor/Animations/Dying.fbx", "prone", "mixamorig:"),
+        ]
+        for rel_path, profile, prefix in cases:
+            abs_path = os.path.join(REPO_ROOT, rel_path)
+            bpy.ops.wm.read_factory_settings(use_empty=True)
+            bpy.ops.import_scene.fbx(filepath=abs_path)
+            arm = lib.find_armature()
+            act = arm.animation_data.action
+            f0, f1 = int(act.frame_range[0]), int(act.frame_range[1])
+            res = lib.audit_pose_anatomy(arm.name, range(f0, f1 + 1), bone_prefix=prefix, profile=profile)
+            self.assertTrue(res["passed"], f"{rel_path} (profile={profile}) failed: {res['warnings'][:5]}")
+
+        # Negative guardrail check: broken dorsal finger (-95 deg) must still fail under 'prone'
+        arm, _ = _import_clean_fbx(SURVIVOR_FBX)
+        idx1 = lib._get_pbone(arm, "RightHandIndex1", "mixamorig:")
+        idx1.rotation_quaternion = Euler((math.radians(-95.0), 0.0, 0.0), "XYZ").to_quaternion()
+        bpy.context.view_layer.update()
+        res_bad = lib.audit_pose_anatomy(arm.name, [0], profile="prone")
+        self.assertFalse(res_bad["passed"])
+        self.assertTrue(any("dorsal" in w.lower() for w in res_bad["warnings"]), res_bad["warnings"])
+
+        # Open-palm check: curl=0.0 in 'upright' must not falsely trigger thumb_gap warning
+        arm, _ = _import_clean_fbx(SURVIVOR_FBX)
+        lib.set_pose_bone_world(arm.name, "mixamorig:Hips", frame=0, world_location=(0.0, 0.0, 0.78))
+        lib.solve_leg_ik_with_foot(arm.name, "Left", (0.14, -0.08, 0.0), mode="flat", forward_dir_world=(0.0, -1.0, 0.0), frame=0)
+        lib.solve_leg_ik_with_foot(arm.name, "Right", (-0.14, -0.08, 0.0), mode="flat", forward_dir_world=(0.0, -1.0, 0.0), frame=0)
+        lib.pose_hand_fist(arm.name, "Left", curl=0.0, frame=0)
+        lib.pose_hand_fist(arm.name, "Right", curl=0.0, frame=0)
+        res_open = lib.audit_pose_anatomy(arm.name, [0], grounded_feet={0: ("Left", "Right")}, profile="upright")
+        self.assertTrue(res_open["passed"], f"Open palm triggered false warning: {res_open['warnings']}")
+
 
 if __name__ == "__main__":
     suite = unittest.defaultTestLoader.loadTestsFromTestCase(AnimPipelineTests)

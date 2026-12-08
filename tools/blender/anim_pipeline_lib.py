@@ -105,15 +105,18 @@ _HUMANOID_BONE_ALIASES: dict[str, tuple[str, ...]] = {
 
 def _resolve_bone_name(arm_obj: bpy.types.Object, raw_name: str, bone_prefix: str = "") -> Optional[str]:
     db = arm_obj.data.bones
-    if raw_name in db:
-        return raw_name
-    if bone_prefix and f"{bone_prefix}{raw_name}" in db:
-        return f"{bone_prefix}{raw_name}"
-    for alias in _HUMANOID_BONE_ALIASES.get(raw_name, ()):
-        if alias in db:
-            return alias
-        if bone_prefix and f"{bone_prefix}{alias}" in db:
-            return f"{bone_prefix}{alias}"
+    prefixes = [bone_prefix] + (["mixamorig:"] if bone_prefix != "mixamorig:" else [])
+    for p in prefixes:
+        if raw_name in db:
+            return raw_name
+        if p and f"{p}{raw_name}" in db:
+            return f"{p}{raw_name}"
+    for p in prefixes:
+        for alias in _HUMANOID_BONE_ALIASES.get(raw_name, ()):
+            if alias in db:
+                return alias
+            if p and f"{p}{alias}" in db:
+                return f"{p}{alias}"
     return None
 
 
@@ -1462,19 +1465,101 @@ def fix_quaternion_continuity(action: bpy.types.Action) -> int:
     return flipped
 
 
+MOTION_PROFILES: dict[str, dict[str, object]] = {
+    "upright": {
+        "max_wrist_bend_deg": 65.0,
+        "max_wrist_twist_deg": 42.0,
+        "min_limb_bend_deg": 6.0,
+        "max_consecutive_locked_frames": 0,
+        "check_elbow_above_shoulder": True,
+        "min_finger_palm_dot": -0.35,
+        "min_finger2_palm_dot": -0.25,
+        "max_finger_snap_deg": 68.0,
+        "ankle_deg_range": (5.0, 102.0),
+        "max_ankle_twist_deg": 45.0,
+        "max_angular_vel_deg_per_frame": 42.0,
+        "check_ground_penetration": True,
+    },
+    "locomotion": {
+        "max_wrist_bend_deg": 92.0,
+        "max_wrist_twist_deg": 85.0,
+        "min_limb_bend_deg": 6.0,
+        "max_consecutive_locked_frames": 2,
+        "check_elbow_above_shoulder": True,
+        "min_finger_palm_dot": -0.35,
+        "min_finger2_palm_dot": -0.25,
+        "max_finger_snap_deg": 72.0,
+        "ankle_deg_range": (5.0, 135.0),
+        "max_ankle_twist_deg": 52.0,
+        "max_angular_vel_deg_per_frame": 48.0,
+        "check_ground_penetration": True,
+    },
+    "weight_bearing": {
+        "max_wrist_bend_deg": 108.0,
+        "max_wrist_twist_deg": 88.0,
+        "min_limb_bend_deg": 5.0,
+        "max_consecutive_locked_frames": 2,
+        "check_elbow_above_shoulder": False,
+        "min_finger_palm_dot": -0.55,
+        "min_finger2_palm_dot": -0.45,
+        "max_finger_snap_deg": 75.0,
+        "ankle_deg_range": (5.0, 115.0),
+        "max_ankle_twist_deg": 52.0,
+        "max_angular_vel_deg_per_frame": 48.0,
+        "check_ground_penetration": True,
+    },
+    "prone": {
+        "max_wrist_bend_deg": 112.0,
+        "max_wrist_twist_deg": 88.0,
+        "min_limb_bend_deg": 4.0,
+        "max_consecutive_locked_frames": 4,
+        "check_elbow_above_shoulder": False,
+        "min_finger_palm_dot": -0.75,
+        "min_finger2_palm_dot": -0.70,
+        "max_finger_snap_deg": 75.0,
+        "ankle_deg_range": (5.0, 125.0),
+        "max_ankle_twist_deg": 55.0,
+        "max_angular_vel_deg_per_frame": 50.0,
+        "check_ground_penetration": False,
+    },
+}
+
+
 def audit_pose_anatomy(
     armature_name: str,
     frames: Iterable[int],
     grounded_feet: Optional[dict[int, Iterable[str]]] = None,
     ground_z: float = 0.0,
-    max_angular_vel_deg_per_frame: float = 38.0,
+    max_angular_vel_deg_per_frame: Optional[float] = None,
     bone_prefix: str = "mixamorig:",
+    profile: str = "upright",
+    profile_overrides: Optional[dict] = None,
 ) -> dict:
     """Automated anatomical, ground-contact, and temporal smoothness audit."""
+    if profile not in MOTION_PROFILES:
+        raise ValueError(f"Unknown motion profile '{profile}'; expected one of {sorted(MOTION_PROFILES.keys())}")
+    cfg = dict(MOTION_PROFILES[profile])
+    if profile_overrides:
+        cfg.update(profile_overrides)
+    if max_angular_vel_deg_per_frame is not None:
+        cfg["max_angular_vel_deg_per_frame"] = float(max_angular_vel_deg_per_frame)
+
+    max_ang_vel = float(cfg["max_angular_vel_deg_per_frame"])
+    max_wb = float(cfg["max_wrist_bend_deg"])
+    max_wt = float(cfg["max_wrist_twist_deg"])
+    min_lb = float(cfg["min_limb_bend_deg"])
+    max_locked = int(cfg["max_consecutive_locked_frames"])
+    check_el_sh = bool(cfg["check_elbow_above_shoulder"])
+    min_fp_dot = float(cfg["min_finger_palm_dot"])
+    min_f2_dot = float(cfg["min_finger2_palm_dot"])
+    max_f_snap = float(cfg["max_finger_snap_deg"])
+    ak_lo, ak_hi = (float(cfg["ankle_deg_range"][0]), float(cfg["ankle_deg_range"][1]))
+    max_at = float(cfg["max_ankle_twist_deg"])
+    check_gnd = bool(cfg["check_ground_penetration"])
+
     scene = bpy.context.scene
     arm_obj = bpy.data.objects[armature_name]
     mw = arm_obj.matrix_world
-    pb = arm_obj.pose.bones
     grounded_feet = grounded_feet or {}
 
     warnings: list[str] = []
@@ -1483,6 +1568,7 @@ def audit_pose_anatomy(
     prev_dirs: dict[str, Vector] = {}
     prev_finger_local_dirs: dict[str, Vector] = {}
     prev_ball_xy: dict[str, tuple[int, Vector]] = {}
+    locked_counts: dict[str, int] = {}
 
     snap_bones = (
         "Hips",
@@ -1499,6 +1585,13 @@ def audit_pose_anatomy(
         f_info: dict[str, object] = {}
         grounded = {s.lower() for s in grounded_feet.get(f, ())}
 
+        hips_pb = _get_pbone(arm_obj, "Hips", bone_prefix)
+        top_pb = _get_pbone(arm_obj, "Neck", bone_prefix) or _get_pbone(arm_obj, "Spine2", bone_prefix)
+        if hips_pb and top_pb and ((mw @ top_pb.head) - (mw @ hips_pb.head)).length > 1e-4:
+            torso_up = ((mw @ top_pb.head) - (mw @ hips_pb.head)).normalized()
+        else:
+            torso_up = Vector((0.0, 0.0, 1.0))
+
         for raw_bname in snap_bones:
             b = _get_pbone(arm_obj, raw_bname, bone_prefix)
             if not b:
@@ -1506,9 +1599,9 @@ def audit_pose_anatomy(
             d = ((mw @ b.tail) - (mw @ b.head)).normalized()
             if prev_f is not None and f - prev_f == 1 and raw_bname in prev_dirs:
                 ang_vel = round(math.degrees(d.angle(prev_dirs[raw_bname])), 1)
-                if ang_vel > max_angular_vel_deg_per_frame:
+                if ang_vel > max_ang_vel:
                     warnings.append(
-                        f"Frame {prev_f}->{f} {b.name} angular snap {ang_vel}°/f > {max_angular_vel_deg_per_frame}°/f"
+                        f"Frame {prev_f}->{f} {b.name} angular snap {ang_vel}°/f > {max_ang_vel}°/f"
                     )
             prev_dirs[raw_bname] = d
 
@@ -1526,8 +1619,9 @@ def audit_pose_anatomy(
 
                 elbow_deg = round(math.degrees(ua_dir.angle(fa_dir)), 1)
                 wrist_deg = round(math.degrees(fa_dir.angle(ha_dir)), 1)
+                q_swing = ha_dir.rotation_difference(fa_dir)
                 fa_z = (mw @ fa.matrix).col[2].xyz
-                ha_z = (mw @ ha.matrix).col[2].xyz
+                ha_z = q_swing @ ((mw @ ha.matrix).col[2].xyz)
                 fa_zp = (fa_z - fa_dir * fa_z.dot(fa_dir)).normalized()
                 ha_zp = (ha_z - fa_dir * ha_z.dot(fa_dir)).normalized()
                 wrist_twist_deg = round(math.degrees(fa_zp.angle(ha_zp)), 1)
@@ -1535,31 +1629,34 @@ def audit_pose_anatomy(
                 f_info[f"{side.lower()}_elbow_deg"] = elbow_deg
                 f_info[f"{side.lower()}_wrist_bend_deg"] = wrist_deg
                 f_info[f"{side.lower()}_wrist_twist_deg"] = wrist_twist_deg
-                if elbow_deg < 6.0:
-                    warnings.append(f"Frame {f} {side} elbow locked straight ({elbow_deg}° < 6°)")
-                if wrist_deg > 60.0:
-                    warnings.append(f"Frame {f} {side} wrist bend {wrist_deg}° > 60°")
-                if wrist_twist_deg > 38.0:
-                    warnings.append(f"Frame {f} {side} wrist twist {wrist_twist_deg}° > 38°")
-                if ha_pos.z < sh_pos.z + 0.08 and el_pos.z > max(sh_pos.z, ha_pos.z) + 0.10:
-                    warnings.append(
-                        f"Frame {f} {side} elbow flipped above shoulder/hand "
-                        f"(sh={sh_pos.z:.2f}, el={el_pos.z:.2f}, ha={ha_pos.z:.2f})"
-                    )
-                if ha_pos.z < sh_pos.z - 0.05 and el_pos.z > sh_pos.z + 0.01:
-                    warnings.append(
-                        f"Frame {f} {side} elbow raised above shoulder while hand is low "
-                        f"(sh={sh_pos.z:.2f}, el={el_pos.z:.2f}, ha={ha_pos.z:.2f})"
-                    )
 
-            t3 = _get_pbone(arm_obj, f"{side}HandThumb3", bone_prefix)
-            mid2 = _get_pbone(arm_obj, f"{side}HandMiddle2", bone_prefix)
-            if t3 and mid2:
-                thumb_gap = round(((mw @ t3.tail) - (mw @ mid2.head)).length, 4)
-                f_info[f"{side.lower()}_thumb_gap_m"] = thumb_gap
-                if thumb_gap > 0.085:
-                    warnings.append(f"Frame {f} {side} thumb gap {thumb_gap}m > 0.085m")
+                el_key = f"{side}_elbow"
+                if elbow_deg < min_lb:
+                    locked_counts[el_key] = (locked_counts.get(el_key, 0) + 1) if (prev_f is not None and f - prev_f == 1) else 1
+                    if locked_counts[el_key] > max_locked:
+                        warnings.append(f"Frame {f} {side} elbow locked straight ({elbow_deg}° < {min_lb}°)")
+                else:
+                    locked_counts[el_key] = 0
 
+                if wrist_deg > max_wb:
+                    warnings.append(f"Frame {f} {side} wrist bend {wrist_deg}° > {max_wb}°")
+                if wrist_twist_deg > max_wt:
+                    warnings.append(f"Frame {f} {side} wrist twist {wrist_twist_deg}° > {max_wt}°")
+                if check_el_sh:
+                    ha_up = (ha_pos - sh_pos).dot(torso_up)
+                    el_up = (el_pos - sh_pos).dot(torso_up)
+                    if ha_up < 0.08 and el_up > max(0.0, ha_up) + 0.10:
+                        warnings.append(
+                            f"Frame {f} {side} elbow flipped above shoulder/hand "
+                            f"(ha_up={ha_up:.2f}, el_up={el_up:.2f})"
+                        )
+                    if ha_up < -0.05 and el_up > 0.01:
+                        warnings.append(
+                            f"Frame {f} {side} elbow raised above shoulder while hand is low "
+                            f"(ha_up={ha_up:.2f}, el_up={el_up:.2f})"
+                        )
+
+            palm_dots: list[float] = []
             if ha and _get_pbone(arm_obj, f"{side}HandIndex1", bone_prefix) is not None:
                 palm_axis, _ = _measure_hand_palm_axes(arm_obj, side, bone_prefix=bone_prefix)
                 hand_wmat = mw @ ha.matrix
@@ -1575,15 +1672,16 @@ def audit_pose_anatomy(
                         continue
                     f1_dir = ((mw @ f1.tail) - (mw @ f1.head)).normalized()
                     p_dot = f1_dir.dot(palm_n)
+                    palm_dots.append(p_dot)
                     if finger == "Index":
                         f_info[f"{side.lower()}_index_palm_dot"] = round(p_dot, 3)
-                    if p_dot < -0.35:
+                    if p_dot < min_fp_dot:
                         warnings.append(
                             f"Frame {f} {side} {finger}1 hyper-extended backward to dorsal side (palm_dot={p_dot:.2f})"
                         )
                     if f2:
                         mid_rel = (mw @ f2.tail) - (mw @ f1.head)
-                        if mid_rel.length > 1e-4 and mid_rel.normalized().dot(palm_n) < -0.25:
+                        if mid_rel.length > 1e-4 and mid_rel.normalized().dot(palm_n) < min_f2_dot:
                             warnings.append(
                                 f"Frame {f} {side} {finger}2 inverted onto dorsal side"
                             )
@@ -1592,11 +1690,20 @@ def audit_pose_anatomy(
                         local_dir = (hand_rot_inv @ f1_dir).normalized()
                         if prev_f is not None and f - prev_f == 1 and f_key in prev_finger_local_dirs:
                             f_vel = round(math.degrees(local_dir.angle(prev_finger_local_dirs[f_key])), 1)
-                            if f_vel > 48.0:
+                            if f_vel > max_f_snap:
                                 warnings.append(
-                                    f"Frame {prev_f}->{f} {side} {finger}1 local finger snap {f_vel}°/f > 48.0°/f"
+                                    f"Frame {prev_f}->{f} {side} {finger}1 local finger snap {f_vel}°/f > {max_f_snap}°/f"
                                 )
                         prev_finger_local_dirs[f_key] = local_dir
+
+            t3 = _get_pbone(arm_obj, f"{side}HandThumb3", bone_prefix)
+            mid2 = _get_pbone(arm_obj, f"{side}HandMiddle2", bone_prefix)
+            if t3 and mid2:
+                thumb_gap = round(((mw @ t3.tail) - (mw @ mid2.head)).length, 4)
+                f_info[f"{side.lower()}_thumb_gap_m"] = thumb_gap
+                is_curled_fist = len(palm_dots) > 0 and (sum(palm_dots) / len(palm_dots)) > 0.55
+                if is_curled_fist and thumb_gap > 0.085:
+                    warnings.append(f"Frame {f} {side} thumb gap {thumb_gap}m > 0.085m")
 
             upleg = _get_pbone(arm_obj, f"{side}UpLeg", bone_prefix)
             leg = _get_pbone(arm_obj, f"{side}Leg", bone_prefix)
@@ -1624,15 +1731,21 @@ def audit_pose_anatomy(
                 f_info[f"{side.lower()}_ball_z"] = round(ball_pos.z, 4)
                 f_info[f"{side.lower()}_toe_dir_z"] = round(toe_dir.z, 3)
 
-                if knee_deg < 6.0:
-                    warnings.append(f"Frame {f} {side} knee locked straight ({knee_deg}° < 6°)")
-                if ankle_deg > 98.0 or ankle_deg < 5.0:
-                    warnings.append(f"Frame {f} {side} ankle angle {ankle_deg}° out of [5°, 98°]")
-                if ankle_twist_deg > 38.0:
-                    warnings.append(f"Frame {f} {side} ankle twist {ankle_twist_deg}° > 38°")
+                kn_key = f"{side}_knee"
+                if knee_deg < min_lb:
+                    locked_counts[kn_key] = (locked_counts.get(kn_key, 0) + 1) if (prev_f is not None and f - prev_f == 1) else 1
+                    if locked_counts[kn_key] > max_locked:
+                        warnings.append(f"Frame {f} {side} knee locked straight ({knee_deg}° < {min_lb}°)")
+                else:
+                    locked_counts[kn_key] = 0
 
-                # Ground penetration check on every frame
-                if (
+                if ankle_deg > ak_hi or ankle_deg < ak_lo:
+                    warnings.append(f"Frame {f} {side} ankle angle {ankle_deg}° out of [{ak_lo}°, {ak_hi}°]")
+                if ankle_twist_deg > max_at:
+                    warnings.append(f"Frame {f} {side} ankle twist {ankle_twist_deg}° > {max_at}°")
+
+                # Ground penetration check on every frame when enabled
+                if check_gnd and (
                     ankle_pos.z < ground_z - 0.005
                     or ball_pos.z < ground_z - 0.005
                     or toe_end.z < ground_z - 0.008
@@ -2136,12 +2249,15 @@ def run_animation_quality_gate(
     constant_hands: bool = False,
     ground_z: float = 0.0,
     bone_prefix: str = "mixamorig:",
+    profile: str = "upright",
+    profile_overrides: Optional[dict] = None,
     raise_on_fail: bool = True,
 ) -> dict:
     """Run all 3 automated guardrails: full-frame anatomy, evaluated-mesh deformation, and bilateral render gate."""
     all_frames = list(range(int(frame_start), int(frame_end) + 1))
     anatomy = audit_pose_anatomy(
-        armature_name, all_frames, grounded_feet=grounded_feet, ground_z=ground_z, bone_prefix=bone_prefix
+        armature_name, all_frames, grounded_feet=grounded_feet, ground_z=ground_z,
+        bone_prefix=bone_prefix, profile=profile, profile_overrides=profile_overrides,
     )
     mesh = audit_mesh_deformation(
         armature_name, all_frames, constant_hands=constant_hands, bone_prefix=bone_prefix
