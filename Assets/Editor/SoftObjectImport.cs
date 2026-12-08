@@ -52,11 +52,13 @@ namespace HideNSeek.EditorTools
                 {
                     asset = ScriptableObject.CreateInstance<SoftPhysicsMaterial>();
                     asset.CopyFrom(SoftMaterialCatalog.For(kind));
+                    asset.CopyAcousticsFrom(SoftAcousticCatalog.For(kind));
                     AssetDatabase.CreateAsset(asset, assetPath);
                 }
                 else
                 {
                     asset.CopyFrom(SoftMaterialCatalog.For(kind));
+                    asset.CopyAcousticsFrom(SoftAcousticCatalog.For(kind));
                     EditorUtility.SetDirty(asset);
                 }
             }

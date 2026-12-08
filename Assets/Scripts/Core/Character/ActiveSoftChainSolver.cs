@@ -159,7 +159,8 @@ namespace HideNSeek.Core
             SpringVec3 rootUp,
             SpringCapsule[] colliders,
             int colliderCount,
-            float floorY)
+            float floorY,
+            SpringVec3 externalAccel = default)
         {
             if (dt <= 1e-6f)
             {
@@ -179,7 +180,7 @@ namespace HideNSeek.Core
 
             if (subSteps == 1)
             {
-                StepSub(stepDt, restWorldNodes, rootForward, rootUp, colliders, colliderCount, floorY);
+                StepSub(stepDt, restWorldNodes, rootForward, rootUp, colliders, colliderCount, floorY, externalAccel);
                 return;
             }
 
@@ -197,7 +198,7 @@ namespace HideNSeek.Core
                     subRest[i] = SpringVec3.Lerp(startRest[i], restWorldNodes[i], t);
                 }
 
-                StepSub(stepDt, subRest, rootForward, rootUp, colliders, colliderCount, floorY);
+                StepSub(stepDt, subRest, rootForward, rootUp, colliders, colliderCount, floorY, externalAccel);
             }
         }
 
@@ -208,7 +209,8 @@ namespace HideNSeek.Core
             SpringVec3 rootUp,
             SpringCapsule[] colliders,
             int colliderCount,
-            float floorY)
+            float floorY,
+            SpringVec3 externalAccel)
         {
             elapsedTime += stepDt;
             if (crackActive)
@@ -264,7 +266,8 @@ namespace HideNSeek.Core
                     activeAccel = (activeTarget[i] - current[i]) * activeStrength;
                 }
 
-                current[i] = current[i] + disp + (gravityAccel + passiveAccel + activeAccel) * dtSq;
+                float windMassFactor = gScale > 1f ? 1f / (gScale * gScale) : 1f;
+                current[i] = current[i] + disp + (gravityAccel + externalAccel * windMassFactor + passiveAccel + activeAccel) * dtSq;
             }
 
             int iterations = Math.Max(1, Config.ConstraintIterations);

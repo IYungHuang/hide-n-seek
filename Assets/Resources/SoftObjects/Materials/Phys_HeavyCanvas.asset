@@ -23,3 +23,10 @@ MonoBehaviour:
   CollisionFriction: 0.55
   LateralMinRatio: 0.78
   LateralMaxRatio: 1.04
+  AcousticKind: 0
+  SoundSpeedThreshold: 3.6
+  SoundImpactThreshold: 99
+  SoundBaseVolume: 0.12
+  SoundBasePitch: 0.9
+  SoundCooldown: 0.35
+  AudibleRangeMeters: 4.5

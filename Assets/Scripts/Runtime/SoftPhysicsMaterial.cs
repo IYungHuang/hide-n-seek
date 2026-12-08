@@ -47,6 +47,27 @@ namespace HideNSeek
         [Range(1f, 1.5f)]
         public float LateralMaxRatio = 1.04f;
 
+        [Header("Acoustics (Foley Physics)")]
+        public SoftAcousticKind AcousticKind = SoftAcousticKind.ClothFlutter;
+
+        [Min(0.1f)]
+        public float SoundSpeedThreshold = 3.2f;
+
+        [Min(0.1f)]
+        public float SoundImpactThreshold = 99f;
+
+        [Range(0f, 1f)]
+        public float SoundBaseVolume = 0.35f;
+
+        [Range(0.5f, 1.5f)]
+        public float SoundBasePitch = 0.85f;
+
+        [Min(0.05f)]
+        public float SoundCooldown = 0.28f;
+
+        [Min(1f)]
+        public float AudibleRangeMeters = 6f;
+
         public SoftMaterialSpec ToSpec()
         {
             return new SoftMaterialSpec(
@@ -76,6 +97,29 @@ namespace HideNSeek
             MaxBendAngleDeg = spec.MaxBendAngleDeg;
             LateralMinRatio = spec.LateralMinRatio;
             LateralMaxRatio = spec.LateralMaxRatio;
+        }
+
+        public SoftAcousticSpec ToAcousticSpec()
+        {
+            return new SoftAcousticSpec(
+                AcousticKind,
+                SoundSpeedThreshold,
+                SoundImpactThreshold,
+                SoundBaseVolume,
+                SoundBasePitch,
+                SoundCooldown,
+                AudibleRangeMeters);
+        }
+
+        public void CopyAcousticsFrom(SoftAcousticSpec spec)
+        {
+            AcousticKind = spec.Kind;
+            SoundSpeedThreshold = spec.SpeedThreshold;
+            SoundImpactThreshold = spec.ImpactThreshold;
+            SoundBaseVolume = spec.BaseVolume;
+            SoundBasePitch = spec.BasePitch;
+            SoundCooldown = spec.CooldownSeconds;
+            AudibleRangeMeters = spec.AudibleRangeMeters;
         }
 
         public static SoftPhysicsMaterial LoadDefault(SoftMaterialKind kind)

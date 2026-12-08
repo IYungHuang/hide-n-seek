@@ -13,10 +13,14 @@ namespace HideNSeek
     {
         public SoftMaterialKind MaterialKind = SoftMaterialKind.RubberWhip;
         public SoftPhysicsMaterial PhysicsMaterial;
+        public Vector3 ExternalWind;
         public SoftMaterialSpec ActiveMaterial => PhysicsMaterial != null ? PhysicsMaterial.ToSpec() : SoftMaterialCatalog.For(MaterialKind);
+        public SoftAcousticSpec ActiveAcousticSpec => PhysicsMaterial != null ? PhysicsMaterial.ToAcousticSpec() : SoftAcousticCatalog.For(MaterialKind);
         public ActiveSoftChainSolver Solver { get; private set; }
         public int NodeCount => Solver != null ? Solver.NodeCount : 0;
         public Vector3 TipWorldPosition => Solver != null ? ToVector3(Solver.GetNode(Solver.NodeCount - 1)) : transform.position;
+        public float TipSpeed => Solver != null ? Solver.CurrentTipSpeed : 0f;
+        public bool IsFloorContacting { get; private set; }
 
         private Transform[] simBones;
         private Quaternion[] restLocalRotations;
@@ -198,6 +202,8 @@ namespace HideNSeek
 
         public void SetFloorY(float y) => floorY = y;
 
+        public void SetExternalWind(Vector3 worldAccel) => ExternalWind = worldAccel;
+
         public void SetColliders(SpringCapsule[] buffer, int count)
         {
             colliders = buffer ?? new SpringCapsule[0];
@@ -240,6 +246,7 @@ namespace HideNSeek
 
             ResetBonesToRest();
             CaptureRestNodes();
+            Vector3 totalWind = ExternalWind + SoftWindZone.SampleTotalWind(transform.position, Time.time);
             Solver.Step(
                 Time.deltaTime,
                 restWorldNodes,
@@ -247,7 +254,10 @@ namespace HideNSeek
                 ToSpringVec3(transform.up),
                 colliders,
                 colliderCount,
-                floorY);
+                floorY,
+                ToSpringVec3(totalWind));
+
+            IsFloorContacting = TipWorldPosition.y <= floorY + Solver.Config.NodeRadius + 0.04f;
 
             for (int i = 0; i < simBones.Length; i++)
             {

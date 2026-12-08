@@ -20,8 +20,11 @@ namespace HideNSeek
         public SoftPhysicsMaterial PhysicsMaterial;
         public Vector3 ExternalWind;
         public SoftMaterialSpec ActiveMaterial { get; private set; }
+        public SoftAcousticSpec ActiveAcousticSpec => PhysicsMaterial != null ? PhysicsMaterial.ToAcousticSpec() : SoftAcousticCatalog.For(MaterialKind);
         public SpringBoneSolver Solver { get; private set; }
         public int ChainCount => chains != null ? chains.Length : 0;
+        public float TipSpeed { get; private set; }
+        public bool IsFloorContacting { get; private set; }
 
         private Transform[][] chains;
         private Quaternion[][] restLocalRotations;
@@ -50,6 +53,8 @@ namespace HideNSeek
         private Vector3 hipsBackLocal = Vector3.back;
         private float modelScale = 1f;
         private float? floorYOverride;
+        private Vector3 prevCenterTipWorld;
+        private bool hasPrevTip;
         private bool initialized;
 
         public void SetFloorY(float floorY) => floorYOverride = floorY;
@@ -340,8 +345,21 @@ namespace HideNSeek
             BuildColliders();
 
             float floorY = floorYOverride ?? (floorRoot != null ? floorRoot.position.y : 0f);
-            var wind = new SpringVec3(ExternalWind.x, ExternalWind.y, ExternalWind.z);
+            Vector3 totalWind = ExternalWind + SoftWindZone.SampleTotalWind(transform.position, Time.time);
+            var wind = new SpringVec3(totalWind.x, totalWind.y, totalWind.z);
             Solver.Step(Time.deltaTime, restWorldNodes, colliders, colliderCount, floorY, wind);
+
+            if (chains.Length > 0)
+            {
+                int midChain = chains.Length / 2;
+                int tipNode = restWorldNodes[midChain].Length - 1;
+                Vector3 tipWorld = ToVector3(Solver.GetNode(midChain, tipNode));
+                float dt = Mathf.Max(1e-4f, Time.deltaTime);
+                TipSpeed = hasPrevTip ? Vector3.Distance(tipWorld, prevCenterTipWorld) / dt : 0f;
+                prevCenterTipWorld = tipWorld;
+                hasPrevTip = true;
+                IsFloorContacting = tipWorld.y <= floorY + Solver.Config.NodeRadius + 0.02f;
+            }
 
             for (int c = 0; c < chains.Length; c++)
             {
