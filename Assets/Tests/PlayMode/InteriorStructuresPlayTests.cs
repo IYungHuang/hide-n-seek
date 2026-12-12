@@ -53,6 +53,7 @@ namespace HideNSeek.Tests
             GrayboxBootstrap.SeedOverride = null;
             GrayboxBootstrap.PropsEnabled = false;
             GrayboxBootstrap.InteriorStructuresEnabled = false;
+            GrayboxBootstrap.FloorSurfacesEnabled = false;
         }
 
         private Room PickTestRoom()

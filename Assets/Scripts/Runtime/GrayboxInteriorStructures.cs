@@ -38,9 +38,29 @@ namespace HideNSeek
             root.transform.localRotation = Quaternion.Euler(0f, rotationStep * 60f, 0f);
 
             IReadOnlyList<InteriorBlockSpec> blocks = preset.Blocks;
+            RoomSurfaceLayer surfaceLayer = null;
             for (int i = 0; i < blocks.Count; i++)
             {
-                BuildBlock(root.transform, blocks[i], i);
+                InteriorBlockSpec spec = blocks[i];
+                BuildBlock(root.transform, spec, i);
+
+                // Plan B integration: A-4 InspectionPlatform deck and ramp automatically register MetalGrating surface.
+                bool isNavOnly = spec.BlocksMovement && !spec.BlocksSight && !spec.BlocksGrab;
+                if (spec.Kind == InteriorStructureKind.InspectionPlatform && !isNavOnly)
+                {
+                    if (surfaceLayer == null)
+                    {
+                        surfaceLayer = room.GetComponent<RoomSurfaceLayer>() ?? room.gameObject.AddComponent<RoomSurfaceLayer>();
+                    }
+
+                    float minH = spec.WalkableRamp ? 0.05f : 0.55f;
+                    var zone = FloorSurfaceZone.OrientedBox(
+                        SurfaceKind.MetalGrating,
+                        spec.LocalX, spec.LocalZ, spec.YawDegrees,
+                        spec.HalfLength, spec.HalfWidth,
+                        minHeight: minH, maxHeight: 1.25f).RotatedBySteps(rotationStep);
+                    surfaceLayer.AddZone(zone, buildVisual: false);
+                }
             }
 
             return root;

@@ -26,6 +26,10 @@ namespace HideNSeek
         private AudioSource sirenSource;
         private AudioClip footstepWalk;
         private AudioClip footstepSprint;
+        private AudioClip footstepWater;
+        private AudioClip footstepGravel;
+        private AudioClip footstepOil;
+        private AudioClip footstepMetal;
         private AudioClip jump;
         private AudioClip land;
         private AudioClip slide;
@@ -80,6 +84,10 @@ namespace HideNSeek
 
             footstepWalk = CreateFootstep("FootstepWalk", false);
             footstepSprint = CreateFootstep("FootstepSprint", true);
+            footstepWater = CreateSurfaceFootstep("FootstepWater", SurfaceKind.Water);
+            footstepGravel = CreateSurfaceFootstep("FootstepGravel", SurfaceKind.Gravel);
+            footstepOil = CreateSurfaceFootstep("FootstepOil", SurfaceKind.OilSlick);
+            footstepMetal = CreateSurfaceFootstep("FootstepMetal", SurfaceKind.MetalGrating);
             jump = CreateJump();
             land = CreateLand();
             slide = CreateSlide();
@@ -211,9 +219,18 @@ namespace HideNSeek
             DestroyClip(turnstileCreak);
             DestroyClip(turnstileCollapse);
             DestroyClip(wallBreak);
+            DestroyClip(footstepWater);
+            DestroyClip(footstepGravel);
+            DestroyClip(footstepOil);
+            DestroyClip(footstepMetal);
         }
 
         public void PlayFootstep(bool sprinting)
+        {
+            PlayFootstep(sprinting, SurfaceKind.Concrete);
+        }
+
+        public void PlayFootstep(bool sprinting, SurfaceKind surface)
         {
             if (Muted || source == null || Time.time < nextFootstepAt)
             {
@@ -221,7 +238,36 @@ namespace HideNSeek
             }
 
             nextFootstepAt = Time.time + (sprinting ? 0.27f : 0.44f);
-            source.PlayOneShot(sprinting ? footstepSprint : footstepWalk, sprinting ? 0.32f : 0.18f);
+            AudioClip clip;
+            float vol = sprinting ? 0.34f : 0.20f;
+            switch (surface)
+            {
+                case SurfaceKind.Water:
+                    clip = footstepWater;
+                    vol *= 1.15f;
+                    break;
+                case SurfaceKind.Gravel:
+                    clip = footstepGravel;
+                    vol *= 1.10f;
+                    break;
+                case SurfaceKind.OilSlick:
+                    clip = footstepOil;
+                    vol *= 0.85f;
+                    break;
+                case SurfaceKind.MetalGrating:
+                    clip = footstepMetal;
+                    vol *= 1.10f;
+                    break;
+                default:
+                    clip = sprinting ? footstepSprint : footstepWalk;
+                    vol = sprinting ? 0.32f : 0.18f;
+                    break;
+            }
+
+            if (clip != null)
+            {
+                source.PlayOneShot(clip, vol);
+            }
         }
 
         public void PlayJump()
@@ -566,6 +612,45 @@ namespace HideNSeek
                 float noise = (float)(random.NextDouble() * 2.0 - 1.0);
                 float body = Mathf.Sin(2f * Mathf.PI * bodyFrequency * time);
                 return (noise * 0.4f + body * 0.6f) * envelope * 0.9f;
+            });
+        }
+
+        private static AudioClip CreateSurfaceFootstep(string name, SurfaceKind surface)
+        {
+            System.Random random = new System.Random(41 + (int)surface * 17);
+            float duration = surface == SurfaceKind.Water ? 0.16f : surface == SurfaceKind.MetalGrating ? 0.14f : 0.11f;
+            return CreateClip(name, duration, time =>
+            {
+                float noise = (float)(random.NextDouble() * 2.0 - 1.0);
+                switch (surface)
+                {
+                    case SurfaceKind.Water:
+                    {
+                        float env = Mathf.Exp(-time * 16f);
+                        float splash = Mathf.Sin(2f * Mathf.PI * (220f + 180f * Mathf.Sin(time * 90f)) * time);
+                        return (noise * 0.7f + splash * 0.3f) * env * 0.85f;
+                    }
+                    case SurfaceKind.Gravel:
+                    {
+                        float env = Mathf.Exp(-time * 24f);
+                        float crunch = Mathf.Sin(2f * Mathf.PI * 520f * time);
+                        return (noise * 0.8f + crunch * 0.2f) * env * 0.9f;
+                    }
+                    case SurfaceKind.OilSlick:
+                    {
+                        float env = Mathf.Exp(-time * 28f);
+                        float squelch = Mathf.Sin(2f * Mathf.PI * 140f * time);
+                        return (noise * 0.3f + squelch * 0.7f) * env * 0.7f;
+                    }
+                    case SurfaceKind.MetalGrating:
+                    {
+                        float env = Mathf.Exp(-time * 18f);
+                        float clang = Mathf.Sin(2f * Mathf.PI * 340f * time) * 0.6f + Mathf.Sin(2f * Mathf.PI * 690f * time) * 0.4f;
+                        return (noise * 0.2f + clang * 0.8f) * env * 0.85f;
+                    }
+                    default:
+                        return 0f;
+                }
             });
         }
 

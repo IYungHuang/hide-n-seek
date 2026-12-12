@@ -40,6 +40,9 @@ namespace HideNSeek
         /// <summary>Spawn Plan A fixed in-room structures (partitions, wire mesh, pillars, platforms, shutters, windows).</summary>
         public static bool InteriorStructuresEnabled = true;
 
+        /// <summary>Spawn Plan B floor surface zones (water, gravel, oil slick, metal grating).</summary>
+        public static bool FloorSurfacesEnabled = true;
+
         /// <summary>Difficulty the run starts on (the menu can still change it). Tests set this before the scene loads.</summary>
         public static DifficultyDefinition StartDifficulty = DifficultyCatalog.Default;
 
@@ -312,6 +315,7 @@ namespace HideNSeek
 
             BuildWalls();
             PlanAndCreateInteriorStructures();
+            PlanAndCreateFloorSurfaces();
             if (PropsEnabled)
             {
                 CreateProps();
@@ -1841,6 +1845,40 @@ namespace HideNSeek
             Physics.SyncTransforms();
         }
 
+        private void PlanAndCreateFloorSurfaces()
+        {
+            if (!FloorSurfacesEnabled || layout == null)
+            {
+                return;
+            }
+
+            var keepEmpty = new HashSet<RoomId>
+            {
+                ToRoomId(SpawnCoord),
+                ToRoomId(ExitCoord)
+            };
+            Vector2Int[] oniStarts = GetOniStartCoords();
+            for (int i = 0; i < Mathf.Min(oniCount, oniStarts.Length); i++)
+            {
+                keepEmpty.Add(ToRoomId(oniStarts[i]));
+            }
+
+            List<PlannedFloorSurface> planned = FloorSurfacePlanner.Plan(
+                layout,
+                keepEmpty,
+                SeededRandom.Derive(runSeed, 0xB201UL));
+
+            for (int i = 0; i < planned.Count; i++)
+            {
+                PlannedFloorSurface item = planned[i];
+                if (rooms.TryGetValue(new Vector2Int(item.Room.Q, item.Room.R), out Room room))
+                {
+                    RoomSurfaceLayer layer = room.GetComponent<RoomSurfaceLayer>() ?? room.gameObject.AddComponent<RoomSurfaceLayer>();
+                    layer.AddPreset(item.Preset, item.RotationStep, buildVisual: true);
+                }
+            }
+        }
+
         /// <summary>
         /// Crates, pillars, low passages and gas cylinders from this run's seed; the exit and oni start rooms stay empty,
         /// and in rooms with cooling towers they keep out of the tower's corner.
@@ -2625,6 +2663,7 @@ namespace HideNSeek
 
             BuildWalls();
             PlanAndCreateInteriorStructures();
+            PlanAndCreateFloorSurfaces();
             if (PropsEnabled)
             {
                 CreateProps();

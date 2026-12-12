@@ -61,6 +61,26 @@ namespace HideNSeek
         /// <summary>Moved at an audible gait (run or sprint) within the last 0.8 s. Walking is silent.</summary>
         public bool WasMovingRecently => Time.time - lastMoveTime <= 0.8f;
 
+        public readonly struct WetFootprint
+        {
+            public readonly Vector3 Position;
+            public readonly float ExpiresAt;
+
+            public WetFootprint(Vector3 position, float expiresAt)
+            {
+                Position = position;
+                ExpiresAt = expiresAt;
+            }
+        }
+
+        public const float WetTrailDurationSeconds = 4.0f;
+        private readonly System.Collections.Generic.List<WetFootprint> wetFootprints = new System.Collections.Generic.List<WetFootprint>();
+        private float wetUntilTime = -10f;
+        private float nextWetFootprintAt = -10f;
+
+        /// <summary>4-second wet footprint trail recorded after stepping out of water (reserved for future Stalker tracking).</summary>
+        public System.Collections.Generic.IReadOnlyList<WetFootprint> WetFootprints => wetFootprints;
+
         public SurfaceKind CurrentSurface { get; private set; } = SurfaceKind.Concrete;
         public SurfaceProfile CurrentSurfaceProfile => SurfaceCatalog.For(CurrentSurface);
 
@@ -983,7 +1003,7 @@ namespace HideNSeek
             }
             else if (grounded && IsMoving && audio != null)
             {
-                audio.PlayFootstep(IsSprinting);
+                audio.PlayFootstep(IsSprinting, CurrentSurface);
             }
 
             wasGrounded = grounded;
@@ -1041,6 +1061,25 @@ namespace HideNSeek
         {
             RoomMap map = GrayboxGame.Instance != null ? GrayboxGame.Instance.Map : null;
             CurrentSurface = RoomSurfaceLayer.SampleAt(map, PhysicalPosition);
+
+            float now = Time.time;
+            if (CurrentSurface == SurfaceKind.Water)
+            {
+                wetUntilTime = now + WetTrailDurationSeconds;
+            }
+            else if (now <= wetUntilTime && IsMoving && IsGrounded && now >= nextWetFootprintAt)
+            {
+                nextWetFootprintAt = now + 0.45f;
+                wetFootprints.Add(new WetFootprint(PhysicalPosition, now + WetTrailDurationSeconds));
+            }
+
+            for (int i = wetFootprints.Count - 1; i >= 0; i--)
+            {
+                if (wetFootprints[i].ExpiresAt < now)
+                {
+                    wetFootprints.RemoveAt(i);
+                }
+            }
         }
 
         /// <summary>Applies <see cref="Body"/> to the rigidbody, the capsule and the camera.</summary>

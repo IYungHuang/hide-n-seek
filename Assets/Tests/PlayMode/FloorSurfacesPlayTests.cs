@@ -50,6 +50,7 @@ namespace HideNSeek.Tests
             GrayboxBootstrap.SeedOverride = null;
             GrayboxBootstrap.PropsEnabled = false;
             GrayboxBootstrap.InteriorStructuresEnabled = false;
+            GrayboxBootstrap.FloorSurfacesEnabled = false;
         }
 
         private Room PickTestRoom() => map.Get(new RoomId(1, 1));
@@ -189,6 +190,54 @@ namespace HideNSeek.Tests
                 "Rotated/moved RoomSurfaceLayer must sample OilSlick at the transformed world point.");
             Assert.AreEqual(SurfaceKind.Concrete, layer.SampleWorld(targetRoom.Center),
                 "Unpainted room centre must remain Concrete.");
+        }
+
+        [UnityTest]
+        public IEnumerator InspectionPlatformAutomaticallyProvidesMetalGratingSurface()
+        {
+            yield return Setup();
+
+            Room room = PickTestRoom();
+            GrayboxInteriorStructures.SpawnPreset(room, RoomStructurePreset.OffsetInspectionPlatform);
+            Physics.SyncTransforms();
+
+            RoomSurfaceLayer layer = room.GetComponent<RoomSurfaceLayer>();
+            Assert.IsNotNull(layer, "Spawning A-4 InspectionPlatform must automatically attach RoomSurfaceLayer.");
+
+            // Deck is centred at local (0.60, 0) with height 0.75 m.
+            Vector3 deckTopWorld = room.transform.TransformPoint(new Vector3(0.60f, 0.75f, 0f));
+            Assert.AreEqual(SurfaceKind.MetalGrating, layer.SampleWorld(deckTopWorld),
+                "Top of A-4 InspectionPlatform must sample as MetalGrating.");
+
+            Vector3 besideFloorWorld = room.transform.TransformPoint(new Vector3(0.60f, 0f, 3.0f));
+            Assert.AreEqual(SurfaceKind.Concrete, layer.SampleWorld(besideFloorWorld),
+                "Dry concrete beside the platform must remain Concrete.");
+        }
+
+        [UnityTest]
+        public IEnumerator FurnishedFloorWithFloorSurfacesSpawnsSurfaceLayers()
+        {
+            GrayboxBootstrap.StartFloor = 1;
+            GrayboxBootstrap.SeedOverride = 42UL;
+            GrayboxBootstrap.FloorSurfacesEnabled = true;
+            yield return Setup();
+
+            RoomSurfaceLayer[] layers = Object.FindObjectsOfType<RoomSurfaceLayer>();
+            Assert.GreaterOrEqual(layers.Length, 2,
+                "Floor generation with FloorSurfacesEnabled must attach RoomSurfaceLayer to rooms.");
+
+            int visualPatches = 0;
+            for (int i = 0; i < layers.Length; i++)
+            {
+                foreach (Transform child in layers[i].transform)
+                {
+                    if (child.name.StartsWith("Surface_"))
+                    {
+                        visualPatches++;
+                    }
+                }
+            }
+            Assert.GreaterOrEqual(visualPatches, 2, "Floor generation must spawn surface visual decals.");
         }
     }
 }
