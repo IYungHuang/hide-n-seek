@@ -1370,7 +1370,7 @@ namespace HideNSeek
         /// A line from <paramref name="from"/> to <paramref name="to"/> for the first solid thing that is not part of <paramref name="self"/>:
         /// an oni's own arms (out in front of its capsule, D-061) are never in its way.
         /// </summary>
-        public static bool LinecastIgnoringSelf(Transform self, Vector3 from, Vector3 to, out RaycastHit nearest)
+        public static bool LinecastIgnoringSelf(Transform self, Vector3 from, Vector3 to, out RaycastHit nearest, int mask = GrayboxLayers.Queries)
         {
             nearest = default;
             Vector3 along = to - from;
@@ -1380,7 +1380,7 @@ namespace HideNSeek
                 return false;
             }
 
-            int count = Physics.RaycastNonAlloc(from, along / length, sightHits, length, GrayboxLayers.Queries, QueryTriggerInteraction.Ignore);
+            int count = Physics.RaycastNonAlloc(from, along / length, sightHits, length, mask, QueryTriggerInteraction.Ignore);
             float best = float.MaxValue;
             bool found = false;
             for (int i = 0; i < count; i++)
@@ -1440,7 +1440,7 @@ namespace HideNSeek
                 return false;
             }
 
-            if (LinecastIgnoringSelf(transform, eye, head, out RaycastHit hit))
+            if (LinecastIgnoringSelf(transform, eye, head, out RaycastHit hit, GrayboxLayers.SightQueries))
             {
                 return hit.collider.GetComponentInParent<PlayerRig>() == target;
             }

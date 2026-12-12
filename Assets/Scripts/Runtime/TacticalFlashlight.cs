@@ -248,7 +248,7 @@ namespace HideNSeek
                 return false;
             }
 
-            if (OniController.LinecastIgnoringSelf(oni.transform, eye, lens, out RaycastHit hit) && hit.collider.GetComponentInParent<PlayerRig>() != playerRig)
+            if (OniController.LinecastIgnoringSelf(oni.transform, eye, lens, out RaycastHit hit, GrayboxLayers.SightQueries) && hit.collider.GetComponentInParent<PlayerRig>() != playerRig)
             {
                 return false;
             }
@@ -266,7 +266,7 @@ namespace HideNSeek
         {
             Vector3 lens = LampPosition;
             Vector3 dir = LampDirection;
-            if (OniController.LinecastIgnoringSelf(playerRig.transform, lens, lens + dir * Reach, out RaycastHit hit))
+            if (OniController.LinecastIgnoringSelf(playerRig.transform, lens, lens + dir * Reach, out RaycastHit hit, GrayboxLayers.SightQueries))
             {
                 spot = hit.point + hit.normal * 0.05f;
                 return true;
@@ -294,7 +294,7 @@ namespace HideNSeek
                 return false;
             }
 
-            if (OniController.LinecastIgnoringSelf(oni.transform, eye, spot, out _))
+            if (OniController.LinecastIgnoringSelf(oni.transform, eye, spot, out _, GrayboxLayers.SightQueries))
             {
                 return false;
             }

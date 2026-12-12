@@ -36,7 +36,7 @@ namespace HideNSeek
             camera.farClipPlane = 600f;
             camera.depth = 10;
             camera.rect = viewport;
-            int hidden = (1 << GrayboxLayers.TallWall) | (1 << GrayboxLayers.Leaf) |
+            int hidden = (1 << GrayboxLayers.TallWall) | (1 << GrayboxLayers.SeeThroughBarrier) | (1 << GrayboxLayers.Leaf) |
                          (showOnis ? 0 : 1 << GrayboxLayers.Oni) |
                          (1 << GrayboxLayers.Ceiling) |
                          (1 << GrayboxLayers.MapExit) |

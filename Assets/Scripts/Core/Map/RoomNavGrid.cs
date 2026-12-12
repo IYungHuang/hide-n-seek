@@ -161,9 +161,13 @@ namespace HideNSeek.Core
                         if ((!inLane || walls[w].KeptInLanes) && walls[w].DistanceTo(cx, cz) <= inflates[w])
                         {
                             int index = z * size + x;
-                            clearance[index] = 0f;
+                            float overhead = walls[w].Bottom <= SolidBelow ? 0f : walls[w].Bottom;
+                            clearance[index] = Math.Min(clearance[index], overhead);
                             costly[index] = false;
-                            break;
+                            if (overhead <= 0f)
+                            {
+                                break;
+                            }
                         }
                     }
                 }

@@ -1,0 +1,240 @@
+using System.Collections;
+using System.Collections.Generic;
+using HideNSeek.Core;
+using NUnit.Framework;
+using UnityEditor.SceneManagement;
+using UnityEngine;
+using UnityEngine.TestTools;
+
+namespace HideNSeek.Tests
+{
+    public class InteriorStructuresPlayTests
+    {
+        private GrayboxGame game;
+        private PlayerRig rig;
+        private PlayerController player;
+        private ScriptedPlayerInput input;
+        private OniController oni;
+        private RoomMap map;
+
+        private IEnumerator Setup()
+        {
+            EditorSceneManager.LoadSceneInPlayMode(
+                "Assets/Scenes/Graybox.unity",
+                new UnityEngine.SceneManagement.LoadSceneParameters(UnityEngine.SceneManagement.LoadSceneMode.Single));
+            yield return null;
+            yield return null;
+
+            game = Object.FindObjectOfType<GrayboxGame>();
+            map = game.Map;
+
+            OniController[] onis = Object.FindObjectsOfType<OniController>();
+            oni = onis[0];
+            for (int i = 1; i < onis.Length; i++)
+            {
+                onis[i].gameObject.SetActive(false);
+            }
+
+            rig = game.Players[0];
+            player = rig.Controller;
+            rig.Health.MaxHealth = 999;
+            rig.Health.ResetHealth();
+            input = new ScriptedPlayerInput();
+            player.InputSource = input;
+            Time.captureFramerate = 60;
+            Physics.SyncTransforms();
+        }
+
+        [TearDown]
+        public void TearDown()
+        {
+            Time.captureFramerate = 0;
+        }
+
+        private Room PickTestRoom()
+        {
+            // PlayMode tests run with props off, so room (1, 1) is bare.
+            return map.Get(new RoomId(1, 1));
+        }
+
+        private void PlaceOni(Vector3 position, Vector3 facing)
+        {
+            oni.ResetOni();
+            oni.transform.position = position + Vector3.up;
+            oni.transform.rotation = Quaternion.LookRotation(new Vector3(facing.x, 0f, facing.z), Vector3.up);
+            Physics.SyncTransforms();
+        }
+
+        private void PlacePlayer(Vector3 position, Vector3 facing)
+        {
+            player.Teleport(position + Vector3.up * 0.1f);
+            player.transform.rotation = Quaternion.LookRotation(new Vector3(facing.x, 0f, facing.z), Vector3.up);
+            Physics.SyncTransforms();
+        }
+
+        [UnityTest]
+        public IEnumerator WireMeshAllowsSightButBlocksGrabAndNavGrid()
+        {
+            yield return Setup();
+
+            Room room = PickTestRoom();
+            var meshPreset = new RoomStructurePreset("TestWireMesh", InteriorBlockSpec.WireMesh(0f, 0f, 0f, 3.6f));
+            GameObject spawned = GrayboxInteriorStructures.SpawnPreset(room, meshPreset);
+            Assert.IsNotNull(spawned);
+
+            // Place Oni on -Z side facing +Z, Player on +Z side of the wire mesh.
+            oni.enabled = false;
+            Vector3 c = room.Center;
+            PlaceOni(c + Vector3.back * 1.6f, Vector3.forward);
+            PlacePlayer(c + Vector3.forward * 1.6f, Vector3.back);
+
+            Assert.IsTrue(oni.EvaluateSight(rig), "Oni must be able to see player through A-2 WireMesh.");
+
+            bool solidHit = OniController.LinecastIgnoringSelf(oni.transform, oni.EyePosition, player.ChestPoint, out RaycastHit hit);
+            Assert.IsTrue(solidHit, "Solid grab/wall linecast (Queries) must hit the wire mesh.");
+            Assert.AreEqual(GrayboxLayers.SeeThroughBarrier, hit.collider.gameObject.layer,
+                "Upper wire mesh collider must live on GrayboxLayers.SeeThroughBarrier.");
+
+            // Verify NavBlocks builds a grid even when the room has 0 movable props, and blocks the mesh centre.
+            BodySpec breaker = OniArchetypeCatalog.For(OniArchetype.Breaker).Body();
+            RoomNavGrid grid = NavBlocks.Grid(map, room, breaker, 1.6f, System.Array.Empty<PropBox>(), everyEdge: true);
+            Assert.IsNotNull(grid, "Room with interior structure must produce a non-null RoomNavGrid even with 0 movable props.");
+            Assert.IsTrue(grid.IsBlocked(c.x, c.z, allowCrouch: true), "Wire mesh must block navigation across its centre.");
+        }
+
+        [UnityTest]
+        public IEnumerator HalfPartitionBlocksCrouchingSightButExposesStandingPlayer()
+        {
+            yield return Setup();
+
+            Room room = PickTestRoom();
+            var coverPreset = new RoomStructurePreset("TestHalfPartition", new[]
+            {
+                InteriorBlockSpec.HalfPartition(0f, 0f, 0f, 3.2f)
+            });
+            GrayboxInteriorStructures.SpawnPreset(room, coverPreset);
+
+            oni.enabled = false;
+            Vector3 c = room.Center;
+            PlaceOni(c + Vector3.back * 5f, Vector3.forward);
+            PlacePlayer(c + Vector3.forward * 0.55f, Vector3.back);
+
+            Assert.IsTrue(oni.EvaluateSight(rig), "Standing player (SightPoint ~1.50m) should be seen over 1.10m HalfPartition.");
+
+            // Crouch and let the posture settle below 1.10 m (the test is about sight, not the crouch key).
+            player.PostureState.Set(Posture.Crouch);
+            for (int f = 0; f < 30; f++)
+            {
+                yield return null;
+            }
+
+            // Re-pin positions in case of minor physics drift.
+            // Teleport snaps the posture back to standing, so only the frozen oni is put back.
+            PlaceOni(c + Vector3.back * 5f, Vector3.forward);
+
+            Assert.AreEqual(Posture.Crouch, player.Posture, "Player should be crouched.");
+            // The oni's eye is EyeHeight above its capsule's centre (a Breaker's is about 1.9 m off the floor), so close to the
+            // wall it looks down over it; from across the room a body crouched against the wall is under the line.
+            Debug.Log($"HALFPARTITION eye {oni.EyePosition.y - c.y:F2} m, crouched sight point {player.SightPoint.y - c.y:F2} m");
+            Assert.IsFalse(oni.EvaluateSight(rig), "Crouching player against a 1.10m HalfPartition must be hidden from an oni 5 m away.");
+        }
+
+        [UnityTest]
+        public IEnumerator TurnedPresetKeepsAllSixDoorwaysReachable()
+        {
+            yield return Setup();
+
+            Room room = PickTestRoom();
+            // A preset turned 120 degrees inside the room (rotation step 2), as the room builder may place it.
+            GameObject spawned = GrayboxInteriorStructures.SpawnPreset(room, RoomStructurePreset.DiagonalWireMeshAndCover, rotationStep: 2);
+            Assert.IsNotNull(spawned);
+            Physics.SyncTransforms();
+
+            BodySpec breaker = OniArchetypeCatalog.For(OniArchetype.Breaker).Body();
+            List<WallBlock> walls = NavBlocks.WallsAround(room);
+            int interiorCount = 0;
+            for (int i = 0; i < walls.Count; i++)
+            {
+                if (walls[i].KeptInLanes)
+                {
+                    interiorCount++;
+                }
+            }
+
+            Assert.GreaterOrEqual(interiorCount, 3, "Rotated room should expose wire mesh (2 parts) + half partition to NavBlocks.");
+
+            RoomNavGrid grid = NavBlocks.Grid(map, room, breaker, 1.6f, System.Array.Empty<PropBox>(), walls, everyEdge: true);
+            Assert.IsNotNull(grid);
+
+            for (int edge = 0; edge < 6; edge++)
+            {
+                Assert.IsTrue(NavBlocks.EdgeFits(grid, room, edge, breaker, allowCrouch: false),
+                    $"Edge {edge} must remain reachable for Breaker with the preset turned 120 degrees.");
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator WireMeshAllowsFlashlightStunThroughMesh()
+        {
+            yield return Setup();
+
+            Room room = PickTestRoom();
+            var meshPreset = new RoomStructurePreset("TestWireMeshStrobe", InteriorBlockSpec.WireMesh(0f, 0f, 0f, 3.6f));
+            GameObject spawned = GrayboxInteriorStructures.SpawnPreset(room, meshPreset);
+            Assert.IsNotNull(spawned);
+
+            Vector3 c = room.Center;
+            PlaceOni(c + Vector3.back * 1.6f, Vector3.forward);
+            PlacePlayer(c + Vector3.forward * 1.6f, Vector3.back);
+            yield return null;
+
+            rig.Inventory.Slot = PickupType.TacticalFlashlight;
+            Assert.IsFalse(oni.IsStunned);
+            Assert.IsTrue(rig.Flashlight.TryStrobe(), "Player must be able to fire flashlight strobe.");
+            Assert.IsTrue(oni.IsStunned, "Oni on the far side of A-2 WireMesh must be stunned by the strobe.");
+            Assert.IsTrue(rig.Flashlight.IsSeenBy(oni, FlashlightRules.DazzleLux, out float lux),
+                $"Flashlight strobe dazzle beam must reach oni through A-2 WireMesh (lux={lux:F2}).");
+
+            // Control: a solid TallPartition blocks the strobe beam completely.
+            Object.DestroyImmediate(spawned);
+            var wallPreset = new RoomStructurePreset("TestTallWallControl", new[]
+            {
+                InteriorBlockSpec.TallPartition(0f, 0f, 0f, 3.6f)
+            });
+            GrayboxInteriorStructures.SpawnPreset(room, wallPreset);
+            Physics.SyncTransforms();
+
+            Assert.IsFalse(rig.Flashlight.IsSeenBy(oni, FlashlightRules.DazzleLux, out _),
+                "Control: solid TallPartition must block the flashlight dazzle beam.");
+        }
+
+        [UnityTest]
+        public IEnumerator WireMeshForcesNavGridPathAroundEnds()
+        {
+            yield return Setup();
+
+            Room room = PickTestRoom();
+            var meshPreset = new RoomStructurePreset("TestWireMeshNav", InteriorBlockSpec.WireMesh(0f, 0f, 0f, 3.6f));
+            GameObject spawned = GrayboxInteriorStructures.SpawnPreset(room, meshPreset);
+            Assert.IsNotNull(spawned);
+
+            BodySpec breaker = OniArchetypeCatalog.For(OniArchetype.Breaker).Body();
+            RoomNavGrid grid = NavBlocks.Grid(map, room, breaker, 1.6f, System.Array.Empty<PropBox>(), everyEdge: true);
+            Assert.IsNotNull(grid);
+
+            Vector3 c = room.Center;
+            float startX = c.x;
+            float startZ = c.z - 1.6f;
+            float goalX = c.x;
+            float goalZ = c.z + 1.6f;
+
+            Assert.IsFalse(grid.StraightClear(startX, startZ, goalX, goalZ, allowCrouch: true),
+                "Straight line across A-2 WireMesh must not be clear.");
+
+            Assert.IsTrue(grid.NextWaypoint(startX, startZ, goalX, goalZ, out float wx, out float wz),
+                "RoomNavGrid must find a detour waypoint around A-2 WireMesh.");
+            Assert.Greater(Mathf.Abs(wx - c.x), 0.5f,
+                $"Detour waypoint ({wx:F2}, {wz:F2}) should steer toward the end of the wire mesh rather than straight through its centre ({c.x:F2}).");
+        }
+    }
+}

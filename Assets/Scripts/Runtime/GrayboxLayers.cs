@@ -43,9 +43,20 @@ namespace HideNSeek
         public const int Ceiling = 24;
 
         /// <summary>
+        /// See-through physical barriers such as A-2 industrial wire mesh: solid to bodies, throws and grabs
+        /// (<see cref="Queries"/>), but transparent to vision rays, vision fans and flashlight beams (<see cref="SightQueries"/>).
+        /// </summary>
+        public const int SeeThroughBarrier = 25;
+
+        /// <summary>
         /// The mask for queries that mean "anything solid there": every layer but the onis' shin and foot bodies
         /// (<see cref="OniFeet.Layer"/>), which only exist to meet movable props and are no surface to see, stand or step on.
         /// </summary>
         public const int Queries = ~(1 << OniFeet.Layer);
+
+        /// <summary>
+        /// The mask for line-of-sight and flashlight queries: <see cref="Queries"/> excluding <see cref="SeeThroughBarrier"/>.
+        /// </summary>
+        public const int SightQueries = Queries & ~(1 << SeeThroughBarrier);
     }
 }

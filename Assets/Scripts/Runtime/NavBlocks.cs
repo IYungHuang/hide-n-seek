@@ -13,16 +13,33 @@ namespace HideNSeek
     {
         private static readonly Collider[] wallHits = new Collider[256];
 
-        /// <summary>The walls, door posts and cooling towers (fixed, taller than any body) and the low corners of breached doorways within the room's grid: their box colliders, as turned in the world.</summary>
+        private const int WallQueryMask = (1 << GrayboxLayers.TallWall) | (1 << GrayboxLayers.SeeThroughBarrier);
+
+        /// <summary>The walls, door posts, cooling towers, interior structures and low corners of breached doorways within the room's grid: their box colliders, as turned in the world.</summary>
         public static List<WallBlock> WallsAround(Room room)
         {
             var walls = new List<WallBlock>();
             float half = room.Size + 1f;
             Physics.SyncTransforms();
             int count = Physics.OverlapBoxNonAlloc(room.Center, new Vector3(half, 10f, half), wallHits, Quaternion.identity,
-                1 << GrayboxLayers.TallWall, QueryTriggerInteraction.Ignore);
+                WallQueryMask, QueryTriggerInteraction.Ignore);
             for (int i = 0; i < count; i++)
             {
+                if (wallHits[i] is BoxCollider interiorBox && interiorBox.TryGetComponent(out InteriorStructureBlock structure))
+                {
+                    if (!structure.BlocksMovement || structure.WalkableRamp)
+                    {
+                        continue;
+                    }
+
+                    WallBlock block = Block(interiorBox);
+                    block.Bottom = structure.Bottom;
+                    block.Top = structure.Top;
+                    block.KeptInLanes = true;
+                    walls.Add(block);
+                    continue;
+                }
+
                 if (wallHits[i] is BoxCollider box && (box.name == "Wall" || box.name == "DoorPost" || box.name == "Prop_CoolingTower"))
                 {
                     // Panels that slide are read from where they are going (D-081): an open pair is no wall, a closing one is a wall now.
@@ -175,13 +192,24 @@ namespace HideNSeek
             return DoorwayClearance.FreeApproach(grid, mid.x, mid.z, axis.x, axis.z, approach, allowCrouch, out _, out _);
         }
 
-        /// <summary>The room's grid for <paramref name="body"/>, or null for a room with no props (it moves straight, as it always has).</summary>
+        /// <summary>The room's grid for <paramref name="body"/>, or null for an empty room with no props and no fixed interior obstacles.</summary>
         public static RoomNavGrid Grid(RoomMap map, Room room, BodySpec body, float walkSpeed, IReadOnlyList<PropBox> props = null, List<WallBlock> walls = null, bool everyEdge = false)
         {
             props ??= map.PropsIn(RoomMap.ToId(room));
-            return props.Count == 0
+            walls ??= WallsAround(room);
+            bool hasInterior = false;
+            for (int i = 0; i < walls.Count; i++)
+            {
+                if (walls[i].KeptInLanes)
+                {
+                    hasInterior = true;
+                    break;
+                }
+            }
+
+            return props.Count == 0 && !hasInterior
                 ? null
-                : new RoomNavGrid(room.Center.x, room.Center.z, room.Size + 1f, props, walls ?? WallsAround(room), DoorLanes(map, room, body, everyEdge),
+                : new RoomNavGrid(room.Center.x, room.Center.z, room.Size + 1f, props, walls, DoorLanes(map, room, body, everyEdge),
                     body.Radius, body.Height, body.CrouchHeight, 0.25f, body, walkSpeed);
         }
 

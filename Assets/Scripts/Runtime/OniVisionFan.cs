@@ -92,7 +92,7 @@ namespace HideNSeek
                 float angle = -half + 2f * half * i / RayCount;
                 Vector3 direction = Quaternion.AngleAxis(angle, Vector3.up) * forward;
                 float distance = VisualRange;
-                if (OniController.LinecastIgnoringSelf(oni.transform, eye, eye + direction * VisualRange, out RaycastHit hit))
+                if (OniController.LinecastIgnoringSelf(oni.transform, eye, eye + direction * VisualRange, out RaycastHit hit, GrayboxLayers.SightQueries))
                 {
                     distance = hit.distance;
                 }
