@@ -46,6 +46,9 @@ namespace HideNSeek
         /// <summary>Spawn Plan C per-room lighting zones, shadow spotlight pool and wall breaker switches.</summary>
         public static bool LightingZonesEnabled = true;
 
+        /// <summary>Bundle Plan A/B/C via Plan D room archetypes, 1-12 floor curve, stencil signs and seismographs.</summary>
+        public static bool RoomArchetypesEnabled = true;
+
         /// <summary>Difficulty the run starts on (the menu can still change it). Tests set this before the scene loads.</summary>
         public static DifficultyDefinition StartDifficulty = DifficultyCatalog.Default;
 
@@ -123,6 +126,7 @@ namespace HideNSeek
         private RoomDoors roomDoors;
         private int floorNumber = 1;
         private List<PlannedInteriorStructure> plannedInteriorStructures = new List<PlannedInteriorStructure>();
+        private Dictionary<RoomId, RoomArchetypeAssignment> plannedArchetypes = new Dictionary<RoomId, RoomArchetypeAssignment>();
 
         /// <summary>The floor moves its rooms (D-080): every edge may come to meet a room, so every edge is built to be a door and kept clear.</summary>
         private bool Reconfigures => ReconfigRules.CountFor(floorNumber) > 0;
@@ -317,6 +321,7 @@ namespace HideNSeek
             }
 
             BuildWalls();
+            PlanFloorArchetypes();
             PlanAndCreateInteriorStructures();
             PlanAndCreateFloorSurfaces();
             if (PropsEnabled)
@@ -1812,9 +1817,71 @@ namespace HideNSeek
             }
         }
 
+        private void PlanFloorArchetypes()
+        {
+            plannedArchetypes.Clear();
+            if (!RoomArchetypesEnabled || layout == null)
+            {
+                return;
+            }
+
+            var oniStarts = new List<RoomId>();
+            Vector2Int[] coords = GetOniStartCoords();
+            for (int i = 0; i < Mathf.Min(oniCount, coords.Length); i++)
+            {
+                oniStarts.Add(ToRoomId(coords[i]));
+            }
+
+            plannedArchetypes = FloorArchetypePlanner.Plan(
+                layout,
+                floorNumber,
+                ToRoomId(SpawnCoord),
+                ToRoomId(ExitCoord),
+                SeededRandom.Derive(runSeed, 0xD101UL),
+                oniStarts);
+        }
+
         private void PlanAndCreateInteriorStructures()
         {
             plannedInteriorStructures.Clear();
+            if (RoomArchetypesEnabled && plannedArchetypes.Count > 0)
+            {
+                foreach (RoomArchetypeAssignment assignment in plannedArchetypes.Values)
+                {
+                    if (!rooms.TryGetValue(new Vector2Int(assignment.Room.Q, assignment.Room.R), out Room room))
+                    {
+                        continue;
+                    }
+
+                    RoomArchetypeTag tag = room.GetComponent<RoomArchetypeTag>() ?? room.gameObject.AddComponent<RoomArchetypeTag>();
+                    tag.Configure(assignment);
+
+                    if (InteriorStructuresEnabled && assignment.StructurePreset != null && assignment.StructurePreset.Blocks.Count > 0)
+                    {
+                        GrayboxInteriorStructures.SpawnPreset(room, assignment.StructurePreset, assignment.LayoutRotationStep);
+                        int[] rotatedCorners = null;
+                        if (assignment.StructurePreset.OccupiedCorners != null && assignment.StructurePreset.OccupiedCorners.Count > 0)
+                        {
+                            rotatedCorners = new int[assignment.StructurePreset.OccupiedCorners.Count];
+                            for (int c = 0; c < rotatedCorners.Length; c++)
+                            {
+                                rotatedCorners[c] = ((assignment.StructurePreset.OccupiedCorners[c] + assignment.LayoutRotationStep) % 6 + 6) % 6;
+                            }
+                        }
+                        plannedInteriorStructures.Add(new PlannedInteriorStructure(
+                            assignment.Room, assignment.StructurePreset, assignment.LayoutRotationStep, rotatedCorners));
+                    }
+
+                    if (assignment.HasSeismograph)
+                    {
+                        SeismographMonitor.AttachTo(room, new Vector3(0f, 1.25f, -5.85f), Quaternion.identity);
+                    }
+                }
+
+                Physics.SyncTransforms();
+                return;
+            }
+
             if (!InteriorStructuresEnabled || layout == null)
             {
                 return;
@@ -1852,6 +1919,24 @@ namespace HideNSeek
         {
             if (!FloorSurfacesEnabled || layout == null)
             {
+                return;
+            }
+
+            if (RoomArchetypesEnabled && plannedArchetypes.Count > 0)
+            {
+                foreach (RoomArchetypeAssignment assignment in plannedArchetypes.Values)
+                {
+                    if (assignment.SurfacePreset == null)
+                    {
+                        continue;
+                    }
+
+                    if (rooms.TryGetValue(new Vector2Int(assignment.Room.Q, assignment.Room.R), out Room room))
+                    {
+                        RoomSurfaceLayer layer = room.GetComponent<RoomSurfaceLayer>() ?? room.gameObject.AddComponent<RoomSurfaceLayer>();
+                        layer.AddPreset(assignment.SurfacePreset, assignment.LayoutRotationStep, buildVisual: true);
+                    }
+                }
                 return;
             }
 
@@ -1915,6 +2000,27 @@ namespace HideNSeek
             propRoot.SetParent(mazeRoot, false);
             foreach (PlannedProp prop in plan)
             {
+                if (RoomArchetypesEnabled && plannedArchetypes.Count > 0)
+                {
+                    if (prop.Kind == PropKind.LowPassage)
+                    {
+                        // Plan D §5 / §7.2: standalone LowPassage is retired in favour of A-5a HalfShutterWall in D-2.
+                        continue;
+                    }
+
+                    if (plannedArchetypes.TryGetValue(prop.Room, out RoomArchetypeAssignment arch))
+                    {
+                        if (prop.Kind == PropKind.GasCylinder && arch.Archetype != RoomArchetypeId.FloodedPump)
+                        {
+                            continue;
+                        }
+                        if (prop.Kind == PropKind.RoboticArm && arch.Archetype != RoomArchetypeId.Observatory)
+                        {
+                            continue;
+                        }
+                    }
+                }
+
                 Room room = rooms[new Vector2Int(prop.Room.Q, prop.Room.R)];
                 Vector3 position = room.Center + new Vector3(prop.OffsetX, 0f, prop.OffsetZ);
                 PhysicalPropSpec spec = PropCatalog.For(prop.Kind);
@@ -2225,13 +2331,23 @@ namespace HideNSeek
             }
 
             ShadowLightPool shadowPool = mazeRoot.gameObject.GetComponent<ShadowLightPool>() ?? mazeRoot.gameObject.AddComponent<ShadowLightPool>();
-            var keepNormal = new HashSet<RoomId> { ToRoomId(SpawnCoord), ToRoomId(ExitCoord) };
-            List<PlannedRoomLighting> planned = RoomLightingPlanner.Plan(
-                layout, keepNormal, SeededRandom.Derive(runSeed, 0xC201UL));
-            var modeLookup = new Dictionary<RoomId, PlannedRoomLighting>(planned.Count);
-            for (int i = 0; i < planned.Count; i++)
+            var modeLookup = new Dictionary<RoomId, PlannedRoomLighting>();
+            if (RoomArchetypesEnabled && plannedArchetypes.Count > 0)
             {
-                modeLookup[planned[i].Room] = planned[i];
+                foreach (RoomArchetypeAssignment assignment in plannedArchetypes.Values)
+                {
+                    modeLookup[assignment.Room] = new PlannedRoomLighting(assignment.Room, assignment.LightMode, assignment.FlickerSeed);
+                }
+            }
+            else
+            {
+                var keepNormal = new HashSet<RoomId> { ToRoomId(SpawnCoord), ToRoomId(ExitCoord) };
+                List<PlannedRoomLighting> planned = RoomLightingPlanner.Plan(
+                    layout, keepNormal, SeededRandom.Derive(runSeed, 0xC201UL));
+                for (int i = 0; i < planned.Count; i++)
+                {
+                    modeLookup[planned[i].Room] = planned[i];
+                }
             }
 
             foreach (Room room in rooms.Values)
@@ -2735,6 +2851,7 @@ namespace HideNSeek
             }
 
             BuildWalls();
+            PlanFloorArchetypes();
             PlanAndCreateInteriorStructures();
             PlanAndCreateFloorSurfaces();
             if (PropsEnabled)
