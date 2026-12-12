@@ -1422,6 +1422,15 @@ namespace HideNSeek
             return false;
         }
 
+        /// <summary>Effective vision range scaled by Plan C room lighting, flashlight exposure and steam haze.</summary>
+        public float EffectiveVisionRangeFor(Vector3 targetPos, bool targetFlashlightOn)
+        {
+            float light = RoomLightingController.SampleLightAt(map, targetPos, Time.time);
+            float haze = RoomLightingController.SampleHazeBetween(map, EyePosition, targetPos);
+            return LightVisibilityRules.EffectiveVisionRange(
+                Archetype, Tuning.VisionRange, light, targetFlashlightOn, haze, Tuning.CloseSenseRange);
+        }
+
         /// <summary>One rule for seeing: the player is inside the vision cone and nothing (wall, door leaf, another player, smoke cloud) is in the way.</summary>
         public bool EvaluateSight(PlayerRig target)
         {
@@ -1434,9 +1443,12 @@ namespace HideNSeek
                 return false;
             }
 
+            bool torchShining = target.Flashlight != null && target.Flashlight.IsShining;
+            float effectiveRange = EffectiveVisionRangeFor(head, torchShining);
+
             if (!VisionCone.Contains(
                     eye.x, eye.z, facing.x, facing.z, head.x, head.z,
-                    VisionHalfAngle, Tuning.VisionRange))
+                    VisionHalfAngle, effectiveRange))
             {
                 return false;
             }

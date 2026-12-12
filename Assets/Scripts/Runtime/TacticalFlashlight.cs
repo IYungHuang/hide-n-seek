@@ -223,7 +223,9 @@ namespace HideNSeek
 
                     if (IsSeenBy(oni, FlashlightRules.DazzleLux, out _))
                     {
-                        oni.ApplyStun(oni.Body.FlashlightStunDuration);
+                        float roomLight = RoomLightingController.SampleLightAt(GrayboxGame.Instance.Map, oni.PhysicalPosition, Time.time);
+                        float bonus = LightVisibilityRules.DarkStrobeBonusMultiplier(roomLight);
+                        oni.ApplyStun(oni.Body.FlashlightStunDuration * bonus);
                     }
                 }
             }

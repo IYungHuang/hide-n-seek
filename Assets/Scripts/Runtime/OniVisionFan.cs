@@ -87,12 +87,13 @@ namespace HideNSeek
             float strength = oni.Endurance.IsSpent ? 0.4f : 1f;
             colors[0] = new Color(tint.r, tint.g, tint.b, 0.38f * strength);
 
+            float effectiveRange = Mathf.Min(VisualRange, oni.EffectiveVisionRangeFor(eye + forward * 3f, false));
             for (int i = 0; i <= RayCount; i++)
             {
                 float angle = -half + 2f * half * i / RayCount;
                 Vector3 direction = Quaternion.AngleAxis(angle, Vector3.up) * forward;
-                float distance = VisualRange;
-                if (OniController.LinecastIgnoringSelf(oni.transform, eye, eye + direction * VisualRange, out RaycastHit hit, GrayboxLayers.SightQueries))
+                float distance = effectiveRange;
+                if (OniController.LinecastIgnoringSelf(oni.transform, eye, eye + direction * effectiveRange, out RaycastHit hit, GrayboxLayers.SightQueries))
                 {
                     distance = hit.distance;
                 }
