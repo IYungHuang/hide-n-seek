@@ -34,6 +34,15 @@ namespace HideNSeek.Core
         public const float WireMeshHeight = 2.50f;
         public const float WireMeshThickness = 0.12f;
         public const float DefaultPillarRadius = 0.70f;
+        public const float PlatformHeight = 0.75f;
+        public const float PlatformEdgeThickness = 0.08f;
+        public const float ShutterOpeningHeight = 1.20f;
+        public const float ShutterWallHeight = 2.60f;
+        public const float ShutterWallThickness = 0.30f;
+        public const float WindowSillHeight = 0.95f;
+        public const float WindowTopHeight = 2.15f;
+        public const float WindowWallHeight = 2.60f;
+        public const float WindowWallThickness = 0.30f;
 
         public readonly InteriorStructureKind Kind;
         public readonly float LocalX;
@@ -138,6 +147,180 @@ namespace HideNSeek.Core
         }
 
         /// <summary>
+        /// A-4 raised inspection platform (0.75 m tall) with a single wide ramp on its local -X side and
+        /// nav-only vertical drop-off edges on the other three sides so onis must route via the ramp
+        /// while the player can climb up or drop off from any side.
+        /// </summary>
+        public static InteriorBlockSpec[] InspectionPlatform(
+            float localX,
+            float localZ,
+            float yawDegrees,
+            float deckLength = 2.40f,
+            float deckWidth = 1.90f,
+            float rampLength = 2.00f,
+            float rampWidth = 1.70f)
+        {
+            float halfDeckLen = deckLength * 0.5f;
+            float halfDeckWid = deckWidth * 0.5f;
+            float halfRampLen = rampLength * 0.5f;
+            float halfRampWid = rampWidth * 0.5f;
+            float halfEdge = PlatformEdgeThickness * 0.5f;
+
+            var list = new List<InteriorBlockSpec>(5)
+            {
+                // Solid deck (walkable in nav grid; climbable from sides)
+                new InteriorBlockSpec(
+                    InteriorStructureKind.InspectionPlatform,
+                    localX, localZ, yawDegrees,
+                    halfDeckLen, halfDeckWid,
+                    0f, PlatformHeight,
+                    blocksMovement: false, blocksSight: true, blocksGrab: true, climbableTop: true, walkableRamp: false)
+            };
+
+            // Ramp attached to local -X side
+            OffsetLocal(localX, localZ, yawDegrees, -(halfDeckLen + halfRampLen), 0f, out float rx, out float rz);
+            list.Add(new InteriorBlockSpec(
+                InteriorStructureKind.InspectionPlatform,
+                rx, rz, yawDegrees,
+                halfRampLen, halfRampWid,
+                0f, PlatformHeight,
+                blocksMovement: false, blocksSight: true, blocksGrab: true, climbableTop: false, walkableRamp: true));
+
+            // Three nav-only drop-off borders (+X, +Z, -Z) so onis cannot step straight up/down vertical faces
+            OffsetLocal(localX, localZ, yawDegrees, halfDeckLen + halfEdge, 0f, out float px, out float pz);
+            list.Add(new InteriorBlockSpec(
+                InteriorStructureKind.InspectionPlatform,
+                px, pz, yawDegrees,
+                halfEdge, halfDeckWid,
+                0f, PlatformHeight,
+                blocksMovement: true, blocksSight: false, blocksGrab: false));
+
+            OffsetLocal(localX, localZ, yawDegrees, 0f, halfDeckWid + halfEdge, out float pzx, out float pzz);
+            list.Add(new InteriorBlockSpec(
+                InteriorStructureKind.InspectionPlatform,
+                pzx, pzz, yawDegrees,
+                halfDeckLen, halfEdge,
+                0f, PlatformHeight,
+                blocksMovement: true, blocksSight: false, blocksGrab: false));
+
+            OffsetLocal(localX, localZ, yawDegrees, 0f, -(halfDeckWid + halfEdge), out float nzx, out float nzz);
+            list.Add(new InteriorBlockSpec(
+                InteriorStructureKind.InspectionPlatform,
+                nzx, nzz, yawDegrees,
+                halfDeckLen, halfEdge,
+                0f, PlatformHeight,
+                blocksMovement: true, blocksSight: false, blocksGrab: false));
+
+            return list.ToArray();
+        }
+
+        /// <summary>
+        /// A-5a partition wall with a central half-open shutter (1.20 m overhead clearance):
+        /// Player, Stalker and Standard can crouch/slide underneath; Breaker is blocked.
+        /// </summary>
+        public static InteriorBlockSpec[] HalfShutterWall(
+            float localX,
+            float localZ,
+            float yawDegrees,
+            float totalLength = 3.20f,
+            float openingWidth = 1.80f)
+        {
+            float halfThick = ShutterWallThickness * 0.5f;
+            float sideLen = Math.Max(0.25f, (totalLength - openingWidth) * 0.5f);
+            float sideHalf = sideLen * 0.5f;
+            float sideOffset = openingWidth * 0.5f + sideHalf;
+
+            OffsetLocal(localX, localZ, yawDegrees, -sideOffset, 0f, out float lx, out float lz);
+            OffsetLocal(localX, localZ, yawDegrees, sideOffset, 0f, out float rx, out float rz);
+
+            return new[]
+            {
+                new InteriorBlockSpec(
+                    InteriorStructureKind.HalfShutterWall,
+                    lx, lz, yawDegrees,
+                    sideHalf, halfThick,
+                    0f, ShutterWallHeight,
+                    blocksMovement: true, blocksSight: true, blocksGrab: true),
+                new InteriorBlockSpec(
+                    InteriorStructureKind.HalfShutterWall,
+                    rx, rz, yawDegrees,
+                    sideHalf, halfThick,
+                    0f, ShutterWallHeight,
+                    blocksMovement: true, blocksSight: true, blocksGrab: true),
+                new InteriorBlockSpec(
+                    InteriorStructureKind.HalfShutterWall,
+                    localX, localZ, yawDegrees,
+                    openingWidth * 0.5f, halfThick,
+                    ShutterOpeningHeight, ShutterWallHeight,
+                    blocksMovement: true, blocksSight: true, blocksGrab: true)
+            };
+        }
+
+        /// <summary>
+        /// A-5b partition wall with a central pass-through service window (0.95 m sill, 2.15 m lintel):
+        /// see-through and throw-through; player can crouch under the sill or climb over; onis must go around.
+        /// </summary>
+        public static InteriorBlockSpec[] ServiceWindowWall(
+            float localX,
+            float localZ,
+            float yawDegrees,
+            float totalLength = 2.80f,
+            float openingWidth = 1.20f)
+        {
+            float halfThick = WindowWallThickness * 0.5f;
+            float sideLen = Math.Max(0.25f, (totalLength - openingWidth) * 0.5f);
+            float sideHalf = sideLen * 0.5f;
+            float sideOffset = openingWidth * 0.5f + sideHalf;
+
+            OffsetLocal(localX, localZ, yawDegrees, -sideOffset, 0f, out float lx, out float lz);
+            OffsetLocal(localX, localZ, yawDegrees, sideOffset, 0f, out float rx, out float rz);
+
+            return new[]
+            {
+                new InteriorBlockSpec(
+                    InteriorStructureKind.ServiceWindowWall,
+                    lx, lz, yawDegrees,
+                    sideHalf, halfThick,
+                    0f, WindowWallHeight,
+                    blocksMovement: true, blocksSight: true, blocksGrab: true),
+                new InteriorBlockSpec(
+                    InteriorStructureKind.ServiceWindowWall,
+                    rx, rz, yawDegrees,
+                    sideHalf, halfThick,
+                    0f, WindowWallHeight,
+                    blocksMovement: true, blocksSight: true, blocksGrab: true),
+                new InteriorBlockSpec(
+                    InteriorStructureKind.ServiceWindowWall,
+                    localX, localZ, yawDegrees,
+                    openingWidth * 0.5f, halfThick,
+                    0f, WindowSillHeight,
+                    blocksMovement: true, blocksSight: true, blocksGrab: true, climbableTop: true),
+                new InteriorBlockSpec(
+                    InteriorStructureKind.ServiceWindowWall,
+                    localX, localZ, yawDegrees,
+                    openingWidth * 0.5f, halfThick,
+                    WindowTopHeight, WindowWallHeight,
+                    blocksMovement: true, blocksSight: true, blocksGrab: true)
+            };
+        }
+
+        private static void OffsetLocal(
+            float originX,
+            float originZ,
+            float yawDegrees,
+            float dx,
+            float dz,
+            out float outX,
+            out float outZ)
+        {
+            float rad = yawDegrees * (float)(Math.PI / 180.0);
+            float cos = (float)Math.Cos(rad);
+            float sin = (float)Math.Sin(rad);
+            outX = originX + dx * cos + dz * sin;
+            outZ = originZ - dx * sin + dz * cos;
+        }
+
+        /// <summary>
         /// Transforms this local block into a world-space <see cref="WallBlock"/> for a room at
         /// (<paramref name="roomCenterX"/>, <paramref name="roomCenterZ"/>) turned by <paramref name="roomYawDegrees"/>.
         /// </summary>
@@ -204,6 +387,21 @@ namespace HideNSeek.Core
         /// <summary>Single off-centre A-3 pillar paired with an A-2 wire mesh screen.</summary>
         public static readonly RoomStructurePreset PillarAndWireMesh = CreatePillarAndWireMesh();
 
+        /// <summary>A-4 raised inspection platform with single wide ramp and vertical drop-off edges.</summary>
+        public static readonly RoomStructurePreset OffsetInspectionPlatform = new RoomStructurePreset(
+            "OffsetInspectionPlatform",
+            InteriorBlockSpec.InspectionPlatform(0.60f, 0f, 30f));
+
+        /// <summary>A-5a central half-open shutter partition (crouch/slide pass-through, blocks Breaker).</summary>
+        public static readonly RoomStructurePreset HalfShutterPartition = new RoomStructurePreset(
+            "HalfShutterPartition",
+            InteriorBlockSpec.HalfShutterWall(0f, 0f, 30f));
+
+        /// <summary>A-5b central service window partition (see-through, climbable sill, blocks all onis).</summary>
+        public static readonly RoomStructurePreset ServiceWindowPartition = new RoomStructurePreset(
+            "ServiceWindowPartition",
+            InteriorBlockSpec.ServiceWindowWall(0f, 0f, -30f));
+
         /// <summary>All Phase A1 presets (A-1 partitions, A-2 wire mesh, A-3 pillars).</summary>
         public static readonly IReadOnlyList<RoomStructurePreset> PhaseA1Presets = new[]
         {
@@ -212,6 +410,27 @@ namespace HideNSeek.Core
             DiagonalWireMeshAndCover,
             CentralTallPartition,
             PillarAndWireMesh
+        };
+
+        /// <summary>All Phase A2 presets (A-4 inspection platform, A-5a half-shutter, A-5b service window).</summary>
+        public static readonly IReadOnlyList<RoomStructurePreset> PhaseA2Presets = new[]
+        {
+            OffsetInspectionPlatform,
+            HalfShutterPartition,
+            ServiceWindowPartition
+        };
+
+        /// <summary>Combined Phase A1 + Phase A2 presets.</summary>
+        public static readonly IReadOnlyList<RoomStructurePreset> AllPresets = new[]
+        {
+            Empty,
+            CentralTwinPillars,
+            DiagonalWireMeshAndCover,
+            CentralTallPartition,
+            PillarAndWireMesh,
+            OffsetInspectionPlatform,
+            HalfShutterPartition,
+            ServiceWindowPartition
         };
 
         private static RoomStructurePreset CreateDiagonalWireMeshAndCover()

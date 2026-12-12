@@ -236,5 +236,117 @@ namespace HideNSeek.Tests
             Assert.Greater(Mathf.Abs(wx - c.x), 0.5f,
                 $"Detour waypoint ({wx:F2}, {wz:F2}) should steer toward the end of the wire mesh rather than straight through its centre ({c.x:F2}).");
         }
+
+        [UnityTest]
+        public IEnumerator InspectionPlatformSupportsJumpUpSpikesAndLandingNoise()
+        {
+            yield return Setup();
+
+            Room room = PickTestRoom();
+            var platformPreset = new RoomStructurePreset("TestPlatform", InteriorBlockSpec.InspectionPlatform(0.60f, 0f, 0f));
+            GrayboxInteriorStructures.SpawnPreset(room, platformPreset);
+            Physics.SyncTransforms();
+
+            oni.enabled = false;
+            Vector3 c = room.Center;
+            // Stand outside the +X vertical face (edge at +1.80) facing -X, settle on floor, then walk in and jump onto the 0.75 m deck.
+            PlacePlayer(c + new Vector3(2.45f, 0f, 0f), Vector3.left);
+            rig.Pressure.EnterRoom(room);
+            for (int f = 0; f < 10; f++)
+            {
+                yield return null;
+            }
+
+            input.Current.MoveY = 1f;
+            float walkStart = Time.time;
+            while (player.transform.position.x > c.x + 2.15f && Time.time - walkStart < 2f)
+            {
+                yield return null;
+            }
+
+            input.Current.Jump = true;
+            yield return new WaitForFixedUpdate();
+            yield return null;
+            input.Current.Jump = false;
+
+            for (int f = 0; f < 70; f++)
+            {
+                if (player.transform.position.y - c.y >= 0.70f && player.IsGrounded && player.transform.position.x <= c.x + 1.50f)
+                {
+                    break;
+                }
+                yield return null;
+            }
+            input.Current.MoveY = 0f;
+
+            Assert.GreaterOrEqual(player.transform.position.y - c.y, 0.70f, "Player must jump onto and finish standing on top of the 0.75 m platform.");
+            Assert.IsTrue(rig.Pressure.IsTouchingFloorSpikes(),
+                "Standing on A-4 InspectionPlatform must still count for room spikes (not a safe haven).");
+
+            // Drop off the +Z vertical edge and confirm landing noise triggers.
+            PlacePlayer(c + new Vector3(0.60f, 0.80f, 0.65f), Vector3.forward);
+            yield return null;
+            input.Current.MoveY = 1f;
+            bool noisy = false;
+            for (int f = 0; f < 60; f++)
+            {
+                if (player.IsLandingNoisy)
+                {
+                    noisy = true;
+                    break;
+                }
+                yield return null;
+            }
+            input.Current.MoveY = 0f;
+
+            Assert.IsTrue(noisy, "Dropping off the 0.75 m platform edge must trigger landing noise.");
+        }
+
+        [UnityTest]
+        public IEnumerator HalfShutterBlocksBreakerNavButAllowsStalkerAndPlayer()
+        {
+            yield return Setup();
+
+            Room room = PickTestRoom();
+            var shutterPreset = new RoomStructurePreset("TestHalfShutter", InteriorBlockSpec.HalfShutterWall(0f, 0f, 0f, 3.2f, 1.8f));
+            GrayboxInteriorStructures.SpawnPreset(room, shutterPreset);
+            Physics.SyncTransforms();
+
+            Vector3 c = room.Center;
+            BodySpec breaker = OniArchetypeCatalog.For(OniArchetype.Breaker).Body();
+            RoomNavGrid breakerGrid = NavBlocks.Grid(map, room, breaker, 1.6f, System.Array.Empty<PropBox>(), everyEdge: true);
+            Assert.IsTrue(breakerGrid.IsBlocked(c.x, c.z, allowCrouch: true), "Breaker must be blocked by 1.20 m HalfShutter.");
+
+            BodySpec stalker = OniArchetypeCatalog.For(OniArchetype.Stalker).Body();
+            RoomNavGrid stalkerGrid = NavBlocks.Grid(map, room, stalker, 2.0f, System.Array.Empty<PropBox>(), everyEdge: true);
+            Assert.IsTrue(stalkerGrid.IsBlocked(c.x, c.z, allowCrouch: false), "Standing Stalker must be blocked under 1.20 m HalfShutter.");
+            Assert.IsFalse(stalkerGrid.IsBlocked(c.x, c.z, allowCrouch: true), "Crouching Stalker must fit under 1.20 m HalfShutter.");
+
+            BodySpec survivor = BodySpec.Player();
+            RoomNavGrid playerGrid = NavBlocks.Grid(map, room, survivor, 1.4f, System.Array.Empty<PropBox>(), everyEdge: true);
+            Assert.IsFalse(playerGrid.IsBlocked(c.x, c.z, allowCrouch: true), "Crouching Survivor must fit under 1.20 m HalfShutter.");
+        }
+
+        [UnityTest]
+        public IEnumerator ServiceWindowAllowsSightThroughOpeningButBlocksOniNav()
+        {
+            yield return Setup();
+
+            Room room = PickTestRoom();
+            var windowPreset = new RoomStructurePreset("TestServiceWindow", InteriorBlockSpec.ServiceWindowWall(0f, 0f, 0f, 2.8f, 1.2f));
+            GrayboxInteriorStructures.SpawnPreset(room, windowPreset);
+            Physics.SyncTransforms();
+
+            oni.enabled = false;
+            Vector3 c = room.Center;
+            PlaceOni(c + Vector3.back * 1.6f, Vector3.forward);
+            PlacePlayer(c + Vector3.forward * 1.6f, Vector3.back);
+
+            Assert.IsTrue(oni.EvaluateSight(rig), "Oni must see standing player through A-5b ServiceWindow opening.");
+
+            BodySpec standard = OniArchetypeCatalog.For(OniArchetype.Standard).Body();
+            RoomNavGrid grid = NavBlocks.Grid(map, room, standard, 1.6f, System.Array.Empty<PropBox>(), everyEdge: true);
+            Assert.IsTrue(grid.IsBlocked(c.x, c.z, allowCrouch: true), "ServiceWindow sill must block Oni navigation across the window.");
+        }
     }
 }

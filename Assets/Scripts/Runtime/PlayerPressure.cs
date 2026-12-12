@@ -61,6 +61,15 @@ namespace HideNSeek
             float roomFloorY = CurrentRoom != null ? CurrentRoom.Center.y : 0f;
             float feetY = controller != null && controller.Capsule != null ? controller.Capsule.bounds.min.y : transform.position.y;
 
+            // A-4 inspection platforms carry linked floor spikes (Plan A decision #1), so standing on them still counts.
+            Vector3 feetOrigin = new Vector3(transform.position.x, feetY + 0.2f, transform.position.z);
+            if (Physics.Raycast(feetOrigin, Vector3.down, out RaycastHit floorHit, 0.55f, GrayboxLayers.Queries, QueryTriggerInteraction.Ignore)
+                && floorHit.collider.TryGetComponent(out InteriorStructureBlock structure)
+                && structure.HasFloorSpikes)
+            {
+                return true;
+            }
+
             // If feet are elevated above floor level (standing on a prop / crate / obstacle)
             if (feetY > roomFloorY + 0.25f)
             {

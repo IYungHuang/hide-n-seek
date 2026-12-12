@@ -12,12 +12,15 @@ namespace HideNSeek
     public static class GrayboxInteriorStructures
     {
         private const float MapWallHeight = 0.4f;
+        private const float RampThickness = 0.12f;
 
         private static Material concreteMaterial;
         private static Material darkSteelMaterial;
+        private static Material platformSteelMaterial;
         private static Material wireMeshMaterial;
         private static Material mapSolidMaterial;
         private static Material mapMeshMaterial;
+        private static Material mapPlatformMaterial;
 
         /// <summary>Spawns all blocks of <paramref name="preset"/> inside <paramref name="room"/> at an optional 60-degree step rotation.</summary>
         public static GameObject SpawnPreset(Room room, RoomStructurePreset preset, int rotationStep = 0)
@@ -50,6 +53,45 @@ namespace HideNSeek
             float height = spec.Top - spec.Bottom;
             float centerY = (spec.Bottom + spec.Top) * 0.5f;
 
+            // Nav-only guard strips (e.g., vertical drop-off edges of A-4 platform) exist only for RoomNavGrid.
+            if (spec.BlocksMovement && !spec.BlocksSight && !spec.BlocksGrab)
+            {
+                var navOnly = new GameObject($"Interior_{spec.Kind}_NavOnly_{index}");
+                navOnly.transform.SetParent(parent, false);
+                navOnly.transform.localPosition = new Vector3(spec.LocalX, centerY, spec.LocalZ);
+                navOnly.transform.localRotation = Quaternion.Euler(0f, spec.YawDegrees, 0f);
+                navOnly.AddComponent<InteriorStructureBlock>().Configure(spec);
+                return;
+            }
+
+            if (spec.WalkableRamp)
+            {
+                float slopeLen = Mathf.Sqrt(length * length + height * height);
+                float slopeRad = Mathf.Atan2(height, length);
+                float slopeDeg = slopeRad * Mathf.Rad2Deg;
+                float offsetX = (RampThickness * 0.5f) * Mathf.Sin(slopeRad);
+                float offsetY = -(RampThickness * 0.5f) * Mathf.Cos(slopeRad);
+
+                var ramp = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                ramp.name = $"Interior_{spec.Kind}_Ramp_{index}";
+                ramp.transform.SetParent(parent, false);
+                Quaternion yawRot = Quaternion.Euler(0f, spec.YawDegrees, 0f);
+                ramp.transform.localPosition = new Vector3(spec.LocalX, centerY + offsetY, spec.LocalZ) + yawRot * new Vector3(offsetX, 0f, 0f);
+                ramp.transform.localRotation = yawRot * Quaternion.Euler(0f, 0f, slopeDeg);
+                ramp.transform.localScale = new Vector3(slopeLen, RampThickness, width);
+                ramp.layer = GrayboxLayers.TallWall;
+
+                ramp.AddComponent<InteriorStructureBlock>().Configure(spec);
+                Renderer rampRenderer = ramp.GetComponent<Renderer>();
+                if (rampRenderer != null)
+                {
+                    rampRenderer.sharedMaterial = platformSteelMaterial;
+                }
+
+                CreateMapSilhouette(parent, spec, index, length, width, mapPlatformMaterial);
+                return;
+            }
+
             string suffix = spec.BlocksSight ? "Solid" : "SeeThrough";
             var node = GameObject.CreatePrimitive(PrimitiveType.Cube);
             node.name = $"Interior_{spec.Kind}_{suffix}_{index}";
@@ -73,19 +115,27 @@ namespace HideNSeek
             // Knee-high map silhouette (layer 11, collider-less) for the base segment of each structure.
             if (spec.Bottom <= 0.05f)
             {
-                var mapCopy = GameObject.CreatePrimitive(PrimitiveType.Cube);
-                mapCopy.name = $"Map_{spec.Kind}_{index}";
-                Object.DestroyImmediate(mapCopy.GetComponent<Collider>());
-                mapCopy.transform.SetParent(parent, false);
-                mapCopy.transform.localPosition = new Vector3(spec.LocalX, MapWallHeight * 0.5f, spec.LocalZ);
-                mapCopy.transform.localRotation = Quaternion.Euler(0f, spec.YawDegrees, 0f);
-                mapCopy.transform.localScale = new Vector3(length, MapWallHeight, width);
-                mapCopy.layer = GrayboxLayers.MapWall;
-                Renderer mapRenderer = mapCopy.GetComponent<Renderer>();
-                if (mapRenderer != null)
-                {
-                    mapRenderer.sharedMaterial = spec.Kind == InteriorStructureKind.WireMesh ? mapMeshMaterial : mapSolidMaterial;
-                }
+                Material mapMat = spec.Kind == InteriorStructureKind.WireMesh
+                    ? mapMeshMaterial
+                    : (spec.Kind == InteriorStructureKind.InspectionPlatform ? mapPlatformMaterial : mapSolidMaterial);
+                CreateMapSilhouette(parent, spec, index, length, width, mapMat);
+            }
+        }
+
+        private static void CreateMapSilhouette(Transform parent, InteriorBlockSpec spec, int index, float length, float width, Material mat)
+        {
+            var mapCopy = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            mapCopy.name = $"Map_{spec.Kind}_{index}";
+            Object.DestroyImmediate(mapCopy.GetComponent<Collider>());
+            mapCopy.transform.SetParent(parent, false);
+            mapCopy.transform.localPosition = new Vector3(spec.LocalX, MapWallHeight * 0.5f, spec.LocalZ);
+            mapCopy.transform.localRotation = Quaternion.Euler(0f, spec.YawDegrees, 0f);
+            mapCopy.transform.localScale = new Vector3(length, MapWallHeight, width);
+            mapCopy.layer = GrayboxLayers.MapWall;
+            Renderer mapRenderer = mapCopy.GetComponent<Renderer>();
+            if (mapRenderer != null)
+            {
+                mapRenderer.sharedMaterial = mat;
             }
         }
 
@@ -99,9 +149,11 @@ namespace HideNSeek
             switch (spec.Kind)
             {
                 case InteriorStructureKind.HalfPartition:
-                    return darkSteelMaterial;
                 case InteriorStructureKind.WireMesh:
+                case InteriorStructureKind.HalfShutterWall:
                     return darkSteelMaterial;
+                case InteriorStructureKind.InspectionPlatform:
+                    return platformSteelMaterial;
                 default:
                     return concreteMaterial;
             }
@@ -130,6 +182,14 @@ namespace HideNSeek
             darkSteelMaterial.SetFloat("_Metallic", 0.45f);
             darkSteelMaterial.SetFloat("_Glossiness", 0.35f);
 
+            platformSteelMaterial = new Material(standard)
+            {
+                name = "InteriorPlatformSteel",
+                color = new Color(0.36f, 0.39f, 0.40f, 1f)
+            };
+            platformSteelMaterial.SetFloat("_Metallic", 0.50f);
+            platformSteelMaterial.SetFloat("_Glossiness", 0.25f);
+
             wireMeshMaterial = new Material(standard)
             {
                 name = "InteriorWireMesh",
@@ -155,6 +215,12 @@ namespace HideNSeek
             {
                 name = "InteriorMapMesh",
                 color = new Color(0.42f, 0.68f, 0.72f, 1f)
+            };
+
+            mapPlatformMaterial = new Material(standard)
+            {
+                name = "InteriorMapPlatform",
+                color = new Color(0.64f, 0.68f, 0.66f, 1f)
             };
         }
     }

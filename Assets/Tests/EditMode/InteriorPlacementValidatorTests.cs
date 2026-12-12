@@ -118,5 +118,76 @@ namespace HideNSeek.Tests.EditMode
 
             Assert.IsTrue(breakerGrid.IsBlocked(0f, 0f, allowCrouch: true), "Breaker (crouch 1.60m) must remain blocked under 1.20m shutter.");
         }
+
+        [Test]
+        public void AllPhaseA2PresetsPassAllSixRotations()
+        {
+            foreach (RoomStructurePreset preset in RoomStructurePreset.PhaseA2Presets)
+            {
+                InteriorValidationResult res = InteriorPlacementValidator.ValidateAllRotations(preset.Blocks);
+                Assert.IsTrue(res.IsValid, $"Preset '{preset.Id}' failed validation: {res.FailureReason}");
+            }
+        }
+
+        [Test]
+        public void HalfShutterWallAllowsPlayerStandardStalkerCrouchButBlocksBreaker()
+        {
+            InteriorBlockSpec[] specs = InteriorBlockSpec.HalfShutterWall(0f, 0f, 0f, 3.2f, 1.8f);
+            var walls = new System.Collections.Generic.List<WallBlock>(specs.Length);
+            for (int i = 0; i < specs.Length; i++)
+            {
+                if (specs[i].BlocksMovement)
+                {
+                    walls.Add(specs[i].ToWorldWallBlock(0f, 0f, 0f));
+                }
+            }
+
+            BodySpec[] crouchAllowed =
+            {
+                BodySpec.Player(),
+                OniArchetypeCatalog.For(OniArchetype.Standard).Body(),
+                OniArchetypeCatalog.For(OniArchetype.Stalker).Body()
+            };
+
+            foreach (BodySpec body in crouchAllowed)
+            {
+                var grid = new RoomNavGrid(
+                    0f, 0f, 4f, Array.Empty<PropBox>(), walls, null,
+                    body.Radius, body.Height, body.CrouchHeight, 0.25f, body, 1.4f);
+                Assert.IsTrue(grid.IsBlocked(0f, 0f, allowCrouch: false), $"{body} standing must be blocked under 1.20m shutter.");
+                Assert.IsFalse(grid.IsBlocked(0f, 0f, allowCrouch: true), $"{body} crouching must fit under 1.20m shutter.");
+            }
+
+            BodySpec breaker = OniArchetypeCatalog.For(OniArchetype.Breaker).Body();
+            var breakerGrid = new RoomNavGrid(
+                0f, 0f, 4f, Array.Empty<PropBox>(), walls, null,
+                breaker.Radius, breaker.Height, breaker.CrouchHeight, 0.25f, breaker, 1.6f);
+            Assert.IsTrue(breakerGrid.IsBlocked(0f, 0f, allowCrouch: true), "Breaker must be blocked under 1.20m shutter.");
+        }
+
+        [Test]
+        public void InspectionPlatformBlocksDropOffEdgesButKeepsRampApproachOpen()
+        {
+            InteriorBlockSpec[] specs = InteriorBlockSpec.InspectionPlatform(0f, 0f, 0f, 2.4f, 1.9f, 2.0f, 1.7f);
+            var walls = new System.Collections.Generic.List<WallBlock>();
+            for (int i = 0; i < specs.Length; i++)
+            {
+                if (specs[i].BlocksMovement && !specs[i].WalkableRamp)
+                {
+                    walls.Add(specs[i].ToWorldWallBlock(0f, 0f, 0f));
+                }
+            }
+
+            BodySpec standard = OniArchetypeCatalog.For(OniArchetype.Standard).Body();
+            var grid = new RoomNavGrid(
+                0f, 0f, 4.5f, Array.Empty<PropBox>(), walls, null,
+                standard.Radius, standard.Height, standard.CrouchHeight, 0.25f, standard, 1.6f);
+
+            Assert.IsFalse(grid.IsBlocked(0f, 0f, allowCrouch: false), "Deck centre must be walkable.");
+            Assert.IsFalse(grid.IsBlocked(-2.0f, 0f, allowCrouch: false), "Ramp approach (-X) must be open.");
+            Assert.IsFalse(grid.StraightClear(0f, 0f, 2.0f, 0f, allowCrouch: true), "+X vertical drop-off edge must block direct nav.");
+            Assert.IsFalse(grid.StraightClear(0f, 0f, 0f, 2.0f, allowCrouch: true), "+Z vertical drop-off edge must block direct nav.");
+            Assert.IsTrue(grid.StraightClear(-2.2f, 0f, 0f, 0f, allowCrouch: true), "Path up the -X ramp to deck centre must be clear.");
+        }
     }
 }

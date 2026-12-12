@@ -19,24 +19,66 @@ namespace HideNSeek
         public static List<WallBlock> WallsAround(Room room)
         {
             var walls = new List<WallBlock>();
+
+            // Read Plan A interior structures directly from Room children so nav-only blocks (without colliders)
+            // are included and always reflect the room's exact B-029 world position and rotation.
+            InteriorStructureBlock[] structures = room.GetComponentsInChildren<InteriorStructureBlock>(false);
+            for (int i = 0; i < structures.Length; i++)
+            {
+                InteriorStructureBlock structure = structures[i];
+                if (!structure.BlocksMovement || structure.WalkableRamp)
+                {
+                    continue;
+                }
+
+                Transform st = structure.transform;
+                Vector3 axis = st.right;
+                axis.y = 0f;
+                if (axis.sqrMagnitude < 1e-6f)
+                {
+                    axis = Vector3.right;
+                }
+                else
+                {
+                    axis.Normalize();
+                }
+
+                float halfLen = structure.HalfLength;
+                float halfWid = structure.HalfWidth;
+                if (halfLen <= 0f || halfWid <= 0f)
+                {
+                    if (structure.TryGetComponent(out BoxCollider fallbackBox))
+                    {
+                        WallBlock fb = Block(fallbackBox);
+                        fb.Bottom = structure.Bottom;
+                        fb.Top = structure.Top;
+                        fb.KeptInLanes = true;
+                        walls.Add(fb);
+                    }
+                    continue;
+                }
+
+                // WallBlock assumes HalfLength is along Axis; if HalfWidth is larger, rotate axis by 90 deg.
+                if (halfWid > halfLen)
+                {
+                    axis = new Vector3(-axis.z, 0f, axis.x);
+                    (halfLen, halfWid) = (halfWid, halfLen);
+                }
+
+                Vector3 pos = st.position;
+                var block = new WallBlock(pos.x, pos.z, axis.x, axis.z, halfLen, halfWid, structure.Bottom, structure.Top);
+                block.KeptInLanes = true;
+                walls.Add(block);
+            }
+
             float half = room.Size + 1f;
             Physics.SyncTransforms();
             int count = Physics.OverlapBoxNonAlloc(room.Center, new Vector3(half, 10f, half), wallHits, Quaternion.identity,
                 WallQueryMask, QueryTriggerInteraction.Ignore);
             for (int i = 0; i < count; i++)
             {
-                if (wallHits[i] is BoxCollider interiorBox && interiorBox.TryGetComponent(out InteriorStructureBlock structure))
+                if (wallHits[i].TryGetComponent(out InteriorStructureBlock _))
                 {
-                    if (!structure.BlocksMovement || structure.WalkableRamp)
-                    {
-                        continue;
-                    }
-
-                    WallBlock block = Block(interiorBox);
-                    block.Bottom = structure.Bottom;
-                    block.Top = structure.Top;
-                    block.KeptInLanes = true;
-                    walls.Add(block);
                     continue;
                 }
 

@@ -16,8 +16,13 @@ namespace HideNSeek
         public bool BlocksGrab = true;
         public bool ClimbableTop;
         public bool WalkableRamp;
+        public float HalfLength;
+        public float HalfWidth;
         public float Bottom;
         public float Top;
+
+        public bool IsNavOnly => BlocksMovement && !BlocksSight && !BlocksGrab;
+        public bool HasFloorSpikes => Kind == InteriorStructureKind.InspectionPlatform && !IsNavOnly;
 
         public void Configure(InteriorBlockSpec spec)
         {
@@ -27,6 +32,8 @@ namespace HideNSeek
             BlocksGrab = spec.BlocksGrab;
             ClimbableTop = spec.ClimbableTop;
             WalkableRamp = spec.WalkableRamp;
+            HalfLength = spec.HalfLength;
+            HalfWidth = spec.HalfWidth;
             Bottom = spec.Bottom;
             Top = spec.Top;
         }
