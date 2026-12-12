@@ -1,0 +1,39 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "character-factory"
+version = "0.1.0"
+description = "Engine-neutral character and animation factory: canonical humanoid rig contract, retopology/bake (Blender headless) and pure numpy PBR polish."
+readme = { text = "See docs/design/2026-12-13-cross-project-character-anim-factory-spec.md in the host repository.", content-type = "text/plain" }
+requires-python = ">=3.9"
+dependencies = [
+    "numpy>=1.21",
+    "scipy>=1.7",
+    "Pillow>=9.0",
+    "PyYAML>=5.4",
+    "jsonschema>=4.0",
+]
+
+[project.optional-dependencies]
+test = ["pytest>=7"]
+
+[tool.setuptools]
+packages = [
+    "character_factory",
+    "character_factory.core",
+    "character_factory.pipeline_a",
+]
+
+[tool.setuptools.package-dir]
+character_factory = "."
+
+[tool.setuptools.package-data]
+character_factory = ["schemas/*.json", "specs/*.json", "specs/*.yaml"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = [
+    "blender: Tier 2 tests that launch headless Blender (opt in with CF_RUN_BLENDER=1)",
+]

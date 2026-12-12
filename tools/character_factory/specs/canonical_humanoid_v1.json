@@ -1,0 +1,1054 @@
+{
+  "spec_id": "canonical_humanoid_v1",
+  "version": "1.0.0",
+  "description": "Canonical Humanoid v1 skeleton contract shared by Pipeline A (characters) and Pipeline B (motions). Names use no prefix and _L/_R suffixes; mapping tables give 1:1 Unity Humanoid (HumanBodyBones enum), UE5 Mannequin and Mixamo (mixamorig:) names. null = no counterpart.",
+  "units": {
+    "length": "meter",
+    "up_axis": "+Z (Blender authoring)",
+    "forward_axis": "-Y (character faces -Y)"
+  },
+  "bind_pose": {
+    "name": "A-Pose",
+    "upper_arm_down_deg": -42.0,
+    "upper_arm_down_tolerance_deg": [
+      -45.0,
+      -40.0
+    ],
+    "elbow_prebend_deg": [
+      3.0,
+      5.0
+    ],
+    "knee_prebend_deg": [
+      3.0,
+      5.0
+    ],
+    "feet_inner_gap_min_m": 0.15,
+    "elbow_bends": "backward",
+    "knee_bends": "forward"
+  },
+  "bone_roll": {
+    "Y": "along the bone, head -> tail",
+    "X": "primary flexion hinge axis (elbow, knee, fingers)",
+    "Z": "forward / palm normal"
+  },
+  "naming": {
+    "side_suffix": {
+      "left": "_L",
+      "right": "_R"
+    },
+    "prefix": "",
+    "mixamo_prefix": "mixamorig:"
+  },
+  "finger_tiers": {
+    "none": [],
+    "mitten_2bone": [
+      "Thumb_01",
+      "Fingers_01"
+    ],
+    "full_15bone": [
+      "Thumb_01",
+      "Thumb_02",
+      "Thumb_03",
+      "Index_01",
+      "Index_02",
+      "Index_03",
+      "Middle_01",
+      "Middle_02",
+      "Middle_03",
+      "Ring_01",
+      "Ring_02",
+      "Ring_03",
+      "Pinky_01",
+      "Pinky_02",
+      "Pinky_03"
+    ]
+  },
+  "rules": [
+    "Twist bones are parallel leaf children (UpperArmTwist_* under UpperArm_*, ForeArmTwist_* under LowerArm_*, ThighTwist_* under Thigh_*); never inserted between UpperArm and LowerArm.",
+    "Class 1 rigid attachments bind 100% to Socket_* (socket axes: +Z forward, +Y up, +X right).",
+    "Class 2 semi-rigid armor binds 100% to Helper_* and is driven by the runtime rig driver.",
+    "Class 3 soft bodies hang from Socket_Cape / Socket_Waistcloth / Socket_BackFan.",
+    "Socket_* bones never deform; Helper_* and *Twist_* bones deform."
+  ],
+  "drivers": {
+    "UpperArmTwist": {
+      "source": "UpperArm",
+      "component": "twist",
+      "factor": -0.55
+    },
+    "ForeArmTwist": {
+      "source": "Hand",
+      "component": "twist",
+      "factor": 0.6
+    },
+    "Helper_Pauldron": {
+      "source": "UpperArm",
+      "component": "swing",
+      "factor": 0.45,
+      "twist_factor": 0.0,
+      "elevation_clamp_deg": 35.0
+    },
+    "Helper_Helmet": {
+      "source": "Head",
+      "relative_to": "Spine_03",
+      "component": "full",
+      "factor": 0.4,
+      "max_angle_deg": 30.0
+    },
+    "swing_twist": {
+      "normalize_w_non_negative": true,
+      "singularity_epsilon": 1e-12,
+      "twist_angle": "2*atan2(dot(v, axis), w)"
+    }
+  },
+  "masks": {
+    "LowerBody": [
+      "Root",
+      "Pelvis",
+      "Thigh_L",
+      "ThighTwist_L",
+      "Calf_L",
+      "Foot_L",
+      "Toe_L",
+      "Thigh_R",
+      "ThighTwist_R",
+      "Calf_R",
+      "Foot_R",
+      "Toe_R"
+    ],
+    "UpperBody_root": "Spine_01",
+    "aim_offset_split": {
+      "Spine_01": 0.2,
+      "Spine_02": 0.3,
+      "Spine_03": 0.35,
+      "Head": 0.15
+    }
+  },
+  "unmapped_notes": {
+    "ue5": "UE5 Manny spine_04, spine_05 and neck_02 have no canonical counterpart; retarget them as identity.",
+    "mixamo": "Mixamo has no Root, twist, helper or socket bones; HeadTop_End and *_End leaf bones are ignored."
+  },
+  "bones": [
+    {
+      "name": "Root",
+      "parent": null,
+      "category": "root",
+      "deform": false,
+      "side": null,
+      "note": "Ground origin (0,0,0); carries root motion.",
+      "map": {
+        "unity": null,
+        "ue5": "root",
+        "mixamo": null
+      }
+    },
+    {
+      "name": "Pelvis",
+      "parent": "Root",
+      "category": "core",
+      "deform": true,
+      "side": null,
+      "map": {
+        "unity": "Hips",
+        "ue5": "pelvis",
+        "mixamo": "Hips"
+      }
+    },
+    {
+      "name": "Spine_01",
+      "parent": "Pelvis",
+      "category": "core",
+      "deform": true,
+      "side": null,
+      "note": "Upper/lower body split; UpperBody masks start here.",
+      "map": {
+        "unity": "Spine",
+        "ue5": "spine_01",
+        "mixamo": "Spine"
+      }
+    },
+    {
+      "name": "Spine_02",
+      "parent": "Spine_01",
+      "category": "core",
+      "deform": true,
+      "side": null,
+      "map": {
+        "unity": "Chest",
+        "ue5": "spine_02",
+        "mixamo": "Spine1"
+      }
+    },
+    {
+      "name": "Spine_03",
+      "parent": "Spine_02",
+      "category": "core",
+      "deform": true,
+      "side": null,
+      "note": "Rigid chest-plate zone.",
+      "map": {
+        "unity": "UpperChest",
+        "ue5": "spine_03",
+        "mixamo": "Spine2"
+      }
+    },
+    {
+      "name": "Neck_01",
+      "parent": "Spine_03",
+      "category": "core",
+      "deform": true,
+      "side": null,
+      "map": {
+        "unity": "Neck",
+        "ue5": "neck_01",
+        "mixamo": "Neck"
+      }
+    },
+    {
+      "name": "Head",
+      "parent": "Neck_01",
+      "category": "core",
+      "deform": true,
+      "side": null,
+      "map": {
+        "unity": "Head",
+        "ue5": "head",
+        "mixamo": "Head"
+      }
+    },
+    {
+      "name": "Helper_Helmet",
+      "parent": "Head",
+      "category": "helper",
+      "deform": true,
+      "side": null,
+      "optional": true,
+      "note": "Collar-ring helmet limiter; follows 40% of Head rotation relative to Spine_03.",
+      "map": {
+        "unity": null,
+        "ue5": null,
+        "mixamo": null
+      }
+    },
+    {
+      "name": "Socket_Helmet",
+      "parent": "Helper_Helmet",
+      "category": "socket",
+      "deform": false,
+      "side": null,
+      "optional": true,
+      "map": {
+        "unity": null,
+        "ue5": null,
+        "mixamo": null
+      }
+    },
+    {
+      "name": "Socket_EyeAnchor",
+      "parent": "Head",
+      "category": "socket",
+      "deform": false,
+      "side": null,
+      "note": "FPS camera anchor.",
+      "map": {
+        "unity": null,
+        "ue5": null,
+        "mixamo": null
+      }
+    },
+    {
+      "name": "Socket_Back",
+      "parent": "Spine_03",
+      "category": "socket",
+      "deform": false,
+      "side": null,
+      "note": "Back tank / backpack / slung weapon.",
+      "map": {
+        "unity": null,
+        "ue5": null,
+        "mixamo": null
+      }
+    },
+    {
+      "name": "Socket_Cape",
+      "parent": "Spine_03",
+      "category": "socket",
+      "deform": false,
+      "side": null,
+      "note": "Cape / soft cloth anchor (Class 3).",
+      "map": {
+        "unity": null,
+        "ue5": null,
+        "mixamo": null
+      }
+    },
+    {
+      "name": "Clavicle_L",
+      "parent": "Spine_03",
+      "category": "core",
+      "deform": true,
+      "side": "L",
+      "map": {
+        "unity": "LeftShoulder",
+        "ue5": "clavicle_l",
+        "mixamo": "LeftShoulder"
+      }
+    },
+    {
+      "name": "Helper_Pauldron_L",
+      "parent": "Clavicle_L",
+      "category": "helper",
+      "deform": true,
+      "side": "L",
+      "optional": true,
+      "note": "Semi-rigid pauldron: 45% UpperArm swing, 0% twist, elevation clamp 35 deg.",
+      "map": {
+        "unity": null,
+        "ue5": null,
+        "mixamo": null
+      }
+    },
+    {
+      "name": "Socket_Pauldron_L",
+      "parent": "Helper_Pauldron_L",
+      "category": "socket",
+      "deform": false,
+      "side": "L",
+      "optional": true,
+      "map": {
+        "unity": null,
+        "ue5": null,
+        "mixamo": null
+      }
+    },
+    {
+      "name": "UpperArm_L",
+      "parent": "Clavicle_L",
+      "category": "core",
+      "deform": true,
+      "side": "L",
+      "map": {
+        "unity": "LeftUpperArm",
+        "ue5": "upperarm_l",
+        "mixamo": "LeftArm"
+      }
+    },
+    {
+      "name": "UpperArmTwist_L",
+      "parent": "UpperArm_L",
+      "category": "twist",
+      "deform": true,
+      "side": "L",
+      "note": "Parallel leaf child of UpperArm; counter-twists -0.55 x upper-arm axial twist.",
+      "map": {
+        "unity": null,
+        "ue5": "upperarm_twist_01_l",
+        "mixamo": null
+      }
+    },
+    {
+      "name": "LowerArm_L",
+      "parent": "UpperArm_L",
+      "category": "core",
+      "deform": true,
+      "side": "L",
+      "map": {
+        "unity": "LeftLowerArm",
+        "ue5": "lowerarm_l",
+        "mixamo": "LeftForeArm"
+      }
+    },
+    {
+      "name": "ForeArmTwist_L",
+      "parent": "LowerArm_L",
+      "category": "twist",
+      "deform": true,
+      "side": "L",
+      "note": "Parallel leaf child of LowerArm; follows +0.60 x wrist axial twist.",
+      "map": {
+        "unity": null,
+        "ue5": "lowerarm_twist_01_l",
+        "mixamo": null
+      }
+    },
+    {
+      "name": "Hand_L",
+      "parent": "LowerArm_L",
+      "category": "core",
+      "deform": true,
+      "side": "L",
+      "map": {
+        "unity": "LeftHand",
+        "ue5": "hand_l",
+        "mixamo": "LeftHand"
+      }
+    },
+    {
+      "name": "Socket_Weapon_L",
+      "parent": "Hand_L",
+      "category": "socket",
+      "deform": false,
+      "side": "L",
+      "map": {
+        "unity": null,
+        "ue5": null,
+        "mixamo": null
+      }
+    },
+    {
+      "name": "Thumb_01_L",
+      "parent": "Hand_L",
+      "category": "finger",
+      "deform": true,
+      "side": "L",
+      "finger_tier": "mitten_2bone+full_15bone",
+      "map": {
+        "unity": "LeftThumbProximal",
+        "ue5": "thumb_01_l",
+        "mixamo": "LeftHandThumb1"
+      }
+    },
+    {
+      "name": "Fingers_01_L",
+      "parent": "Hand_L",
+      "category": "finger",
+      "deform": true,
+      "side": "L",
+      "finger_tier": "mitten_2bone",
+      "note": "Merged four-finger mitten bone (mitten_2bone only).",
+      "map": {
+        "unity": "LeftIndexProximal",
+        "ue5": "index_01_l",
+        "mixamo": "LeftHandIndex1"
+      }
+    },
+    {
+      "name": "Thumb_02_L",
+      "parent": "Thumb_01_L",
+      "category": "finger",
+      "deform": true,
+      "side": "L",
+      "finger_tier": "full_15bone",
+      "map": {
+        "unity": "LeftThumbIntermediate",
+        "ue5": "thumb_02_l",
+        "mixamo": "LeftHandThumb2"
+      }
+    },
+    {
+      "name": "Thumb_03_L",
+      "parent": "Thumb_02_L",
+      "category": "finger",
+      "deform": true,
+      "side": "L",
+      "finger_tier": "full_15bone",
+      "map": {
+        "unity": "LeftThumbDistal",
+        "ue5": "thumb_03_l",
+        "mixamo": "LeftHandThumb3"
+      }
+    },
+    {
+      "name": "Index_01_L",
+      "parent": "Hand_L",
+      "category": "finger",
+      "deform": true,
+      "side": "L",
+      "finger_tier": "full_15bone",
+      "map": {
+        "unity": "LeftIndexProximal",
+        "ue5": "index_01_l",
+        "mixamo": "LeftHandIndex1"
+      }
+    },
+    {
+      "name": "Index_02_L",
+      "parent": "Index_01_L",
+      "category": "finger",
+      "deform": true,
+      "side": "L",
+      "finger_tier": "full_15bone",
+      "map": {
+        "unity": "LeftIndexIntermediate",
+        "ue5": "index_02_l",
+        "mixamo": "LeftHandIndex2"
+      }
+    },
+    {
+      "name": "Index_03_L",
+      "parent": "Index_02_L",
+      "category": "finger",
+      "deform": true,
+      "side": "L",
+      "finger_tier": "full_15bone",
+      "map": {
+        "unity": "LeftIndexDistal",
+        "ue5": "index_03_l",
+        "mixamo": "LeftHandIndex3"
+      }
+    },
+    {
+      "name": "Middle_01_L",
+      "parent": "Hand_L",
+      "category": "finger",
+      "deform": true,
+      "side": "L",
+      "finger_tier": "full_15bone",
+      "map": {
+        "unity": "LeftMiddleProximal",
+        "ue5": "middle_01_l",
+        "mixamo": "LeftHandMiddle1"
+      }
+    },
+    {
+      "name": "Middle_02_L",
+      "parent": "Middle_01_L",
+      "category": "finger",
+      "deform": true,
+      "side": "L",
+      "finger_tier": "full_15bone",
+      "map": {
+        "unity": "LeftMiddleIntermediate",
+        "ue5": "middle_02_l",
+        "mixamo": "LeftHandMiddle2"
+      }
+    },
+    {
+      "name": "Middle_03_L",
+      "parent": "Middle_02_L",
+      "category": "finger",
+      "deform": true,
+      "side": "L",
+      "finger_tier": "full_15bone",
+      "map": {
+        "unity": "LeftMiddleDistal",
+        "ue5": "middle_03_l",
+        "mixamo": "LeftHandMiddle3"
+      }
+    },
+    {
+      "name": "Ring_01_L",
+      "parent": "Hand_L",
+      "category": "finger",
+      "deform": true,
+      "side": "L",
+      "finger_tier": "full_15bone",
+      "map": {
+        "unity": "LeftRingProximal",
+        "ue5": "ring_01_l",
+        "mixamo": "LeftHandRing1"
+      }
+    },
+    {
+      "name": "Ring_02_L",
+      "parent": "Ring_01_L",
+      "category": "finger",
+      "deform": true,
+      "side": "L",
+      "finger_tier": "full_15bone",
+      "map": {
+        "unity": "LeftRingIntermediate",
+        "ue5": "ring_02_l",
+        "mixamo": "LeftHandRing2"
+      }
+    },
+    {
+      "name": "Ring_03_L",
+      "parent": "Ring_02_L",
+      "category": "finger",
+      "deform": true,
+      "side": "L",
+      "finger_tier": "full_15bone",
+      "map": {
+        "unity": "LeftRingDistal",
+        "ue5": "ring_03_l",
+        "mixamo": "LeftHandRing3"
+      }
+    },
+    {
+      "name": "Pinky_01_L",
+      "parent": "Hand_L",
+      "category": "finger",
+      "deform": true,
+      "side": "L",
+      "finger_tier": "full_15bone",
+      "map": {
+        "unity": "LeftLittleProximal",
+        "ue5": "pinky_01_l",
+        "mixamo": "LeftHandPinky1"
+      }
+    },
+    {
+      "name": "Pinky_02_L",
+      "parent": "Pinky_01_L",
+      "category": "finger",
+      "deform": true,
+      "side": "L",
+      "finger_tier": "full_15bone",
+      "map": {
+        "unity": "LeftLittleIntermediate",
+        "ue5": "pinky_02_l",
+        "mixamo": "LeftHandPinky2"
+      }
+    },
+    {
+      "name": "Pinky_03_L",
+      "parent": "Pinky_02_L",
+      "category": "finger",
+      "deform": true,
+      "side": "L",
+      "finger_tier": "full_15bone",
+      "map": {
+        "unity": "LeftLittleDistal",
+        "ue5": "pinky_03_l",
+        "mixamo": "LeftHandPinky3"
+      }
+    },
+    {
+      "name": "Clavicle_R",
+      "parent": "Spine_03",
+      "category": "core",
+      "deform": true,
+      "side": "R",
+      "map": {
+        "unity": "RightShoulder",
+        "ue5": "clavicle_r",
+        "mixamo": "RightShoulder"
+      }
+    },
+    {
+      "name": "Helper_Pauldron_R",
+      "parent": "Clavicle_R",
+      "category": "helper",
+      "deform": true,
+      "side": "R",
+      "optional": true,
+      "note": "Semi-rigid pauldron: 45% UpperArm swing, 0% twist, elevation clamp 35 deg.",
+      "map": {
+        "unity": null,
+        "ue5": null,
+        "mixamo": null
+      }
+    },
+    {
+      "name": "Socket_Pauldron_R",
+      "parent": "Helper_Pauldron_R",
+      "category": "socket",
+      "deform": false,
+      "side": "R",
+      "optional": true,
+      "map": {
+        "unity": null,
+        "ue5": null,
+        "mixamo": null
+      }
+    },
+    {
+      "name": "UpperArm_R",
+      "parent": "Clavicle_R",
+      "category": "core",
+      "deform": true,
+      "side": "R",
+      "map": {
+        "unity": "RightUpperArm",
+        "ue5": "upperarm_r",
+        "mixamo": "RightArm"
+      }
+    },
+    {
+      "name": "UpperArmTwist_R",
+      "parent": "UpperArm_R",
+      "category": "twist",
+      "deform": true,
+      "side": "R",
+      "note": "Parallel leaf child of UpperArm; counter-twists -0.55 x upper-arm axial twist.",
+      "map": {
+        "unity": null,
+        "ue5": "upperarm_twist_01_r",
+        "mixamo": null
+      }
+    },
+    {
+      "name": "LowerArm_R",
+      "parent": "UpperArm_R",
+      "category": "core",
+      "deform": true,
+      "side": "R",
+      "map": {
+        "unity": "RightLowerArm",
+        "ue5": "lowerarm_r",
+        "mixamo": "RightForeArm"
+      }
+    },
+    {
+      "name": "ForeArmTwist_R",
+      "parent": "LowerArm_R",
+      "category": "twist",
+      "deform": true,
+      "side": "R",
+      "note": "Parallel leaf child of LowerArm; follows +0.60 x wrist axial twist.",
+      "map": {
+        "unity": null,
+        "ue5": "lowerarm_twist_01_r",
+        "mixamo": null
+      }
+    },
+    {
+      "name": "Hand_R",
+      "parent": "LowerArm_R",
+      "category": "core",
+      "deform": true,
+      "side": "R",
+      "map": {
+        "unity": "RightHand",
+        "ue5": "hand_r",
+        "mixamo": "RightHand"
+      }
+    },
+    {
+      "name": "Socket_Weapon_R",
+      "parent": "Hand_R",
+      "category": "socket",
+      "deform": false,
+      "side": "R",
+      "map": {
+        "unity": null,
+        "ue5": null,
+        "mixamo": null
+      }
+    },
+    {
+      "name": "Thumb_01_R",
+      "parent": "Hand_R",
+      "category": "finger",
+      "deform": true,
+      "side": "R",
+      "finger_tier": "mitten_2bone+full_15bone",
+      "map": {
+        "unity": "RightThumbProximal",
+        "ue5": "thumb_01_r",
+        "mixamo": "RightHandThumb1"
+      }
+    },
+    {
+      "name": "Fingers_01_R",
+      "parent": "Hand_R",
+      "category": "finger",
+      "deform": true,
+      "side": "R",
+      "finger_tier": "mitten_2bone",
+      "note": "Merged four-finger mitten bone (mitten_2bone only).",
+      "map": {
+        "unity": "RightIndexProximal",
+        "ue5": "index_01_r",
+        "mixamo": "RightHandIndex1"
+      }
+    },
+    {
+      "name": "Thumb_02_R",
+      "parent": "Thumb_01_R",
+      "category": "finger",
+      "deform": true,
+      "side": "R",
+      "finger_tier": "full_15bone",
+      "map": {
+        "unity": "RightThumbIntermediate",
+        "ue5": "thumb_02_r",
+        "mixamo": "RightHandThumb2"
+      }
+    },
+    {
+      "name": "Thumb_03_R",
+      "parent": "Thumb_02_R",
+      "category": "finger",
+      "deform": true,
+      "side": "R",
+      "finger_tier": "full_15bone",
+      "map": {
+        "unity": "RightThumbDistal",
+        "ue5": "thumb_03_r",
+        "mixamo": "RightHandThumb3"
+      }
+    },
+    {
+      "name": "Index_01_R",
+      "parent": "Hand_R",
+      "category": "finger",
+      "deform": true,
+      "side": "R",
+      "finger_tier": "full_15bone",
+      "map": {
+        "unity": "RightIndexProximal",
+        "ue5": "index_01_r",
+        "mixamo": "RightHandIndex1"
+      }
+    },
+    {
+      "name": "Index_02_R",
+      "parent": "Index_01_R",
+      "category": "finger",
+      "deform": true,
+      "side": "R",
+      "finger_tier": "full_15bone",
+      "map": {
+        "unity": "RightIndexIntermediate",
+        "ue5": "index_02_r",
+        "mixamo": "RightHandIndex2"
+      }
+    },
+    {
+      "name": "Index_03_R",
+      "parent": "Index_02_R",
+      "category": "finger",
+      "deform": true,
+      "side": "R",
+      "finger_tier": "full_15bone",
+      "map": {
+        "unity": "RightIndexDistal",
+        "ue5": "index_03_r",
+        "mixamo": "RightHandIndex3"
+      }
+    },
+    {
+      "name": "Middle_01_R",
+      "parent": "Hand_R",
+      "category": "finger",
+      "deform": true,
+      "side": "R",
+      "finger_tier": "full_15bone",
+      "map": {
+        "unity": "RightMiddleProximal",
+        "ue5": "middle_01_r",
+        "mixamo": "RightHandMiddle1"
+      }
+    },
+    {
+      "name": "Middle_02_R",
+      "parent": "Middle_01_R",
+      "category": "finger",
+      "deform": true,
+      "side": "R",
+      "finger_tier": "full_15bone",
+      "map": {
+        "unity": "RightMiddleIntermediate",
+        "ue5": "middle_02_r",
+        "mixamo": "RightHandMiddle2"
+      }
+    },
+    {
+      "name": "Middle_03_R",
+      "parent": "Middle_02_R",
+      "category": "finger",
+      "deform": true,
+      "side": "R",
+      "finger_tier": "full_15bone",
+      "map": {
+        "unity": "RightMiddleDistal",
+        "ue5": "middle_03_r",
+        "mixamo": "RightHandMiddle3"
+      }
+    },
+    {
+      "name": "Ring_01_R",
+      "parent": "Hand_R",
+      "category": "finger",
+      "deform": true,
+      "side": "R",
+      "finger_tier": "full_15bone",
+      "map": {
+        "unity": "RightRingProximal",
+        "ue5": "ring_01_r",
+        "mixamo": "RightHandRing1"
+      }
+    },
+    {
+      "name": "Ring_02_R",
+      "parent": "Ring_01_R",
+      "category": "finger",
+      "deform": true,
+      "side": "R",
+      "finger_tier": "full_15bone",
+      "map": {
+        "unity": "RightRingIntermediate",
+        "ue5": "ring_02_r",
+        "mixamo": "RightHandRing2"
+      }
+    },
+    {
+      "name": "Ring_03_R",
+      "parent": "Ring_02_R",
+      "category": "finger",
+      "deform": true,
+      "side": "R",
+      "finger_tier": "full_15bone",
+      "map": {
+        "unity": "RightRingDistal",
+        "ue5": "ring_03_r",
+        "mixamo": "RightHandRing3"
+      }
+    },
+    {
+      "name": "Pinky_01_R",
+      "parent": "Hand_R",
+      "category": "finger",
+      "deform": true,
+      "side": "R",
+      "finger_tier": "full_15bone",
+      "map": {
+        "unity": "RightLittleProximal",
+        "ue5": "pinky_01_r",
+        "mixamo": "RightHandPinky1"
+      }
+    },
+    {
+      "name": "Pinky_02_R",
+      "parent": "Pinky_01_R",
+      "category": "finger",
+      "deform": true,
+      "side": "R",
+      "finger_tier": "full_15bone",
+      "map": {
+        "unity": "RightLittleIntermediate",
+        "ue5": "pinky_02_r",
+        "mixamo": "RightHandPinky2"
+      }
+    },
+    {
+      "name": "Pinky_03_R",
+      "parent": "Pinky_02_R",
+      "category": "finger",
+      "deform": true,
+      "side": "R",
+      "finger_tier": "full_15bone",
+      "map": {
+        "unity": "RightLittleDistal",
+        "ue5": "pinky_03_r",
+        "mixamo": "RightHandPinky3"
+      }
+    },
+    {
+      "name": "Thigh_L",
+      "parent": "Pelvis",
+      "category": "core",
+      "deform": true,
+      "side": "L",
+      "map": {
+        "unity": "LeftUpperLeg",
+        "ue5": "thigh_l",
+        "mixamo": "LeftUpLeg"
+      }
+    },
+    {
+      "name": "ThighTwist_L",
+      "parent": "Thigh_L",
+      "category": "twist",
+      "deform": true,
+      "side": "L",
+      "optional": true,
+      "note": "Optional parallel leaf child of Thigh.",
+      "map": {
+        "unity": null,
+        "ue5": "thigh_twist_01_l",
+        "mixamo": null
+      }
+    },
+    {
+      "name": "Calf_L",
+      "parent": "Thigh_L",
+      "category": "core",
+      "deform": true,
+      "side": "L",
+      "map": {
+        "unity": "LeftLowerLeg",
+        "ue5": "calf_l",
+        "mixamo": "LeftLeg"
+      }
+    },
+    {
+      "name": "Foot_L",
+      "parent": "Calf_L",
+      "category": "core",
+      "deform": true,
+      "side": "L",
+      "map": {
+        "unity": "LeftFoot",
+        "ue5": "foot_l",
+        "mixamo": "LeftFoot"
+      }
+    },
+    {
+      "name": "Toe_L",
+      "parent": "Foot_L",
+      "category": "core",
+      "deform": true,
+      "side": "L",
+      "map": {
+        "unity": "LeftToes",
+        "ue5": "ball_l",
+        "mixamo": "LeftToeBase"
+      }
+    },
+    {
+      "name": "Thigh_R",
+      "parent": "Pelvis",
+      "category": "core",
+      "deform": true,
+      "side": "R",
+      "map": {
+        "unity": "RightUpperLeg",
+        "ue5": "thigh_r",
+        "mixamo": "RightUpLeg"
+      }
+    },
+    {
+      "name": "ThighTwist_R",
+      "parent": "Thigh_R",
+      "category": "twist",
+      "deform": true,
+      "side": "R",
+      "optional": true,
+      "note": "Optional parallel leaf child of Thigh.",
+      "map": {
+        "unity": null,
+        "ue5": "thigh_twist_01_r",
+        "mixamo": null
+      }
+    },
+    {
+      "name": "Calf_R",
+      "parent": "Thigh_R",
+      "category": "core",
+      "deform": true,
+      "side": "R",
+      "map": {
+        "unity": "RightLowerLeg",
+        "ue5": "calf_r",
+        "mixamo": "RightLeg"
+      }
+    },
+    {
+      "name": "Foot_R",
+      "parent": "Calf_R",
+      "category": "core",
+      "deform": true,
+      "side": "R",
+      "map": {
+        "unity": "RightFoot",
+        "ue5": "foot_r",
+        "mixamo": "RightFoot"
+      }
+    },
+    {
+      "name": "Toe_R",
+      "parent": "Foot_R",
+      "category": "core",
+      "deform": true,
+      "side": "R",
+      "map": {
+        "unity": "RightToes",
+        "ue5": "ball_r",
+        "mixamo": "RightToeBase"
+      }
+    }
+  ]
+}
