@@ -32,11 +32,11 @@ namespace HideNSeek.Core
 
         public static Planar Start(Planar velocity, SlideTuning tuning) => Resize(velocity, velocity.Length + tuning.Kick);
 
-        public static Planar Step(Planar velocity, float deltaTime, SlideTuning tuning) =>
-            Resize(velocity, Math.Max(0f, velocity.Length - tuning.Friction * deltaTime));
+        public static Planar Step(Planar velocity, float deltaTime, SlideTuning tuning, float surfaceSlideFriction = 1f) =>
+            Resize(velocity, Math.Max(0f, velocity.Length - tuning.Friction * Math.Max(0.05f, surfaceSlideFriction) * deltaTime));
 
-        public static bool Ended(Planar velocity, float elapsed, SlideTuning tuning) =>
-            velocity.Length < tuning.EndSpeed || elapsed >= tuning.MaxSeconds;
+        public static bool Ended(Planar velocity, float elapsed, SlideTuning tuning, float maxSecondsOverride = -1f) =>
+            velocity.Length < tuning.EndSpeed || elapsed >= (maxSecondsOverride > 0f ? maxSecondsOverride : tuning.MaxSeconds);
 
         private static Planar Resize(Planar velocity, float speed)
         {

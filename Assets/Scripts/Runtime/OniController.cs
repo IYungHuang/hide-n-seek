@@ -289,6 +289,7 @@ namespace HideNSeek
         public float StunTimer { get; private set; }
         public bool IsSpikeSlowed => SpikeSlowTimer > 0f;
         public bool IsStunned => StunTimer > 0f;
+        public SurfaceKind CurrentSurface { get; private set; } = SurfaceKind.Concrete;
 
         private float lastDoorBashTime = -999f;
 
@@ -2774,7 +2775,9 @@ namespace HideNSeek
                 floorPlatform = platform;
             }
 
-            Planar force = BodyMotion.LegForce(planar, legWanted, Body, CurrentEffort, Time.fixedDeltaTime);
+            CurrentSurface = RoomSurfaceLayer.SampleAt(map, PhysicalPosition);
+            float traction = SurfaceCatalog.For(CurrentSurface).TractionFactor;
+            Planar force = BodyMotion.LegForce(planar, legWanted, Body, CurrentEffort, Time.fixedDeltaTime, traction);
             Vector3 push = new Vector3(force.X, 0f, force.Z);
             Rigid.AddForce(push, ForceMode.Force);
             RigidCharacter.StepUp(Rigid, Capsule, transform, legWanted, push, Time.fixedDeltaTime, Armour, Shoulders, Legs);

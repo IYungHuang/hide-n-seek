@@ -61,6 +61,9 @@ namespace HideNSeek
         /// <summary>Moved at an audible gait (run or sprint) within the last 0.8 s. Walking is silent.</summary>
         public bool WasMovingRecently => Time.time - lastMoveTime <= 0.8f;
 
+        public SurfaceKind CurrentSurface { get; private set; } = SurfaceKind.Concrete;
+        public SurfaceProfile CurrentSurfaceProfile => SurfaceCatalog.For(CurrentSurface);
+
         public float NoiseLevel => IsStruggleNoisy ? 1f : MovementNoiseLevel;
 
         /// <summary>How loud the body's own movement is, leaving out a forced noise (a graze, a struggle).</summary>
@@ -79,17 +82,7 @@ namespace HideNSeek
                     return 0.65f;
                 }
 
-                if (!IsMoving)
-                {
-                    return 0.05f;
-                }
-
-                if (CurrentGait == Gait.Crouch)
-                {
-                    return 0.05f;
-                }
-
-                return CurrentGait == Gait.Walk ? 0.1f : 0.35f;
+                return CurrentSurfaceProfile.NoiseFor(CurrentGait, IsMoving);
             }
         }
 
@@ -440,6 +433,7 @@ namespace HideNSeek
 
             PlayerInputFrame frame = InputSource.Read();
             CurrentFrame = frame;
+            UpdateCurrentSurface();
             UpdateWallHug(frame);
             HandleLook(frame);
             Grip?.Tick(frame);
@@ -551,6 +545,8 @@ namespace HideNSeek
             KeepBalance();
 
             float dt = Time.fixedDeltaTime;
+            UpdateCurrentSurface();
+            SurfaceProfile surface = CurrentSurfaceProfile;
             if (groundPlatform != null && (GrayboxGame.Instance == null || GrayboxGame.Instance.IsSimulationRunning))
             {
                 pendingGroundYaw += groundPlatform.YawRate * dt;
@@ -577,12 +573,12 @@ namespace HideNSeek
             {
                 // A slide has no drive and no steering: it only loses speed, at the slide's friction (SlideRules).
                 Planar now = planar;
-                Planar next = SlideRules.Step(now, dt, Slide);
+                Planar next = SlideRules.Step(now, dt, Slide, surface.SlideFrictionFactor);
                 push = new Vector3((next.X - now.X) * Body.Mass / dt, 0f, (next.Z - now.Z) * Body.Mass / dt);
             }
             else if (legMode == LegMode.Free)
             {
-                Planar force = BodyMotion.LegForce(planar, legWanted, Body, legEffort, dt);
+                Planar force = BodyMotion.LegForce(planar, legWanted, Body, legEffort, dt, surface.TractionFactor);
                 push = new Vector3(force.X, 0f, force.Z);
             }
 
@@ -939,7 +935,7 @@ namespace HideNSeek
             float baseSpeed = GaitTopSpeed(CurrentGait == Gait.Idle ? Gait.Run : CurrentGait);
             bool winded = CurrentGait == Gait.Run || CurrentGait == Gait.Sprint;
             float effort = winded ? pool.Effort : 1f;
-            float speed = Effort.TopSpeed(WalkSpeed, baseSpeed, effort) * stamina.Modifiers.Multiplier(StatId.MoveSpeed);
+            float speed = Effort.TopSpeed(WalkSpeed, baseSpeed, effort) * stamina.Modifiers.Multiplier(StatId.MoveSpeed) * CurrentSurfaceProfile.SpeedCapFactor;
             if (IsStaggered)
             {
                 speed *= staggerFactor;
@@ -1030,7 +1026,7 @@ namespace HideNSeek
             slideElapsed += Time.deltaTime;
             legMode = LegMode.Slide;
             pressing = PlanarVelocity;
-            if (SlideRules.Ended(planar, slideElapsed, Slide))
+            if (SlideRules.Ended(planar, slideElapsed, Slide, CurrentSurfaceProfile.SlideMaxSeconds))
             {
                 StopSlide();
                 legMode = LegMode.Free;
@@ -1039,6 +1035,12 @@ namespace HideNSeek
             }
 
             wasGrounded = grounded;
+        }
+
+        private void UpdateCurrentSurface()
+        {
+            RoomMap map = GrayboxGame.Instance != null ? GrayboxGame.Instance.Map : null;
+            CurrentSurface = RoomSurfaceLayer.SampleAt(map, PhysicalPosition);
         }
 
         /// <summary>Applies <see cref="Body"/> to the rigidbody, the capsule and the camera.</summary>

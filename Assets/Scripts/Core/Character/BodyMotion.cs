@@ -53,18 +53,18 @@ namespace HideNSeek.Core
         public const float Gravity = 9.81f;
 
         /// <summary>
-        /// The most horizontal force the soles can pass to the floor before they slip: sole friction * weight. The legs can
-        /// ask for more (a heavy brake); the floor does not give it.
+        /// The most horizontal force the soles can pass to the floor before they slip: sole friction * weight * surface traction.
+        /// The legs can ask for more (a heavy brake); the floor does not give it.
         /// </summary>
-        public static float TractionLimit(BodySpec body)
+        public static float TractionLimit(BodySpec body, float surfaceTraction = 1f)
         {
-            return body.Strength.SoleFriction * body.Mass * Gravity;
+            return body.Strength.SoleFriction * Math.Max(0.05f, surfaceTraction) * body.Mass * Gravity;
         }
 
         /// <summary>The hardest a body can slow down: its brake, unless the soles slip first (<see cref="TractionLimit"/>).</summary>
-        public static float BrakeAccel(BodySpec body)
+        public static float BrakeAccel(BodySpec body, float surfaceTraction = 1f)
         {
-            return body.Mass > 0f ? Math.Min(body.BrakeForce, TractionLimit(body)) / body.Mass : 0f;
+            return body.Mass > 0f ? Math.Min(body.BrakeForce, TractionLimit(body, surfaceTraction)) / body.Mass : 0f;
         }
 
         /// <summary>
@@ -74,7 +74,7 @@ namespace HideNSeek.Core
         /// the whole force is also limited by <see cref="TractionLimit"/>, and never exceeds what one step to
         /// <paramref name="wanted"/> needs (no overshoot). Apply it as a force and let the engine integrate.
         /// </summary>
-        public static Planar LegForce(Planar current, Planar wanted, BodySpec body, float effort, float dt)
+        public static Planar LegForce(Planar current, Planar wanted, BodySpec body, float effort, float dt, float surfaceTraction = 1f)
         {
             float dx = wanted.X - current.X;
             float dz = wanted.Z - current.Z;
@@ -85,7 +85,7 @@ namespace HideNSeek.Core
             }
 
             float limit = dx * current.X + dz * current.Z < 0f ? body.BrakeForce : Effort.DriveForce(body.DriveForce, effort);
-            limit = Math.Min(limit, TractionLimit(body));
+            limit = Math.Min(limit, TractionLimit(body, surfaceTraction));
             float needed = gap * body.Mass / dt;
             float magnitude = Math.Min(limit, needed);
             float scale = magnitude / gap;
