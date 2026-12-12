@@ -43,6 +43,9 @@ namespace HideNSeek
         /// <summary>Spawn Plan B floor surface zones (water, gravel, oil slick, metal grating).</summary>
         public static bool FloorSurfacesEnabled = true;
 
+        /// <summary>Spawn Plan C per-room lighting zones, shadow spotlight pool and wall breaker switches.</summary>
+        public static bool LightingZonesEnabled = true;
+
         /// <summary>Difficulty the run starts on (the menu can still change it). Tests set this before the scene loads.</summary>
         public static DifficultyDefinition StartDifficulty = DifficultyCatalog.Default;
 
@@ -2198,24 +2201,94 @@ namespace HideNSeek
             lightObject.transform.SetParent(mazeRoot, false);
             Light light = lightObject.AddComponent<Light>();
             light.type = LightType.Directional;
-            light.intensity = 1.15f;
+            light.intensity = LightingZonesEnabled ? 0.14f : 1.15f;
             light.color = new Color(1f, 0.95f, 0.88f);
-            light.shadows = LightShadows.Soft;
+            light.shadows = LightingZonesEnabled ? LightShadows.None : LightShadows.Soft;
             lightObject.transform.rotation = Quaternion.Euler(55f, -35f, 0f);
+
+            if (!LightingZonesEnabled)
+            {
+                foreach (Room room in rooms.Values)
+                {
+                    GameObject roomLightObject = new GameObject("RoomLight");
+                    roomLightObject.transform.SetParent(room.transform, false);
+                    roomLightObject.transform.localPosition = new Vector3(0f, 3.4f, 0f);
+
+                    Light roomLight = roomLightObject.AddComponent<Light>();
+                    roomLight.type = LightType.Point;
+                    roomLight.range = 14f;
+                    roomLight.intensity = 0.65f;
+                    roomLight.color = new Color(1f, 0.82f, 0.62f);
+                    roomLight.shadows = LightShadows.None;
+                }
+                return;
+            }
+
+            ShadowLightPool shadowPool = mazeRoot.gameObject.GetComponent<ShadowLightPool>() ?? mazeRoot.gameObject.AddComponent<ShadowLightPool>();
+            var keepNormal = new HashSet<RoomId> { ToRoomId(SpawnCoord), ToRoomId(ExitCoord) };
+            List<PlannedRoomLighting> planned = RoomLightingPlanner.Plan(
+                layout, keepNormal, SeededRandom.Derive(runSeed, 0xC201UL));
+            var modeLookup = new Dictionary<RoomId, PlannedRoomLighting>(planned.Count);
+            for (int i = 0; i < planned.Count; i++)
+            {
+                modeLookup[planned[i].Room] = planned[i];
+            }
 
             foreach (Room room in rooms.Values)
             {
+                RoomId rid = ToRoomId(room.Coord);
+                PlannedRoomLighting plan = modeLookup.TryGetValue(rid, out PlannedRoomLighting found)
+                    ? found
+                    : new PlannedRoomLighting(rid, RoomLightMode.Normal, 1UL);
+
                 GameObject roomLightObject = new GameObject("RoomLight");
                 roomLightObject.transform.SetParent(room.transform, false);
                 roomLightObject.transform.localPosition = new Vector3(0f, 3.4f, 0f);
-
                 Light roomLight = roomLightObject.AddComponent<Light>();
                 roomLight.type = LightType.Point;
                 roomLight.range = 14f;
-                roomLight.intensity = 0.65f;
-                roomLight.color = new Color(1f, 0.82f, 0.62f);
+                roomLight.intensity = 0.55f;
+                roomLight.color = plan.Mode == RoomLightMode.SteamHaze
+                    ? new Color(0.84f, 0.92f, 0.98f)
+                    : new Color(1f, 0.84f, 0.66f);
                 roomLight.shadows = LightShadows.None;
+
+                // Angled explosion-proof spotlight projecting long B-022 doorway/room silhouettes.
+                GameObject spotObj = new GameObject("RoomShadowSpot");
+                spotObj.transform.SetParent(room.transform, false);
+                spotObj.transform.localPosition = new Vector3(-3.2f, 3.5f, -3.2f);
+                spotObj.transform.localRotation = Quaternion.LookRotation(new Vector3(3.2f, -3.5f, 3.2f).normalized, Vector3.up);
+                Light spotLight = spotObj.AddComponent<Light>();
+                spotLight.type = LightType.Spot;
+                spotLight.range = 16f;
+                spotLight.spotAngle = 82f;
+                spotLight.intensity = 1.6f;
+                spotLight.color = new Color(1f, 0.88f, 0.72f);
+                spotLight.shadows = LightShadows.None;
+
+                // Faint emergency red LED for Blackout orientation.
+                GameObject ledObj = new GameObject("RoomEmergencyLed");
+                ledObj.transform.SetParent(room.transform, false);
+                ledObj.transform.localPosition = new Vector3(0f, 2.5f, -5.8f);
+                Light ledLight = ledObj.AddComponent<Light>();
+                ledLight.type = LightType.Point;
+                ledLight.range = 3.0f;
+                ledLight.intensity = 0.35f;
+                ledLight.color = new Color(0.95f, 0.18f, 0.14f);
+                ledLight.shadows = LightShadows.None;
+
+                RoomLightingController ctrl = room.GetComponent<RoomLightingController>() ?? room.gameObject.AddComponent<RoomLightingController>();
+                ctrl.Configure(plan.Mode, plan.FlickerSeed, roomLight, spotLight, ledLight);
+                shadowPool.Register(ctrl);
+
+                // Mount wall breaker switch at 1.35m height beside edge 0 wall corner (zero floor footprint).
+                if (ctrl.State.HasBreakerSwitch)
+                {
+                    WallBreakerSwitch.AttachTo(room, ctrl, new Vector3(1.55f, 1.35f, -5.95f), Quaternion.identity);
+                }
             }
+
+            shadowPool.RefreshNow();
         }
 
         private static Vector3 HexToWorld(Vector2Int coord)

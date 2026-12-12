@@ -333,6 +333,7 @@ namespace HideNSeek
         private GrayboxAudio audio;
         private float pitch;
         private float lastLandingTime = -10f;
+        private bool wasPeekHeld;
 
         /// <summary>Fastest downward speed (m/s) since the feet left the ground.</summary>
         private float fallSpeed;
@@ -860,6 +861,12 @@ namespace HideNSeek
             }
 
             bool kicking = kick != null && !gelling && kick.Tick(frame.Peek && !peeking);
+            bool peekPressed = frame.Peek && !wasPeekHeld;
+            wasPeekHeld = frame.Peek;
+            if (peekPressed && !peeking && !kicking && !gelling)
+            {
+                WallBreakerSwitch.TryInteractNearest(Rig, 1.8f, 70f);
+            }
             bool leaning = false;
             if (lean != null)
             {

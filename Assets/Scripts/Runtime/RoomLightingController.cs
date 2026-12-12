@@ -18,6 +18,8 @@ namespace HideNSeek
 
         private float baseMainIntensity = 0.65f;
         private float baseSpotIntensity = 1.6f;
+        private GameObject steamHazeVisual;
+        private static Material steamHazeMat;
 
         public void Configure(
             RoomLightMode mode,
@@ -77,6 +79,58 @@ namespace HideNSeek
                 EmergencyLed.enabled = isDark;
                 EmergencyLed.intensity = isDark ? 0.35f : 0f;
             }
+
+            UpdateSteamHazeVisual();
+        }
+
+        private void UpdateSteamHazeVisual()
+        {
+            bool showHaze = State != null && State.Mode == RoomLightMode.SteamHaze;
+            if (!showHaze)
+            {
+                if (steamHazeVisual != null)
+                {
+                    steamHazeVisual.SetActive(false);
+                }
+                return;
+            }
+
+            if (steamHazeVisual == null)
+            {
+                if (steamHazeMat == null)
+                {
+                    Shader standard = Shader.Find("Standard");
+                    steamHazeMat = new Material(standard)
+                    {
+                        name = "RoomSteamHaze",
+                        color = new Color(0.78f, 0.84f, 0.88f, 0.18f)
+                    };
+                    steamHazeMat.SetFloat("_Mode", 3f);
+                    steamHazeMat.SetInt("_SrcBlend", (int)UnityEngine.Rendering.BlendMode.SrcAlpha);
+                    steamHazeMat.SetInt("_DstBlend", (int)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
+                    steamHazeMat.SetInt("_ZWrite", 0);
+                    steamHazeMat.DisableKeyword("_ALPHATEST_ON");
+                    steamHazeMat.EnableKeyword("_ALPHABLEND_ON");
+                    steamHazeMat.DisableKeyword("_ALPHAPREMULTIPLY_ON");
+                    steamHazeMat.renderQueue = 3000;
+                }
+
+                steamHazeVisual = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+                steamHazeVisual.name = "SteamHazeLayer";
+                DestroyImmediate(steamHazeVisual.GetComponent<Collider>());
+                steamHazeVisual.transform.SetParent(transform, false);
+                steamHazeVisual.transform.localPosition = new Vector3(0f, 1.0f, 0f);
+                steamHazeVisual.transform.localScale = new Vector3(11.5f, 0.9f, 11.5f);
+                Renderer r = steamHazeVisual.GetComponent<Renderer>();
+                if (r != null)
+                {
+                    r.sharedMaterial = steamHazeMat;
+                    r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                    r.receiveShadows = false;
+                }
+            }
+
+            steamHazeVisual.SetActive(true);
         }
 
         public static float SampleLightAt(RoomMap map, Vector3 worldPos, float nowSeconds)

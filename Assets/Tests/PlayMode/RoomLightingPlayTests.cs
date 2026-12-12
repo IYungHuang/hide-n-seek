@@ -52,6 +52,7 @@ namespace HideNSeek.Tests
             GrayboxBootstrap.PropsEnabled = false;
             GrayboxBootstrap.InteriorStructuresEnabled = false;
             GrayboxBootstrap.FloorSurfacesEnabled = false;
+            GrayboxBootstrap.LightingZonesEnabled = false;
         }
 
         private Room PickTestRoom() => map.Get(new RoomId(1, 1));
@@ -132,6 +133,85 @@ namespace HideNSeek.Tests
 
             Assert.Greater(darkStun, normalStun * 1.15f,
                 $"Dark room strobe stun ({darkStun:F2}s) must grant +20% bonus over normal room ({normalStun:F2}s).");
+        }
+
+        [UnityTest]
+        public IEnumerator BreakerSwitchTogglesRoomLightAndEnforcesCooldown()
+        {
+            yield return Setup();
+
+            Room room = PickTestRoom();
+            RoomLightingController ctrl = room.gameObject.AddComponent<RoomLightingController>();
+            var mainLightObj = new GameObject("TestRoomLight");
+            mainLightObj.transform.SetParent(room.transform, false);
+            Light mainLight = mainLightObj.AddComponent<Light>();
+            mainLight.type = LightType.Point;
+            mainLight.intensity = 0.65f;
+            ctrl.Configure(RoomLightMode.Normal, 1UL, mainLight);
+
+            WallBreakerSwitch sw = WallBreakerSwitch.AttachTo(room, ctrl, new Vector3(1.5f, 1.35f, -5.8f), Quaternion.identity);
+            Assert.IsNotNull(sw);
+
+            int noiseBefore = map.NoiseLog.TotalAdded;
+            Assert.IsTrue(sw.TryInteract(rig), "First breaker toggle must succeed.");
+            Assert.AreEqual(RoomLightMode.Blackout, ctrl.State.Mode);
+            Assert.Greater(map.NoiseLog.TotalAdded, noiseBefore, "Toggling breaker must log noise to RoomMap.NoiseLog.");
+
+            // Inside 4.0s cooldown -> must reject
+            Assert.IsFalse(sw.TryInteract(rig), "Breaker switch must enforce 4.0s cooldown.");
+            Assert.AreEqual(RoomLightMode.Blackout, ctrl.State.Mode);
+
+            // Oni vision range shrinks immediately in the toggled Blackout room
+            float darkVision = oni.EffectiveVisionRangeFor(room.Center, false);
+            Assert.Less(darkVision, 10f, "Oni effective vision range must drop sharply after room switches to Blackout.");
+        }
+
+        [UnityTest]
+        public IEnumerator ShadowLightPoolEnforcesBudgetAndFollowsMovingRoom()
+        {
+            GrayboxBootstrap.StartFloor = 3;
+            GrayboxBootstrap.SeedOverride = 52UL;
+            GrayboxBootstrap.LightingZonesEnabled = true;
+            yield return Setup();
+
+            ShadowLightPool pool = ShadowLightPool.Instance;
+            Assert.IsNotNull(pool, "ShadowLightPool must be active when LightingZonesEnabled is true.");
+            pool.RefreshNow();
+
+            int softShadowSpots = 0;
+            foreach (RoomLightingController ctrl in Object.FindObjectsOfType<RoomLightingController>())
+            {
+                if (ctrl.ShadowSpotLight != null && ctrl.ShadowSpotLight.shadows != LightShadows.None)
+                {
+                    softShadowSpots++;
+                }
+            }
+            Assert.LessOrEqual(softShadowSpots, pool.MaxShadowLights,
+                $"Active shadow-casting spotlights ({softShadowSpots}) must stay within ShadowLightPool budget ({pool.MaxShadowLights}).");
+
+            Room targetRoom = null;
+            foreach (Room r in Object.FindObjectsOfType<Room>())
+            {
+                if (r.Platform != null && r.GetComponentInChildren<WallBreakerSwitch>() != null)
+                {
+                    targetRoom = r;
+                    break;
+                }
+            }
+            Assert.IsNotNull(targetRoom, "Floor 3 must have a moving room with a WallBreakerSwitch.");
+
+            WallBreakerSwitch sw = targetRoom.GetComponentInChildren<WallBreakerSwitch>();
+            Vector3 initialLocal = sw.transform.localPosition;
+            Quaternion initialRot = sw.transform.localRotation;
+
+            ReconfigDirector.Settle(targetRoom, targetRoom.Cell, targetRoom.Turn + 2);
+            targetRoom.Platform.MoveTo(targetRoom.Platform.transform.position + new Vector3(1.5f, 0f, -1.0f));
+            Physics.SyncTransforms();
+
+            Assert.Less(Vector3.Distance(sw.transform.localPosition, initialLocal), 1e-4f,
+                "WallBreakerSwitch local position must not drift after B-029 move/rotation.");
+            Assert.Less(Quaternion.Angle(sw.transform.localRotation, initialRot), 0.05f,
+                "WallBreakerSwitch local rotation must not drift after B-029 move/rotation.");
         }
     }
 }
