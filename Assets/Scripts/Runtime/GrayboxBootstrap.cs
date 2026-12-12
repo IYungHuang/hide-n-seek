@@ -37,6 +37,9 @@ namespace HideNSeek
         /// <summary>Put crates, pillars and low passages in the rooms. PlayMode tests turn this off and spawn their own.</summary>
         public static bool PropsEnabled = true;
 
+        /// <summary>Spawn Plan A fixed in-room structures (partitions, wire mesh, pillars, platforms, shutters, windows).</summary>
+        public static bool InteriorStructuresEnabled = true;
+
         /// <summary>Difficulty the run starts on (the menu can still change it). Tests set this before the scene loads.</summary>
         public static DifficultyDefinition StartDifficulty = DifficultyCatalog.Default;
 
@@ -113,6 +116,7 @@ namespace HideNSeek
         private FloorArrangement arrangement;
         private RoomDoors roomDoors;
         private int floorNumber = 1;
+        private List<PlannedInteriorStructure> plannedInteriorStructures = new List<PlannedInteriorStructure>();
 
         /// <summary>The floor moves its rooms (D-080): every edge may come to meet a room, so every edge is built to be a door and kept clear.</summary>
         private bool Reconfigures => ReconfigRules.CountFor(floorNumber) > 0;
@@ -307,6 +311,7 @@ namespace HideNSeek
             }
 
             BuildWalls();
+            PlanAndCreateInteriorStructures();
             if (PropsEnabled)
             {
                 CreateProps();
@@ -1800,6 +1805,42 @@ namespace HideNSeek
             }
         }
 
+        private void PlanAndCreateInteriorStructures()
+        {
+            plannedInteriorStructures.Clear();
+            if (!InteriorStructuresEnabled || layout == null)
+            {
+                return;
+            }
+
+            var keepEmpty = new HashSet<RoomId>
+            {
+                ToRoomId(SpawnCoord),
+                ToRoomId(ExitCoord)
+            };
+            Vector2Int[] oniStarts = GetOniStartCoords();
+            for (int i = 0; i < Mathf.Min(oniCount, oniStarts.Length); i++)
+            {
+                keepEmpty.Add(ToRoomId(oniStarts[i]));
+            }
+
+            plannedInteriorStructures = InteriorStructurePlanner.Plan(
+                layout,
+                keepEmpty,
+                SeededRandom.Derive(runSeed, 0xA301UL));
+
+            for (int i = 0; i < plannedInteriorStructures.Count; i++)
+            {
+                PlannedInteriorStructure planned = plannedInteriorStructures[i];
+                if (rooms.TryGetValue(new Vector2Int(planned.Room.Q, planned.Room.R), out Room room))
+                {
+                    GrayboxInteriorStructures.SpawnPreset(room, planned.Preset, planned.RotationStep);
+                }
+            }
+
+            Physics.SyncTransforms();
+        }
+
         /// <summary>
         /// Crates, pillars, low passages and gas cylinders from this run's seed; the exit and oni start rooms stay empty,
         /// and in rooms with cooling towers they keep out of the tower's corner.
@@ -1824,6 +1865,8 @@ namespace HideNSeek
             {
                 taken.Add((ToRoomId(SpawnCoord), SpawnGasCylinderCorner));
             }
+
+            taken.AddRange(InteriorStructurePlanner.TakenCorners(plannedInteriorStructures));
 
             List<PlannedProp> plan = PropPlanner.Plan(layout, keepEmpty, SeededRandom.Derive(runSeed, 77UL),
                 PropPlanner.DefaultSpotRadius, taken);
@@ -2581,6 +2624,7 @@ namespace HideNSeek
             }
 
             BuildWalls();
+            PlanAndCreateInteriorStructures();
             if (PropsEnabled)
             {
                 CreateProps();

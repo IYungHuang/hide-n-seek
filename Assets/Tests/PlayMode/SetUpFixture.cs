@@ -15,6 +15,7 @@ namespace HideNSeek.Tests
         {
             GrayboxBootstrap.SkipMenu = true;
             GrayboxBootstrap.PropsEnabled = false;
+            GrayboxBootstrap.InteriorStructuresEnabled = false;
             GrayboxBootstrap.ArchetypesEnabled = false;
             PlayerCameraBob.Enabled = false;
             CrtScreen.Enabled = false;
@@ -36,6 +37,7 @@ namespace HideNSeek.Tests
         {
             GrayboxBootstrap.SkipMenu = false;
             GrayboxBootstrap.PropsEnabled = true;
+            GrayboxBootstrap.InteriorStructuresEnabled = true;
             GrayboxBootstrap.ArchetypesEnabled = true;
             PlayerCameraBob.Enabled = true;
             CrtScreen.Enabled = true;

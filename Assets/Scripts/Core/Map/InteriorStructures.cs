@@ -449,4 +449,128 @@ namespace HideNSeek.Core
             return new RoomStructurePreset("PillarAndWireMesh", list);
         }
     }
+
+    /// <summary>One room's planned Plan A interior structure preset and rotation step.</summary>
+    public readonly struct PlannedInteriorStructure
+    {
+        public readonly RoomId Room;
+        public readonly RoomStructurePreset Preset;
+        public readonly int RotationStep;
+        public readonly IReadOnlyList<int> OccupiedCorners;
+
+        public PlannedInteriorStructure(
+            RoomId room,
+            RoomStructurePreset preset,
+            int rotationStep,
+            IReadOnlyList<int> occupiedCorners)
+        {
+            Room = room;
+            Preset = preset;
+            RotationStep = ((rotationStep % 6) + 6) % 6;
+            OccupiedCorners = occupiedCorners ?? Array.Empty<int>();
+        }
+    }
+
+    /// <summary>
+    /// Deterministic planner that assigns validated <see cref="RoomStructurePreset"/> layouts to non-reserved
+    /// hex rooms and transforms their occupied corners so <see cref="PropPlanner"/> avoids overlapping them.
+    /// </summary>
+    public static class InteriorStructurePlanner
+    {
+        public const float DefaultFillRatio = 0.65f;
+
+        public static List<PlannedInteriorStructure> Plan(
+            IMapLayout layout,
+            IReadOnlyCollection<RoomId> keepEmpty,
+            IRandom rng,
+            float fillRatio = DefaultFillRatio)
+        {
+            var result = new List<PlannedInteriorStructure>();
+            if (layout == null || rng == null || fillRatio <= 0f)
+            {
+                return result;
+            }
+
+            var nonEmptyPresets = new List<RoomStructurePreset>();
+            for (int i = 0; i < RoomStructurePreset.AllPresets.Count; i++)
+            {
+                RoomStructurePreset p = RoomStructurePreset.AllPresets[i];
+                if (p != null && p.Blocks != null && p.Blocks.Count > 0)
+                {
+                    nonEmptyPresets.Add(p);
+                }
+            }
+
+            if (nonEmptyPresets.Count == 0)
+            {
+                return result;
+            }
+
+            var orderedRooms = new List<RoomId>(layout.Rooms);
+            orderedRooms.Sort((a, b) =>
+            {
+                int qCmp = a.Q.CompareTo(b.Q);
+                return qCmp != 0 ? qCmp : a.R.CompareTo(b.R);
+            });
+
+            HashSet<RoomId> reserved = keepEmpty != null ? new HashSet<RoomId>(keepEmpty) : new HashSet<RoomId>();
+
+            for (int i = 0; i < orderedRooms.Count; i++)
+            {
+                RoomId room = orderedRooms[i];
+                if (reserved.Contains(room))
+                {
+                    continue;
+                }
+
+                if (rng.NextFloat() >= fillRatio)
+                {
+                    continue;
+                }
+
+                RoomStructurePreset preset = nonEmptyPresets[rng.NextInt(nonEmptyPresets.Count)];
+                int rotationStep = rng.NextInt(6);
+
+                IReadOnlyList<int> baseCorners = preset.OccupiedCorners;
+                int[] rotatedCorners;
+                if (baseCorners == null || baseCorners.Count == 0)
+                {
+                    rotatedCorners = Array.Empty<int>();
+                }
+                else
+                {
+                    rotatedCorners = new int[baseCorners.Count];
+                    for (int c = 0; c < baseCorners.Count; c++)
+                    {
+                        rotatedCorners[c] = ((baseCorners[c] + rotationStep) % 6 + 6) % 6;
+                    }
+                }
+
+                result.Add(new PlannedInteriorStructure(room, preset, rotationStep, rotatedCorners));
+            }
+
+            return result;
+        }
+
+        public static IEnumerable<(RoomId Room, int Corner)> TakenCorners(IEnumerable<PlannedInteriorStructure> planned)
+        {
+            if (planned == null)
+            {
+                yield break;
+            }
+
+            foreach (PlannedInteriorStructure item in planned)
+            {
+                if (item.OccupiedCorners == null)
+                {
+                    continue;
+                }
+
+                for (int i = 0; i < item.OccupiedCorners.Count; i++)
+                {
+                    yield return (item.Room, item.OccupiedCorners[i]);
+                }
+            }
+        }
+    }
 }

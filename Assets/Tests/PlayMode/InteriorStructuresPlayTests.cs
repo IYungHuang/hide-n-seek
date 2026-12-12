@@ -49,6 +49,10 @@ namespace HideNSeek.Tests
         public void TearDown()
         {
             Time.captureFramerate = 0;
+            GrayboxBootstrap.StartFloor = 1;
+            GrayboxBootstrap.SeedOverride = null;
+            GrayboxBootstrap.PropsEnabled = false;
+            GrayboxBootstrap.InteriorStructuresEnabled = false;
         }
 
         private Room PickTestRoom()
@@ -347,6 +351,111 @@ namespace HideNSeek.Tests
             BodySpec standard = OniArchetypeCatalog.For(OniArchetype.Standard).Body();
             RoomNavGrid grid = NavBlocks.Grid(map, room, standard, 1.6f, System.Array.Empty<PropBox>(), everyEdge: true);
             Assert.IsTrue(grid.IsBlocked(c.x, c.z, allowCrouch: true), "ServiceWindow sill must block Oni navigation across the window.");
+        }
+
+        [UnityTest]
+        public IEnumerator InteriorStructuresFollowMovingRoomPlatformAndKeepNavGridSynced()
+        {
+            GrayboxBootstrap.StartFloor = 3;
+            GrayboxBootstrap.SeedOverride = 52UL;
+            yield return Setup();
+
+            Room targetRoom = null;
+            foreach (Room r in Object.FindObjectsOfType<Room>())
+            {
+                if (r.Platform != null)
+                {
+                    targetRoom = r;
+                    break;
+                }
+            }
+            Assert.IsNotNull(targetRoom, "Floor 3 must have at least one room with a RoomPlatform.");
+
+            GameObject spawned = GrayboxInteriorStructures.SpawnPreset(targetRoom, RoomStructurePreset.OffsetInspectionPlatform);
+            Assert.IsNotNull(spawned);
+            Physics.SyncTransforms();
+
+            InteriorStructureBlock[] blocks = targetRoom.GetComponentsInChildren<InteriorStructureBlock>(false);
+            var initialLocals = new List<(Vector3 Pos, Quaternion Rot)>(blocks.Length);
+            for (int i = 0; i < blocks.Length; i++)
+            {
+                initialLocals.Add((blocks[i].transform.localPosition, blocks[i].transform.localRotation));
+            }
+
+            // Simulate B-029 room reconfiguration: turn 120 degrees and translate the platform.
+            ReconfigDirector.Settle(targetRoom, targetRoom.Cell, targetRoom.Turn + 2);
+            targetRoom.Platform.MoveTo(targetRoom.Platform.transform.position + new Vector3(1.5f, 0f, -1.0f));
+            Physics.SyncTransforms();
+
+            for (int i = 0; i < blocks.Length; i++)
+            {
+                Assert.Less(Vector3.Distance(blocks[i].transform.localPosition, initialLocals[i].Pos), 1e-4f,
+                    $"Interior block {i} local position drifted after B-029 move/rotation.");
+                Assert.Less(Quaternion.Angle(blocks[i].transform.localRotation, initialLocals[i].Rot), 0.05f,
+                    $"Interior block {i} local rotation drifted after B-029 move/rotation.");
+            }
+
+            List<WallBlock> walls = NavBlocks.WallsAround(targetRoom);
+            int interiorWalls = 0;
+            for (int i = 0; i < walls.Count; i++)
+            {
+                if (walls[i].KeptInLanes)
+                {
+                    interiorWalls++;
+                }
+            }
+            Assert.GreaterOrEqual(interiorWalls, 3, "NavBlocks.WallsAround must expose the rotated platform's nav-only drop-off borders.");
+
+            BodySpec breaker = OniArchetypeCatalog.For(OniArchetype.Breaker).Body();
+            RoomNavGrid grid = NavBlocks.Grid(map, targetRoom, breaker, 1.6f, System.Array.Empty<PropBox>(), walls, everyEdge: true);
+            Assert.IsNotNull(grid);
+            for (int edge = 0; edge < 6; edge++)
+            {
+                Assert.IsTrue(NavBlocks.EdgeFits(grid, targetRoom, edge, breaker, allowCrouch: false),
+                    $"Edge {edge} must remain reachable for Breaker after B-029 move and 120-degree rotation.");
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator FurnishedFloorWithInteriorStructuresAndPropsKeepsAllDoorwaysUsable()
+        {
+            GrayboxBootstrap.StartFloor = 1;
+            GrayboxBootstrap.SeedOverride = 42UL;
+            GrayboxBootstrap.InteriorStructuresEnabled = true;
+            GrayboxBootstrap.PropsEnabled = true;
+            yield return Setup();
+
+            InteriorStructureBlock[] allBlocks = Object.FindObjectsOfType<InteriorStructureBlock>();
+            Assert.GreaterOrEqual(allBlocks.Length, 3,
+                "Furnished floor generation with InteriorStructuresEnabled must spawn Plan A interior structures.");
+
+            BodySpec breaker = OniArchetypeCatalog.For(OniArchetype.Breaker).Body();
+            foreach (Room room in Object.FindObjectsOfType<Room>())
+            {
+                if (room.GetComponentsInChildren<InteriorStructureBlock>(false).Length == 0)
+                {
+                    continue;
+                }
+
+                RoomId rid = RoomMap.ToId(room);
+                IReadOnlyList<PropBox> props = map.PropsIn(rid);
+                RoomNavGrid grid = NavBlocks.Grid(map, room, breaker, 1.6f, props, everyEdge: false);
+                if (grid == null)
+                {
+                    continue;
+                }
+
+                for (int edge = 0; edge < 6; edge++)
+                {
+                    if (!map.Layout.TryGetNeighbor(rid, edge, out _))
+                    {
+                        continue;
+                    }
+
+                    Assert.IsTrue(NavBlocks.EdgeFits(grid, room, edge, breaker, allowCrouch: false),
+                        $"Room ({rid.Q},{rid.R}) edge {edge} must remain usable for Breaker with both interior structures and props.");
+                }
+            }
         }
     }
 }

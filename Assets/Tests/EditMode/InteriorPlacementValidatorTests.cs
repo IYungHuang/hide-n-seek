@@ -189,5 +189,81 @@ namespace HideNSeek.Tests.EditMode
             Assert.IsFalse(grid.StraightClear(0f, 0f, 0f, 2.0f, allowCrouch: true), "+Z vertical drop-off edge must block direct nav.");
             Assert.IsTrue(grid.StraightClear(-2.2f, 0f, 0f, 0f, allowCrouch: true), "Path up the -X ramp to deck centre must be clear.");
         }
+
+        [Test]
+        public void InteriorStructurePlannerIsDeterministicAndRespectsKeepEmpty()
+        {
+            MazeTopology topology = new ProceduralHoneycombGenerator().Generate(MazeGenParams.Default(4, 4, 42UL));
+            var keepEmpty = new System.Collections.Generic.HashSet<RoomId>
+            {
+                topology.SpawnCoord,
+                topology.ExitCoord
+            };
+
+            var a = InteriorStructurePlanner.Plan(topology, keepEmpty, new SeededRandom(12345UL));
+            var b = InteriorStructurePlanner.Plan(topology, keepEmpty, new SeededRandom(12345UL));
+
+            Assert.Greater(a.Count, 0, "Planner should assign interior structures to non-reserved rooms.");
+            Assert.AreEqual(a.Count, b.Count);
+
+            for (int i = 0; i < a.Count; i++)
+            {
+                Assert.AreEqual(a[i].Room, b[i].Room);
+                Assert.AreEqual(a[i].Preset.Id, b[i].Preset.Id);
+                Assert.AreEqual(a[i].RotationStep, b[i].RotationStep);
+                Assert.IsFalse(keepEmpty.Contains(a[i].Room), "Planner must skip keepEmpty rooms.");
+
+                InteriorValidationResult res = InteriorPlacementValidator.ValidateRoom(a[i].Preset.Blocks, a[i].RotationStep * 60f);
+                Assert.IsTrue(res.IsValid, $"Planned preset '{a[i].Preset.Id}' at step {a[i].RotationStep} must be valid: {res.FailureReason}");
+            }
+        }
+
+        [Test]
+        public void TakenCornersPreventsPropPlannerFromOverlappingStructureCorners()
+        {
+            MazeTopology topology = new ProceduralHoneycombGenerator().Generate(MazeGenParams.Default(3, 3, 7UL));
+            RoomId targetRoom = default;
+            foreach (RoomId r in topology.Rooms)
+            {
+                if (!PropPlanner.IsDeadEnd(topology, r))
+                {
+                    targetRoom = r;
+                    break;
+                }
+            }
+
+            // Mark corners 0..4 as occupied (after rotationStep 0), leaving only corner 5 free.
+            var planned = new[]
+            {
+                new PlannedInteriorStructure(targetRoom, RoomStructurePreset.CentralTwinPillars, 0, new[] { 0, 1, 2, 3, 4 })
+            };
+
+            var keepEmpty = new System.Collections.Generic.List<RoomId>();
+            foreach (RoomId r in topology.Rooms)
+            {
+                if (r != targetRoom)
+                {
+                    keepEmpty.Add(r);
+                }
+            }
+
+            var props = PropPlanner.Plan(
+                topology,
+                keepEmpty,
+                new SeededRandom(99UL),
+                PropPlanner.DefaultSpotRadius,
+                InteriorStructurePlanner.TakenCorners(planned));
+
+            float corner5Angle = (30f + 60f * 5) * (float)(Math.PI / 180.0);
+            float expectedDirX = (float)Math.Cos(corner5Angle);
+            float expectedDirZ = (float)Math.Sin(corner5Angle);
+
+            foreach (PlannedProp prop in props)
+            {
+                Assert.AreEqual(targetRoom, prop.Room);
+                float dot = prop.OffsetX * expectedDirX + prop.OffsetZ * expectedDirZ;
+                Assert.Greater(dot, 3.5f, "PropPlanner must place props only in the unoccupied corner 5.");
+            }
+        }
     }
 }
