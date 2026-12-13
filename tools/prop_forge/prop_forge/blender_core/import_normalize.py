@@ -111,13 +111,23 @@ def main():
 
     reset_scene()
 
+    with open(raw_mesh, "rb") as mf:
+        magic = mf.read(16)
+
     ext = os.path.splitext(raw_mesh)[1].lower()
-    if ext in (".glb", ".gltf"):
+    if magic[:4] == b"glTF" or (ext == ".gltf" and magic.lstrip()[:1] == b"{"):
         bpy.ops.import_scene.gltf(filepath=raw_mesh)
-    elif ext == ".obj":
-        bpy.ops.wm.obj_import(filepath=raw_mesh)
+    elif ext == ".obj" or magic.lstrip()[:2] in (b"v ", b"# ", b"mt", b"o ", b"g "):
+        if ext != ".obj":
+            obj_alias = os.path.join(os.path.dirname(raw_mesh), "_import_tmp.obj")
+            import shutil
+            shutil.copy2(raw_mesh, obj_alias)
+            bpy.ops.wm.obj_import(filepath=obj_alias)
+            os.remove(obj_alias)
+        else:
+            bpy.ops.wm.obj_import(filepath=raw_mesh)
     else:
-        raise ValueError(f"Unsupported mesh extension: {ext}")
+        raise ValueError(f"Unsupported mesh format (ext={ext}, magic={magic[:8]!r})")
 
     mesh_objs = [o for o in bpy.context.scene.objects if o.type == "MESH"]
     if not mesh_objs:
@@ -133,6 +143,7 @@ def main():
     # Rotate around Z if requested, then center X/Y at 0, floor Z=0, and scale to target_height
     if abs(rot_z_deg) > 1e-4:
         for o in mesh_objs:
+            o.rotation_mode = "XYZ"
             o.rotation_euler.z += math.radians(rot_z_deg)
         bpy.ops.object.transform_apply(rotation=True)
 
