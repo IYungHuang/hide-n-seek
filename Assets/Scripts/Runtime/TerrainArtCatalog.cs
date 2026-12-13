@@ -170,6 +170,36 @@ namespace HideNSeek
                 return null;
             }
 
+            if (matName.Contains("WallBreakerBody"))
+            {
+                return GetPbrMaterial("Props/Prop_WallBreakerBody", new Color(0.22f, 0.24f, 0.25f), 0.75f, 0.45f, false, 1.1f);
+            }
+
+            if (matName.Contains("SeismographBody"))
+            {
+                return GetPbrMaterial("Props/Prop_SeismographBody", new Color(0.22f, 0.27f, 0.21f), 0.35f, 0.48f, false, 1.0f);
+            }
+
+            if (matName.Contains("LampBody"))
+            {
+                return GetPbrMaterial("Props/Prop_LampBody", new Color(0.56f, 0.58f, 0.59f), 0.85f, 0.52f, false, 1.1f);
+            }
+
+            if (matName.Contains("SeismicHeader"))
+            {
+                return GetPbrMaterial("Props/Prop_SeismicHeader", new Color(0.24f, 0.29f, 0.20f), 0.20f, 0.45f, false, 0.6f);
+            }
+
+            if (matName.Contains("LampTag"))
+            {
+                return GetPbrMaterial("Props/Prop_LampTag", new Color(0.66f, 0.67f, 0.69f), 0.75f, 0.50f, false, 0.6f);
+            }
+
+            if (matName.Contains("InnerFilament"))
+            {
+                return GetPropFilamentMaterial();
+            }
+
             if (matName.Contains("BreakerPlaque"))
             {
                 return GetPbrMaterial("Props/Prop_BreakerPlaque", new Color(0.78f, 0.58f, 0.12f), 0.15f, 0.45f, false, 1.1f);
@@ -225,16 +255,42 @@ namespace HideNSeek
 
         private static Material GetPropEmissiveGlassMaterial()
         {
-            const string key = "Props/Prop_RibbedGlass_Emissive";
+            const string key = "Props/Prop_RibbedGlass_Translucent";
             if (materialCache.TryGetValue(key, out Material cached) && cached != null)
             {
                 return cached;
             }
 
-            Material baseMat = GetPbrMaterial("Props/Prop_RibbedGlass", new Color(0.96f, 0.88f, 0.72f), 0.05f, 0.85f, false, 1.3f);
-            var mat = new Material(baseMat) { name = "Mat_Terrain_Prop_RibbedGlass_Emissive" };
+            Material baseMat = GetPbrMaterial("Props/Prop_RibbedGlass", new Color(0.98f, 0.92f, 0.80f), 0.04f, 0.92f, false, 1.35f);
+            var mat = new Material(baseMat) { name = "Mat_Terrain_Prop_RibbedGlass_Translucent" };
+            mat.color = new Color(0.98f, 0.92f, 0.80f, 0.34f);
+            mat.SetFloat("_Mode", 3f);
+            mat.SetInt("_SrcBlend", (int)UnityEngine.Rendering.BlendMode.SrcAlpha);
+            mat.SetInt("_DstBlend", (int)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
+            mat.SetInt("_ZWrite", 0);
+            mat.DisableKeyword("_ALPHATEST_ON");
+            mat.EnableKeyword("_ALPHABLEND_ON");
+            mat.DisableKeyword("_ALPHAPREMULTIPLY_ON");
+            mat.renderQueue = 3000;
+            mat.SetFloat("_Glossiness", 0.92f);
             mat.EnableKeyword("_EMISSION");
-            mat.SetColor("_EmissionColor", new Color(1.0f, 0.78f, 0.42f) * 1.4f);
+            mat.SetColor("_EmissionColor", new Color(1.0f, 0.74f, 0.38f) * 0.35f);
+            materialCache[key] = mat;
+            return mat;
+        }
+
+        private static Material GetPropFilamentMaterial()
+        {
+            const string key = "Props/Solid_InnerFilament";
+            if (materialCache.TryGetValue(key, out Material cached) && cached != null)
+            {
+                return cached;
+            }
+
+            var mat = new Material(Shader.Find("Standard")) { name = "Mat_Terrain_Prop_InnerFilament" };
+            mat.color = new Color(1.0f, 0.82f, 0.45f);
+            mat.EnableKeyword("_EMISSION");
+            mat.SetColor("_EmissionColor", new Color(1.0f, 0.72f, 0.30f) * 3.0f);
             materialCache[key] = mat;
             return mat;
         }
