@@ -33,7 +33,7 @@
 4. **`RaincoatAlien_v1` 實戰試跑（輸出於 `~/Downloads/3d準備/raincoat_alien_v1/`，未進 Unity）**：
    - Station A3（`multiview_project_bake.py`）：100,000 面、`0` 非流形邊、四視角投影覆蓋率 `89.42%`。
    - Station A4（`build_a4_dist.py`）：`rig_passed: true`、`stored_zero_weight_vertices: 0`、`canonical_humanoid_v1` 骨架完成。
-   - 測試動作：已升級為 2-Bone 解析腳部 IK + 四段式腳跟到腳尖滾動（`RaincoatAlien_v1_hunched_walk.fbx`），驗證了**純數學程式生成步態即使加上 IK 仍有僵硬感天花板**，接下來應改接真人動捕／影片轉動捕。
+   - 測試動作：已升級為 2-Bone 解析腳部 IK + 四段式腳跟到腳尖滾動（`RaincoatAlien_v1_hunched_walk.fbx`），另發現手臂擺盪 `sin(ph)` 與 2-Bone IK 步態（`u=0` 腳跟著地、`cos` 相位）未對齊而產生**同手同腳**問題，更印證了明日應直接改接真人動捕／GVHMR。
 
 ---
 
