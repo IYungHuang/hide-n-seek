@@ -1,0 +1,45 @@
+# Gaunt Miner v1: 1957 shirtless gaunt underground miner (Real AI Pilot)
+spec_version: 1
+character_id: gaunt_miner_v1
+display_name: 1957 Gaunt Shirtless Miner
+version: v1
+skeleton_spec: canonical_humanoid_v1
+height_m: 1.74
+rig_archetype: humanoid_core
+finger_tier: full_15bone
+fps_compatible: false
+tps_compatible: true
+rom_profile: tps_heavy_armored
+
+bind_pose:
+  arm_angle_deg: -42.0
+  elbow_prebend_deg: 4.0
+  knee_prebend_deg: 4.0
+
+source:
+  kind: multiview_generate_3d
+  normal_convention: auto
+  views_dir: ~/Downloads/3d準備/gaunt_miner_v1/a1_normalized
+  prompt: "1957 gaunt shirtless underground coal miner in clean A-Pose, dark work trousers and muddy boots, no helmet or tools"
+
+retopo:
+  track: organic
+  target_faces: 14000
+  use_mesh_symmetry: true
+
+attachments:
+  - id: miner_helmet
+    class: semi_rigid_helper
+    socket: Socket_Helmet
+    scale_m: 0.30
+    image: ~/Downloads/3d準備/gaunt_miner_v1/a1_raw/miner_helmet.png
+    prompt: "Dented 1957 weathered dark-olive industrial miner hard hat with brass front headlamp"
+  - id: miner_sledgehammer
+    class: rigid_socket
+    socket: Socket_Weapon_R
+    scale_m: 1.05
+    image: ~/Downloads/3d準備/gaunt_miner_v1/a1_raw/miner_sledgehammer.png
+    prompt: "Heavy rusted forged octagonal iron mining sledgehammer on weathered hardwood handle"
+
+output:
+  dist_dir: ~/Downloads/3d準備/character_factory_dist/gaunt_miner_v1
