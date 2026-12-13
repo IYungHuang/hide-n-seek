@@ -44,6 +44,17 @@ Run from `/Users/appgongyong/hide-n-seek` with zero installation (`PYTHONPATH=to
     --name Prop_SteelCabinetAtlas \
     --out-textures Assets/Resources/Terrain/Textures/Props
   ```
+- **Import a local `.glb`/`.obj` (e.g. synced from Google Drive `Hunyuan3D_Queue/outbox`)**:
+  ```bash
+  PYTHONPATH=tools/prop_forge python3 -m prop_forge import-glb \
+    --mesh /tmp/WallBreakerHunyuan.glb \
+    --name WallBreakerHunyuan \
+    --height 0.55 \
+    --max-tris 10000 \
+    --out-models Assets/Resources/Terrain/Models \
+    --out-textures Assets/Resources/Terrain/Textures/Props \
+    --out-previews /tmp/prop_forge_previews
+  ```
 - **Generate a 3D prop via remote Hunyuan3D-2.1 Colab API** (uploads image, floor-aligns, scales, decimates, extracts PBR maps, renders preview, exports `.fbx`):
   ```bash
   PYTHONPATH=tools/prop_forge python3 -m prop_forge hunyuan \

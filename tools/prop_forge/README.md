@@ -70,6 +70,19 @@ PYTHONPATH=tools/prop_forge python3 -m prop_forge hunyuan \
   --out-previews /tmp/prop_previews
 ```
 
+Or import a local `.glb`/`.obj` (for example, synced from Google Drive `Hunyuan3D_Queue/outbox`):
+
+```bash
+PYTHONPATH=tools/prop_forge python3 -m prop_forge import-glb \
+  --mesh /tmp/WallBreakerHunyuan.glb \
+  --name WallBreakerHunyuan \
+  --height 0.55 \
+  --max-tris 10000 \
+  --out-models Assets/Resources/Terrain/Models \
+  --out-textures Assets/Resources/Terrain/Textures/Props \
+  --out-previews /tmp/prop_previews
+```
+
 ## Architecture
 
 - `prop_forge/` (Host Python): CLI (`cli.py`), PIL/NumPy decal & PBR synthesis (`decals.py`, `pbr_maps.py`), and Blender subprocess launcher (`blender_runner.py`).
