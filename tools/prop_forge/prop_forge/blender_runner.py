@@ -11,6 +11,7 @@ PROP_BAKE_PREFIXES: Dict[str, str] = {
     "wall_breaker": "Prop_WallBreakerBody",
     "seismograph": "Prop_SeismographBody",
     "explosion_lamp": "Prop_LampBody",
+    "steel_cabinet": "Prop_SteelCabinetBody",
 }
 
 

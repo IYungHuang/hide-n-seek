@@ -195,6 +195,16 @@ namespace HideNSeek
                 return GetPbrMaterial("Props/Prop_LampTag", new Color(0.66f, 0.67f, 0.69f), 0.75f, 0.50f, false, 0.6f);
             }
 
+            if (matName.Contains("SteelCabinetBody"))
+            {
+                return GetPbrMaterial("Props/Prop_SteelCabinetBody", new Color(0.16f, 0.20f, 0.19f), 0.25f, 0.46f, false, 1.0f);
+            }
+
+            if (matName.Contains("CabinetTag"))
+            {
+                return GetPbrMaterial("Props/Prop_CabinetTag", new Color(0.18f, 0.21f, 0.20f), 0.25f, 0.45f, false, 0.6f);
+            }
+
             if (matName.Contains("InnerFilament"))
             {
                 return GetPropFilamentMaterial();

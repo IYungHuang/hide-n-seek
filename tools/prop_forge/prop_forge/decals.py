@@ -59,6 +59,21 @@ def generate_stencil_decals(out_textures_dir: str) -> List[str]:
     limg.save(tag_path)
     written.append(tag_path)
 
+    # 3. Prop_CabinetTag_Albedo.png (256x128)
+    cw, ch = 256, 128
+    cimg = Image.new("RGB", (cw, ch), (48, 58, 54))
+    carr = np.asarray(cimg, dtype=np.float32)
+    cimg = Image.fromarray(np.clip(carr + rng.normal(0, 6.0, (ch, cw, 1)), 0, 255).astype(np.uint8), "RGB")
+    cdraw = ImageDraw.Draw(cimg)
+    cdraw.rectangle((4, 4, cw - 5, ch - 5), outline=(140, 146, 142), width=3)
+    cdraw.ellipse((14, 54, 30, 70), fill=(120, 124, 122), outline=(36, 40, 38), width=2)
+    cdraw.ellipse((cw - 30, 54, cw - 14, 70), fill=(120, 124, 122), outline=(36, 40, 38), width=2)
+    cdraw.text((128, 42), "TOOLS & RECORDS", fill=(224, 224, 212), font=font_md, anchor="mm")
+    cdraw.text((128, 78), "SEC-04", fill=(210, 190, 110), font=font_lg, anchor="mm")
+    cab_path = os.path.join(out_textures_dir, "Prop_CabinetTag_Albedo.png")
+    cimg.save(cab_path)
+    written.append(cab_path)
+
     return written
 
 
