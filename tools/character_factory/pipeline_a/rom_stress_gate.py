@@ -719,7 +719,7 @@ def _render_36_cell_contact_sheet(
                     focus_target = mw @ pb_f.head.lerp(pb_f.tail, 0.35)
                 else:
                     focus_target = center.copy()
-                focus_dist = max(0.65, character_height_m * pose.focus_radius_scale * 3.1)
+                focus_dist = max(0.85, character_height_m * pose.focus_radius_scale * 4.0)
 
                 views = (
                     ("front", center, Vector((0.0, -1.0, 0.06)).normalized(), full_dist, True),

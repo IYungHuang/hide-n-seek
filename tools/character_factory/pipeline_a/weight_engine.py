@@ -86,11 +86,13 @@ HEAVY_ONI_V2_ARMOR_BOUNDS: Dict[str, float] = dict(
     collar_height_neck_frac=0.44,
     head_column_half_width_shoulder_frac=1.10,
     back_gear_offset_h=0.13,
-    back_gear_bottom_pelvis_frac=0.70,
-    chest_plate_bottom_spine_frac=0.22,
-    belly_plate_bottom_spine_frac=-0.52,
+    back_gear_bottom_pelvis_frac=0.95,
+    chest_plate_bottom_spine_frac=0.35,
+    belly_plate_bottom_spine_frac=-0.35,
     pauldron_drop_upperarm_frac=0.40,
     pauldron_min_lateral_shoulder_frac=0.85,
+    metal_threshold=0.40,
+    seam_band_rings=3,
 )
 
 TORSO_BONES = ("Pelvis", "Spine_01", "Spine_02", "Spine_03", "Neck_01", "Head")

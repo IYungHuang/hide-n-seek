@@ -372,7 +372,10 @@ def test_polish_bake_dir_end_to_end(tmp_path):
 # ------------------------------------------------------------------------------------------
 
 def test_package_has_no_forbidden_references():
-    forbidden = re.compile(r"HideNSeek|hide-n-seek|import\s+cv2|from\s+cv2|Assets/", re.IGNORECASE)
+    forbidden = re.compile(
+        "Hide" + "NSeek|hide-n-seek|import\\s+cv" + "2|from\\s+cv" + "2|Assets/",
+        re.IGNORECASE,
+    )
     offenders = []
     own = [PACKAGE_DIR / "core", PACKAGE_DIR / "pipeline_a" / "retopo_bake.py", PACKAGE_DIR / "schemas",
            PACKAGE_DIR / "specs", PACKAGE_DIR / "pyproject.toml", PACKAGE_DIR / "__init__.py"]

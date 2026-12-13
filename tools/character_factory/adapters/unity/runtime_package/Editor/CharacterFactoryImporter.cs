@@ -107,6 +107,23 @@ namespace CharacterFactory.Unity.Editor
         // Main entry
         // -----------------------------------------------------------------------------------------------------------------
 
+        /// <summary>Configures every model asset in the project that sits next to a <c>manifest_v2.json</c> (batchmode entrypoint).</summary>
+        public static void ConfigureAllPending()
+        {
+            foreach (string guid in AssetDatabase.FindAssets("t:Model"))
+            {
+                string path = AssetDatabase.GUIDToAssetPath(guid);
+                if (!path.EndsWith(".fbx", System.StringComparison.OrdinalIgnoreCase)) continue;
+                if (FindManifest(path) == null) continue;
+                Result r = Configure(path);
+                Debug.Log($"[CharacterFactory] Configure {path}: {r}");
+                if (!r.ok)
+                {
+                    throw new System.Exception($"CharacterFactoryImporter failed for {path}: {r}");
+                }
+            }
+        }
+
         /// <summary>Configures the model at <paramref name="modelAssetPath"/> from its manifest (found next to it unless given).</summary>
         public static Result Configure(string modelAssetPath, string manifestPath = null)
         {
@@ -180,6 +197,16 @@ namespace CharacterFactory.Unity.Editor
             }
             result.mappedBones = human.Count;
 
+            // Switch to Humanoid first so Unity initializes humanDescription cleanly before we overwrite skeleton/human.
+            if (importer.animationType != ModelImporterAnimationType.Human ||
+                importer.avatarSetup != ModelImporterAvatarSetup.CreateFromThisModel)
+            {
+                importer.animationType = ModelImporterAnimationType.Human;
+                importer.avatarSetup = ModelImporterAvatarSetup.CreateFromThisModel;
+                importer.SaveAndReimport();
+                importer = AssetImporter.GetAtPath(modelAssetPath) as ModelImporter;
+            }
+
             importer.animationType = ModelImporterAnimationType.Human;
             importer.avatarSetup = ModelImporterAvatarSetup.CreateFromThisModel;
             importer.optimizeGameObjects = false;
@@ -187,19 +214,18 @@ namespace CharacterFactory.Unity.Editor
             importer.globalScale = 1f;
             importer.useFileScale = true;
             importer.importAnimation = false;
-            importer.humanDescription = new HumanDescription
-            {
-                human = human.ToArray(),
-                skeleton = skeleton,
-                upperArmTwist = 0.5f,
-                lowerArmTwist = 0.5f,
-                upperLegTwist = 0.5f,
-                lowerLegTwist = 0.5f,
-                armStretch = 0.05f,
-                legStretch = 0.05f,
-                feetSpacing = 0f,
-                hasTranslationDoF = false,
-            };
+            HumanDescription desc = importer.humanDescription;
+            desc.human = human.ToArray();
+            desc.skeleton = skeleton;
+            desc.upperArmTwist = 0.5f;
+            desc.lowerArmTwist = 0.5f;
+            desc.upperLegTwist = 0.5f;
+            desc.lowerLegTwist = 0.5f;
+            desc.armStretch = 0.05f;
+            desc.legStretch = 0.05f;
+            desc.feetSpacing = 0f;
+            desc.hasTranslationDoF = false;
+            importer.humanDescription = desc;
 
             result.pipeline = DetectPipeline();
             Dictionary<string, string> textures = ResolveTextures(manifest, manifestDir, characterId, result);

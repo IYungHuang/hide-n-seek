@@ -76,14 +76,14 @@ armor_bounds:
   head_column_half_width_shoulder_frac: 1.10  # head column |x| <= f * shoulder_x, y < back_gear_y (v1: 0.42 m)
   head_column_fade_frac: 0.15                 # head share fades to Spine_03 over f * column half width
   back_gear_offset_h: 0.13                    # back_gear_y = Spine_03.y + f * H                   (v1: 0.30 m)
-  back_gear_bottom_pelvis_frac: 0.70          # back gear above f * Pelvis.z, rigid to Spine_03    (v1: 0.80 m)
-  chest_plate_bottom_spine_frac: 0.22         # chest_bottom_z = Pelvis.z + f * torso_span         (v1: 1.22 m)
-  belly_plate_bottom_spine_frac: -0.52        # belly_bottom_z = Pelvis.z + f * torso_span         (v1: 0.93 m)
+  back_gear_bottom_pelvis_frac: 0.95          # back gear above f * Pelvis.z, rigid to Spine_03    (waist-level)
+  chest_plate_bottom_spine_frac: 0.35         # chest_bottom_z = Pelvis.z + f * torso_span
+  belly_plate_bottom_spine_frac: -0.35        # belly_bottom_z = Pelvis.z + f * torso_span
   pauldron_min_lateral_shoulder_frac: 0.85    # pauldron metal at |x| >= f * shoulder_x
   pauldron_drop_upperarm_frac: 0.40           # and z >= UpperArm.head.z - f * len(UpperArm)
-  metal_threshold: 0.27                       # Laplacian-smoothed Metallic above this = rigid plate
+  metal_threshold: 0.40                       # Laplacian-smoothed Metallic above this = rigid plate
   metal_smooth_iterations: 4
-  seam_band_rings: 2
+  seam_band_rings: 3
   smooth_iterations: 50
   island_max_fraction: 0.25                   # small mostly-rigid islands go rigid as a whole
   upper_twist_share: 0.85                     # UpperArmTwist share = f * smoothstep(1 - t), shoulder -> elbow
