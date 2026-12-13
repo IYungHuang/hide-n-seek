@@ -79,6 +79,24 @@ def _extract_embedded_textures(mesh_objs, out_textures, name):
                         _save_image_png(img_node.image, normal_path)
                         extracted["normal"] = normal_path
 
+            # Fallback: if Base Color was routed through intermediate nodes, grab first TEX_IMAGE in material
+            if "albedo" not in extracted:
+                for node in nt.nodes:
+                    if node.type == "TEX_IMAGE" and node.image and node.image.name not in ("Render Result", "Viewer Node"):
+                        albedo_path = os.path.join(out_textures, f"Prop_{name}_Albedo.png")
+                        _save_image_png(node.image, albedo_path)
+                        extracted["albedo"] = albedo_path
+                        break
+
+    # Final fallback: check bpy.data.images
+    if "albedo" not in extracted:
+        for img in bpy.data.images:
+            if img.name not in ("Render Result", "Viewer Node") and img.size[0] > 0:
+                albedo_path = os.path.join(out_textures, f"Prop_{name}_Albedo.png")
+                _save_image_png(img, albedo_path)
+                extracted["albedo"] = albedo_path
+                break
+
     return extracted
 
 

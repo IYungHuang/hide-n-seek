@@ -185,6 +185,11 @@ namespace HideNSeek
                 return GetPbrMaterial("Props/Prop_LampMetalAtlas", new Color(0.56f, 0.58f, 0.59f), 0.80f, 0.48f, false, 1.10f);
             }
 
+            if (matName.Contains("RustedToolboxHunyuan"))
+            {
+                return GetPbrMaterial("Props/Prop_RustedToolbox", new Color(0.24f, 0.30f, 0.28f), 0.40f, 0.40f, false, 1.0f);
+            }
+
             if (matName.Contains("WallBreakerBody"))
             {
                 return GetPbrMaterial("Props/Prop_WallBreakerBody", new Color(0.22f, 0.24f, 0.25f), 0.75f, 0.45f, false, 1.1f);
