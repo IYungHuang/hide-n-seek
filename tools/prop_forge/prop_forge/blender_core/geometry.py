@@ -29,6 +29,14 @@ def smart_uv(obj, margin=0.012):
     bpy.ops.object.mode_set(mode="OBJECT")
 
 
+def cube_uv(obj, cube_size=0.65):
+    bpy.context.view_layer.objects.active = obj
+    bpy.ops.object.mode_set(mode="EDIT")
+    bpy.ops.mesh.select_all(action="SELECT")
+    bpy.ops.uv.cube_project(cube_size=cube_size)
+    bpy.ops.object.mode_set(mode="OBJECT")
+
+
 def project_front_uv(obj):
     """Project UVs from +Y front view so text/dials read left-to-right without mirroring."""
     mesh = obj.data
@@ -90,6 +98,8 @@ def create_box(name, size, loc, mat, parent=None, bevel=0.004, rot=(0, 0, 0), uv
         obj.data.materials.append(mat)
     if uv_mode == "front":
         project_front_uv(obj)
+    elif uv_mode == "cube":
+        cube_uv(obj)
     elif uv_mode == "smart":
         smart_uv(obj)
     if parent:

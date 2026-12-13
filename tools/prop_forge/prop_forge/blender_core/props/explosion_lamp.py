@@ -1,4 +1,4 @@
-"""ExplosionProofLamp v3.1 prop builder."""
+"""ExplosionProofLamp prop builder using orthographic PBR atlas."""
 
 import math
 import os
@@ -22,28 +22,46 @@ from prop_forge.blender_core.shader_bake import (
 )
 
 
+def _wire_roughness_from_metallic_alpha(mat):
+    nt = mat.node_tree
+    bsdf = nt.nodes.get("Principled BSDF")
+    metal_node = next((n for n in nt.nodes if n.type == "TEX_IMAGE" and n.image and "Metallic" in n.image.name), None)
+    if bsdf and metal_node:
+        inv = nt.nodes.new("ShaderNodeInvert")
+        nt.links.new(metal_node.outputs["Alpha"], inv.inputs["Color"])
+        nt.links.new(inv.outputs["Color"], bsdf.inputs["Roughness"])
+
+
 def build(ctx):
     reset_scene()
     tex_dir = ctx["out_textures"]
     temp_dir = ctx["temp_dir"]
     bake_res = ctx["bake_res"]
 
-    alum_mat = make_weathered_shader(
-        "AlumBake",
-        base_col=(0.48, 0.50, 0.52),
-        rust_col=(0.24, 0.19, 0.14),
-        base_rough=0.42,
-        base_metal=0.78,
-        bump_strength=0.14,
-    )
-    cage_mat = make_weathered_shader(
-        "CageBake",
-        base_col=(0.38, 0.40, 0.42),
-        rust_col=(0.30, 0.16, 0.07),
-        base_rough=0.38,
-        base_metal=0.82,
-        bump_strength=0.10,
-    )
+    use_atlas = os.path.exists(os.path.join(tex_dir, "Prop_LampMetalAtlas_Albedo.png"))
+
+    if use_atlas:
+        alum_mat = make_simple_tex_mat("LampMetalAtlas", tex_dir, "Prop_LampMetalAtlas", metallic=0.80, roughness=0.40)
+        _wire_roughness_from_metallic_alpha(alum_mat)
+        cage_mat = alum_mat
+    else:
+        alum_mat = make_weathered_shader(
+            "AlumBake",
+            base_col=(0.48, 0.50, 0.52),
+            rust_col=(0.24, 0.19, 0.14),
+            base_rough=0.42,
+            base_metal=0.78,
+            bump_strength=0.14,
+        )
+        cage_mat = make_weathered_shader(
+            "CageBake",
+            base_col=(0.38, 0.40, 0.42),
+            rust_col=(0.30, 0.16, 0.07),
+            base_rough=0.38,
+            base_metal=0.82,
+            bump_strength=0.10,
+        )
+
     tag_mat = make_simple_tex_mat("LampTag", tex_dir, "Prop_LampTag", metallic=0.75, roughness=0.38)
     glass_mat = make_solid_mat("BulbGlass", (0.98, 0.94, 0.86), metallic=0.0, roughness=0.08, transmission=0.92, ior=1.52)
     filament_mat = make_solid_mat("InnerFilament", (1.0, 0.72, 0.30), metallic=0.0, roughness=0.2, emission=(1.0, 0.72, 0.30), emission_strength=18.0)
@@ -117,7 +135,8 @@ def build(ctx):
         ]
         body_objs.append(create_tube_along_points(f"CageBar_{i}", pts, 0.0042, cage_mat, parent=root))
 
-    bake_body_pbr(body_objs, "Prop_LampBody", "LampBody", tex_dir, temp_dir, res=bake_res)
+    if not use_atlas:
+        bake_body_pbr(body_objs, "Prop_LampBody", "LampBody", tex_dir, temp_dir, res=bake_res)
 
     if ctx.get("do_render", True):
         setup_render(

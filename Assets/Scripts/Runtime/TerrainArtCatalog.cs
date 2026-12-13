@@ -170,6 +170,21 @@ namespace HideNSeek
                 return null;
             }
 
+            if (matName.Contains("WallBreakerAtlas"))
+            {
+                return GetPbrMaterial("Props/Prop_WallBreakerAtlas", new Color(0.22f, 0.24f, 0.25f), 0.50f, 0.42f, false, 1.15f);
+            }
+
+            if (matName.Contains("SeismographAtlas"))
+            {
+                return GetPbrMaterial("Props/Prop_SeismographAtlas", new Color(0.24f, 0.28f, 0.20f), 0.22f, 0.42f, false, 1.05f);
+            }
+
+            if (matName.Contains("LampMetalAtlas"))
+            {
+                return GetPbrMaterial("Props/Prop_LampMetalAtlas", new Color(0.56f, 0.58f, 0.59f), 0.80f, 0.48f, false, 1.10f);
+            }
+
             if (matName.Contains("WallBreakerBody"))
             {
                 return GetPbrMaterial("Props/Prop_WallBreakerBody", new Color(0.22f, 0.24f, 0.25f), 0.75f, 0.45f, false, 1.1f);

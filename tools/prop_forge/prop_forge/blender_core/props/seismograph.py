@@ -1,4 +1,4 @@
-"""SeismographConsole v3.1 prop builder."""
+"""SeismographConsole prop builder using orthographic PBR atlas."""
 
 import math
 import os
@@ -9,6 +9,7 @@ from prop_forge.blender_core.geometry import (
     create_cyl,
     create_torus,
     create_tube_along_points,
+    project_box_atlas_uv,
     project_front_uv,
     reset_scene,
 )
@@ -21,36 +22,55 @@ from prop_forge.blender_core.shader_bake import (
 )
 
 
+def _wire_roughness_from_metallic_alpha(mat):
+    nt = mat.node_tree
+    bsdf = nt.nodes.get("Principled BSDF")
+    metal_node = next((n for n in nt.nodes if n.type == "TEX_IMAGE" and n.image and "Metallic" in n.image.name), None)
+    if bsdf and metal_node:
+        inv = nt.nodes.new("ShaderNodeInvert")
+        nt.links.new(metal_node.outputs["Alpha"], inv.inputs["Color"])
+        nt.links.new(inv.outputs["Color"], bsdf.inputs["Roughness"])
+
+
 def build(ctx):
     reset_scene()
     tex_dir = ctx["out_textures"]
     temp_dir = ctx["temp_dir"]
     bake_res = ctx["bake_res"]
 
-    olive_mat = make_weathered_shader(
-        "OliveBake",
-        base_col=(0.13, 0.19, 0.11),
-        rust_col=(0.20, 0.11, 0.05),
-        base_rough=0.46,
-        base_metal=0.14,
-        bump_strength=0.10,
-    )
-    steel_mat = make_weathered_shader(
-        "ConsoleSteelBake",
-        base_col=(0.34, 0.36, 0.38),
-        rust_col=(0.28, 0.14, 0.06),
-        base_rough=0.35,
-        base_metal=0.80,
-        bump_strength=0.08,
-    )
-    brass_mat = make_weathered_shader(
-        "BrassBake",
-        base_col=(0.74, 0.56, 0.18),
-        rust_col=(0.36, 0.27, 0.10),
-        base_rough=0.28,
-        base_metal=0.88,
-        bump_strength=0.06,
-    )
+    use_atlas = os.path.exists(os.path.join(tex_dir, "Prop_SeismographAtlas_Albedo.png"))
+
+    if use_atlas:
+        olive_mat = make_simple_tex_mat("SeismographAtlas", tex_dir, "Prop_SeismographAtlas", metallic=0.22, roughness=0.52)
+        _wire_roughness_from_metallic_alpha(olive_mat)
+        steel_mat = make_solid_mat("BrushedSteel", (0.48, 0.50, 0.52), metallic=0.86, roughness=0.34)
+        brass_mat = make_solid_mat("Brass", (0.74, 0.56, 0.20), metallic=0.88, roughness=0.28)
+    else:
+        olive_mat = make_weathered_shader(
+            "OliveBake",
+            base_col=(0.13, 0.19, 0.11),
+            rust_col=(0.20, 0.11, 0.05),
+            base_rough=0.46,
+            base_metal=0.14,
+            bump_strength=0.10,
+        )
+        steel_mat = make_weathered_shader(
+            "ConsoleSteelBake",
+            base_col=(0.34, 0.36, 0.38),
+            rust_col=(0.28, 0.14, 0.06),
+            base_rough=0.35,
+            base_metal=0.80,
+            bump_strength=0.08,
+        )
+        brass_mat = make_weathered_shader(
+            "BrassBake",
+            base_col=(0.74, 0.56, 0.18),
+            rust_col=(0.36, 0.27, 0.10),
+            base_rough=0.28,
+            base_metal=0.88,
+            bump_strength=0.06,
+        )
+
     dark_panel = make_solid_mat("DarkPanel", (0.05, 0.055, 0.06), metallic=0.18, roughness=0.62)
     paper = make_simple_tex_mat("SeismicPaper", tex_dir, "Prop_SeismicPaper", metallic=0.0, roughness=0.85)
     dial_mat = make_simple_tex_mat("SeismicDial", tex_dir, "Prop_SeismicDial", metallic=0.20, roughness=0.35)
@@ -60,9 +80,12 @@ def build(ctx):
     root = bpy.data.objects.new("SeismographConsoleRoot", None)
     bpy.context.collection.objects.link(root)
     body_objs = []
+    uv_mode = "cube" if use_atlas else "smart"
 
-    body_objs.append(create_box("ConsoleBase", (0.64, 0.42, 0.13), (0, 0.02, 0.065), olive_mat, parent=root, bevel=0.008))
-    body_objs.append(create_box("ConsoleBack", (0.64, 0.22, 0.27), (0, -0.08, 0.265), olive_mat, parent=root, bevel=0.008))
+    cbase = create_box("ConsoleBase", (0.64, 0.42, 0.13), (0, 0.02, 0.065), olive_mat, parent=root, bevel=0.008, uv_mode=uv_mode)
+    cback = create_box("ConsoleBack", (0.64, 0.22, 0.27), (0, -0.08, 0.265), olive_mat, parent=root, bevel=0.008, uv_mode=uv_mode)
+    body_objs.extend([cbase, cback])
+
     for sx in (-1, 1):
         body_objs.append(create_box(f"CornerBracketTop_{sx}", (0.044, 0.044, 0.048), (sx * 0.302, -0.172, 0.380), steel_mat, parent=root, bevel=0.003))
         body_objs.append(create_box(f"CornerBracketFront_{sx}", (0.044, 0.044, 0.048), (sx * 0.302, 0.212, 0.022), steel_mat, parent=root, bevel=0.003))
@@ -121,7 +144,8 @@ def build(ctx):
     for tx in (0.14, 0.18):
         body_objs.append(create_cyl(f"Toggle_{tx}", 0.0038, 0.022, (tx, ctrl_y + 0.004, ctrl_z + 0.002), steel_mat, parent=root, rot=dial_rot, verts=12))
 
-    bake_body_pbr(body_objs, "Prop_SeismographBody", "SeismographBody", tex_dir, temp_dir, res=bake_res)
+    if not use_atlas:
+        bake_body_pbr(body_objs, "Prop_SeismographBody", "SeismographBody", tex_dir, temp_dir, res=bake_res)
 
     if ctx.get("do_render", True):
         setup_render(
