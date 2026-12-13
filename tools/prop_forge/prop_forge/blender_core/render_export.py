@@ -53,6 +53,6 @@ def export_fbx(out_dir, filename):
         apply_scale_options="FBX_SCALE_UNITS",
         axis_forward="-Z",
         axis_up="Y",
-        bake_space_transform=True,
+        bake_space_transform=False,
     )
     print("Exported:", path)
