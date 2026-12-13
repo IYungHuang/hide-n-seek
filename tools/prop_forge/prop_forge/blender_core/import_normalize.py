@@ -102,7 +102,7 @@ def _extract_embedded_textures(mesh_objs, out_textures, name):
 
 def main():
     _bootstrap_pkg_path()
-    from prop_forge.blender_core.geometry import reset_scene
+    from prop_forge.blender_core.geometry import apply_smooth, reset_scene
     from prop_forge.blender_core.render_export import export_fbx, setup_render
 
     argv = sys.argv
@@ -190,6 +190,9 @@ def main():
                 mod.ratio = ratio
                 bpy.context.view_layer.objects.active = o
                 bpy.ops.object.modifier_apply(modifier=mod.name)
+
+    for o in mesh_objs:
+        apply_smooth(o, 45.0)
 
     root = bpy.data.objects.new(f"{name}Root", None)
     bpy.context.collection.objects.link(root)
