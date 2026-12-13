@@ -10,6 +10,7 @@ from typing import List, Optional
 from prop_forge.atlas import build_ortho_atlas, generate_metallic_from_albedo, generate_normal_from_albedo
 from prop_forge.blender_runner import PROP_BAKE_PREFIXES, run_blender_build, run_blender_import_normalize
 from prop_forge.decals import generate_stencil_decals, pack_metallic_maps
+from prop_forge.drive_queue import DEFAULT_INBOX_ID, DEFAULT_OUTBOX_ID, upload_and_wait_glb
 from prop_forge.hunyuan_client import generate_from_image
 from prop_forge.pbr_maps import build_contact_sheet, build_industrial_base_maps
 
@@ -188,6 +189,28 @@ def _cmd_import_glb(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_drive_generate(args: argparse.Namespace) -> int:
+    temp_dir = tempfile.mkdtemp(prefix="prop_forge_drive_")
+    out_previews = os.path.abspath(args.out_previews) if args.out_previews else temp_dir
+    os.makedirs(out_previews, exist_ok=True)
+    try:
+        local_glb = upload_and_wait_glb(
+            image_path=os.path.abspath(args.image),
+            name=args.name,
+            out_dir=temp_dir,
+            inbox_id=args.inbox_id,
+            outbox_id=args.outbox_id,
+            poll_interval=args.poll_interval,
+            timeout=args.timeout,
+        )
+        print(f"Downloaded from Drive outbox: {local_glb}")
+        _normalize_and_extract_mesh(local_glb, args, out_previews)
+    finally:
+        if not args.keep_temp and os.path.exists(temp_dir):
+            shutil.rmtree(temp_dir, ignore_errors=True)
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="prop-forge",
@@ -258,6 +281,27 @@ def build_parser() -> argparse.ArgumentParser:
     p_imp.add_argument("--no-render", action="store_true", help="Skip studio preview rendering.")
     p_imp.add_argument("--no-export", action="store_true", help="Skip FBX export.")
     p_imp.set_defaults(func=_cmd_import_glb)
+
+    p_drv = sub.add_parser("drive-generate", help="Upload image to Drive Hunyuan3D_Queue/inbox, auto-wait for outbox .glb, and export FBX.")
+    p_drv.add_argument("--image", required=True, help="Input reference image.")
+    p_drv.add_argument("--name", required=True, help="Asset name (e.g. RustedToolbox -> RustedToolbox.fbx).")
+    p_drv.add_argument("--inbox-id", default=DEFAULT_INBOX_ID, help="Google Drive inbox folder ID.")
+    p_drv.add_argument("--outbox-id", default=DEFAULT_OUTBOX_ID, help="Google Drive outbox folder ID.")
+    p_drv.add_argument("--poll-interval", type=int, default=25, help="Seconds between Drive outbox polls (default: 25).")
+    p_drv.add_argument("--timeout", type=int, default=600, help="Max wait seconds (default: 600).")
+    p_drv.add_argument("--height", type=float, default=1.0, help="Target height in meters (default: 1.0).")
+    p_drv.add_argument("--max-tris", type=int, default=12000, help="Triangle budget for Decimate (default: 12000).")
+    p_drv.add_argument("--rot-z", type=float, default=0.0, help="Optional Z rotation in degrees before export.")
+    p_drv.add_argument("--out-models", required=True, help="Output directory for exported .fbx.")
+    p_drv.add_argument("--out-textures", required=True, help="Output directory for extracted/synthesized PBR PNGs.")
+    p_drv.add_argument("--out-previews", default=None, help="Output directory for studio preview PNG.")
+    p_drv.add_argument("--render-res", type=int, default=768, help="Preview render resolution (default: 768).")
+    p_drv.add_argument("--samples", type=int, default=48, help="Cycles preview samples (default: 48).")
+    p_drv.add_argument("--blender", default=None, help="Explicit path to Blender executable.")
+    p_drv.add_argument("--no-render", action="store_true", help="Skip studio preview rendering.")
+    p_drv.add_argument("--no-export", action="store_true", help="Skip FBX export.")
+    p_drv.add_argument("--keep-temp", action="store_true", help="Keep downloaded raw mesh.")
+    p_drv.set_defaults(func=_cmd_drive_generate)
 
     p_build = sub.add_parser("build", help="Build 3D props, bake Cycles PBR maps, render previews, and export FBXs.")
     p_build.add_argument("--props", nargs="*", help="Prop names to build (default: all).")

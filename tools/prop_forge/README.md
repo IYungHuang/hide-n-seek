@@ -70,6 +70,19 @@ PYTHONPATH=tools/prop_forge python3 -m prop_forge hunyuan \
   --out-previews /tmp/prop_previews
 ```
 
+Or upload an image to the Google Drive `Hunyuan3D_Queue/inbox`, automatically poll `outbox` until `.glb` is ready, and export `.fbx`:
+
+```bash
+PYTHONPATH=tools/prop_forge python3 -m prop_forge drive-generate \
+  --image /path/to/ref.png \
+  --name RustedToolbox \
+  --height 0.28 \
+  --max-tris 8000 \
+  --out-models Assets/Resources/Terrain/Models \
+  --out-textures Assets/Resources/Terrain/Textures/Props \
+  --out-previews /tmp/prop_previews
+```
+
 Or import a local `.glb`/`.obj` (for example, synced from Google Drive `Hunyuan3D_Queue/outbox`):
 
 ```bash

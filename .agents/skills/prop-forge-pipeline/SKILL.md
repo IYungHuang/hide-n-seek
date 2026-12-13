@@ -44,6 +44,17 @@ Run from `/Users/appgongyong/hide-n-seek` with zero installation (`PYTHONPATH=to
     --name Prop_SteelCabinetAtlas \
     --out-textures Assets/Resources/Terrain/Textures/Props
   ```
+- **Upload to Drive `Hunyuan3D_Queue/inbox`, auto-poll `outbox` for `.glb`, normalize, and export `.fbx`**:
+  ```bash
+  PYTHONPATH=tools/prop_forge python3 -m prop_forge drive-generate \
+    --image /path/to/ref.png \
+    --name RustedToolbox \
+    --height 0.28 \
+    --max-tris 8000 \
+    --out-models Assets/Resources/Terrain/Models \
+    --out-textures Assets/Resources/Terrain/Textures/Props \
+    --out-previews /tmp/prop_forge_previews
+  ```
 - **Import a local `.glb`/`.obj` (e.g. synced from Google Drive `Hunyuan3D_Queue/outbox`)**:
   ```bash
   PYTHONPATH=tools/prop_forge python3 -m prop_forge import-glb \
