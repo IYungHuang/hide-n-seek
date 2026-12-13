@@ -96,6 +96,16 @@ namespace HideNSeek
                     return 1f;
                 }
 
+                if (Ladder.IsOnLadder)
+                {
+                    return Ladder.CurrentNoiseLevel;
+                }
+
+                if (VentCrawl.IsCrawling)
+                {
+                    return VentCrawl.CurrentNoiseLevel;
+                }
+
                 // Off the ground after a jump, or falling faster than a step down: a drop no deeper than a step is quiet.
                 if (Rigid != null && !Rigid.isKinematic && !IsGrounded && (jumpedIntoAir || fallSpeed > StepDownSpeed))
                 {
@@ -459,7 +469,7 @@ namespace HideNSeek
             HandleLook(frame);
             Grip?.Tick(frame);
             // Held by an oni, or picking a prop up off the floor (the body squats and stands with it): the legs do not walk.
-            if ((Grab != null && Grab.IsBusy) || (Grip != null && Grip.IsLifting) || Climb.IsClimbing)
+            if ((Grab != null && Grab.IsBusy) || (Grip != null && Grip.IsLifting) || Climb.IsClimbing || Ladder.IsOnLadder || VentCrawl.IsCrawling)
             {
                 HoldStill();
             }
@@ -579,6 +589,18 @@ namespace HideNSeek
                 return;
             }
 
+            if (Ladder.IsOnLadder)
+            {
+                Ladder.Step(CurrentFrame, dt);
+                return;
+            }
+
+            if (VentCrawl.IsCrawling)
+            {
+                VentCrawl.Step(CurrentFrame, dt);
+                return;
+            }
+
             if (onFloor)
             {
                 lastFloorY = Rigid.position.y;
@@ -666,8 +688,12 @@ namespace HideNSeek
         private float lastFloorY;
 
         private PlayerGrab grab;
+        private PlayerLadder ladder;
+        private PlayerVentCrawl ventCrawl;
 
         private PlayerGrab Grab => grab != null ? grab : (grab = GetComponent<PlayerGrab>());
+        public PlayerLadder Ladder => ladder != null ? ladder : (ladder = GetComponent<PlayerLadder>() ?? gameObject.AddComponent<PlayerLadder>());
+        public PlayerVentCrawl VentCrawl => ventCrawl != null ? ventCrawl : (ventCrawl = GetComponent<PlayerVentCrawl>() ?? gameObject.AddComponent<PlayerVentCrawl>());
 
         /// <summary>
         /// Held by an oni or lying knocked down: no steering of its own (<see cref="PlayerGrab"/> holds the body), but the
@@ -865,7 +891,17 @@ namespace HideNSeek
             wasPeekHeld = frame.Peek;
             if (peekPressed && !peeking && !kicking && !gelling)
             {
-                WallBreakerSwitch.TryInteractNearest(Rig, 1.8f, 70f);
+                if (!WallBreakerSwitch.TryInteractNearest(Rig, 1.8f, 70f))
+                {
+                    if (VentCrawl.IsCrawling && VentCrawl.CurrentVent != null)
+                    {
+                        VentCrawl.CurrentVent.TryToggleGrate(Rig);
+                    }
+                    else
+                    {
+                        Ladder.TryMountNearest();
+                    }
+                }
             }
             bool leaning = false;
             if (lean != null)

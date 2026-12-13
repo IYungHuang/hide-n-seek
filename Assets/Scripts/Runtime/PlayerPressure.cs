@@ -46,6 +46,12 @@ namespace HideNSeek
         public bool IsTouchingFloorSpikes()
         {
             PlayerController controller = GetComponent<PlayerController>();
+            if (controller != null && controller.VentCrawl.IsCrawling)
+            {
+                // Plan E VentPurge (anti-camping): when spikes rise, overhead vents inside the room purge with scalding steam.
+                return true;
+            }
+
             if (controller != null && controller.Rigid != null && !controller.Rigid.isKinematic && !controller.IsGrounded)
             {
                 // In air (jumped / airborne): feet left the ground, immune to floor spikes
