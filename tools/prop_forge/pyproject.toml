@@ -1,0 +1,20 @@
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "prop-forge"
+version = "0.1.0"
+description = "Standalone Blender 3D prop authoring, Cycles AO/wear PBR texture baking, studio preview rendering, and FBX export pipeline."
+readme = "README.md"
+requires-python = ">=3.9"
+dependencies = [
+    "pillow>=10.0",
+    "numpy>=1.24",
+]
+
+[project.scripts]
+prop-forge = "prop_forge.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["prop_forge*"]
