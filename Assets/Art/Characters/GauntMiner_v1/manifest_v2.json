@@ -1,0 +1,180 @@
+{
+  "schema_version": "2.0",
+  "character_id": "GauntMiner_v1",
+  "rig_archetype": "humanoid_core",
+  "finger_tier": "full_15bone",
+  "height_m": 1.74,
+  "canonical_pose": {
+    "name": "A_POSE_42",
+    "arm_angle_deg": -42.0
+  },
+  "artifacts": {
+    "blend": "gaunt_miner_v1_A4.blend",
+    "fbx": "GauntMiner_v1.fbx",
+    "glb": "GauntMiner_v1.glb"
+  },
+  "textures": {
+    "albedo": "textures/Albedo.png",
+    "normal": "textures/Normal.png",
+    "metallic": "textures/Metallic.png",
+    "roughness": "textures/Roughness.png",
+    "ao": "textures/AO.png",
+    "curvature": "textures/Curvature.png"
+  },
+  "bone_map": {
+    "unity": {
+      "Pelvis": "Hips",
+      "Spine_01": "Spine",
+      "Spine_02": "Chest",
+      "Spine_03": "UpperChest",
+      "Neck_01": "Neck",
+      "Head": "Head",
+      "Clavicle_L": "LeftShoulder",
+      "UpperArm_L": "LeftUpperArm",
+      "LowerArm_L": "LeftLowerArm",
+      "Hand_L": "LeftHand",
+      "Thumb_01_L": "LeftThumbProximal",
+      "Fingers_01_L": "LeftIndexProximal",
+      "Thumb_02_L": "LeftThumbIntermediate",
+      "Thumb_03_L": "LeftThumbDistal",
+      "Index_01_L": "LeftIndexProximal",
+      "Index_02_L": "LeftIndexIntermediate",
+      "Index_03_L": "LeftIndexDistal",
+      "Middle_01_L": "LeftMiddleProximal",
+      "Middle_02_L": "LeftMiddleIntermediate",
+      "Middle_03_L": "LeftMiddleDistal",
+      "Ring_01_L": "LeftRingProximal",
+      "Ring_02_L": "LeftRingIntermediate",
+      "Ring_03_L": "LeftRingDistal",
+      "Pinky_01_L": "LeftLittleProximal",
+      "Pinky_02_L": "LeftLittleIntermediate",
+      "Pinky_03_L": "LeftLittleDistal",
+      "Clavicle_R": "RightShoulder",
+      "UpperArm_R": "RightUpperArm",
+      "LowerArm_R": "RightLowerArm",
+      "Hand_R": "RightHand",
+      "Thumb_01_R": "RightThumbProximal",
+      "Fingers_01_R": "RightIndexProximal",
+      "Thumb_02_R": "RightThumbIntermediate",
+      "Thumb_03_R": "RightThumbDistal",
+      "Index_01_R": "RightIndexProximal",
+      "Index_02_R": "RightIndexIntermediate",
+      "Index_03_R": "RightIndexDistal",
+      "Middle_01_R": "RightMiddleProximal",
+      "Middle_02_R": "RightMiddleIntermediate",
+      "Middle_03_R": "RightMiddleDistal",
+      "Ring_01_R": "RightRingProximal",
+      "Ring_02_R": "RightRingIntermediate",
+      "Ring_03_R": "RightRingDistal",
+      "Pinky_01_R": "RightLittleProximal",
+      "Pinky_02_R": "RightLittleIntermediate",
+      "Pinky_03_R": "RightLittleDistal",
+      "Thigh_L": "LeftUpperLeg",
+      "Calf_L": "LeftLowerLeg",
+      "Foot_L": "LeftFoot",
+      "Toe_L": "LeftToes",
+      "Thigh_R": "RightUpperLeg",
+      "Calf_R": "RightLowerLeg",
+      "Foot_R": "RightFoot",
+      "Toe_R": "RightToes"
+    }
+  },
+  "twist_drivers": [
+    {
+      "bone": "ForeArmTwist_L",
+      "source": "Hand_L",
+      "axis_from": "LowerArm_L",
+      "mode": "twist",
+      "weight": 0.6
+    },
+    {
+      "bone": "UpperArmTwist_L",
+      "source": "UpperArm_L",
+      "axis_from": "UpperArm_L",
+      "mode": "twist",
+      "weight": -0.55
+    },
+    {
+      "bone": "ForeArmTwist_R",
+      "source": "Hand_R",
+      "axis_from": "LowerArm_R",
+      "mode": "twist",
+      "weight": 0.6
+    },
+    {
+      "bone": "UpperArmTwist_R",
+      "source": "UpperArm_R",
+      "axis_from": "UpperArm_R",
+      "mode": "twist",
+      "weight": -0.55
+    }
+  ],
+  "helper_drivers": [
+    {
+      "bone": "Helper_Pauldron_L",
+      "source": "UpperArm_L",
+      "mode": "swing",
+      "weight": 0.45,
+      "twist_weight": 0.0,
+      "max_angle_deg": 35.0
+    },
+    {
+      "bone": "Helper_Pauldron_R",
+      "source": "UpperArm_R",
+      "mode": "swing",
+      "weight": 0.45,
+      "twist_weight": 0.0,
+      "max_angle_deg": 35.0
+    },
+    {
+      "bone": "Helper_Helmet",
+      "source": "Head",
+      "relative_to": "Spine_03",
+      "mode": "follow",
+      "weight": 0.4,
+      "max_angle_deg": 30.0
+    }
+  ],
+  "sockets": [],
+  "attachments": [
+    {
+      "id": "miner_helmet",
+      "class": "semi_rigid_helper",
+      "bind_bone": "Helper_Helmet"
+    },
+    {
+      "id": "miner_sledgehammer",
+      "class": "rigid_socket",
+      "bind_bone": "Hand_R"
+    }
+  ],
+  "rig_validation": {
+    "passed": true,
+    "errors": [],
+    "bone_count": 68,
+    "finger_tier": "full_15bone",
+    "arm_angle_deg": {
+      "L": -42.000017869629076,
+      "R": -42.000017869629076
+    },
+    "location": [
+      0.0,
+      0.0,
+      0.0
+    ]
+  },
+  "weight_report": {
+    "vertex_count": 11653,
+    "zero_weight_vertices": 0,
+    "max_influences": 4,
+    "max_sum_error": 2.220446049250313e-16,
+    "auto_assigned_empty": 0,
+    "base_method": "ARMATURE_AUTO",
+    "hop_pruned_vertices": 5703,
+    "stored_zero_weight_vertices": 0,
+    "stored_max_influences": 4,
+    "stored_max_sum_error": 4.470348358154297e-08,
+    "non_deform_weighted": [],
+    "unknown_groups": []
+  }
+}
