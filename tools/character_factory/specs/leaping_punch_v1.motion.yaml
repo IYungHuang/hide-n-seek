@@ -1,0 +1,45 @@
+# Motion Brief: Leaping Forward Heavy Right Punch (3x5 multi-view reference sheet)
+brief_version: 1
+motion_id: leaping_punch_v1
+display_name: Leaping Forward Heavy Right Punch
+source_type: multiview_sheet
+target_skeleton: canonical_humanoid_v1
+fps: 30
+duration_s: 0.75
+loop: false
+root_motion: in_place
+finger_tier: full_15bone
+game_modes: [tps, fps]
+layer: full_body
+
+sheet:
+  image: docs/handoffs/2026-12-07-multiview-anim/grok_image_1796668598857.jpg
+  rows: 3
+  columns: 5
+  row_views: [front, right, back]
+  frame_order: row_major
+
+contacts:
+  - bone: Foot_L
+    frames: [0, 0]
+    mode: flat
+  - bone: Foot_R
+    frames: [0, 0]
+    mode: flat
+  - bone: Foot_L
+    frames: [23, 23]
+    mode: flat
+  - bone: Foot_R
+    frames: [23, 23]
+    mode: flat
+
+quality_gates:
+  profile_leak_shoulder_ratio: 0.08
+  profile_leak_cosine: 0.85
+  view_mismatch_height_frac: 0.08
+  reject_facing_flip: true
+  reviewer_required: true
+
+apply_to:
+  - tps_trooper_v1
+  - HeavyOni_v2

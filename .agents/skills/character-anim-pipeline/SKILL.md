@@ -17,6 +17,7 @@ A character-agnostic, manifest-driven production line for authoring character an
 - **Single Source of Truth**: [tools/blender/rig_manifest.json](../../../tools/blender/rig_manifest.json)
 - **Blender Helper Library**: [tools/blender/anim_pipeline_lib.py](../../../tools/blender/anim_pipeline_lib.py)
 - **Finger Wrapping Helper** (for item grips / flat-palm contacts): [tools/blender/grip_lib.py](../../../tools/blender/grip_lib.py)
+- **Combat & Delayed Attack ("慢刀") Guide**: [references/combat_delayed_attack_guide.md](./references/combat_delayed_attack_guide.md)
 - **Handoff Schema**: [references/handoff_schema.json](./references/handoff_schema.json)
 
 ## Animation Input Brief (Source of Truth)
@@ -85,6 +86,10 @@ Use `tools/blender/anim_pipeline_lib.py`:
 - **Hands & Fists**: Always call `orient_hand_from_forearm(...)` (which shares 72% of axial twist with `ForeArm`, clamps wrist bend `<= 50°`, and locks palm normal) and `pose_hand_fist(...)` (rest-pose-invariant `data.bones` palm/flexion measurement + finger adduction + deterministic local-space 3-segment thumb opposition with zero frame-to-frame wobble) instead of single-vector `rotation_difference` or hardcoded thumb Eulers. For prop/door wrapping, reuse `tools/blender/grip_lib.py`.
 - **Feet & Grounded Locomotion / Jumps**: Use `sample_ballistic_arc(...)` for airborne CoM trajectories (constant horizontal velocity + gravity parabola), `solve_leg_ik_with_foot(..., mode="flat"|"ball"|"pointed"|"preland")` for ball-pinned ground contacts and smooth pre-landing toe readiness, and `bake_grounded_leg_contacts(...)` to bake per-frame foot locks across grounded intervals (preventing underground penetration and sliding).
 - **Quaternion Continuity**: Call `fix_quaternion_continuity(action)` after keying so consecutive keyframes never flip 360°.
+- **Combat & Delayed Attack ("慢刀") Authoring**: Follow [references/combat_delayed_attack_guide.md](./references/combat_delayed_attack_guide.md) whenever authoring heavy melee or Boss attacks:
+  - Use **4-stage non-linear timing** (`ease_out` fast windup + inertia sag → shallow `linear` Moving Hold creep → `ease_in` micro-anticipation recoil & 1–2 frame hip/spine kinetic-chain lead → `strike` 3–4 frame explosive downswing with zero ease-out + punish recovery).
+  - Keep Moving Holds **alive** with an elevated looming CoG, slow stalking steps / lock-on foot shuffle, locked head/gaze tracking, breathing heave, subtle weapon sag/tremor, and off-hand counterbalance.
+  - Align the weapon's flat striking face/blade edge along the swing plane via PCA, and route overhead two-handed arms on either side of the head (`min_arm_head_dist_m >= 0.14 m`, `min_arm_helm_dist_m >= 0.11 m`).
 
 ### 5. Automated 3-Layer Quality Gate & Visual Self-Eval Loop (Max 3 Rounds)
 1. **Run `run_animation_quality_gate()` across ALL interpolated frames**: Before any Unity FBX export or user preview delivery, call `run_animation_quality_gate(armature_name, frame_start, frame_end, output_dir, key_frames=..., grounded_feet=..., constant_hands=..., profile=...)` (supporting `profile="upright" | "locomotion" | "weight_bearing" | "prone"`) and require `"passed": true` (`0` warnings):
@@ -98,6 +103,8 @@ Use `tools/blender/anim_pipeline_lib.py`:
 | :--- | :--- | :--- | :--- |
 | **Joint Naturalness** | `front`, `side`, `three_quarter` | Elbows, wrists, knees have no 180° flip or unnatural twist | Adjust `pole_world` or intermediate bone rotation |
 | **Clipping / Interpenetration** | All | Hands/limbs do not clip into torso, props, or door leaves | Offset target along surface normal by 2–5 cm |
+| **Overhead Arm-to-Head/Helmet Clearance** | `front`, `side`, `back` | Arms go up either side of head (`min_arm_head_dist_m >= 0.14 m`, `min_arm_helm_dist_m >= 0.11 m`) | Center hands high above helmet and avoid pulling one arm behind the ear |
+| **Weapon Striking-Face Alignment** | `side`, `three_quarter` | Flat striking face / blade edge aligns along the swing plane and lands cleanly on target | PCA-align weapon's striking-face axis to the swing plane (`Y-Z` or `X-Y`) |
 | **Target Alignment** | `side`, `three_quarter`, `fpv` | Palm/contact joint within 3 cm of target socket/surface | Re-inspect socket world pos and re-solve IK |
 | **FPV Sightline Clearance** | `fpv` (`has_fpv=true` only) | Arms/props do not block the center 15% crosshair zone | Lower or shift hand target outward |
 | **Event Timing Sync** | Unity `T-1`, `T0`, `T+1` | For instant actions (throw, jump), projectile spawn / takeoff aligns on `T0` with peak limb whip/extension | Align `firstFrame` to `right_hand_peak_fwd_vel` and snap via `animator.Play(..., 0f); animator.Update(0f);` |

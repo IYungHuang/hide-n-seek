@@ -1,0 +1,97 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://character-factory.local/schemas/motion_brief.schema.json",
+  "title": "Character Factory Pipeline B Motion Brief",
+  "description": "Input brief for one motion: short multi-view reference sheets (1-3 s) go through 2D pose extraction and principal-plane fusion; long clips (> 3 s) go to monocular video mocap. Output always targets the canonical skeleton.",
+  "type": "object",
+  "required": ["brief_version", "motion_id", "source_type", "target_skeleton", "fps"],
+  "additionalProperties": true,
+  "properties": {
+    "brief_version": {"type": "integer", "minimum": 1},
+    "motion_id": {"type": "string", "pattern": "^[A-Za-z][A-Za-z0-9_]*$"},
+    "display_name": {"type": "string"},
+    "source_type": {"enum": ["multiview_sheet", "video_mocap", "keyframe_brief"]},
+    "target_skeleton": {"const": "canonical_humanoid_v1"},
+    "fps": {"type": "number", "minimum": 1, "maximum": 240},
+    "duration_s": {"type": "number", "exclusiveMinimum": 0},
+    "loop": {"type": "boolean"},
+    "root_motion": {"enum": ["in_place", "root_bone", "baked_pelvis"]},
+    "finger_tier": {"enum": ["none", "mitten_2bone", "full_15bone"]},
+    "game_modes": {"type": "array", "items": {"enum": ["fps", "tps"]}, "uniqueItems": true},
+    "layer": {"enum": ["full_body", "upper_body", "lower_body", "additive"]},
+    "sheet": {
+      "type": "object",
+      "description": "Multi-view sheet layout (source_type = multiview_sheet).",
+      "required": ["image", "rows", "columns"],
+      "properties": {
+        "image": {"type": "string"},
+        "rows": {"type": "integer", "minimum": 1},
+        "columns": {"type": "integer", "minimum": 1},
+        "row_views": {
+          "type": "array",
+          "items": {"enum": ["front", "back", "left", "right", "three_quarter", "top"]}
+        },
+        "frame_order": {"enum": ["row_major", "column_major"]}
+      },
+      "additionalProperties": true
+    },
+    "video": {
+      "type": "object",
+      "description": "Monocular video (source_type = video_mocap).",
+      "required": ["file"],
+      "properties": {
+        "file": {"type": "string"},
+        "provider": {"enum": ["quickmagic", "rokoko", "other"]},
+        "trim_s": {"type": "array", "items": {"type": "number", "minimum": 0}, "minItems": 2, "maxItems": 2}
+      },
+      "additionalProperties": true
+    },
+    "contacts": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["bone", "frames"],
+        "properties": {
+          "bone": {"enum": ["Foot_L", "Foot_R", "Toe_L", "Toe_R", "Hand_L", "Hand_R"]},
+          "frames": {"type": "array", "items": {"type": "integer", "minimum": 0}, "minItems": 2, "maxItems": 2},
+          "mode": {"enum": ["flat", "ball", "pointed", "grip"]}
+        },
+        "additionalProperties": true
+      }
+    },
+    "props": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["socket"],
+        "properties": {
+          "socket": {"type": "string", "pattern": "^Socket_"},
+          "grip_l_ik": {"type": "boolean"}
+        },
+        "additionalProperties": true
+      }
+    },
+    "quality_gates": {
+      "type": "object",
+      "properties": {
+        "profile_leak_shoulder_ratio": {"type": "number"},
+        "profile_leak_cosine": {"type": "number"},
+        "view_mismatch_height_frac": {"type": "number"},
+        "reject_facing_flip": {"type": "boolean"},
+        "reviewer_required": {"type": "boolean"}
+      },
+      "additionalProperties": true
+    },
+    "apply_to": {"type": "array", "items": {"type": "string"}}
+  },
+  "allOf": [
+    {
+      "if": {"properties": {"source_type": {"const": "multiview_sheet"}}},
+      "then": {"required": ["sheet"], "properties": {"duration_s": {"maximum": 3.0}}}
+    },
+    {
+      "if": {"properties": {"source_type": {"const": "video_mocap"}}},
+      "then": {"required": ["video"]}
+    }
+  ]
+}

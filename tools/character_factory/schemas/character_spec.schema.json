@@ -1,0 +1,144 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://character-factory.local/schemas/character_spec.schema.json",
+  "title": "Character Factory Pipeline A Character Spec",
+  "description": "Input spec for one character (YAML or JSON). All armor bounds are proportion-relative (fractions of joints or of height H), never absolute meters.",
+  "type": "object",
+  "required": ["spec_version", "character_id", "height_m", "rig_archetype", "finger_tier"],
+  "additionalProperties": true,
+  "properties": {
+    "spec_version": {"type": "integer", "minimum": 1},
+    "character_id": {"type": "string", "pattern": "^[A-Za-z][A-Za-z0-9_]*$"},
+    "display_name": {"type": "string"},
+    "version": {"type": "string"},
+    "skeleton_spec": {"const": "canonical_humanoid_v1"},
+    "height_m": {"type": "number", "minimum": 0.3, "maximum": 6.0},
+    "rig_archetype": {"enum": ["humanoid_core", "humanoid_appendages", "generic_creature"]},
+    "finger_tier": {"enum": ["none", "mitten_2bone", "full_15bone"]},
+    "fps_compatible": {"type": "boolean"},
+    "rom_profile": {"type": "string", "enum": ["tps_heavy_armored", "fps_standard", "tps_standard", "generic_creature"]},
+    "bind_pose": {
+      "type": "object",
+      "properties": {
+        "arm_angle_deg": {"type": "number", "minimum": -45, "maximum": -40},
+        "elbow_prebend_deg": {"type": "number", "minimum": 0, "maximum": 10},
+        "knee_prebend_deg": {"type": "number", "minimum": 0, "maximum": 10}
+      },
+      "additionalProperties": true
+    },
+    "source": {
+      "type": "object",
+      "properties": {
+        "kind": {"enum": ["meshy_fbx", "multiview_generate_3d", "blend", "fbx", "glb", "obj"]},
+        "model": {"type": "string"},
+        "textures": {
+          "type": "object",
+          "properties": {
+            "albedo": {"type": "string"},
+            "normal": {"type": "string"},
+            "metallic": {"type": "string"},
+            "roughness": {"type": "string"}
+          },
+          "additionalProperties": {"type": "string"}
+        },
+        "normal_convention": {"enum": ["auto", "opengl", "directx"]}
+      },
+      "additionalProperties": true
+    },
+    "retopo": {
+      "type": "object",
+      "properties": {
+        "track": {"enum": ["armor", "organic"]},
+        "target_faces": {"type": "integer", "minimum": 100},
+        "target_triangles": {"type": "array", "items": {"type": "integer"}, "minItems": 2, "maxItems": 2},
+        "use_mesh_symmetry": {"type": "boolean"},
+        "min_component_area_frac": {"type": "number", "minimum": 0, "maximum": 0.1},
+        "voxel_size_h_frac": {"type": "number", "exclusiveMinimum": 0, "maximum": 0.01},
+        "max_hausdorff_h_frac": {"type": "number", "exclusiveMinimum": 0},
+        "seed_retries": {"type": "integer", "minimum": 0},
+        "shrinkwrap_factor": {"type": "number", "minimum": 0, "maximum": 1}
+      },
+      "additionalProperties": true
+    },
+    "uv": {
+      "type": "object",
+      "properties": {
+        "angle_limit_deg": {"type": "number", "minimum": 1, "maximum": 89},
+        "island_margin": {"type": "number", "minimum": 0, "maximum": 0.1},
+        "min_utilization": {"type": "number", "minimum": 0, "maximum": 1}
+      },
+      "additionalProperties": true
+    },
+    "bake": {
+      "type": "object",
+      "properties": {
+        "resolution": {"type": "integer", "enum": [256, 512, 1024, 2048, 4096]},
+        "device": {"enum": ["METAL", "CUDA", "OPTIX", "HIP", "ONEAPI", "CPU"]},
+        "cage_displace_h_frac": {"type": "number", "minimum": 0},
+        "max_ray_distance_h_frac": {"type": "number", "minimum": 0},
+        "margin_px": {"type": "integer", "minimum": 0},
+        "ao_samples": {"type": "integer", "minimum": 1},
+        "ao_distance_h_frac": {"type": "number", "exclusiveMinimum": 0},
+        "curvature_range": {"type": "array", "items": {"type": "number"}, "minItems": 2, "maxItems": 2}
+      },
+      "additionalProperties": true
+    },
+    "texture_polish": {
+      "type": "object",
+      "properties": {
+        "y_flip_margin": {"type": "number", "minimum": 0},
+        "ao_fill": {"type": "number", "minimum": 0, "maximum": 1},
+        "retinex_strength": {"type": "number", "minimum": 0, "maximum": 1},
+        "albedo_dielectric_range": {"$ref": "#/definitions/range01"},
+        "albedo_metal_range": {"$ref": "#/definitions/range01"},
+        "roughness_metal_range": {"$ref": "#/definitions/range01"},
+        "roughness_painted_range": {"$ref": "#/definitions/range01"},
+        "roughness_cloth_range": {"$ref": "#/definitions/range01"},
+        "edge_wear": {"type": "number"},
+        "crevice_dirt": {"type": "number"},
+        "emission": {"type": "object", "additionalProperties": true}
+      },
+      "additionalProperties": true
+    },
+    "armor_bounds": {
+      "type": "object",
+      "description": "Joint- or height-relative armor segmentation bounds consumed by the A4 weight engine.",
+      "additionalProperties": {"type": ["number", "integer", "boolean", "string", "array", "object"]}
+    },
+    "helper_drivers": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "properties": {
+          "follow": {"type": "number", "minimum": 0, "maximum": 1},
+          "twist_follow": {"type": "number", "minimum": 0, "maximum": 1},
+          "elevation_clamp_deg": {"type": "number", "minimum": 0, "maximum": 180},
+          "max_angle_deg": {"type": "number", "minimum": 0, "maximum": 180}
+        },
+        "additionalProperties": true
+      }
+    },
+    "twist_drivers": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "properties": {"factor": {"type": "number", "minimum": -1, "maximum": 1}},
+        "additionalProperties": true
+      }
+    },
+    "attachments": {"type": "array", "items": {"type": "object"}},
+    "output": {
+      "type": "object",
+      "properties": {"dist_dir": {"type": "string"}},
+      "additionalProperties": true
+    }
+  },
+  "definitions": {
+    "range01": {
+      "type": "array",
+      "items": {"type": "number", "minimum": 0, "maximum": 1},
+      "minItems": 2,
+      "maxItems": 2
+    }
+  }
+}

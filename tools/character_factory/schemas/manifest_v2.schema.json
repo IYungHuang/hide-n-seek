@@ -1,0 +1,230 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://character-factory.local/schemas/manifest_v2.schema.json",
+  "title": "Character Factory Delivery Manifest v2",
+  "description": "Engine-neutral contract for one versioned delivery package dist/<character>/vN/. Paths are relative to the manifest file. Project bindings (engine asset paths, code hooks) live in each project's project_binding.json, never here.",
+  "type": "object",
+  "required": ["schema_version", "character_id", "version", "rig_archetype", "canonical_pose", "finger_tier"],
+  "additionalProperties": true,
+  "definitions": {
+    "relpath": {
+      "type": "string",
+      "minLength": 1,
+      "not": {"pattern": "^(/|[A-Za-z]:\\\\)"},
+      "description": "Path relative to the manifest file."
+    },
+    "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+    "file_ref": {
+      "type": "object",
+      "required": ["path"],
+      "properties": {
+        "path": {"$ref": "#/definitions/relpath"},
+        "sha256": {"$ref": "#/definitions/sha256"},
+        "colorspace": {"enum": ["sRGB", "Linear"]},
+        "convention": {"type": "string"},
+        "resolution": {"type": "array", "items": {"type": "integer", "minimum": 1}, "minItems": 2, "maxItems": 2}
+      },
+      "additionalProperties": true
+    },
+    "texture_entry": {
+      "oneOf": [
+        {"$ref": "#/definitions/relpath"},
+        {"$ref": "#/definitions/file_ref"}
+      ]
+    },
+    "vec3": {"type": "array", "items": {"type": "number"}, "minItems": 3, "maxItems": 3}
+  },
+  "properties": {
+    "schema_version": {"const": "2.0"},
+    "character_id": {"type": "string", "pattern": "^[A-Za-z][A-Za-z0-9_]*$"},
+    "version": {"type": "string", "pattern": "^v?[0-9]+(\\.[0-9]+){0,2}$"},
+    "display_name": {"type": "string"},
+    "created_utc": {"type": "string"},
+    "factory_version": {"type": "string"},
+    "skeleton_spec": {"type": "string", "default": "canonical_humanoid_v1"},
+    "rig_archetype": {"enum": ["humanoid_core", "humanoid_appendages", "generic_creature"]},
+    "finger_tier": {"enum": ["none", "mitten_2bone", "full_15bone"]},
+    "fps_compatible": {"type": "boolean"},
+    "height_m": {"type": "number", "exclusiveMinimum": 0},
+    "canonical_pose": {
+      "type": "object",
+      "required": ["name", "arm_angle_deg"],
+      "properties": {
+        "name": {"enum": ["A-Pose", "T-Pose"]},
+        "arm_angle_deg": {"type": "number", "minimum": -90, "maximum": 0},
+        "elbow_prebend_deg": {"type": "number"},
+        "knee_prebend_deg": {"type": "number"}
+      },
+      "additionalProperties": true
+    },
+    "models": {
+      "type": "object",
+      "properties": {
+        "fbx": {"$ref": "#/definitions/file_ref"},
+        "glb": {"$ref": "#/definitions/file_ref"},
+        "blend": {"$ref": "#/definitions/file_ref"}
+      },
+      "additionalProperties": {"$ref": "#/definitions/file_ref"}
+    },
+    "textures": {
+      "type": "object",
+      "properties": {
+        "albedo": {"$ref": "#/definitions/texture_entry"},
+        "normal": {"$ref": "#/definitions/texture_entry"},
+        "metallic": {"$ref": "#/definitions/texture_entry"},
+        "roughness": {"$ref": "#/definitions/texture_entry"},
+        "ao": {"$ref": "#/definitions/texture_entry"},
+        "curvature": {"$ref": "#/definitions/texture_entry"},
+        "emission": {"$ref": "#/definitions/texture_entry"},
+        "mask_rigidity": {"$ref": "#/definitions/texture_entry"},
+        "metallic_gloss": {"$ref": "#/definitions/texture_entry"},
+        "mask_map": {"$ref": "#/definitions/texture_entry"}
+      },
+      "additionalProperties": {"$ref": "#/definitions/texture_entry"}
+    },
+    "bone_map": {
+      "type": "object",
+      "description": "Per target: canonical bone name -> target bone name (null = no counterpart).",
+      "properties": {
+        "unity": {"type": "object", "additionalProperties": {"type": ["string", "null"]}},
+        "ue5": {"type": "object", "additionalProperties": {"type": ["string", "null"]}},
+        "mixamo": {"type": "object", "additionalProperties": {"type": ["string", "null"]}}
+      },
+      "additionalProperties": {"type": "object", "additionalProperties": {"type": ["string", "null"]}}
+    },
+    "twist_drivers": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["bone", "source", "factor"],
+        "properties": {
+          "bone": {"type": "string"},
+          "source": {"type": "string"},
+          "factor": {"type": "number", "minimum": -1, "maximum": 1},
+          "axis": {"type": "string"}
+        },
+        "additionalProperties": true
+      }
+    },
+    "helper_drivers": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["bone", "source", "follow"],
+        "properties": {
+          "bone": {"type": "string"},
+          "source": {"type": "string"},
+          "relative_to": {"type": "string"},
+          "follow": {"type": "number", "minimum": 0, "maximum": 1},
+          "twist_follow": {"type": "number", "minimum": 0, "maximum": 1},
+          "elevation_clamp_deg": {"type": "number", "minimum": 0, "maximum": 180},
+          "max_angle_deg": {"type": "number", "minimum": 0, "maximum": 180}
+        },
+        "additionalProperties": true
+      }
+    },
+    "sockets": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["name", "parent"],
+        "properties": {
+          "name": {"type": "string", "pattern": "^Socket_"},
+          "parent": {"type": "string"},
+          "offset": {"$ref": "#/definitions/vec3"},
+          "rotation_euler_deg": {"$ref": "#/definitions/vec3"}
+        },
+        "additionalProperties": true
+      }
+    },
+    "attachments": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["name", "class", "socket"],
+        "properties": {
+          "name": {"type": "string"},
+          "class": {"enum": ["Rigid", "SemiRigid_Helper", "SoftBody"]},
+          "socket": {"type": "string"},
+          "counts_toward_collision_envelope": {"type": "boolean"},
+          "model": {"$ref": "#/definitions/file_ref"}
+        },
+        "additionalProperties": true
+      }
+    },
+    "mesh_partitions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["name"],
+        "properties": {
+          "name": {"type": "string"},
+          "role": {"enum": ["body", "head", "arms", "full", "attachment"]},
+          "triangles": {"type": "integer", "minimum": 0},
+          "vertices": {"type": "integer", "minimum": 0}
+        },
+        "additionalProperties": true
+      }
+    },
+    "lods": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["level", "triangles"],
+        "properties": {
+          "level": {"type": "integer", "minimum": 0},
+          "triangles": {"type": "integer", "minimum": 0},
+          "screen_height": {"type": "number"}
+        },
+        "additionalProperties": true
+      }
+    },
+    "measured_envelope": {
+      "type": "object",
+      "properties": {
+        "height_m": {"type": "number"},
+        "bbox_min": {"$ref": "#/definitions/vec3"},
+        "bbox_max": {"$ref": "#/definitions/vec3"},
+        "shoulder_height_m": {"type": "number"},
+        "arm_reach_m": {"type": "number"},
+        "torso_half_depth_m": {"type": "number"}
+      },
+      "additionalProperties": true
+    },
+    "a3_report": {
+      "type": "object",
+      "description": "Station A3 retopology / bake / polish summary.",
+      "properties": {
+        "path": {"$ref": "#/definitions/relpath"},
+        "sha256": {"$ref": "#/definitions/sha256"},
+        "triangles": {"type": "integer"},
+        "uv_utilization": {"type": "number", "minimum": 0, "maximum": 1},
+        "non_manifold_edges": {"type": "integer", "minimum": 0},
+        "normal_y_flipped": {"type": "boolean"}
+      },
+      "additionalProperties": true
+    },
+    "rom_gate_report": {
+      "type": "object",
+      "properties": {
+        "path": {"$ref": "#/definitions/relpath"},
+        "sha256": {"$ref": "#/definitions/sha256"},
+        "passed": {"type": "boolean"},
+        "profile": {"type": "string"},
+        "poses_passed": {"type": "integer", "minimum": 0},
+        "poses_total": {"type": "integer", "minimum": 0}
+      },
+      "additionalProperties": true
+    },
+    "source": {
+      "type": "object",
+      "properties": {
+        "kind": {"type": "string"},
+        "file": {"type": "string"},
+        "sha256": {"$ref": "#/definitions/sha256"},
+        "triangles": {"type": "integer"}
+      },
+      "additionalProperties": true
+    }
+  }
+}
