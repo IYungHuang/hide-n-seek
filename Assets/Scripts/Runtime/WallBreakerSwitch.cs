@@ -56,6 +56,8 @@ namespace HideNSeek
                     DestroyImmediate(c);
                 }
 
+                TerrainArtCatalog.ApplyPropMaterials(model);
+
                 Transform ledTr = FindChildRecursive(model.transform, "LedLens");
                 if (ledTr != null) foundLed = ledTr.GetComponent<Renderer>();
                 foundLever = FindChildRecursive(model.transform, "LeverPivot");

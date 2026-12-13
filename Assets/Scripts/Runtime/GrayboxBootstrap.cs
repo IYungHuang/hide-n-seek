@@ -2443,6 +2443,7 @@ namespace HideNSeek
                     GameObject lampFixture = Instantiate(lampPrefab, room.transform, false);
                     lampFixture.name = "ExplosionProofLampFixture";
                     lampFixture.transform.localPosition = new Vector3(-3.2f, 3.95f, -3.2f);
+                    TerrainArtCatalog.ApplyPropMaterials(lampFixture);
                     foreach (Collider c in lampFixture.GetComponentsInChildren<Collider>(true))
                     {
                         DestroyImmediate(c);

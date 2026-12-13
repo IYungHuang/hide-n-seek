@@ -117,5 +117,142 @@ namespace HideNSeek
             block.SetVector("_MetallicGlossMap_ST", new Vector4(tileX, tileY, 0f, 0f));
             renderer.SetPropertyBlock(block);
         }
+
+        public static void ApplyPropMaterials(GameObject instance)
+        {
+            if (instance == null)
+            {
+                return;
+            }
+
+            foreach (Renderer renderer in instance.GetComponentsInChildren<Renderer>(true))
+            {
+                if (renderer == null)
+                {
+                    continue;
+                }
+
+                string objName = renderer.gameObject.name;
+                if (objName == "LedLens" || objName == "AlertLamp")
+                {
+                    continue;
+                }
+
+                Material[] mats = renderer.sharedMaterials;
+                if (mats == null || mats.Length == 0)
+                {
+                    continue;
+                }
+
+                bool changed = false;
+                for (int i = 0; i < mats.Length; i++)
+                {
+                    string matName = mats[i] != null ? mats[i].name : string.Empty;
+                    Material resolved = ResolvePropMaterial(matName);
+                    if (resolved != null && resolved != mats[i])
+                    {
+                        mats[i] = resolved;
+                        changed = true;
+                    }
+                }
+
+                if (changed)
+                {
+                    renderer.sharedMaterials = mats;
+                }
+            }
+        }
+
+        private static Material ResolvePropMaterial(string matName)
+        {
+            if (string.IsNullOrEmpty(matName))
+            {
+                return null;
+            }
+
+            if (matName.Contains("BreakerPlaque"))
+            {
+                return GetPbrMaterial("Props/Prop_BreakerPlaque", new Color(0.78f, 0.58f, 0.12f), 0.15f, 0.45f, false, 1.1f);
+            }
+
+            if (matName.Contains("SeismicPaper"))
+            {
+                return GetPbrMaterial("Props/Prop_SeismicPaper", new Color(0.86f, 0.84f, 0.76f), 0.0f, 0.15f, false, 0.6f);
+            }
+
+            if (matName.Contains("SeismicDial"))
+            {
+                return GetPbrMaterial("Props/Prop_SeismicDial", new Color(0.88f, 0.88f, 0.80f), 0.20f, 0.42f, false, 1.0f);
+            }
+
+            if (matName.Contains("CastIron"))
+            {
+                return GetPbrMaterial("Props/Prop_CastIron", new Color(0.16f, 0.18f, 0.19f), 0.78f, 0.42f, false, 1.2f);
+            }
+
+            if (matName.Contains("OliveSteel"))
+            {
+                return GetPbrMaterial("Props/Prop_OliveSteel", new Color(0.22f, 0.27f, 0.21f), 0.25f, 0.45f, false, 1.0f);
+            }
+
+            if (matName.Contains("CastAluminum") || matName.Contains("BrushedSteel") || matName.Contains("CageSteel"))
+            {
+                return GetPbrMaterial("Props/Prop_CastAluminum", new Color(0.55f, 0.57f, 0.59f), 0.85f, 0.50f, false, 1.1f);
+            }
+
+            if (matName.Contains("BulbGlass"))
+            {
+                return GetPropEmissiveGlassMaterial();
+            }
+
+            if (matName.Contains("DarkPanel"))
+            {
+                return GetSolidPropMaterial("DarkPanel", new Color(0.08f, 0.09f, 0.10f), 0.25f, 0.40f);
+            }
+
+            if (matName.Contains("Brass"))
+            {
+                return GetSolidPropMaterial("Brass", new Color(0.72f, 0.56f, 0.22f), 0.88f, 0.65f);
+            }
+
+            if (matName.Contains("RedBakelite"))
+            {
+                return GetSolidPropMaterial("RedBakelite", new Color(0.48f, 0.07f, 0.06f), 0.05f, 0.62f);
+            }
+
+            return null;
+        }
+
+        private static Material GetPropEmissiveGlassMaterial()
+        {
+            const string key = "Props/Prop_RibbedGlass_Emissive";
+            if (materialCache.TryGetValue(key, out Material cached) && cached != null)
+            {
+                return cached;
+            }
+
+            Material baseMat = GetPbrMaterial("Props/Prop_RibbedGlass", new Color(0.96f, 0.88f, 0.72f), 0.05f, 0.85f, false, 1.3f);
+            var mat = new Material(baseMat) { name = "Mat_Terrain_Prop_RibbedGlass_Emissive" };
+            mat.EnableKeyword("_EMISSION");
+            mat.SetColor("_EmissionColor", new Color(1.0f, 0.78f, 0.42f) * 1.4f);
+            materialCache[key] = mat;
+            return mat;
+        }
+
+        private static Material GetSolidPropMaterial(string keySuffix, Color color, float metallic, float gloss)
+        {
+            string key = $"Props/Solid_{keySuffix}";
+            if (materialCache.TryGetValue(key, out Material cached) && cached != null)
+            {
+                return cached;
+            }
+
+            var mat = new Material(Shader.Find("Standard")) { name = $"Mat_Terrain_Prop_{keySuffix}" };
+            mat.color = color;
+            mat.SetFloat("_Metallic", metallic);
+            mat.SetFloat("_Glossiness", gloss);
+            materialCache[key] = mat;
+            return mat;
+        }
     }
 }

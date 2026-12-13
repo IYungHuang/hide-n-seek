@@ -48,6 +48,8 @@ namespace HideNSeek
                     DestroyImmediate(c);
                 }
 
+                TerrainArtCatalog.ApplyPropMaterials(model);
+
                 foundNeedle = FindChildRecursive(model.transform, "StylusPivot");
                 foundDrum = FindChildRecursive(model.transform, "PaperDrum");
                 Transform ledTr = FindChildRecursive(model.transform, "AlertLamp");
