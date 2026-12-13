@@ -33,11 +33,20 @@ def find_blender(explicit_path: Optional[str] = None) -> str:
 
 def run_blender_build(config: dict, blender_bin: Optional[str] = None) -> None:
     """Invoke Blender in background mode running `blender_core/entry.py` with a JSON config."""
+    _run_blender_script("entry.py", config, blender_bin=blender_bin)
+
+
+def run_blender_import_normalize(config: dict, blender_bin: Optional[str] = None) -> None:
+    """Invoke Blender in background mode running `blender_core/import_normalize.py`."""
+    _run_blender_script("import_normalize.py", config, blender_bin=blender_bin)
+
+
+def _run_blender_script(script_name: str, config: dict, blender_bin: Optional[str] = None) -> None:
     blender = find_blender(blender_bin)
     pkg_dir = os.path.dirname(os.path.abspath(__file__))
-    entry_script = os.path.join(pkg_dir, "blender_core", "entry.py")
+    entry_script = os.path.join(pkg_dir, "blender_core", script_name)
     if not os.path.isfile(entry_script):
-        raise FileNotFoundError(f"Missing Blender entry script: {entry_script}")
+        raise FileNotFoundError(f"Missing Blender script: {entry_script}")
 
     fd, cfg_path = tempfile.mkstemp(prefix="prop_forge_", suffix=".json")
     try:

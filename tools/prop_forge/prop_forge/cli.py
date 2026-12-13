@@ -7,9 +7,10 @@ import sys
 import tempfile
 from typing import List, Optional
 
-from prop_forge.atlas import build_ortho_atlas
-from prop_forge.blender_runner import PROP_BAKE_PREFIXES, run_blender_build
+from prop_forge.atlas import build_ortho_atlas, generate_metallic_from_albedo, generate_normal_from_albedo
+from prop_forge.blender_runner import PROP_BAKE_PREFIXES, run_blender_build, run_blender_import_normalize
 from prop_forge.decals import generate_stencil_decals, pack_metallic_maps
+from prop_forge.hunyuan_client import generate_from_image
 from prop_forge.pbr_maps import build_contact_sheet, build_industrial_base_maps
 
 
@@ -109,6 +110,64 @@ def _cmd_atlas(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_hunyuan(args: argparse.Namespace) -> int:
+    import numpy as np
+    from PIL import Image
+
+    out_models = os.path.abspath(args.out_models)
+    out_textures = os.path.abspath(args.out_textures)
+    os.makedirs(out_models, exist_ok=True)
+    os.makedirs(out_textures, exist_ok=True)
+
+    temp_dir = tempfile.mkdtemp(prefix="prop_forge_hunyuan_")
+    out_previews = os.path.abspath(args.out_previews) if args.out_previews else temp_dir
+    os.makedirs(out_previews, exist_ok=True)
+
+    try:
+        raw_mesh = generate_from_image(
+            image_path=os.path.abspath(args.image),
+            out_dir=temp_dir,
+            api_url=args.api_url,
+            timeout=args.timeout,
+        )
+        print(f"Downloaded Hunyuan3D mesh: {raw_mesh}")
+
+        config = {
+            "raw_mesh": raw_mesh,
+            "name": args.name,
+            "out_models": out_models,
+            "out_textures": out_textures,
+            "out_previews": out_previews,
+            "height": args.height,
+            "max_tris": args.max_tris,
+            "rot_z": args.rot_z,
+            "render_res": args.render_res,
+            "samples": args.samples,
+            "do_render": not args.no_render,
+            "do_export": not args.no_export,
+        }
+        run_blender_import_normalize(config, blender_bin=args.blender)
+
+        albedo_path = os.path.join(out_textures, f"Prop_{args.name}_Albedo.png")
+        normal_path = os.path.join(out_textures, f"Prop_{args.name}_Normal.png")
+        metallic_path = os.path.join(out_textures, f"Prop_{args.name}_Metallic.png")
+        if os.path.isfile(albedo_path):
+            albedo_arr = np.asarray(Image.open(albedo_path).convert("RGB"), dtype=np.uint8)
+            if not os.path.isfile(normal_path):
+                n_arr = generate_normal_from_albedo(albedo_arr, strength=3.4)
+                Image.fromarray(n_arr, mode="RGB").save(normal_path)
+                print(f"Synthesized Normal: {normal_path}")
+            if not os.path.isfile(metallic_path):
+                m_arr = generate_metallic_from_albedo(albedo_arr)
+                Image.fromarray(m_arr, mode="RGBA").save(metallic_path)
+                print(f"Synthesized Metallic: {metallic_path}")
+    finally:
+        if not args.keep_temp and os.path.exists(temp_dir):
+            shutil.rmtree(temp_dir, ignore_errors=True)
+
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="prop-forge",
@@ -144,6 +203,25 @@ def build_parser() -> argparse.ArgumentParser:
     p_atlas.add_argument("--size", type=int, default=2048, help="Atlas square resolution (default: 2048).")
     p_atlas.add_argument("--normal-strength", type=float, default=3.6, help="Sobel normal strength (default: 3.6).")
     p_atlas.set_defaults(func=_cmd_atlas)
+
+    p_hy = sub.add_parser("hunyuan", help="Generate 3D mesh via remote Hunyuan3D API, normalize/decimate in Blender, and export FBX.")
+    p_hy.add_argument("--image", required=True, help="Input reference image for Hunyuan3D.")
+    p_hy.add_argument("--name", required=True, help="Asset name (e.g. OldRadiator -> OldRadiator.fbx).")
+    p_hy.add_argument("--api-url", default=None, help="Remote /generate URL (or set HUNYUAN3D_URL).")
+    p_hy.add_argument("--height", type=float, default=1.0, help="Target height in meters (default: 1.0).")
+    p_hy.add_argument("--max-tris", type=int, default=12000, help="Triangle budget for Decimate (default: 12000).")
+    p_hy.add_argument("--rot-z", type=float, default=0.0, help="Optional Z rotation in degrees before export.")
+    p_hy.add_argument("--out-models", required=True, help="Output directory for exported .fbx.")
+    p_hy.add_argument("--out-textures", required=True, help="Output directory for extracted/synthesized PBR PNGs.")
+    p_hy.add_argument("--out-previews", default=None, help="Output directory for studio preview PNG.")
+    p_hy.add_argument("--render-res", type=int, default=768, help="Preview render resolution (default: 768).")
+    p_hy.add_argument("--samples", type=int, default=48, help="Cycles preview samples (default: 48).")
+    p_hy.add_argument("--blender", default=None, help="Explicit path to Blender executable.")
+    p_hy.add_argument("--timeout", type=int, default=300, help="HTTP timeout in seconds (default: 300).")
+    p_hy.add_argument("--no-render", action="store_true", help="Skip studio preview rendering.")
+    p_hy.add_argument("--no-export", action="store_true", help="Skip FBX export.")
+    p_hy.add_argument("--keep-temp", action="store_true", help="Keep downloaded raw mesh.")
+    p_hy.set_defaults(func=_cmd_hunyuan)
 
     p_build = sub.add_parser("build", help="Build 3D props, bake Cycles PBR maps, render previews, and export FBXs.")
     p_build.add_argument("--props", nargs="*", help="Prop names to build (default: all).")

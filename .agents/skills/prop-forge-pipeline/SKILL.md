@@ -44,6 +44,18 @@ Run from `/Users/appgongyong/hide-n-seek` with zero installation (`PYTHONPATH=to
     --name Prop_SteelCabinetAtlas \
     --out-textures Assets/Resources/Terrain/Textures/Props
   ```
+- **Generate a 3D prop via remote Hunyuan3D-2.1 Colab API** (uploads image, floor-aligns, scales, decimates, extracts PBR maps, renders preview, exports `.fbx`):
+  ```bash
+  PYTHONPATH=tools/prop_forge python3 -m prop_forge hunyuan \
+    --api-url https://<tunnel>.trycloudflare.com/generate \
+    --image /path/to/ref.png \
+    --name OldRadiator \
+    --height 0.85 \
+    --max-tris 10000 \
+    --out-models Assets/Resources/Terrain/Models \
+    --out-textures Assets/Resources/Terrain/Textures/Props \
+    --out-previews /tmp/prop_forge_previews
+  ```
 
 ## Architecture
 
