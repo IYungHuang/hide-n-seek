@@ -7,6 +7,7 @@ import sys
 import tempfile
 from typing import List, Optional
 
+from prop_forge.atlas import build_ortho_atlas
 from prop_forge.blender_runner import PROP_BAKE_PREFIXES, run_blender_build
 from prop_forge.decals import generate_stencil_decals, pack_metallic_maps
 from prop_forge.pbr_maps import build_contact_sheet, build_industrial_base_maps
@@ -93,6 +94,21 @@ def _cmd_build(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_atlas(args: argparse.Namespace) -> int:
+    outputs = build_ortho_atlas(
+        front_path=os.path.abspath(args.front),
+        side_path=os.path.abspath(args.side),
+        out_textures_dir=os.path.abspath(args.out_textures),
+        name=args.name,
+        back_path=os.path.abspath(args.back) if args.back else None,
+        size=args.size,
+        normal_strength=args.normal_strength,
+    )
+    for kind, path in outputs.items():
+        print(f"Atlas {kind}: {path}")
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="prop-forge",
@@ -118,6 +134,16 @@ def build_parser() -> argparse.ArgumentParser:
     p_pack.add_argument("--out-textures", required=True, help="Output directory for *_Metallic.png.")
     p_pack.add_argument("--prefixes", nargs="*", help="Optional bake prefixes to pack.")
     p_pack.set_defaults(func=_cmd_pack)
+
+    p_atlas = sub.add_parser("atlas", help="Build 2048x2048 orthographic PBR atlas (Albedo/Normal/Metallic) from Front/Side/Back views.")
+    p_atlas.add_argument("--front", required=True, help="Front orthographic elevation image.")
+    p_atlas.add_argument("--side", required=True, help="Side orthographic elevation image.")
+    p_atlas.add_argument("--back", default=None, help="Optional Back elevation image (defaults to Side).")
+    p_atlas.add_argument("--name", required=True, help="Output texture prefix (e.g. Prop_SteelCabinetAtlas).")
+    p_atlas.add_argument("--out-textures", required=True, help="Output directory for atlas PNGs.")
+    p_atlas.add_argument("--size", type=int, default=2048, help="Atlas square resolution (default: 2048).")
+    p_atlas.add_argument("--normal-strength", type=float, default=3.6, help="Sobel normal strength (default: 3.6).")
+    p_atlas.set_defaults(func=_cmd_atlas)
 
     p_build = sub.add_parser("build", help="Build 3D props, bake Cycles PBR maps, render previews, and export FBXs.")
     p_build.add_argument("--props", nargs="*", help="Prop names to build (default: all).")

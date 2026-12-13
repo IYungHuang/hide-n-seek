@@ -226,3 +226,51 @@ def create_tube_along_points(name, points, radius, mat, parent=None, closed=Fals
     if parent:
         curve_obj.parent = parent
     return curve_obj
+
+
+def project_box_atlas_uv(obj, u_min, u_max, v_min=0.0, v_max=1.0, axis="front"):
+    """Project object vertices into a [u_min, u_max] x [v_min, v_max] orthographic atlas region."""
+    mesh = obj.data
+    if not mesh.uv_layers:
+        mesh.uv_layers.new(name="UVMap")
+    uv_layer = mesh.uv_layers.active.data
+
+    if axis == "front":
+        hs = [v.co.x for v in mesh.vertices]
+        vs = [v.co.z for v in mesh.vertices]
+        min_h, max_h = min(hs), max(hs)
+        min_v, max_v = min(vs), max(vs)
+        span_h = max(max_h - min_h, 1e-5)
+        span_v = max(max_v - min_v, 1e-5)
+        for poly in mesh.polygons:
+            for loop_idx in poly.loop_indices:
+                v = mesh.vertices[mesh.loops[loop_idx].vertex_index].co
+                th = (max_h - v.x) / span_h
+                tv = (v.z - min_v) / span_v
+                uv_layer[loop_idx].uv = (u_min + th * (u_max - u_min), v_min + tv * (v_max - v_min))
+    elif axis == "side":
+        hs = [v.co.y for v in mesh.vertices]
+        vs = [v.co.z for v in mesh.vertices]
+        min_h, max_h = min(hs), max(hs)
+        min_v, max_v = min(vs), max(vs)
+        span_h = max(max_h - min_h, 1e-5)
+        span_v = max(max_v - min_v, 1e-5)
+        for poly in mesh.polygons:
+            for loop_idx in poly.loop_indices:
+                v = mesh.vertices[mesh.loops[loop_idx].vertex_index].co
+                th = (v.y - min_h) / span_h
+                tv = (v.z - min_v) / span_v
+                uv_layer[loop_idx].uv = (u_min + th * (u_max - u_min), v_min + tv * (v_max - v_min))
+    else:
+        hs = [v.co.x for v in mesh.vertices]
+        vs = [v.co.y for v in mesh.vertices]
+        min_h, max_h = min(hs), max(hs)
+        min_v, max_v = min(vs), max(vs)
+        span_h = max(max_h - min_h, 1e-5)
+        span_v = max(max_v - min_v, 1e-5)
+        for poly in mesh.polygons:
+            for loop_idx in poly.loop_indices:
+                v = mesh.vertices[mesh.loops[loop_idx].vertex_index].co
+                th = (v.x - min_h) / span_h
+                tv = (v.y - min_v) / span_v
+                uv_layer[loop_idx].uv = (u_min + th * (u_max - u_min), v_min + tv * (v_max - v_min))

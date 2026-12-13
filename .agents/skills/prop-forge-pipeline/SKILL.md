@@ -36,6 +36,14 @@ Run from `/Users/appgongyong/hide-n-seek` with zero installation (`PYTHONPATH=to
   PYTHONPATH=tools/prop_forge python3 -m prop_forge decals \
     --out-textures Assets/Resources/Terrain/Textures/Props
   ```
+- **Build a 2048×2048 orthographic PBR atlas from Front/Side/Back views** (matching `BunkerDoor` & `Wall_IronArmor` style):
+  ```bash
+  PYTHONPATH=tools/prop_forge python3 -m prop_forge atlas \
+    --front /path/to/front.png \
+    --side /path/to/side.png \
+    --name Prop_SteelCabinetAtlas \
+    --out-textures Assets/Resources/Terrain/Textures/Props
+  ```
 
 ## Architecture
 
