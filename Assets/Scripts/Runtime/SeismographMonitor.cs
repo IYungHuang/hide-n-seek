@@ -17,6 +17,7 @@ namespace HideNSeek
         public float NeedleAmplitude { get; private set; }
 
         private Transform needleTransform;
+        private Transform paperDrumTransform;
         private Renderer alertLedRenderer;
         private float externalPulseUntil;
         private float externalPulseIntensity;
@@ -34,36 +35,71 @@ namespace HideNSeek
             root.transform.localPosition = localPos;
             root.transform.localRotation = localRot;
 
-            var console = GameObject.CreatePrimitive(PrimitiveType.Cube);
-            console.name = "SeismographDrum";
-            DestroyImmediate(console.GetComponent<Collider>());
-            console.transform.SetParent(root.transform, false);
-            console.transform.localScale = new Vector3(0.45f, 0.28f, 0.26f);
-            Renderer r = console.GetComponent<Renderer>();
-            if (r != null)
+            Transform foundNeedle = null;
+            Transform foundDrum = null;
+            Renderer foundLed = null;
+            GameObject prefab = TerrainArtCatalog.LoadModel("SeismographConsole");
+            if (prefab != null)
             {
-                r.sharedMaterial = bodyMat;
+                GameObject model = Instantiate(prefab, root.transform, false);
+                model.name = "SeismographModel";
+                foreach (Collider c in model.GetComponentsInChildren<Collider>(true))
+                {
+                    DestroyImmediate(c);
+                }
+
+                foundNeedle = FindChildRecursive(model.transform, "StylusPivot");
+                foundDrum = FindChildRecursive(model.transform, "PaperDrum");
+                Transform ledTr = FindChildRecursive(model.transform, "AlertLamp");
+                if (ledTr != null) foundLed = ledTr.GetComponent<Renderer>();
+            }
+            else
+            {
+                var console = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                console.name = "SeismographDrum";
+                DestroyImmediate(console.GetComponent<Collider>());
+                console.transform.SetParent(root.transform, false);
+                console.transform.localScale = new Vector3(0.45f, 0.28f, 0.26f);
+                Renderer r = console.GetComponent<Renderer>();
+                if (r != null)
+                {
+                    r.sharedMaterial = bodyMat;
+                }
+
+                var needle = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                needle.name = "SeismographNeedle";
+                DestroyImmediate(needle.GetComponent<Collider>());
+                needle.transform.SetParent(root.transform, false);
+                needle.transform.localPosition = new Vector3(0f, 0.16f, 0.08f);
+                needle.transform.localScale = new Vector3(0.02f, 0.14f, 0.02f);
+                foundNeedle = needle.transform;
+
+                var led = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                led.name = "SeismographLed";
+                DestroyImmediate(led.GetComponent<Collider>());
+                led.transform.SetParent(root.transform, false);
+                led.transform.localPosition = new Vector3(0.16f, 0.10f, 0.14f);
+                led.transform.localScale = new Vector3(0.05f, 0.05f, 0.02f);
+                foundLed = led.GetComponent<Renderer>();
             }
 
-            var needle = GameObject.CreatePrimitive(PrimitiveType.Cube);
-            needle.name = "SeismographNeedle";
-            DestroyImmediate(needle.GetComponent<Collider>());
-            needle.transform.SetParent(root.transform, false);
-            needle.transform.localPosition = new Vector3(0f, 0.16f, 0.08f);
-            needle.transform.localScale = new Vector3(0.02f, 0.14f, 0.02f);
-
-            var led = GameObject.CreatePrimitive(PrimitiveType.Cube);
-            led.name = "SeismographLed";
-            DestroyImmediate(led.GetComponent<Collider>());
-            led.transform.SetParent(root.transform, false);
-            led.transform.localPosition = new Vector3(0.16f, 0.10f, 0.14f);
-            led.transform.localScale = new Vector3(0.05f, 0.05f, 0.02f);
-
             SeismographMonitor monitor = root.AddComponent<SeismographMonitor>();
-            monitor.needleTransform = needle.transform;
-            monitor.alertLedRenderer = led.GetComponent<Renderer>();
+            monitor.needleTransform = foundNeedle;
+            monitor.paperDrumTransform = foundDrum;
+            monitor.alertLedRenderer = foundLed;
             monitor.RefreshVisuals(0f, false);
             return monitor;
+        }
+
+        private static Transform FindChildRecursive(Transform root, string targetName)
+        {
+            if (root.name == targetName) return root;
+            for (int i = 0; i < root.childCount; i++)
+            {
+                Transform hit = FindChildRecursive(root.GetChild(i), targetName);
+                if (hit != null) return hit;
+            }
+            return null;
         }
 
         public void TriggerExternalPulse(float durationSeconds, float intensity = 1f)
@@ -139,6 +175,12 @@ namespace HideNSeek
             {
                 float angle = Mathf.Sin(Time.time * 28f) * 35f * amp;
                 needleTransform.localRotation = Quaternion.Euler(0f, 0f, angle);
+            }
+
+            if (paperDrumTransform != null)
+            {
+                float spinRate = alert ? 45f : 8f;
+                paperDrumTransform.Rotate(spinRate * Time.deltaTime, 0f, 0f, Space.Self);
             }
 
             if (alertLedRenderer != null)

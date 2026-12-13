@@ -20,6 +20,7 @@ namespace HideNSeek
         public RoomLightingController Lighting { get; private set; }
         public Room Room { get; private set; }
         private Renderer ledRenderer;
+        private Transform leverPivot;
 
         private void OnEnable()
         {
@@ -43,30 +44,62 @@ namespace HideNSeek
             root.transform.localPosition = localPos;
             root.transform.localRotation = localRot;
 
-            var box = GameObject.CreatePrimitive(PrimitiveType.Cube);
-            box.name = "BreakerHousing";
-            DestroyImmediate(box.GetComponent<Collider>());
-            box.transform.SetParent(root.transform, false);
-            box.transform.localScale = new Vector3(0.24f, 0.34f, 0.12f);
-            Renderer boxRend = box.GetComponent<Renderer>();
-            if (boxRend != null)
+            Renderer foundLed = null;
+            Transform foundLever = null;
+            GameObject prefab = TerrainArtCatalog.LoadModel("WallBreakerSwitch");
+            if (prefab != null)
             {
-                boxRend.sharedMaterial = housingMat;
-            }
+                GameObject model = Instantiate(prefab, root.transform, false);
+                model.name = "WallBreakerModel";
+                foreach (Collider c in model.GetComponentsInChildren<Collider>(true))
+                {
+                    DestroyImmediate(c);
+                }
 
-            var led = GameObject.CreatePrimitive(PrimitiveType.Cube);
-            led.name = "BreakerLed";
-            DestroyImmediate(led.GetComponent<Collider>());
-            led.transform.SetParent(root.transform, false);
-            led.transform.localPosition = new Vector3(0f, 0.09f, 0.065f);
-            led.transform.localScale = new Vector3(0.06f, 0.04f, 0.02f);
+                Transform ledTr = FindChildRecursive(model.transform, "LedLens");
+                if (ledTr != null) foundLed = ledTr.GetComponent<Renderer>();
+                foundLever = FindChildRecursive(model.transform, "LeverPivot");
+            }
+            else
+            {
+                var box = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                box.name = "BreakerHousing";
+                DestroyImmediate(box.GetComponent<Collider>());
+                box.transform.SetParent(root.transform, false);
+                box.transform.localScale = new Vector3(0.24f, 0.34f, 0.12f);
+                Renderer boxRend = box.GetComponent<Renderer>();
+                if (boxRend != null)
+                {
+                    boxRend.sharedMaterial = housingMat;
+                }
+
+                var led = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                led.name = "BreakerLed";
+                DestroyImmediate(led.GetComponent<Collider>());
+                led.transform.SetParent(root.transform, false);
+                led.transform.localPosition = new Vector3(0f, 0.09f, 0.065f);
+                led.transform.localScale = new Vector3(0.06f, 0.04f, 0.02f);
+                foundLed = led.GetComponent<Renderer>();
+            }
 
             WallBreakerSwitch sw = root.AddComponent<WallBreakerSwitch>();
             sw.Room = room;
             sw.Lighting = lighting;
-            sw.ledRenderer = led.GetComponent<Renderer>();
+            sw.ledRenderer = foundLed;
+            sw.leverPivot = foundLever;
             sw.RefreshLed();
             return sw;
+        }
+
+        private static Transform FindChildRecursive(Transform root, string targetName)
+        {
+            if (root.name == targetName) return root;
+            for (int i = 0; i < root.childCount; i++)
+            {
+                Transform hit = FindChildRecursive(root.GetChild(i), targetName);
+                if (hit != null) return hit;
+            }
+            return null;
         }
 
         public bool TryInteract(PlayerRig actor)
@@ -148,7 +181,18 @@ namespace HideNSeek
 
         public void RefreshLed()
         {
-            if (ledRenderer == null || Lighting == null || Lighting.State == null)
+            if (Lighting == null || Lighting.State == null)
+            {
+                return;
+            }
+
+            if (leverPivot != null)
+            {
+                float leverAngle = Lighting.State.Mode == RoomLightMode.Blackout ? -35f : 35f;
+                leverPivot.localRotation = Quaternion.Euler(leverAngle, 0f, 0f);
+            }
+
+            if (ledRenderer == null)
             {
                 return;
             }

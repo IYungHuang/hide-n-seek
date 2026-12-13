@@ -106,6 +106,7 @@ namespace HideNSeek
                 if (rampRenderer != null)
                 {
                     rampRenderer.sharedMaterial = platformSteelMaterial;
+                    TerrainArtCatalog.ApplyMetricTiling(rampRenderer, slopeLen, width, 1.8f);
                 }
 
                 CreateMapSilhouette(parent, spec, index, length, width, mapPlatformMaterial);
@@ -130,6 +131,8 @@ namespace HideNSeek
             if (renderer != null)
             {
                 renderer.sharedMaterial = MaterialFor(spec);
+                float tileMeters = spec.Kind == InteriorStructureKind.WireMesh ? 1.25f : 2.0f;
+                TerrainArtCatalog.ApplyMetricTiling(renderer, Mathf.Max(length, width), height, tileMeters);
             }
 
             // Knee-high map silhouette (layer 11, collider-less) for the base segment of each structure.
@@ -187,43 +190,17 @@ namespace HideNSeek
             }
 
             Shader standard = Shader.Find("Standard");
-            concreteMaterial = new Material(standard)
-            {
-                name = "InteriorConcrete",
-                color = new Color(0.46f, 0.45f, 0.42f, 1f)
-            };
-            concreteMaterial.SetFloat("_Glossiness", 0.15f);
+            concreteMaterial = TerrainArtCatalog.GetPbrMaterial(
+                "ConcretePartition", new Color(0.46f, 0.45f, 0.42f, 1f), 0.05f, 0.15f);
 
-            darkSteelMaterial = new Material(standard)
-            {
-                name = "InteriorDarkSteel",
-                color = new Color(0.28f, 0.31f, 0.33f, 1f)
-            };
-            darkSteelMaterial.SetFloat("_Metallic", 0.45f);
-            darkSteelMaterial.SetFloat("_Glossiness", 0.35f);
+            darkSteelMaterial = TerrainArtCatalog.GetPbrMaterial(
+                "CorrugatedShutter", new Color(0.28f, 0.31f, 0.33f, 1f), 0.65f, 0.38f);
 
-            platformSteelMaterial = new Material(standard)
-            {
-                name = "InteriorPlatformSteel",
-                color = new Color(0.36f, 0.39f, 0.40f, 1f)
-            };
-            platformSteelMaterial.SetFloat("_Metallic", 0.50f);
-            platformSteelMaterial.SetFloat("_Glossiness", 0.25f);
+            platformSteelMaterial = TerrainArtCatalog.GetPbrMaterial(
+                "FloorMetalGrating", new Color(0.36f, 0.39f, 0.40f, 1f), 0.72f, 0.45f);
 
-            wireMeshMaterial = new Material(standard)
-            {
-                name = "InteriorWireMesh",
-                color = new Color(0.55f, 0.62f, 0.65f, 0.38f)
-            };
-            // Built-in Standard Transparent mode for graybox see-through mesh readability.
-            wireMeshMaterial.SetFloat("_Mode", 3f);
-            wireMeshMaterial.SetInt("_SrcBlend", (int)UnityEngine.Rendering.BlendMode.SrcAlpha);
-            wireMeshMaterial.SetInt("_DstBlend", (int)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
-            wireMeshMaterial.SetInt("_ZWrite", 0);
-            wireMeshMaterial.DisableKeyword("_ALPHATEST_ON");
-            wireMeshMaterial.EnableKeyword("_ALPHABLEND_ON");
-            wireMeshMaterial.DisableKeyword("_ALPHAPREMULTIPLY_ON");
-            wireMeshMaterial.renderQueue = 3000;
+            wireMeshMaterial = TerrainArtCatalog.GetPbrMaterial(
+                "WireMesh", new Color(0.55f, 0.62f, 0.65f, 1f), 0.80f, 0.50f, cutout: true);
 
             mapSolidMaterial = new Material(standard)
             {

@@ -105,6 +105,7 @@ namespace HideNSeek
             {
                 rend.sharedMaterial = MaterialFor(zone.Kind);
                 rend.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                TerrainArtCatalog.ApplyMetricTiling(rend, zone.HalfLength * 2f, zone.HalfWidth * 2f, 2.0f);
             }
             visualObjects.Add(patch);
 
@@ -170,20 +171,17 @@ namespace HideNSeek
 
             Shader standard = Shader.Find("Standard");
 
-            waterMat = new Material(standard) { name = "SurfaceWater", color = new Color(0.18f, 0.30f, 0.36f, 1f) };
-            waterMat.SetFloat("_Metallic", 0.25f);
-            waterMat.SetFloat("_Glossiness", 0.85f);
+            waterMat = TerrainArtCatalog.GetPbrMaterial(
+                "FloorWater", new Color(0.18f, 0.30f, 0.36f, 1f), 0.15f, 0.88f);
 
-            gravelMat = new Material(standard) { name = "SurfaceGravel", color = new Color(0.45f, 0.40f, 0.31f, 1f) };
-            gravelMat.SetFloat("_Glossiness", 0.08f);
+            gravelMat = TerrainArtCatalog.GetPbrMaterial(
+                "FloorGravel", new Color(0.45f, 0.40f, 0.31f, 1f), 0.02f, 0.10f);
 
-            oilMat = new Material(standard) { name = "SurfaceOilSlick", color = new Color(0.09f, 0.08f, 0.12f, 1f) };
-            oilMat.SetFloat("_Metallic", 0.40f);
-            oilMat.SetFloat("_Glossiness", 0.92f);
+            oilMat = TerrainArtCatalog.GetPbrMaterial(
+                "FloorOilSlick", new Color(0.09f, 0.08f, 0.12f, 1f), 0.35f, 0.92f);
 
-            metalMat = new Material(standard) { name = "SurfaceMetalGrating", color = new Color(0.36f, 0.39f, 0.40f, 1f) };
-            metalMat.SetFloat("_Metallic", 0.65f);
-            metalMat.SetFloat("_Glossiness", 0.45f);
+            metalMat = TerrainArtCatalog.GetPbrMaterial(
+                "FloorMetalGrating", new Color(0.36f, 0.39f, 0.40f, 1f), 0.75f, 0.50f);
 
             mapWaterMat = new Material(standard) { name = "MapSurfaceWater", color = new Color(0.30f, 0.50f, 0.62f, 1f) };
             mapGravelMat = new Material(standard) { name = "MapSurfaceGravel", color = new Color(0.62f, 0.55f, 0.40f, 1f) };

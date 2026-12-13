@@ -2437,6 +2437,18 @@ namespace HideNSeek
                 spotLight.color = new Color(1f, 0.88f, 0.72f);
                 spotLight.shadows = LightShadows.None;
 
+                GameObject lampPrefab = TerrainArtCatalog.LoadModel("ExplosionProofLamp");
+                if (lampPrefab != null)
+                {
+                    GameObject lampFixture = Instantiate(lampPrefab, room.transform, false);
+                    lampFixture.name = "ExplosionProofLampFixture";
+                    lampFixture.transform.localPosition = new Vector3(-3.2f, 3.95f, -3.2f);
+                    foreach (Collider c in lampFixture.GetComponentsInChildren<Collider>(true))
+                    {
+                        DestroyImmediate(c);
+                    }
+                }
+
                 // Faint emergency red LED for Blackout orientation.
                 GameObject ledObj = new GameObject("RoomEmergencyLed");
                 ledObj.transform.SetParent(room.transform, false);
