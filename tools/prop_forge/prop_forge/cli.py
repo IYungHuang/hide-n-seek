@@ -10,7 +10,13 @@ from typing import List, Optional
 from prop_forge.atlas import build_ortho_atlas, generate_metallic_from_albedo, generate_normal_from_albedo
 from prop_forge.blender_runner import PROP_BAKE_PREFIXES, run_blender_build, run_blender_import_normalize
 from prop_forge.decals import generate_stencil_decals, pack_metallic_maps
-from prop_forge.drive_queue import DEFAULT_INBOX_ID, DEFAULT_OUTBOX_ID, upload_and_wait_glb
+from prop_forge.drive_queue import (
+    DEFAULT_INBOX_ID,
+    DEFAULT_INBOX_MV_ID,
+    DEFAULT_OUTBOX_ID,
+    upload_and_wait_glb,
+    upload_multiview_and_wait_glb,
+)
 from prop_forge.hunyuan_client import generate_from_image
 from prop_forge.pbr_maps import build_contact_sheet, build_industrial_base_maps
 
@@ -211,6 +217,29 @@ def _cmd_drive_generate(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_drive_generate_mv(args: argparse.Namespace) -> int:
+    views = {"front": os.path.abspath(args.front)}
+    if args.left:
+        views["left"] = os.path.abspath(args.left)
+    if args.back:
+        views["back"] = os.path.abspath(args.back)
+    if args.right:
+        views["right"] = os.path.abspath(args.right)
+
+    out_dir = os.path.abspath(args.out_dir)
+    local_glb = upload_multiview_and_wait_glb(
+        views=views,
+        name=args.name,
+        out_dir=out_dir,
+        inbox_mv_id=args.inbox_mv_id,
+        outbox_id=args.outbox_id,
+        poll_interval=args.poll_interval,
+        timeout=args.timeout,
+    )
+    print(f"Downloaded multi-view GLB (ready for character_factory Station A3->A5): {local_glb}")
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="prop-forge",
@@ -302,6 +331,22 @@ def build_parser() -> argparse.ArgumentParser:
     p_drv.add_argument("--no-export", action="store_true", help="Skip FBX export.")
     p_drv.add_argument("--keep-temp", action="store_true", help="Keep downloaded raw mesh.")
     p_drv.set_defaults(func=_cmd_drive_generate)
+
+    p_mv = sub.add_parser(
+        "drive-generate-mv",
+        help="Upload multi-view character/creature images to Drive inbox_mv, wait for Hunyuan3D-2mv .glb.",
+    )
+    p_mv.add_argument("--front", required=True, help="Front A-Pose view image (required).")
+    p_mv.add_argument("--left", default=None, help="Left profile view image.")
+    p_mv.add_argument("--back", default=None, help="Back view image.")
+    p_mv.add_argument("--right", default=None, help="Right profile view image.")
+    p_mv.add_argument("--name", required=True, help="Character/asset ID (e.g. StalkerOni_v2 -> StalkerOni_v2.glb).")
+    p_mv.add_argument("--out-dir", required=True, help="Output directory to save downloaded .glb.")
+    p_mv.add_argument("--inbox-mv-id", default=DEFAULT_INBOX_MV_ID, help="Google Drive inbox_mv folder ID.")
+    p_mv.add_argument("--outbox-id", default=DEFAULT_OUTBOX_ID, help="Google Drive outbox folder ID.")
+    p_mv.add_argument("--poll-interval", type=int, default=25, help="Seconds between Drive outbox polls (default: 25).")
+    p_mv.add_argument("--timeout", type=int, default=600, help="Max wait seconds (default: 600).")
+    p_mv.set_defaults(func=_cmd_drive_generate_mv)
 
     p_build = sub.add_parser("build", help="Build 3D props, bake Cycles PBR maps, render previews, and export FBXs.")
     p_build.add_argument("--props", nargs="*", help="Prop names to build (default: all).")
