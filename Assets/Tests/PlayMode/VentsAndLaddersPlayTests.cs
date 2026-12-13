@@ -53,6 +53,7 @@ namespace HideNSeek.Tests
             GrayboxBootstrap.FloorSurfacesEnabled = false;
             GrayboxBootstrap.LightingZonesEnabled = false;
             GrayboxBootstrap.RoomArchetypesEnabled = false;
+            GrayboxBootstrap.VentsAndLaddersEnabled = false;
         }
 
         [UnityTest]
@@ -118,6 +119,48 @@ namespace HideNSeek.Tests
             Assert.IsTrue(player.VentCrawl.TryEnter(vent));
             Assert.IsTrue(rig.Pressure.IsTouchingFloorSpikes(),
                 "Player inside overhead vent must still be affected by room VentPurge spikes (not a safe haven).");
+        }
+
+        [UnityTest]
+        public IEnumerator MovingRoomReconfigUpdatesVentFireDampersAndPreservesLocalAlignment()
+        {
+            GrayboxBootstrap.StartFloor = 3;
+            GrayboxBootstrap.SeedOverride = 52UL;
+            GrayboxBootstrap.VentsAndLaddersEnabled = true;
+            yield return Setup();
+
+            VentNetworkController ventNet = VentNetworkController.Instance;
+            Assert.IsNotNull(ventNet, "VentNetworkController must be active when VentsAndLaddersEnabled is true.");
+            Assert.GreaterOrEqual(LadderVolume.All.Count, 2, "Floor 3 must spawn vertical ladders.");
+            Assert.GreaterOrEqual(VentDuctVolume.All.Count, 2, "Floor 3 must spawn overhead vent ducts.");
+
+            Room targetRoom = null;
+            foreach (LadderVolume l in LadderVolume.All)
+            {
+                if (l.Room != null && l.Room.Platform != null)
+                {
+                    targetRoom = l.Room;
+                    break;
+                }
+            }
+            Assert.IsNotNull(targetRoom, "Floor 3 must have a moving room equipped with a ladder and vent duct.");
+
+            LadderVolume ladder = targetRoom.GetComponentInChildren<LadderVolume>();
+            VentDuctVolume vent = targetRoom.GetComponentInChildren<VentDuctVolume>();
+            Vector3 ladderLocal = ladder.transform.localPosition;
+            Vector3 ventLocal = vent.transform.localPosition;
+
+            ReconfigDirector.Settle(targetRoom, targetRoom.Cell, targetRoom.Turn + 2);
+            targetRoom.Platform.MoveTo(targetRoom.Platform.transform.position + new Vector3(1.5f, 0f, -1.0f));
+            Physics.SyncTransforms();
+
+            Assert.Less(Vector3.Distance(ladder.transform.localPosition, ladderLocal), 1e-4f);
+            Assert.Less(Vector3.Distance(vent.transform.localPosition, ventLocal), 1e-4f);
+
+            var arranged = map.Layout as ArrangedLayout;
+            Assert.IsNotNull(arranged);
+            ventNet.RebuildAndApply(arranged.Arrangement);
+            Assert.IsNotNull(ventNet.Graph);
         }
     }
 }

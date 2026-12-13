@@ -49,6 +49,9 @@ namespace HideNSeek
         /// <summary>Bundle Plan A/B/C via Plan D room archetypes, 1-12 floor curve, stencil signs and seismographs.</summary>
         public static bool RoomArchetypesEnabled = true;
 
+        /// <summary>Spawn Plan E vertical ladders, overhead vent ducts and dynamic fire dampers.</summary>
+        public static bool VentsAndLaddersEnabled = true;
+
         /// <summary>Difficulty the run starts on (the menu can still change it). Tests set this before the scene loads.</summary>
         public static DifficultyDefinition StartDifficulty = DifficultyCatalog.Default;
 
@@ -323,6 +326,7 @@ namespace HideNSeek
             BuildWalls();
             PlanFloorArchetypes();
             PlanAndCreateInteriorStructures();
+            PlanAndCreateVentsAndLadders();
             PlanAndCreateFloorSurfaces();
             if (PropsEnabled)
             {
@@ -1915,6 +1919,57 @@ namespace HideNSeek
             Physics.SyncTransforms();
         }
 
+        private void PlanAndCreateVentsAndLadders()
+        {
+            if (!VentsAndLaddersEnabled || layout == null)
+            {
+                return;
+            }
+
+            VentNetworkController ventNet = mazeRoot.gameObject.GetComponent<VentNetworkController>() ?? mazeRoot.gameObject.AddComponent<VentNetworkController>();
+            IRandom rng = SeededRandom.Derive(runSeed, 0xE201UL);
+            RoomId spawnId = ToRoomId(SpawnCoord);
+            RoomId exitId = ToRoomId(ExitCoord);
+
+            foreach (Room room in rooms.Values)
+            {
+                RoomId rid = ToRoomId(room.Coord);
+                if (rid == spawnId || rid == exitId)
+                {
+                    continue;
+                }
+
+                bool spawnHere = false;
+                int rotStep = 0;
+                if (RoomArchetypesEnabled && plannedArchetypes.TryGetValue(rid, out RoomArchetypeAssignment arch))
+                {
+                    spawnHere = arch.Archetype == RoomArchetypeId.CagedInspection
+                             || arch.Archetype == RoomArchetypeId.DrillingTunnel
+                             || arch.Archetype == RoomArchetypeId.FloodedPump
+                             || arch.Archetype == RoomArchetypeId.Observatory;
+                    rotStep = arch.LayoutRotationStep;
+                }
+                else
+                {
+                    spawnHere = rng.NextFloat() < 0.45f;
+                    rotStep = rng.NextInt(6);
+                }
+
+                if (!spawnHere)
+                {
+                    continue;
+                }
+
+                GrayboxVentsAndLadders.SpawnRoomVentAndLadder(room, rotStep);
+                var sockets = new VentSocketKind[6];
+                sockets[rotStep % 6] = VentSocketKind.HighEdgeVent;
+                sockets[(rotStep + 3) % 6] = VentSocketKind.HighEdgeVent;
+                ventNet.RegisterRoom(room, sockets);
+            }
+
+            ventNet.RebuildAndApply(arrangement);
+        }
+
         private void PlanAndCreateFloorSurfaces()
         {
             if (!FloorSurfacesEnabled || layout == null)
@@ -2853,6 +2908,7 @@ namespace HideNSeek
             BuildWalls();
             PlanFloorArchetypes();
             PlanAndCreateInteriorStructures();
+            PlanAndCreateVentsAndLadders();
             PlanAndCreateFloorSurfaces();
             if (PropsEnabled)
             {

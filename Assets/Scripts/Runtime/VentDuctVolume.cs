@@ -58,6 +58,11 @@ namespace HideNSeek
                 GrateObject.SetActive(!IsGrateOpen);
             }
 
+            if (GrayboxAudio.Instance != null)
+            {
+                GrayboxAudio.Instance.PlayVentGrateOpen();
+            }
+
             GrayboxGame game = GrayboxGame.Instance;
             if (game != null && game.Map != null && Room != null)
             {

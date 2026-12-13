@@ -30,6 +30,8 @@ namespace HideNSeek
         private AudioClip footstepGravel;
         private AudioClip footstepOil;
         private AudioClip footstepMetal;
+        private AudioClip ventGrateOpen;
+        private AudioClip ventClawScrape;
         private AudioClip jump;
         private AudioClip land;
         private AudioClip slide;
@@ -88,6 +90,8 @@ namespace HideNSeek
             footstepGravel = CreateSurfaceFootstep("FootstepGravel", SurfaceKind.Gravel);
             footstepOil = CreateSurfaceFootstep("FootstepOil", SurfaceKind.OilSlick);
             footstepMetal = CreateSurfaceFootstep("FootstepMetal", SurfaceKind.MetalGrating);
+            ventGrateOpen = CreateDispClick("VentGrateOpen", 320f, 160f);
+            ventClawScrape = CreateDispClick("VentClawScrape", 1200f, 480f);
             jump = CreateJump();
             land = CreateLand();
             slide = CreateSlide();
@@ -223,7 +227,12 @@ namespace HideNSeek
             DestroyClip(footstepGravel);
             DestroyClip(footstepOil);
             DestroyClip(footstepMetal);
+            DestroyClip(ventGrateOpen);
+            DestroyClip(ventClawScrape);
         }
+
+        public void PlayVentGrateOpen() => Play(ventGrateOpen, 0.45f);
+        public void PlayVentClawScrape() => Play(ventClawScrape, 0.35f);
 
         public void PlayFootstep(bool sprinting)
         {

@@ -56,6 +56,7 @@ namespace HideNSeek.Tests
             GrayboxBootstrap.FloorSurfacesEnabled = false;
             GrayboxBootstrap.LightingZonesEnabled = false;
             GrayboxBootstrap.RoomArchetypesEnabled = false;
+            GrayboxBootstrap.VentsAndLaddersEnabled = false;
         }
 
         private Room PickTestRoom()

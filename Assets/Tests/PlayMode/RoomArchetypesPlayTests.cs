@@ -55,6 +55,7 @@ namespace HideNSeek.Tests
             GrayboxBootstrap.FloorSurfacesEnabled = false;
             GrayboxBootstrap.LightingZonesEnabled = false;
             GrayboxBootstrap.RoomArchetypesEnabled = false;
+            GrayboxBootstrap.VentsAndLaddersEnabled = false;
         }
 
         [UnityTest]
