@@ -195,6 +195,11 @@ namespace HideNSeek
                 return GetPbrMaterial("Props/Prop_EmergencyPAHorn", new Color(0.26f, 0.34f, 0.32f), 0.55f, 0.42f, false, 1.0f);
             }
 
+            if (matName.Contains("CRTMonitorHunyuan"))
+            {
+                return GetPbrMaterial("Props/Prop_CRTMonitor", new Color(0.24f, 0.30f, 0.28f), 0.45f, 0.44f, false, 1.0f);
+            }
+
             if (matName.Contains("WallBreakerBody"))
             {
                 return GetPbrMaterial("Props/Prop_WallBreakerBody", new Color(0.22f, 0.24f, 0.25f), 0.75f, 0.45f, false, 1.1f);
