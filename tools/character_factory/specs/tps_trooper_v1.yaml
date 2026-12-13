@@ -1,0 +1,56 @@
+# TPS Trooper v1: Cross-project Gears-of-War style armored TPS + FPS compatible pilot spec.
+spec_version: 1
+character_id: tps_trooper_v1
+display_name: Heavy Vanguard Trooper (Phase 2 Organic Split-Part Pilot)
+version: v1
+skeleton_spec: canonical_humanoid_v1
+height_m: 1.88
+rig_archetype: humanoid_core
+finger_tier: full_15bone
+fps_compatible: true
+tps_compatible: true
+rom_profile: tps_heavy_armored
+
+bind_pose:
+  arm_angle_deg: -42.0
+  elbow_prebend_deg: 4.0
+  knee_prebend_deg: 4.0
+
+source:
+  kind: multiview_generate_3d
+  normal_convention: auto
+  prompt: "Armored tactical undersuit humanoid in clean 42-degree A-Pose, no bulky attachments"
+
+retopo:
+  track: organic
+  target_faces: 14000
+  use_mesh_symmetry: true
+
+attachments:
+  - id: trooper_helmet
+    class: semi_rigid_helper
+    socket: Socket_Helmet
+    scale_m: 0.30
+    prompt: "Sealed tactical armored helmet with visor, watertight hard-surface"
+  - id: trooper_pauldron_l
+    class: semi_rigid_helper
+    socket: Socket_Pauldron_L
+    scale_m: 0.28
+    prompt: "Heavy bolted left shoulder pauldron armor plate"
+  - id: trooper_pauldron_r
+    class: semi_rigid_helper
+    socket: Socket_Pauldron_R
+    scale_m: 0.28
+    prompt: "Heavy bolted right shoulder pauldron armor plate"
+  - id: trooper_backpack
+    class: rigid_socket
+    socket: Socket_Back
+    scale_m: 0.45
+    prompt: "Compact armored tactical power pack with twin vents"
+  - id: trooper_cape
+    class: soft_body
+    socket: Socket_Cape
+    profile: tattered_cloak
+
+output:
+  dist_dir: ~/Downloads/3d準備/character_factory_dist/tps_trooper_v1
