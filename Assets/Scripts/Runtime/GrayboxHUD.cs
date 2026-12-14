@@ -897,7 +897,7 @@ namespace HideNSeek
 
         private const int VitalCells = 8;
 
-        /// <summary>The room timer speaks up only in its last seconds, in the clear middle of the screen.</summary>
+        /// <summary>The room timer speaks up only in its last seconds at the top edge so the center sightline stays unobstructed.</summary>
         private void DrawRoomCountdown(PlayerRig rig, HudCorners c)
         {
             PlayerPressure pressure = rig.Pressure;
@@ -912,8 +912,10 @@ namespace HideNSeek
                 return;
             }
 
-            HudText(new Rect(c.Center.x, c.Center.y, c.Center.width, HudLineHeight(new Rect(0f, 0f, c.Center.width + 200f, 720f)) * 1.5f),
-                "房間倒數 " + Mathf.Max(0f, remaining).ToString("0.0") + "s", 3, TacticalUI.Danger, TextAnchor.MiddleCenter);
+            float topY = c.TopLeft.y + 4f;
+            float h = HudLineHeight(new Rect(0f, 0f, c.Center.width + 200f, 720f)) * 1.25f;
+            HudText(new Rect(c.Center.x, topY, c.Center.width, h),
+                "地刺 " + Mathf.Max(0f, remaining).ToString("0.0") + "s", 2, TacticalUI.Danger, TextAnchor.MiddleCenter);
         }
 
         /// <summary>One line of the held-Tab readout.</summary>
@@ -1111,32 +1113,37 @@ namespace HideNSeek
         }
 
         /// <summary>
-        /// One terminal prompt: a title (two font units when it fits) and an optional description, sized to its text and
-        /// stacked so panels never overlap. <paramref name="top"/> puts it in the top stack instead of the bottom one.
+        /// Compact terminal prompt sized tightly to its text (verbose secondary descriptions are suppressed unless a progress bar is active)
+        /// so gameplay stays immersive instead of reading like a manual.
         /// </summary>
         private void DrawPrompt(Rect half, string title, string desc, PromptKind kind, float progress = -1f, bool top = false)
         {
             int sc = TacticalUI.ScaleFor(half.height);
             Color accent = kind == PromptKind.Danger ? TacticalUI.Danger : kind == PromptKind.Notice ? TacticalUI.Notice : TacticalUI.Phosphor;
-            float w = Mathf.Min(720f * sc, half.width - 2f * (ChromeInset + 10f) * sc);
-            float inner = Mathf.Max(40f, w - 16f * sc);
+            float maxW = Mathf.Min(460f * sc, half.width - 2f * (ChromeInset + 10f) * sc);
+            float innerMax = Mathf.Max(40f, maxW - 20f * sc);
 
-            int tu = TextWidth(title, TacticalUI.UnitSize(2) * sc) <= inner ? 2 : 1;
+            int tu = TextWidth(title, TacticalUI.UnitSize(2) * sc) <= innerMax ? 2 : 1;
             float tPx = TacticalUI.UnitSize(tu) * sc;
+            float tW = TextWidth(title, tPx);
             float tH = (TacticalUI.UnitSize(tu) + 4) * sc;
-            int tLines = Mathf.Max(1, Mathf.CeilToInt(TextWidth(title, tPx) / inner));
+            int tLines = Mathf.Max(1, Mathf.CeilToInt(tW / innerMax));
 
-            int du = !string.IsNullOrEmpty(desc) && TextWidth(desc, TacticalUI.UnitSize(2) * sc) <= inner ? 2 : 1;
+            // Suppress verbose subtitle copy during normal exploration; only keep short status when progress bar is active.
+            bool showDesc = progress >= 0f && !string.IsNullOrEmpty(desc);
+            int du = 1;
             float dPx = TacticalUI.UnitSize(du) * sc;
             float dH = (TacticalUI.UnitSize(du) + 4) * sc;
-            int dLines = string.IsNullOrEmpty(desc) ? 0 : Mathf.Max(1, Mathf.CeilToInt(TextWidth(desc, dPx) / inner));
+            int dLines = showDesc ? Mathf.Max(1, Mathf.CeilToInt(TextWidth(desc, dPx) / innerMax)) : 0;
 
+            float w = progress >= 0f ? maxW : Mathf.Clamp(tW + 24f * sc, 120f * sc, maxW);
+            float inner = Mathf.Max(40f, w - 16f * sc);
             float h = 8f * sc + tLines * tH + dLines * dH + (progress >= 0f ? 14f * sc : 0f);
             float y = top ? promptTop : promptBottom - h;
             Rect r = new Rect(half.center.x - w * 0.5f, y, w, h);
             if (top) promptTop += h + 6f * sc; else promptBottom -= h + 6f * sc;
 
-            TacticalUI.DrawGlassPanel(r, TacticalUI.BgDark, accent);
+            TacticalUI.DrawGlassPanel(r, new Color(TacticalUI.BgDark.r, TacticalUI.BgDark.g, TacticalUI.BgDark.b, 0.78f), accent);
             HudText(new Rect(r.x + 8f * sc, r.y + 4f * sc, inner, tLines * tH), title, tu, accent, TextAnchor.UpperCenter, true);
             if (dLines > 0)
             {
@@ -1145,7 +1152,7 @@ namespace HideNSeek
 
             if (progress >= 0f)
             {
-                int cells = Mathf.Clamp(Mathf.FloorToInt(inner / (dPx * 1.09f)), 4, 60);
+                int cells = Mathf.Clamp(Mathf.FloorToInt(inner / (dPx * 1.09f)), 4, 48);
                 TacticalUI.DrawBar(new Rect(r.x + 8f * sc, r.yMax - 16f * sc, inner, 12f * sc), progress, accent, cells);
             }
         }
@@ -1425,17 +1432,17 @@ namespace HideNSeek
             }
             else if (rig.Controller != null && rig.Controller.Ladder != null && rig.Controller.Ladder.IsOnLadder)
             {
-                DrawPrompt(half, "【攀爬梯子中】W/S 上下攀爬", "C 靜音慢爬 · S+Shift 緊急滑降 · Space 跳離", PromptKind.Info);
+                DrawPrompt(half, "W/S 攀爬 · C 靜音 · Space 跳離", "", PromptKind.Info);
             }
             else if (rig.Controller != null && rig.Controller.VentCrawl != null && rig.Controller.VentCrawl.IsCrawling)
             {
                 string interactKey = InputDeviceTracker.Prompt(Core.GameAction.PeekInteract, rig.Controller);
-                DrawPrompt(half, "【頭頂通風管】W/S 爬行", "C 靜音 · 按 " + interactKey + " 或 Space 開啟出口格柵落下", PromptKind.Info);
+                DrawPrompt(half, "W/S 爬行 · " + interactKey + " 落下", "", PromptKind.Info);
             }
             else if (rig.Controller != null && rig.Controller.Ladder != null && rig.Controller.Ladder.FindNearest(1.35f) != null)
             {
                 string interactKey = InputDeviceTracker.Prompt(Core.GameAction.PeekInteract, rig.Controller);
-                DrawPrompt(half, "【垂直檢修梯】按 " + interactKey + " 攀爬", "可爬上頭頂通風管繞行或暫避地刺", PromptKind.Info);
+                DrawPrompt(half, interactKey + " 攀爬梯子", "", PromptKind.Info);
             }
 
             if (!rig.IsActive)

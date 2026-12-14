@@ -24,6 +24,8 @@ namespace HideNSeek
 
         private AudioSource source;
         private AudioSource sirenSource;
+        private AudioSource ambientDroneSource;
+        private AudioClip ambientDrone;
         private AudioClip footstepWalk;
         private AudioClip footstepSprint;
         private AudioClip footstepWater;
@@ -82,7 +84,18 @@ namespace HideNSeek
             source.playOnAwake = false;
             source.spatialBlend = 0f;
             source.dopplerLevel = 0f;
-            source.reverbZoneMix = 0f;
+            source.reverbZoneMix = 0.65f;
+
+            // Subtle underground concrete corridor reverb so footsteps, doors and metallic cues feel grounded in space
+            AudioReverbFilter reverb = gameObject.GetComponent<AudioReverbFilter>();
+            if (reverb == null)
+            {
+                reverb = gameObject.AddComponent<AudioReverbFilter>();
+            }
+            reverb.reverbPreset = AudioReverbPreset.StoneCorridor;
+            reverb.decayTime = 1.35f;
+            reverb.reverbLevel = -900f;
+            reverb.reflectionsLevel = -1100f;
 
             footstepWalk = CreateFootstep("FootstepWalk", false);
             footstepSprint = CreateFootstep("FootstepSprint", true);
@@ -111,8 +124,8 @@ namespace HideNSeek
             canClatter = CreateCanClatter();
             smokeHiss = CreateSmokeHiss();
             flashlightClick = CreateFlashlightClick();
-            dispOn = CreateDispClick("DispOn", 900f, 1500f);
-            dispOff = CreateDispClick("DispOff", 1300f, 600f);
+            dispOn = CreateDispClick("DispOn", 280f, 440f);
+            dispOff = CreateDispClick("DispOff", 420f, 190f);
             flashlightPop = CreateFlashlightPop();
             spikeImpale = CreateSpikeImpale();
             itemPickup = CreateItemPickup();
@@ -150,7 +163,17 @@ namespace HideNSeek
             sirenSource.volume = 0.38f;
             sirenSource.clip = alarmSiren;
 
-            Debug.Log("Graybox audio ready: 17 procedural clips.");
+            // Continuous low-frequency underground facility drone (54Hz/81Hz transformer hum + cold air flow)
+            ambientDrone = CreateUndergroundAmbientDrone();
+            ambientDroneSource = gameObject.AddComponent<AudioSource>();
+            ambientDroneSource.playOnAwake = false;
+            ambientDroneSource.loop = true;
+            ambientDroneSource.spatialBlend = 0f;
+            ambientDroneSource.volume = 0.22f;
+            ambientDroneSource.clip = ambientDrone;
+            ambientDroneSource.Play();
+
+            Debug.Log("Graybox audio ready: underground reverb + ambient drone.");
         }
 
         private void Update()
@@ -171,6 +194,10 @@ namespace HideNSeek
             if (sirenSource != null)
             {
                 sirenSource.mute = muted;
+            }
+            if (ambientDroneSource != null)
+            {
+                ambientDroneSource.mute = muted;
             }
 
             if (rumbleSource != null)
@@ -606,6 +633,35 @@ namespace HideNSeek
             }
 
             source.PlayOneShot(clip, volume);
+        }
+
+        private static AudioClip CreateUndergroundAmbientDrone()
+        {
+            const float duration = 8.0f;
+            int samples = Mathf.RoundToInt(SampleRate * duration);
+            float[] data = new float[samples];
+            System.Random rng = new System.Random(196505);
+            float lpNoise = 0f;
+
+            for (int i = 0; i < samples; i++)
+            {
+                float t = i / (float)SampleRate;
+                float phase = t / duration;
+                // Seamless periodic harmonic hum (54Hz + 81Hz + 108Hz) with slow breathing LFO
+                float lfo = 0.78f + 0.22f * Mathf.Sin(2f * Mathf.PI * phase * 2f);
+                float hum = 0.42f * Mathf.Sin(2f * Mathf.PI * 54f * t)
+                          + 0.22f * Mathf.Sin(2f * Mathf.PI * 81f * t + 0.7f)
+                          + 0.10f * Mathf.Sin(2f * Mathf.PI * 108f * t + 1.4f);
+
+                // Very soft low-passed ventilation airflow hiss
+                float white = (float)(rng.NextDouble() * 2.0 - 1.0);
+                lpNoise = lpNoise * 0.965f + white * 0.035f;
+                data[i] = Mathf.Clamp((hum * 0.28f * lfo + lpNoise * 0.45f) * 0.55f, -0.8f, 0.8f);
+            }
+
+            AudioClip clip = AudioClip.Create("UndergroundAmbientDrone", samples, 1, SampleRate, false);
+            clip.SetData(data, 0);
+            return clip;
         }
 
         private static AudioClip CreateFootstep(string name, bool sprint)

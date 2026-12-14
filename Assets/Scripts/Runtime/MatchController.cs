@@ -592,31 +592,32 @@ namespace HideNSeek
         internal static MenuRects MenuLayout(Rect screen, int items, int tips)
         {
             float s = TacticalUI.ScaleFor(screen.height);
-            const float pad = 16f;
-            float contentH = 86f + items * 32f + 8f + tips * 18f;
-            float plateW = Mathf.Min(760f * s, screen.width - 40f * s);
+            const float pad = 20f;
+            float contentH = 82f + items * 34f + (tips > 0 ? 12f + tips * 18f : 4f);
+            float plateW = Mathf.Min(420f * s, screen.width - 40f * s);
             float plateH = (contentH + 2f * pad) * s;
             Rect chrome = new Rect(screen.x + ChromeInset, screen.y + ChromeInset, screen.width - 2f * ChromeInset, screen.height - 2f * ChromeInset);
 
+            // Left-aligned cinema terminal rail so 65% of the screen showcases the live 3D underground scene.
+            float leftMargin = Mathf.Min(36f * s, Mathf.Max(8f * s, (chrome.width - plateW) * 0.5f));
             MenuRects r = new MenuRects();
-            r.Plate = new Rect(screen.center.x - plateW * 0.5f, chrome.center.y - plateH * 0.5f, plateW, plateH);
-            float x = r.Plate.x;
+            r.Plate = new Rect(chrome.x + leftMargin, chrome.center.y - plateH * 0.5f, plateW, plateH);
+            float x = r.Plate.x + 18f * s;
+            float innerW = plateW - 36f * s;
             float y = r.Plate.y + pad * s;
-            r.Title = new Rect(x, y, plateW, 44f * s);
-            r.Sub = new Rect(x, y + 46f * s, plateW, 24f * s);
-            float rowW = Mathf.Min(620f * s, plateW - 40f * s);
-            float rowX = screen.center.x - rowW * 0.5f;
+            r.Title = new Rect(x, y, innerW, 44f * s);
+            r.Sub = new Rect(x, y + 44f * s, innerW, 22f * s);
             r.Rows = new Rect[items];
             for (int i = 0; i < items; i++)
             {
-                r.Rows[i] = new Rect(rowX, y + (86f + i * 32f) * s, rowW, 28f * s);
+                r.Rows[i] = new Rect(x, y + (82f + i * 34f) * s, innerW, 28f * s);
             }
 
-            float tipY = y + (86f + items * 32f + 8f) * s;
+            float tipY = y + (82f + items * 34f + 12f) * s;
             r.Tips = new Rect[tips];
             for (int i = 0; i < tips; i++)
             {
-                r.Tips[i] = new Rect(x, tipY + i * 18f * s, plateW, 18f * s);
+                r.Tips[i] = new Rect(x, tipY + i * 18f * s, innerW, 18f * s);
             }
 
             return r;
@@ -627,38 +628,35 @@ namespace HideNSeek
             DrawMenuChrome();
 
             Color old = GUI.color;
-            GUIStyle title = TacticalUI.MakeStyle(4, TacticalUI.Phosphor, TextAnchor.MiddleCenter);
-            GUIStyle sub = TacticalUI.MakeStyle(2, TacticalUI.TextMuted, TextAnchor.MiddleCenter);
-            GUIStyle tip = TacticalUI.MakeStyle(1, TacticalUI.TextMuted, TextAnchor.MiddleCenter);
+            GUIStyle title = TacticalUI.MakeStyle(4, TacticalUI.Phosphor, TextAnchor.MiddleLeft);
+            GUIStyle sub = TacticalUI.MakeStyle(1, TacticalUI.TextMuted, TextAnchor.MiddleLeft);
+            GUIStyle tip = TacticalUI.MakeStyle(1, TacticalUI.TextMuted, TextAnchor.MiddleLeft);
             int s = TacticalUI.Scale;
 
             string diffLabel = "";
-            string diffSummary = null;
             if (Game.Run != null)
             {
                 DifficultyDefinition d = Game.Run.Difficulty;
-                diffLabel = "難度：" + d.Name + (InputDeviceTracker.UsingGamepad ? "  [←/→] 切換" : "  切換 [D]");
-                diffSummary = d.Summary;
+                diffLabel = "難度 · " + d.Name;
             }
 
             int unread = StoryBox.UnreadCount;
             string archive = unread > 0 ? "檔案庫  ● " + unread : "檔案庫";
-            string quitHint = InputDeviceTracker.UsingGamepad ? InputDeviceTracker.CancelLabel() : "[Esc / Q]";
-            string[] items = { "1 單人潛入", "2 雙人協力", diffLabel, archive, "0 校準測試帶（第 0 卷）", "離開 " + quitHint };
-            string soloTip = InputDeviceTracker.UsingGamepad ? "單人：支援鍵盤滑鼠與遊戲手把獨自脫逃" : "單人：鍵盤與滑鼠獨自脫逃";
-            string[] tips = diffSummary != null
-                ? new[] { diffSummary, soloTip, "雙人：分割畫面（P1 鍵鼠，P2 遊戲手把）" }
-                : new[] { soloTip, "雙人：分割畫面（P1 鍵鼠，P2 遊戲手把）" };
+            string[] items = { "單人潛入", "雙人協力", diffLabel, archive, "校準測試帶", "離開" };
+            string navTip = InputDeviceTracker.UsingGamepad ? "↑↓ 選擇 · 確認" : "↑↓ 選擇 · Enter 確認";
+            string[] tips = { navTip };
 
             MenuRects r = MenuLayout(new Rect(0f, 0f, Screen.width, Screen.height), items.Length, tips.Length);
 
-            // A dark plate behind the menu so the 3D map does not fight the text.
-            GUI.color = new Color(0.01f, 0.05f, 0.04f, 0.88f * menuReveal);
+            // Translucent dark terminal glass rail + thin phosphor accent bar on the left edge
+            GUI.color = new Color(0.01f, 0.03f, 0.03f, 0.72f * menuReveal);
             GUI.DrawTexture(r.Plate, TacticalUI.WhiteTexture);
+            GUI.color = new Color(TacticalUI.Phosphor.r, TacticalUI.Phosphor.g, TacticalUI.Phosphor.b, 0.55f * menuReveal);
+            GUI.DrawTexture(new Rect(r.Plate.x, r.Plate.y, 3f * s, r.Plate.height), TacticalUI.WhiteTexture);
             GUI.color = new Color(1f, 1f, 1f, menuReveal);
 
             GUI.Label(r.Title, "N-TAP-E", title);
-            GUI.Label(r.Sub, "// 終端待機 · 等待操作員 //", sub);
+            GUI.Label(r.Sub, "// STANDBY", sub);
 
             Event e = Event.current;
             for (int i = 0; i < items.Length; i++)
@@ -669,12 +667,12 @@ namespace HideNSeek
                 bool selected = menuIndex == i || (e != null && row.Contains(e.mousePosition));
                 if (selected)
                 {
-                    GUI.color = new Color(TacticalUI.Phosphor.r, TacticalUI.Phosphor.g, TacticalUI.Phosphor.b, 0.88f * menuReveal);
+                    GUI.color = new Color(TacticalUI.Phosphor.r, TacticalUI.Phosphor.g, TacticalUI.Phosphor.b, 0.85f * menuReveal);
                     GUI.DrawTexture(row, TacticalUI.WhiteTexture);
                     GUI.color = new Color(1f, 1f, 1f, menuReveal);
                 }
                 GUIStyle st = TacticalUI.MakeStyle(2, selected ? new Color(0.01f, 0.06f, 0.045f, 1f) : TacticalUI.Phosphor, TextAnchor.MiddleLeft);
-                GUI.Label(new Rect(row.x + 10f * s, row.y, row.width - 20f * s, row.height), (selected ? "> " : "  ") + items[i], st);
+                GUI.Label(new Rect(row.x + 8f * s, row.y, row.width - 16f * s, row.height), (selected ? "▸ " : "  ") + items[i], st);
                 if (e != null && e.type == EventType.MouseDown && row.Contains(e.mousePosition))
                 {
                     e.Use();

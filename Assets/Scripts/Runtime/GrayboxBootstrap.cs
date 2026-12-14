@@ -2101,13 +2101,16 @@ namespace HideNSeek
                     }
                 }
 
-                RoomTrimStyle style = room.TryGetComponent(out RoomArchetypeTag tag)
-                    ? RoomArchitecturalTrim.StyleForArchetype(tag.Archetype)
-                    : RoomTrimStyle.Industrial;
+                RoomArchetypeId roomArch = room.TryGetComponent(out RoomArchetypeTag tag)
+                    ? tag.Archetype
+                    : RoomArchetypeId.Utility;
+                RoomTrimStyle style = RoomArchitecturalTrim.StyleForArchetype(roomArch);
 
                 int trimSeed = unchecked((int)(runSeed ^ (ulong)(room.Coord.x * 73856093 ^ room.Coord.y * 19349663)));
                 RoomTrimSpec spec = RoomTrimSpec.DefaultFor(room, style, trimSeed, WallHeight, WallThickness, edgeHalfGaps, CeilingHeight);
                 RoomArchitecturalTrim.BuildFor(room, spec);
+                RoomNarrativeDecals.BuildFor(room, roomArch, trimSeed, room.Size > 0.5f ? room.Size : HexRadius, WallThickness);
+                RoomAtmosphereParticles.SpawnForRoom(room, roomArch, room.Size > 0.5f ? room.Size : HexRadius, CeilingHeight);
             }
         }
 
