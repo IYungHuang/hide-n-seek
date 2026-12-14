@@ -424,6 +424,16 @@ ModelImporter:
       position: {x: -0, y: 0.09675002, z: 0}
       rotation: {x: 0, y: 0.000000059604645, z: -0, w: 1}
       scale: {x: 1, y: 1, z: 1}
+    - name: Eye_L
+      parentName: 
+      position: {x: -0.04293456, y: 0.14924744, z: 0.13226785}
+      rotation: {x: -0.000000021855694, y: 0, z: -0, w: 1}
+      scale: {x: 1, y: 1, z: 1}
+    - name: Eye_R
+      parentName: 
+      position: {x: 0.040206745, y: 0.14924744, z: 0.13398248}
+      rotation: {x: -0.000000021855694, y: 0, z: -0, w: 1}
+      scale: {x: 1, y: 1, z: 1}
     - name: Helper_Helmet
       parentName: 
       position: {x: -0, y: 0, z: 0}

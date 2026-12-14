@@ -12,6 +12,11 @@ ModelImporter:
   - first:
       type: UnityEngine:Material
       assembly: UnityEngine.CoreModule
+      name: Mat_DarkPriest_v1_Eye
+    second: {fileID: 2100000, guid: fe3f55eea35784f5ab649ac85913262d, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
       name: Mat_DarkPriest_v1_HeadHands
     second: {fileID: 2100000, guid: 1ca1fce8f43ef412f8b9e5547ef69094, type: 2}
   materials:
@@ -404,6 +409,16 @@ ModelImporter:
       parentName: 
       position: {x: -0, y: 0.08460009, z: 0}
       rotation: {x: 0, y: -0, z: -0, w: 1}
+      scale: {x: 1, y: 1, z: 1}
+    - name: Eye_L
+      parentName: 
+      position: {x: -0.033248343, y: 0.11364615, z: 0.12889358}
+      rotation: {x: -0.000000021855694, y: 0, z: -0, w: 1}
+      scale: {x: 1, y: 1, z: 1}
+    - name: Eye_R
+      parentName: 
+      position: {x: 0.033088893, y: 0.11364615, z: 0.13022518}
+      rotation: {x: -0.000000021855694, y: 0, z: -0, w: 1}
       scale: {x: 1, y: 1, z: 1}
     - name: Helper_Helmet
       parentName: 

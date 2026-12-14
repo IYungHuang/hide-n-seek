@@ -63,5 +63,53 @@ PrefabInstance:
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
-    m_AddedComponents: []
+    m_AddedComponents:
+    - targetCorrespondingSourceObject: {fileID: 919132149155446097, guid: 5a8011c55edb644c38247c98d046cee4, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 7575797127179228122}
   m_SourcePrefab: {fileID: 100100000, guid: 5a8011c55edb644c38247c98d046cee4, type: 3}
+--- !u!137 &1624542259754355465 stripped
+SkinnedMeshRenderer:
+  m_CorrespondingSourceObject: {fileID: 70704277325393480, guid: 5a8011c55edb644c38247c98d046cee4, type: 3}
+  m_PrefabInstance: {fileID: 1616996473085388097}
+  m_PrefabAsset: {fileID: 0}
+--- !u!1 &1923547662995249168 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 919132149155446097, guid: 5a8011c55edb644c38247c98d046cee4, type: 3}
+  m_PrefabInstance: {fileID: 1616996473085388097}
+  m_PrefabAsset: {fileID: 0}
+--- !u!114 &7575797127179228122
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1923547662995249168}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 8be6ce18b15d14c0d8c646b9b7166647, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: HideNSeek.Runtime::HideNSeek.Runtime.EyeLookAtController
+  EyeLeft: {fileID: 7220834563239719746}
+  EyeRight: {fileID: 2489709211868636076}
+  FaceRenderer: {fileID: 1624542259754355465}
+  Target: {fileID: 0}
+  MaxYawDeg: 22
+  MaxPitchDeg: 12
+  TrackingSpeed: 10
+  MaxTrackDistance: 12
+  MicroSaccadeDeg: 0.8
+  EnableAutoBlink: 1
+  MinBlinkInterval: 2.6
+  MaxBlinkInterval: 5.8
+  BlinkDuration: 0.14
+--- !u!4 &2489709211868636076 stripped
+Transform:
+  m_CorrespondingSourceObject: {fileID: 3818349826591082221, guid: 5a8011c55edb644c38247c98d046cee4, type: 3}
+  m_PrefabInstance: {fileID: 1616996473085388097}
+  m_PrefabAsset: {fileID: 0}
+--- !u!4 &7220834563239719746 stripped
+Transform:
+  m_CorrespondingSourceObject: {fileID: -989323526440462845, guid: 5a8011c55edb644c38247c98d046cee4, type: 3}
+  m_PrefabInstance: {fileID: 1616996473085388097}
+  m_PrefabAsset: {fileID: 0}

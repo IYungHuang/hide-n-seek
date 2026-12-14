@@ -63,5 +63,53 @@ PrefabInstance:
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
-    m_AddedComponents: []
+    m_AddedComponents:
+    - targetCorrespondingSourceObject: {fileID: 919132149155446097, guid: aa6bc83bab033446c8b669997c9dc279, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 3342862375328824659}
   m_SourcePrefab: {fileID: 100100000, guid: aa6bc83bab033446c8b669997c9dc279, type: 3}
+--- !u!4 &1033380819320180539 stripped
+Transform:
+  m_CorrespondingSourceObject: {fileID: -3248972141658653285, guid: aa6bc83bab033446c8b669997c9dc279, type: 3}
+  m_PrefabInstance: {fileID: 6682809048909460128}
+  m_PrefabAsset: {fileID: 0}
+--- !u!4 &1129524402652077095 stripped
+Transform:
+  m_CorrespondingSourceObject: {fileID: 5986122943669071495, guid: aa6bc83bab033446c8b669997c9dc279, type: 3}
+  m_PrefabInstance: {fileID: 6682809048909460128}
+  m_PrefabAsset: {fileID: 0}
+--- !u!137 &3090510544407816822 stripped
+SkinnedMeshRenderer:
+  m_CorrespondingSourceObject: {fileID: 8529159752494962902, guid: aa6bc83bab033446c8b669997c9dc279, type: 3}
+  m_PrefabInstance: {fileID: 6682809048909460128}
+  m_PrefabAsset: {fileID: 0}
+--- !u!1 &5800481003869736945 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 919132149155446097, guid: aa6bc83bab033446c8b669997c9dc279, type: 3}
+  m_PrefabInstance: {fileID: 6682809048909460128}
+  m_PrefabAsset: {fileID: 0}
+--- !u!114 &3342862375328824659
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 5800481003869736945}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 8be6ce18b15d14c0d8c646b9b7166647, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: HideNSeek.Runtime::HideNSeek.Runtime.EyeLookAtController
+  EyeLeft: {fileID: 1129524402652077095}
+  EyeRight: {fileID: 1033380819320180539}
+  FaceRenderer: {fileID: 3090510544407816822}
+  Target: {fileID: 0}
+  MaxYawDeg: 22
+  MaxPitchDeg: 12
+  TrackingSpeed: 10
+  MaxTrackDistance: 12
+  MicroSaccadeDeg: 0.8
+  EnableAutoBlink: 1
+  MinBlinkInterval: 2.6
+  MaxBlinkInterval: 5.8
+  BlinkDuration: 0.14

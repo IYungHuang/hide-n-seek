@@ -42,7 +42,18 @@
         "normal": "textures/HeadHands/HeadHands_Normal.png",
         "metallic_gloss": "textures/HeadHands/HeadHands_MetallicGlossMap.png",
         "packing": "MetallicGlossMap RGB=Metallic A=1-Roughness",
-        "ao": "textures/HeadHands/HeadHands_Occlusion.png"
+        "ao": "textures/HeadHands/HeadHands_Occlusion.png",
+        "detail_normal": "Assets/Art/Characters/Shared/SkinPore_DetailNormal.png",
+        "detail_mask": "textures/HeadHands/HeadHands_DetailMask.png"
+      }
+    },
+    {
+      "slot_name": "Eye",
+      "material_name": "Mat_DarkPriest_v1_Eye",
+      "textures": {
+        "albedo": "textures/Eye/Eye_Albedo.png",
+        "normal": "textures/Eye/Eye_Normal.png",
+        "metallic_gloss": "textures/Eye/Eye_MetallicGlossMap.png"
       }
     }
   ],

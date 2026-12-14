@@ -12,6 +12,11 @@ ModelImporter:
   - first:
       type: UnityEngine:Material
       assembly: UnityEngine.CoreModule
+      name: Mat_HeavyMalePatient_v1_Eye
+    second: {fileID: 2100000, guid: 3cfab30af1a5542a7985c6527ddefa76, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
       name: Mat_HeavyMalePatient_v1_HeadHands
     second: {fileID: 2100000, guid: 993f0f4be86764e2f807998fca8f56f2, type: 2}
   materials:
@@ -405,6 +410,16 @@ ModelImporter:
       position: {x: -0, y: 0.07920027, z: -1.1641532e-10}
       rotation: {x: -3.5527137e-15, y: -3.59e-43, z: -0, w: 1}
       scale: {x: 1, y: 1, z: 1}
+    - name: Eye_L
+      parentName: 
+      position: {x: -0.03470163, y: 0.096131675, z: 0.06932937}
+      rotation: {x: -0.000000021855694, y: 7.1054274e-15, z: 7.105428e-15, w: 1}
+      scale: {x: 1, y: 0.99999994, z: 0.99999994}
+    - name: Eye_R
+      parentName: 
+      position: {x: 0.033231605, y: 0.096131675, z: 0.070344195}
+      rotation: {x: -0.000000021855694, y: 7.1054274e-15, z: 7.105428e-15, w: 1}
+      scale: {x: 1, y: 0.99999994, z: 0.99999994}
     - name: Helper_Helmet
       parentName: 
       position: {x: -0, y: 0.00000011941678, z: -1.1641532e-10}
