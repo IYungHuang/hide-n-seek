@@ -14,12 +14,16 @@ namespace HideNSeek
     public sealed class SpringBoneGroup : MonoBehaviour
     {
         private static readonly string[] ChainPrefixes = { "Cape_L_", "Cape_C_", "Cape_R_" };
+        private static readonly string[] CoatHemPrefixes = { "CoatHem_FL_", "CoatHem_L_", "CoatHem_BL_", "CoatHem_BR_", "CoatHem_R_", "CoatHem_FR_" };
+        private static readonly string[] BeltTiePrefixes = { "BeltTie_L_", "BeltTie_R_" };
         private const int BonesPerChain = 4;
 
         public SoftMaterialKind MaterialKind = SoftMaterialKind.HeavyCanvas;
         public SoftPhysicsMaterial PhysicsMaterial;
         public Vector3 ExternalWind;
         public bool AutoCollectObstacles = true;
+        public string[] CustomChainPrefixes;
+        public bool AutoInitializeOnStart;
         public SoftMaterialSpec ActiveMaterial { get; private set; }
         public SoftAcousticSpec ActiveAcousticSpec => PhysicsMaterial != null ? PhysicsMaterial.ToAcousticSpec() : SoftAcousticCatalog.For(MaterialKind);
         public SpringBoneSolver Solver { get; private set; }
@@ -58,6 +62,14 @@ namespace HideNSeek
         private Vector3 prevCenterTipWorld;
         private bool hasPrevTip;
         private bool initialized;
+
+        private void Start()
+        {
+            if (AutoInitializeOnStart && !initialized)
+            {
+                Initialize(gameObject, GetComponentInParent<Animator>(), transform.root);
+            }
+        }
 
         public void SetFloorY(float floorY) => floorYOverride = floorY;
 
@@ -146,13 +158,55 @@ namespace HideNSeek
                 byName[t.name] = t;
             }
 
+            string[] activePrefixes = (CustomChainPrefixes != null && CustomChainPrefixes.Length > 0)
+                ? CustomChainPrefixes
+                : ChainPrefixes;
+
             var builtChains = new List<Transform[]>();
-            for (int c = 0; c < ChainPrefixes.Length; c++)
+            for (int c = 0; c < activePrefixes.Length; c++)
             {
                 var list = new List<Transform>();
                 for (int b = 1; b <= BonesPerChain; b++)
                 {
-                    if (byName.TryGetValue(ChainPrefixes[c] + b, out Transform bone))
+                    if (byName.TryGetValue(activePrefixes[c] + b, out Transform bone))
+                    {
+                        list.Add(bone);
+                    }
+                }
+
+                if (list.Count >= 2)
+                {
+                    builtChains.Add(list.ToArray());
+                }
+            }
+
+            if (builtChains.Count == 0 && (CustomChainPrefixes == null || CustomChainPrefixes.Length == 0))
+            {
+                for (int c = 0; c < CoatHemPrefixes.Length; c++)
+                {
+                    var list = new List<Transform>();
+                    for (int b = 1; b <= BonesPerChain; b++)
+                    {
+                        if (byName.TryGetValue(CoatHemPrefixes[c] + b, out Transform bone))
+                        {
+                            list.Add(bone);
+                        }
+                    }
+
+                    if (list.Count >= 2)
+                    {
+                        builtChains.Add(list.ToArray());
+                    }
+                }
+            }
+
+            int skirtChainCount = builtChains.Count;
+            for (int c = 0; c < BeltTiePrefixes.Length; c++)
+            {
+                var list = new List<Transform>();
+                for (int b = 1; b <= BonesPerChain; b++)
+                {
+                    if (byName.TryGetValue(BeltTiePrefixes[c] + b, out Transform bone))
                     {
                         list.Add(bone);
                     }
@@ -211,9 +265,9 @@ namespace HideNSeek
 
             ActiveMaterial = PhysicsMaterial != null ? PhysicsMaterial.ToSpec() : SoftMaterialCatalog.For(MaterialKind);
             var links = new List<SpringLink>();
-            if (cCount >= 2)
+            if (skirtChainCount >= 2)
             {
-                for (int c = 0; c < cCount - 1; c++)
+                for (int c = 0; c < skirtChainCount - 1; c++)
                 {
                     int nodeCount = Mathf.Min(restWorldNodes[c].Length, restWorldNodes[c + 1].Length);
                     for (int i = 1; i < nodeCount; i++)

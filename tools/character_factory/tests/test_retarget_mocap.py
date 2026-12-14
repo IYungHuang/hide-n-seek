@@ -157,6 +157,27 @@ class RetargetMocapMappingTests(unittest.TestCase):
         self.assertFalse(helper_audit["passed"])
         self.assertEqual(helper_audit["counts"]["helper_helmet_chest_leak"], 1)
 
+    def test_apply_organic_cloth_barriers_cylinder_clears_poncho_skirt(self):
+        bones = ["Pelvis", "UpperArm_L", "LowerArm_L", "Hand_L"]
+        joints = {
+            "Head": {"head": (0.0, 0.0, 1.68)},
+            "UpperArm_L": {"head": (0.18, 0.0, 1.48), "tail": (0.36, 0.0, 1.32)},
+            "LowerArm_L": {"head": (0.36, 0.0, 1.32), "tail": (0.50, 0.0, 1.16)},
+            "Hand_L": {"head": (0.50, 0.0, 1.16), "tail": (0.58, 0.0, 1.06)},
+        }
+        co = np.array([
+            [0.32, 0.0, 0.80],   # poncho skirt below -42 deg arm
+            [0.52, 0.0, 1.14],   # valid Hand_L vertex
+        ])
+        W = np.array([
+            [0.3, 0.0, 0.4, 0.3],
+            [0.0, 0.0, 0.0, 1.0],
+        ], dtype=np.float64)
+        W_out = apply_organic_cloth_barriers(W, co, bones, joints)
+        self.assertEqual(W_out[0, 2], 0.0)
+        self.assertEqual(W_out[0, 3], 0.0)
+        self.assertEqual(W_out[1, 3], 1.0)
+
 
 if __name__ == "__main__":
     unittest.main()

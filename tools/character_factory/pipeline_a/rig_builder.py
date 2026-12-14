@@ -191,6 +191,7 @@ def compute_canonical_layout(
     lateral_scale: float = 1.0,
     body_center_y: float = 0.0,
     landmarks: Optional[Mapping[str, Sequence[float]]] = None,
+    arm_angle_range_deg: Tuple[float, float] = A_POSE_RANGE_DEG,
 ) -> "OrderedDict[str, Dict[str, object]]":
     """Return the Canonical Humanoid v1 joint layout in Blender world space (metres).
 
@@ -200,8 +201,8 @@ def compute_canonical_layout(
     """
     if finger_tier not in FINGER_TIERS:
         raise ValueError(f"finger_tier must be one of {FINGER_TIERS}, got {finger_tier!r}")
-    if not (A_POSE_RANGE_DEG[0] <= arm_angle_deg <= A_POSE_RANGE_DEG[1]):
-        raise ValueError(f"arm_angle_deg {arm_angle_deg} outside canonical A-Pose window {A_POSE_RANGE_DEG}")
+    if not (arm_angle_range_deg[0] <= arm_angle_deg <= arm_angle_range_deg[1]):
+        raise ValueError(f"arm_angle_deg {arm_angle_deg} outside canonical A-Pose window {arm_angle_range_deg}")
     if not (PREBEND_RANGE_DEG[0] <= prebend_deg <= PREBEND_RANGE_DEG[1]):
         raise ValueError(f"prebend_deg {prebend_deg} outside {PREBEND_RANGE_DEG}")
     if height_m <= 0.2:
@@ -507,7 +508,189 @@ def build_canonical_rig(
     return arm_obj
 
 
-def validate_rig(arm_obj, finger_tier: Optional[str] = None) -> Dict[str, object]:
+def fit_native_apose_layout(
+    mesh_obj,
+    finger_tier: str = "none",
+    height_m: Optional[float] = None,
+) -> Tuple["OrderedDict[str, Dict[str, object]]", Dict[str, object]]:
+    """Measure the mesh's true 3D arm+hand centerline and return a Canonical Humanoid v1 layout
+    fitted to the sculpted native A-Pose (e.g. -65..-72 deg) with zero mesh deformation.
+    """
+    from collections import deque
+    import numpy as np
+
+    me = mesh_obj.data
+    n = len(me.vertices)
+    co = np.empty(n * 3, dtype=np.float32)
+    me.vertices.foreach_get("co", co)
+    co = co.reshape(-1, 3).astype(np.float64)
+    mw = np.array(mesh_obj.matrix_world, dtype=np.float64)
+    co = co @ mw[:3, :3].T + mw[:3, 3]
+
+    adj: List[List[int]] = [[] for _ in range(n)]
+    edges_arr = np.empty(len(me.edges) * 2, dtype=np.int64)
+    me.edges.foreach_get("vertices", edges_arr)
+    for u0, v0 in edges_arr.reshape(-1, 2):
+        ui, vi = int(u0), int(v0)
+        adj[ui].append(vi)
+        adj[vi].append(ui)
+
+    zmin, zmax = float(co[:, 2].min()), float(co[:, 2].max())
+    h_meas = zmax - zmin
+    h_use = float(height_m) if height_m is not None else h_meas
+    _ = h_use
+
+    zp = zmin + 0.52 * h_meas
+    band = co[(np.abs(co[:, 2] - zp) < 0.03 * h_meas) & (np.abs(co[:, 0]) < 0.06 * h_meas)]
+    if len(band) >= 4:
+        cy = 0.5 * (float(np.percentile(band[:, 1], 3)) + float(np.percentile(band[:, 1], 97)))
+    else:
+        cy = float(np.median(co[:, 1]))
+
+    sides_raw: Dict[str, Dict[str, np.ndarray]] = {}
+    for side in SIDES:
+        sgn = 1.0 if side == "L" else -1.0
+        u = sgn * co[:, 0]
+
+        z_sh = zmin + 0.795 * h_meas
+        sh_sl = co[(np.abs(co[:, 2] - z_sh) < 0.025 * h_meas) & (u > 0.05 * h_meas)]
+        u_delt = float(np.percentile(sgn * sh_sl[:, 0], 92)) if len(sh_sl) >= 8 else 0.15 * h_meas
+        sx = max(0.098 * h_meas, min(0.118 * h_meas, u_delt - 0.060 * h_meas))
+        sy = float(np.median(sh_sl[:, 1])) if len(sh_sl) >= 8 else cy
+        sh_pt = np.array([sgn * sx, sy, z_sh], dtype=np.float64)
+
+        cand = np.where((co[:, 2] >= zmin + 0.35 * h_meas) & (co[:, 2] <= zmin + 0.78 * h_meas))[0]
+        if len(cand) == 0:
+            raise RuntimeError(f"No arm/hand candidate vertices found for side {side}")
+        seed = int(cand[np.argmax(sgn * co[cand, 0])])
+
+        vis = np.zeros(n, dtype=bool)
+        q: deque[int] = deque([seed])
+        vis[seed] = True
+        seg = sh_pt - co[seed]
+        seg_len2 = max(float(np.dot(seg, seg)), 1e-9)
+        while q:
+            cur = q.popleft()
+            for nb in adj[cur]:
+                if not vis[nb] and (sgn * co[nb, 0] > sx + 0.005 * h_meas) and (co[nb, 2] > zmin + 0.34 * h_meas):
+                    t = max(0.0, min(1.0, float(np.dot(co[nb] - co[seed], seg)) / seg_len2))
+                    d_chord = float(np.linalg.norm(co[nb] - (co[seed] + t * seg)))
+                    if d_chord < 0.11 * h_meas:
+                        vis[nb] = True
+                        q.append(nb)
+
+        arm_co = co[vis]
+        if len(arm_co) < 16:
+            raise RuntimeError(f"Arm topological BFS returned too few vertices ({len(arm_co)}) for side {side}")
+
+        u_arm = sgn * arm_co[:, 0]
+        outer_hand = arm_co[u_arm >= np.percentile(u_arm, 92)]
+        tip_pt = outer_hand[outer_hand[:, 2] <= np.percentile(outer_hand[:, 2], 25)].mean(axis=0)
+
+        axis = tip_pt - sh_pt
+        l_tot = max(float(np.linalg.norm(axis)), 1e-6)
+        ax_u = axis / l_tot
+        proj = (arm_co - sh_pt) @ ax_u / l_tot
+
+        el_sl = arm_co[np.abs(proj - 0.403) <= 0.06]
+        if len(el_sl) >= 6:
+            el_pt = 0.5 * (np.percentile(el_sl, 10, axis=0) + np.percentile(el_sl, 90, axis=0))
+        else:
+            el_pt = sh_pt + 0.403 * axis
+
+        wr_sl = arm_co[np.abs(proj - 0.766) <= 0.06]
+        if len(wr_sl) >= 6:
+            u_wr = sgn * wr_sl[:, 0]
+            wr_outer = wr_sl[u_wr >= np.percentile(u_wr, 30)]
+            if len(wr_outer) >= 4:
+                wr_pt = 0.5 * (np.percentile(wr_outer, 10, axis=0) + np.percentile(wr_outer, 90, axis=0))
+            else:
+                wr_pt = 0.5 * (np.percentile(wr_sl, 10, axis=0) + np.percentile(wr_sl, 90, axis=0))
+        else:
+            wr_pt = sh_pt + 0.766 * axis
+
+        min_wr_x = abs(float(el_pt[0])) + 0.48 * max(0.0, abs(float(tip_pt[0])) - abs(float(el_pt[0])))
+        if abs(float(wr_pt[0])) < min_wr_x:
+            wr_pt[0] = sgn * min_wr_x
+
+        sides_raw[side] = {"sh": sh_pt, "el": el_pt, "wr": wr_pt, "tip": tip_pt}
+
+    def _sym(key: str) -> Tuple[Vec3, Vec3]:
+        l_p = sides_raw["L"][key]
+        r_p = sides_raw["R"][key]
+        sx_s = 0.5 * (abs(float(l_p[0])) + abs(float(r_p[0])))
+        sy_s = 0.5 * (float(l_p[1]) + float(r_p[1]))
+        sz_s = 0.5 * (float(l_p[2]) + float(r_p[2]))
+        return (sx_s, sy_s, sz_s), (-sx_s, sy_s, sz_s)
+
+    sh_l, sh_r = _sym("sh")
+    el_l, el_r = _sym("el")
+    wr_l, wr_r = _sym("wr")
+    tp_l, tp_r = _sym("tip")
+
+    min_el_y = 0.5 * (sh_l[1] + wr_l[1]) + 0.012 * h_meas
+    if el_l[1] < min_el_y:
+        el_l = (el_l[0], min_el_y, el_l[2])
+        el_r = (el_r[0], min_el_y, el_r[2])
+
+    upper_arm_deg = max(-78.0, min(-28.0, frontal_angle_deg(sh_l, el_l)))
+    forearm_deg = frontal_angle_deg(el_l, wr_l)
+    layout = compute_canonical_layout(
+        height_m=h_meas,
+        finger_tier=finger_tier,
+        arm_angle_deg=upper_arm_deg,
+        arm_angle_range_deg=(-80.0, -25.0),
+        body_center_y=cy,
+        landmarks={"shoulder_L": sh_l, "shoulder_R": sh_r},
+    )
+
+    for side, sh_p, el_p, wr_p, tp_p in (
+        ("L", sh_l, el_l, wr_l, tp_l),
+        ("R", sh_r, el_r, wr_r, tp_r),
+    ):
+        sgn = 1.0 if side == "L" else -1.0
+        d_h = _unit(_sub(tp_p, wr_p))
+        p0 = (-sgn, 0.0, 0.0)
+        pn = _unit(_sub(p0, _mul(d_h, _dot(p0, d_h))))
+        hand_len = _norm(_sub(tp_p, wr_p))
+
+        layout[f"UpperArm_{side}"] = _bone(f"Clavicle_{side}", sh_p, el_p, FORWARD)
+        layout[f"Helper_Pauldron_{side}"] = _bone(
+            f"Clavicle_{side}", sh_p, _add(sh_p, _mul(_sub(el_p, sh_p), 0.45)), FORWARD
+        )
+        layout[f"UpperArmTwist_{side}"] = _bone(
+            f"UpperArm_{side}", sh_p, _add(sh_p, _mul(_sub(el_p, sh_p), 0.50)), FORWARD
+        )
+        layout[f"LowerArm_{side}"] = _bone(f"UpperArm_{side}", el_p, wr_p, FORWARD)
+        layout[f"ForeArmTwist_{side}"] = _bone(
+            f"LowerArm_{side}", _add(el_p, _mul(_sub(wr_p, el_p), 0.50)), wr_p, FORWARD
+        )
+        layout[f"Hand_{side}"] = _bone(f"LowerArm_{side}", wr_p, tp_p, pn)
+        grip = _add(_add(wr_p, _mul(d_h, 0.45 * hand_len)), _mul(pn, 0.02 * h_meas))
+        layout[f"Socket_Weapon_{side}"] = _bone(
+            f"Hand_{side}", grip, _add(grip, _mul(d_h, 0.04 * h_meas)), pn, deform=False
+        )
+        if finger_tier != "none":
+            _add_fingers(layout, finger_tier, side, wr_p, d_h, pn, hand_len, h_meas)
+
+    info = {
+        "height_m": round(h_meas, 4),
+        "body_center_y": round(cy, 4),
+        "measured_arm_angle_deg": round(upper_arm_deg, 2),
+        "forearm_angle_deg": round(forearm_deg, 2),
+        "shoulder_L": [round(c, 4) for c in sh_l],
+        "elbow_L": [round(c, 4) for c in el_l],
+        "wrist_L": [round(c, 4) for c in wr_l],
+        "hand_tip_L": [round(c, 4) for c in tp_l],
+    }
+    return layout, info
+
+
+def validate_rig(
+    arm_obj,
+    finger_tier: Optional[str] = None,
+    arm_angle_range_deg: Tuple[float, float] = A_POSE_RANGE_DEG,
+) -> Dict[str, object]:
     """Check a Blender armature against the Canonical Humanoid v1 contract.
 
     Returns a report dict with ``passed`` and ``errors`` (list of strings).
@@ -523,7 +706,24 @@ def validate_rig(arm_obj, finger_tier: Optional[str] = None) -> Dict[str, object
         errors.append(f"missing bones: {missing}")
     if extra:
         errors.append(f"unexpected bones: {extra}")
-    ref = compute_canonical_layout(finger_tier=tier)
+
+    arm_deg: Dict[str, float] = {}
+    for side in SIDES:
+        ua = bones.get(f"UpperArm_{side}")
+        if ua is not None:
+            arm_deg[side] = frontal_angle_deg(tuple(ua.head_local), tuple(ua.tail_local))
+            if not (arm_angle_range_deg[0] <= arm_deg[side] <= arm_angle_range_deg[1]):
+                errors.append(f"UpperArm_{side} A-Pose angle {arm_deg[side]:.2f} outside {arm_angle_range_deg}")
+
+    if all(s in arm_deg and arm_angle_range_deg[0] <= arm_deg[s] <= arm_angle_range_deg[1] for s in SIDES):
+        ref_arm_deg = 0.5 * (arm_deg["L"] + arm_deg["R"])
+    else:
+        ref_arm_deg = A_POSE_DEG
+    ref = compute_canonical_layout(
+        finger_tier=tier,
+        arm_angle_deg=ref_arm_deg,
+        arm_angle_range_deg=arm_angle_range_deg,
+    )
     for n in expected:
         if n in bones:
             want = ref[n]["parent"]
@@ -539,14 +739,6 @@ def validate_rig(arm_obj, finger_tier: Optional[str] = None) -> Dict[str, object
         for tw, par in ((f"UpperArmTwist_{side}", f"UpperArm_{side}"), (f"ForeArmTwist_{side}", f"LowerArm_{side}")):
             if tw in bones and bones[tw].children:
                 errors.append(f"{tw} must be a leaf (parallel child), has children {[c.name for c in bones[tw].children]}")
-
-    arm_deg: Dict[str, float] = {}
-    for side in SIDES:
-        ua = bones.get(f"UpperArm_{side}")
-        if ua is not None:
-            arm_deg[side] = frontal_angle_deg(tuple(ua.head_local), tuple(ua.tail_local))
-            if not (A_POSE_RANGE_DEG[0] <= arm_deg[side] <= A_POSE_RANGE_DEG[1]):
-                errors.append(f"UpperArm_{side} A-Pose angle {arm_deg[side]:.2f} outside {A_POSE_RANGE_DEG}")
 
     # Bone axis convention: +Y along the bone; +Z forward (trunk/limbs) or palm normal (hands).
     axis_errors = 0

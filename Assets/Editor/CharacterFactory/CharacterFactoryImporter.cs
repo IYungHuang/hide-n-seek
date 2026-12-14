@@ -215,6 +215,7 @@ namespace CharacterFactory.Unity.Editor
             importer.globalScale = 1f;
             importer.useFileScale = true;
             importer.importAnimation = false;
+            importer.importBlendShapes = true;
             HumanDescription desc = importer.humanDescription;
             desc.human = human.ToArray();
             desc.skeleton = skeleton;
@@ -229,17 +230,68 @@ namespace CharacterFactory.Unity.Editor
             importer.humanDescription = desc;
 
             result.pipeline = DetectPipeline();
-            Dictionary<string, string> textures = ResolveTextures(manifest, manifestDir, characterId, result);
-            ConfigureTextureImporters(textures);
-            result.material = BuildMaterial(characterId, manifestDir, textures, result.pipeline, result);
-            if (result.material != null)
-                importer.materialImportMode = ModelImporterMaterialImportMode.ImportViaMaterialDescription;
+            var slotMaterials = new Dictionary<string, Material>(System.StringComparer.OrdinalIgnoreCase);
+            if (manifest.TryGetValue("material_slots", out object msObj) && msObj is List<object> msList && msList.Count > 0)
+            {
+                foreach (object item in msList)
+                {
+                    if (!(item is Dictionary<string, object> slotDict)) continue;
+                    string slotName = GetString(slotDict, "slot_name", "");
+                    string matName = GetString(slotDict, "material_name", $"{characterId}_{slotName}");
+                    if (string.IsNullOrEmpty(slotName)) continue;
+                    var slotFakeManifest = new Dictionary<string, object>();
+                    if (slotDict.TryGetValue("textures", out object texObj)) slotFakeManifest["textures"] = texObj;
+                    Dictionary<string, string> slotTex = ResolveTextures(slotFakeManifest, manifestDir, slotName, result);
+                    ConfigureTextureImporters(slotTex);
+                    Material slotMat = BuildMaterial(matName, manifestDir, slotTex, result.pipeline, result);
+                    if (slotMat != null)
+                    {
+                        slotMaterials[slotName] = slotMat;
+                        if (result.material == null) result.material = slotMat;
+                    }
+                }
+                if (slotMaterials.Count > 0)
+                    importer.materialImportMode = ModelImporterMaterialImportMode.ImportViaMaterialDescription;
+            }
+            else
+            {
+                Dictionary<string, string> textures = ResolveTextures(manifest, manifestDir, characterId, result);
+                ConfigureTextureImporters(textures);
+                result.material = BuildMaterial(characterId, manifestDir, textures, result.pipeline, result);
+                if (result.material != null)
+                    importer.materialImportMode = ModelImporterMaterialImportMode.ImportViaMaterialDescription;
+            }
 
             importer.userData = UserDataMarker + ":" + characterId;
             importer.SaveAndReimport();
 
-            // The embedded materials exist only once the model imports them; remap each to the factory material.
-            if (result.material != null)
+            // The embedded materials exist only once the model imports them; remap each to the factory material(s).
+            if (slotMaterials.Count > 0)
+            {
+                int remapped = 0;
+                foreach (Object sub in AssetDatabase.LoadAllAssetsAtPath(modelAssetPath))
+                {
+                    if (!(sub is Material embedded)) continue;
+                    Material targetMat = null;
+                    foreach (KeyValuePair<string, Material> kv in slotMaterials)
+                    {
+                        if (embedded.name.Equals(kv.Key, System.StringComparison.OrdinalIgnoreCase) ||
+                            embedded.name.IndexOf(kv.Key, System.StringComparison.OrdinalIgnoreCase) >= 0)
+                        {
+                            targetMat = kv.Value;
+                            break;
+                        }
+                    }
+                    if (targetMat != null && embedded != targetMat)
+                    {
+                        importer.AddRemap(new AssetImporter.SourceAssetIdentifier(typeof(Material), embedded.name), targetMat);
+                        remapped++;
+                    }
+                }
+                if (remapped > 0) importer.SaveAndReimport();
+                result.messages.Add($"multi-material slots={slotMaterials.Count} ({remapped} slots remapped)");
+            }
+            else if (result.material != null)
             {
                 int remapped = 0;
                 foreach (Object sub in AssetDatabase.LoadAllAssetsAtPath(modelAssetPath))
@@ -266,6 +318,30 @@ namespace CharacterFactory.Unity.Editor
         public static void ConfigureRaincoatAlien()
         {
             ConfigureCharacterAnimations("Assets/Art/Characters/RaincoatAlien_v1");
+        }
+
+        /// <summary>Batchmode entrypoint for importing all 5 4K Hunyuan3D characters, animations, controllers, and prefabs.</summary>
+        public static void ConfigureNew4KCharacters()
+        {
+            string[] ids =
+            {
+                "DarkPriest_v1",
+                "HeavyFemalePatient_v1",
+                "HeavyMalePatient_v1",
+                "MaleSurvivorBase_v1",
+                "TallNun_v1",
+            };
+            foreach (string id in ids)
+            {
+                string charDir = $"Assets/Art/Characters/{id}";
+                ConfigureCharacterAnimations(charDir);
+                string prefabPath = $"{charDir}/{id}.prefab";
+                var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(prefabPath);
+                var smr = prefab != null ? prefab.GetComponentInChildren<SkinnedMeshRenderer>() : null;
+                int mats = smr != null ? smr.sharedMaterials.Length : 0;
+                int shapes = smr != null && smr.sharedMesh != null ? smr.sharedMesh.blendShapeCount : 0;
+                Debug.Log($"[CharacterFactory] Verify {id}: materials={mats} blendShapes={shapes}");
+            }
         }
 
         /// <summary>

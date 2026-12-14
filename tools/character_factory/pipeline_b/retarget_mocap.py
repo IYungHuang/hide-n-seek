@@ -56,6 +56,10 @@ POSTURE_PRESETS: Dict[str, Dict[str, Dict[str, float]]] = {
         "UpperArm_L": {"abduct_deg": 10.0},
         "UpperArm_R": {"abduct_deg": 10.0},
     },
+    "heavy_wide": {
+        "UpperArm_L": {"abduct_deg": 14.0},
+        "UpperArm_R": {"abduct_deg": 14.0},
+    },
 }
 
 
@@ -471,7 +475,7 @@ def retarget_mocap_to_canonical(
         frame_end=f_end,
     )
     if auto_clear_clipping:
-        while not clip_report["passed"] and clipping_iterations < 10:
+        while not clip_report["passed"] and clipping_iterations < 14:
             clipping_iterations += 1
             frames_arm_l = []
             frames_arm_r = []

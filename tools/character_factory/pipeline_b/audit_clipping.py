@@ -111,6 +111,23 @@ def audit_scene_clipping(
     overlaps: List[Dict[str, Any]] = []
 
     # Precompute static triangle index lists per region once (mesh topology is invariant across frames)
+    nv = len(body.data.vertices)
+    adj: List[List[int]] = [[] for _ in range(nv)]
+    for e in body.data.edges:
+        u, w = int(e.vertices[0]), int(e.vertices[1])
+        adj[u].append(w)
+        adj[w].append(u)
+
+    def _erode_region(labels: Sequence[str], target: str, rings: int) -> List[bool]:
+        keep = [lbl == target for lbl in labels]
+        for _ in range(rings):
+            nxt = list(keep)
+            for u_i in range(nv):
+                if keep[u_i] and any(not keep[w_i] for w_i in adj[u_i]):
+                    nxt[u_i] = False
+            keep = nxt
+        return keep
+
     bpy.context.scene.frame_set(f0)
     bpy.context.view_layer.update()
     deps.update()
@@ -124,12 +141,18 @@ def audit_scene_clipping(
             static_reg_tris[reg] = tris
     static_leg_tris: Dict[str, List[Tuple[int, int, int]]] = {}
     for side_key in ("leg_l", "leg_r"):
-        ltris = [tuple(t.vertices) for t in bm0.loop_triangles if all(v_side_leg[vi] == side_key for vi in t.vertices)]
+        raw_ltris = [tuple(t.vertices) for t in bm0.loop_triangles if all(v_side_leg[vi] == side_key for vi in t.vertices)]
+        keep_l = _erode_region(v_side_leg, side_key, 2)
+        eroded_ltris = [tuple(t.vertices) for t in bm0.loop_triangles if all(keep_l[vi] for vi in t.vertices)]
+        ltris = eroded_ltris if len(eroded_ltris) >= 10 else raw_ltris
         if ltris:
             static_leg_tris[side_key] = ltris
     static_fa_tris: Dict[str, List[Tuple[int, int, int]]] = {}
     for side in ("L", "R"):
-        ftris = [tuple(t.vertices) for t in bm0.loop_triangles if all(v_is_forearm[vi] == side for vi in t.vertices)]
+        raw_ftris = [tuple(t.vertices) for t in bm0.loop_triangles if all(v_is_forearm[vi] == side for vi in t.vertices)]
+        keep_fa = _erode_region(v_is_forearm, side, 4)
+        eroded_ftris = [tuple(t.vertices) for t in bm0.loop_triangles if all(keep_fa[vi] for vi in t.vertices)]
+        ftris = eroded_ftris if len(eroded_ftris) >= 10 else raw_ftris
         if ftris:
             static_fa_tris[side] = ftris
     be0.to_mesh_clear()

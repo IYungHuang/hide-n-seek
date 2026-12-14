@@ -446,9 +446,15 @@ class TestCanonicalLayout(unittest.TestCase):
         with self.assertRaises(ValueError):
             rb.compute_canonical_layout(arm_angle_deg=-35.0)
         with self.assertRaises(ValueError):
+            rb.compute_canonical_layout(arm_angle_deg=-68.0)
+        with self.assertRaises(ValueError):
             rb.compute_canonical_layout(prebend_deg=8.0)
         rb.compute_canonical_layout(arm_angle_deg=-40.0)
         rb.compute_canonical_layout(arm_angle_deg=-45.0)
+        layout_steep = rb.compute_canonical_layout(arm_angle_deg=-68.0, arm_angle_range_deg=(-80.0, -25.0))
+        rep = rb.layout_report(layout_steep)
+        for s in rb.SIDES:
+            self.assertAlmostEqual(rep["arm_angle_deg"][s], -68.0, places=4)
 
     def test_proportional_scaling(self):
         a = rb.compute_canonical_layout(height_m=1.75)

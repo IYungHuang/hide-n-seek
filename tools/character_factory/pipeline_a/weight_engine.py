@@ -859,7 +859,7 @@ def apply_organic_cloth_barriers(
                 W[x_co < la_lx * 0.80, b_idx[bn]] = 0.0
         if "UpperArm_L" in b_idx and "UpperArm_L" in joints:
             ua_lx = abs(float(joints["UpperArm_L"]["head"][0]))
-            mask_ua_l = (x_co < ua_lx * 1.15) | ((z_co < la_lz * 0.95) & (x_co < la_lx * 0.78))
+            mask_ua_l = (x_co < ua_lx * 0.95) | ((z_co < la_lz * 0.95) & (x_co < la_lx * 0.78))
             W[mask_ua_l, b_idx["UpperArm_L"]] = 0.0
 
     if "LowerArm_R" in joints:
@@ -870,8 +870,58 @@ def apply_organic_cloth_barriers(
                 W[x_co > -la_rx * 0.80, b_idx[bn]] = 0.0
         if "UpperArm_R" in b_idx and "UpperArm_R" in joints:
             ua_rx = abs(float(joints["UpperArm_R"]["head"][0]))
-            mask_ua_r = (x_co > -ua_rx * 1.15) | ((z_co < la_rz * 0.95) & (x_co > -la_rx * 0.78))
+            mask_ua_r = (x_co > -ua_rx * 0.95) | ((z_co < la_rz * 0.95) & (x_co > -la_rx * 0.78))
             W[mask_ua_r, b_idx["UpperArm_R"]] = 0.0
+
+    # 3D bone-segment cylinder barrier for wide poncho/chasuble characters (prevents Hand/LowerArm
+    # from grabbing draped skirt/cape edges below the arm).
+    H = max(
+        float(joints["Head"]["head"][2]) * 1.12 if "Head" in joints else 0.0,
+        float(z_co.max() - z_co.min()) if len(z_co) else 0.0,
+        1.50,
+    )
+    for side, sgn in (("L", 1.0), ("R", -1.0)):
+        for bn, r_max, x_frac in (
+            (f"Hand_{side}", 0.095 * H, 0.88),
+            (f"LowerArm_{side}", 0.105 * H, 0.90),
+            (f"UpperArm_{side}", 0.135 * H, 0.85),
+        ):
+            if bn in b_idx and bn in joints and "tail" in joints[bn]:
+                a = np.asarray(joints[bn]["head"], dtype=np.float64)
+                b = np.asarray(joints[bn]["tail"], dtype=np.float64)
+                ab = b - a
+                t = np.clip(((co - a) @ ab) / max(float(ab @ ab), 1e-8), 0.0, 1.0)
+                d = np.linalg.norm(co - (a[None, :] + t[:, None] * ab[None, :]), axis=1)
+                x_min = max(0.11 * H, min(abs(a[0]) * x_frac, abs(a[0]) - 0.045 * H))
+                x_ok = (sgn * x_co) >= x_min
+                W[(d > r_max) | (~x_ok), b_idx[bn]] = 0.0
+
+    # Prevent Thigh/Calf from climbing above pelvis onto wide poncho/robe torso
+    if "Pelvis" in joints:
+        pel_z = float(joints["Pelvis"]["head"][2])
+        thigh_gate = np.clip(((pel_z + 0.03 * H) - z_co) / (0.06 * H), 0.0, 1.0)
+        calf_gate = np.clip(((pel_z - 0.12 * H) - z_co) / (0.06 * H), 0.0, 1.0)
+        for bn in ("Thigh_L", "Thigh_R"):
+            if bn in b_idx:
+                W[:, b_idx[bn]] *= thigh_gate
+        for bn in ("Calf_L", "Calf_R", "Foot_L", "Foot_R", "Toe_L", "Toe_R"):
+            if bn in b_idx:
+                W[:, b_idx[bn]] *= calf_gate
+
+    # Refill any vertices emptied by barriers onto torso/pelvis so normalize_top_k
+    # never re-assigns them back to LowerArm/Hand via envelope_weights.
+    empty = W.sum(axis=1) <= 1e-8
+    if np.any(empty) and ("Pelvis" in joints or "Spine_02" in joints):
+        pel_z_f = float(joints["Pelvis"]["head"][2]) if "Pelvis" in joints else 0.53 * H
+        sp2_z_f = float(joints["Spine_02"]["head"][2]) if "Spine_02" in joints else 0.65 * H
+        for vi in np.flatnonzero(empty):
+            zv = z_co[vi]
+            if zv >= sp2_z_f and "Spine_02" in b_idx:
+                W[vi, b_idx["Spine_02"]] = 1.0
+            elif zv >= pel_z_f and "Spine_01" in b_idx:
+                W[vi, b_idx["Spine_01"]] = 1.0
+            elif "Pelvis" in b_idx:
+                W[vi, b_idx["Pelvis"]] = 1.0
 
     return W
 

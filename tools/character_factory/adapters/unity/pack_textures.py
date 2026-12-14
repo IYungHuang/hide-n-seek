@@ -187,6 +187,27 @@ def pack_unity_textures(
     return out
 
 
+def pack_multi_slot_unity_textures(
+    slots_map: Mapping[str, str],
+    out_root: str,
+    pipeline: str = "urp",
+) -> Dict[str, Dict[str, object]]:
+    """Pack Neutral PBR maps for multiple material slots (e.g. ``Body`` & ``HeadHands``)."""
+    results: Dict[str, Dict[str, object]] = {}
+    for slot_name, src_dir in slots_map.items():
+        slot_out = os.path.join(out_root, slot_name)
+        packed = pack_unity_textures(src_dir=src_dir, out_dir=slot_out, pipeline=pipeline, prefix=slot_name)
+        # Store paths relative to out_root parent or out_root
+        rel_packed: Dict[str, object] = {}
+        for k, v in packed.items():
+            if k in ("albedo", "normal", "emission", "metallic_gloss", "ao", "mask_map") and isinstance(v, str):
+                rel_packed[k] = f"{slot_name}/{v}"
+            else:
+                rel_packed[k] = v
+        results[slot_name] = rel_packed
+    return results
+
+
 def main(argv=None) -> int:
     import argparse
     import json
