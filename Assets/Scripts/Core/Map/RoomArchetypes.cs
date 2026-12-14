@@ -4,7 +4,7 @@ using System.Collections.Generic;
 namespace HideNSeek.Core
 {
     /// <summary>
-    /// Six recognizable facility room archetypes (Plan D, 2026-12-11) bundling Plan A, B, and C.
+    /// Eight recognizable facility room archetypes (Plan D, expanded 2026-12-14) bundling Plan A, B, and C.
     /// </summary>
     public enum RoomArchetypeId
     {
@@ -13,7 +13,9 @@ namespace HideNSeek.Core
         CagedInspection = 2,    // D-2 (C-xx)
         Observatory = 3,        // D-3 (S-xx)
         FloodedPump = 4,        // D-4 (P-xx)
-        BlackoutSubstation = 5  // D-5 (E-xx)
+        BlackoutSubstation = 5, // D-5 (E-xx)
+        SubterraneanChapel = 6, // D-6 (R-xx)
+        QuarantineWard = 7      // D-7 (W-xx)
     }
 
     public sealed class RoomArchetypeSpec
@@ -84,6 +86,18 @@ namespace HideNSeek.Core
             new[] { RoomStructurePreset.DiagonalWireMeshAndCover, RoomStructurePreset.CentralTallPartition },
             new[] { RoomSurfacePreset.OilSlickCorridor, RoomSurfacePreset.MetalGratingWalkway });
 
+        public static readonly RoomArchetypeSpec SubterraneanChapel = new RoomArchetypeSpec(
+            RoomArchetypeId.SubterraneanChapel,
+            "R",
+            new[] { RoomStructurePreset.Empty },
+            Array.Empty<RoomSurfacePreset>());
+
+        public static readonly RoomArchetypeSpec QuarantineWard = new RoomArchetypeSpec(
+            RoomArchetypeId.QuarantineWard,
+            "W",
+            new[] { RoomStructurePreset.Empty },
+            new[] { RoomSurfacePreset.GravelStrip });
+
         public static readonly IReadOnlyList<RoomArchetypeSpec> All = new[]
         {
             Utility,
@@ -91,7 +105,9 @@ namespace HideNSeek.Core
             CagedInspection,
             Observatory,
             FloodedPump,
-            BlackoutSubstation
+            BlackoutSubstation,
+            SubterraneanChapel,
+            QuarantineWard
         };
 
         public static RoomArchetypeSpec For(RoomArchetypeId id)
@@ -108,6 +124,10 @@ namespace HideNSeek.Core
                     return FloodedPump;
                 case RoomArchetypeId.BlackoutSubstation:
                     return BlackoutSubstation;
+                case RoomArchetypeId.SubterraneanChapel:
+                    return SubterraneanChapel;
+                case RoomArchetypeId.QuarantineWard:
+                    return QuarantineWard;
                 default:
                     return Utility;
             }
@@ -123,6 +143,8 @@ namespace HideNSeek.Core
                     return floorNumber >= 4 ? RoomLightMode.SteamHaze : RoomLightMode.Normal;
                 case RoomArchetypeId.BlackoutSubstation:
                     return RoomLightMode.Blackout;
+                case RoomArchetypeId.QuarantineWard:
+                    return floorNumber >= 2 ? RoomLightMode.Flicker : RoomLightMode.Normal;
                 default:
                     return RoomLightMode.Normal;
             }
@@ -140,7 +162,9 @@ namespace HideNSeek.Core
             RoomArchetypeId.CagedInspection,
             RoomArchetypeId.Observatory,
             RoomArchetypeId.FloodedPump,
-            RoomArchetypeId.BlackoutSubstation
+            RoomArchetypeId.BlackoutSubstation,
+            RoomArchetypeId.SubterraneanChapel,
+            RoomArchetypeId.QuarantineWard
         };
 
         public static float Weight(int floorNumber, RoomArchetypeId id)
@@ -149,10 +173,12 @@ namespace HideNSeek.Core
             {
                 switch (id)
                 {
-                    case RoomArchetypeId.Utility: return 45f;
-                    case RoomArchetypeId.DrillingTunnel: return 20f;
-                    case RoomArchetypeId.CagedInspection: return 20f;
-                    case RoomArchetypeId.Observatory: return 15f;
+                    case RoomArchetypeId.Utility: return 28f;
+                    case RoomArchetypeId.DrillingTunnel: return 15f;
+                    case RoomArchetypeId.CagedInspection: return 15f;
+                    case RoomArchetypeId.Observatory: return 12f;
+                    case RoomArchetypeId.SubterraneanChapel: return 15f;
+                    case RoomArchetypeId.QuarantineWard: return 15f;
                     default: return 0f;
                 }
             }
@@ -161,11 +187,13 @@ namespace HideNSeek.Core
             {
                 switch (id)
                 {
-                    case RoomArchetypeId.Utility: return 35f;
-                    case RoomArchetypeId.DrillingTunnel: return 20f;
-                    case RoomArchetypeId.CagedInspection: return 20f;
+                    case RoomArchetypeId.Utility: return 24f;
+                    case RoomArchetypeId.DrillingTunnel: return 15f;
+                    case RoomArchetypeId.CagedInspection: return 15f;
                     case RoomArchetypeId.Observatory: return 10f;
-                    case RoomArchetypeId.FloodedPump: return 15f;
+                    case RoomArchetypeId.FloodedPump: return 12f;
+                    case RoomArchetypeId.SubterraneanChapel: return 12f;
+                    case RoomArchetypeId.QuarantineWard: return 12f;
                     default: return 0f;
                 }
             }
@@ -174,12 +202,14 @@ namespace HideNSeek.Core
             {
                 switch (id)
                 {
-                    case RoomArchetypeId.Utility: return 25f;
-                    case RoomArchetypeId.DrillingTunnel: return 18f;
-                    case RoomArchetypeId.CagedInspection: return 18f;
-                    case RoomArchetypeId.Observatory: return 12f;
-                    case RoomArchetypeId.FloodedPump: return 15f;
-                    case RoomArchetypeId.BlackoutSubstation: return 12f;
+                    case RoomArchetypeId.Utility: return 20f;
+                    case RoomArchetypeId.DrillingTunnel: return 14f;
+                    case RoomArchetypeId.CagedInspection: return 14f;
+                    case RoomArchetypeId.Observatory: return 10f;
+                    case RoomArchetypeId.FloodedPump: return 12f;
+                    case RoomArchetypeId.BlackoutSubstation: return 10f;
+                    case RoomArchetypeId.SubterraneanChapel: return 10f;
+                    case RoomArchetypeId.QuarantineWard: return 10f;
                     default: return 0f;
                 }
             }
@@ -188,24 +218,28 @@ namespace HideNSeek.Core
             {
                 switch (id)
                 {
-                    case RoomArchetypeId.Utility: return 20f;
-                    case RoomArchetypeId.DrillingTunnel: return 18f;
-                    case RoomArchetypeId.CagedInspection: return 18f;
-                    case RoomArchetypeId.Observatory: return 12f;
-                    case RoomArchetypeId.FloodedPump: return 16f;
-                    case RoomArchetypeId.BlackoutSubstation: return 16f;
+                    case RoomArchetypeId.Utility: return 16f;
+                    case RoomArchetypeId.DrillingTunnel: return 14f;
+                    case RoomArchetypeId.CagedInspection: return 14f;
+                    case RoomArchetypeId.Observatory: return 10f;
+                    case RoomArchetypeId.FloodedPump: return 13f;
+                    case RoomArchetypeId.BlackoutSubstation: return 13f;
+                    case RoomArchetypeId.SubterraneanChapel: return 10f;
+                    case RoomArchetypeId.QuarantineWard: return 10f;
                     default: return 0f;
                 }
             }
 
             switch (id)
             {
-                case RoomArchetypeId.Utility: return 15f;
-                case RoomArchetypeId.DrillingTunnel: return 18f;
-                case RoomArchetypeId.CagedInspection: return 18f;
-                case RoomArchetypeId.Observatory: return 11f;
-                case RoomArchetypeId.FloodedPump: return 19f;
-                case RoomArchetypeId.BlackoutSubstation: return 19f;
+                case RoomArchetypeId.Utility: return 12f;
+                case RoomArchetypeId.DrillingTunnel: return 14f;
+                case RoomArchetypeId.CagedInspection: return 14f;
+                case RoomArchetypeId.Observatory: return 9f;
+                case RoomArchetypeId.FloodedPump: return 15f;
+                case RoomArchetypeId.BlackoutSubstation: return 15f;
+                case RoomArchetypeId.SubterraneanChapel: return 11f;
+                case RoomArchetypeId.QuarantineWard: return 10f;
                 default: return 0f;
             }
         }

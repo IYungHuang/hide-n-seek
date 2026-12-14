@@ -156,5 +156,19 @@ namespace HideNSeek.Tests.EditMode
                 Assert.LessOrEqual(bounds.extents.x, radii[i] + 0.1f);
             }
         }
+
+        [Test]
+        public void BuildFor_HigherCeilingAddsUpperVaultBandOnCeilingLayer()
+        {
+            RoomTrimSpec spec = RoomTrimSpec.DefaultFor(room, RoomTrimStyle.Chapel, seed: 99, wallHeight: 4.0f, wallThickness: 0.5f, edgeHalfGaps: null, ceilingHeight: 5.4f);
+            RoomArchitecturalTrim trim = RoomArchitecturalTrim.BuildFor(room, spec);
+
+            Mesh steelMesh = trim.TrimRoot.transform.Find("Trim_StructuralSteel").GetComponent<MeshFilter>().sharedMesh;
+            Mesh ceilingMesh = trim.TrimRoot.transform.Find("Trim_CeilingBeams").GetComponent<MeshFilter>().sharedMesh;
+
+            Assert.Greater(steelMesh.bounds.max.y, 5.35f, "Corner columns must extend to the vaulted ceiling height.");
+            Assert.LessOrEqual(ceilingMesh.bounds.min.y, 4.0f, "Upper vault band must seamlessly meet the 4m lower walls.");
+            Assert.Greater(ceilingMesh.bounds.max.y, 5.35f, "Upper vault and beams must reach 5.4m.");
+        }
     }
 }

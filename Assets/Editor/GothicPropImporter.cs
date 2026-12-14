@@ -19,8 +19,35 @@ namespace HideNSeek.EditorTools
             ConfigureProp("ChapelAltarTable_v1");
             ConfigureProp("MedicalCart_v1");
             ConfigureProp("RustyHospitalBed_v1");
+            BuildHeroPropCatalog();
             AssetDatabase.SaveAssets();
             AssetDatabase.Refresh();
+        }
+
+        public static void BuildHeroPropCatalog()
+        {
+            const string resDir = "Assets/Resources/Props";
+            const string assetPath = resDir + "/HeroPropCatalog.asset";
+            if (!Directory.Exists(resDir))
+            {
+                Directory.CreateDirectory(resDir);
+            }
+
+            HeroPropCatalog catalog = AssetDatabase.LoadAssetAtPath<HeroPropCatalog>(assetPath);
+            if (catalog == null)
+            {
+                catalog = ScriptableObject.CreateInstance<HeroPropCatalog>();
+                AssetDatabase.CreateAsset(catalog, assetPath);
+            }
+
+            catalog.GothicCenser = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Art/Props/GothicCenser_v1.prefab");
+            catalog.GothicChalice = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Art/Props/GothicChalice_v1.prefab");
+            catalog.BrokenChurchPew = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Art/Props/BrokenChurchPew_v1.prefab");
+            catalog.ChapelAltarTable = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Art/Props/ChapelAltarTable_v1.prefab");
+            catalog.MedicalCart = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Art/Props/MedicalCart_v1.prefab");
+            catalog.RustyHospitalBed = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Art/Props/RustyHospitalBed_v1.prefab");
+            EditorUtility.SetDirty(catalog);
+            Debug.Log($"[GothicPropImporter] Built HeroPropCatalog at {assetPath} (all6={(catalog.GothicCenser && catalog.GothicChalice && catalog.BrokenChurchPew && catalog.ChapelAltarTable && catalog.MedicalCart && catalog.RustyHospitalBed)})");
         }
 
         public static void ConfigureProp(string propName)

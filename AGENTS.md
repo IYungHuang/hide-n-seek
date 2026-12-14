@@ -23,3 +23,13 @@ Current 5 4K characters (`DarkPriest_v1`, `HeavyFemalePatient_v1`, `HeavyMalePat
 
 - **Deferred to final game polish phase**: Because watertight full-body `Hunyuan3D-2mv` meshes hit a ~3.5–4 mm facial voxel ceiling (no true eyelid/mouth edge loops), close-up facial geometry will be upgraded in the final polish phase using **Option 1: Head-Body Split (頭身分離)** — keeping `Hunyuan3D-2mv` for bodies/garments while swapping in a standard anatomical head topology fitted via 3DMM (`MICA`/`DECA`) from the 1K HD portraits, preserving `Canonical Humanoid v1` and all existing animations.
 - Full roadmap & priority order: `docs/handoffs/2026-12-14-character-head-body-split-roadmap.md`.
+
+## Environment Craft & Visual Guardrails (Always-On)
+
+For any work touching rooms, lighting, fog, post-processing, materials, props, or player interaction UX, load `.agents/skills/environment-craft-guardrails/SKILL.md` first and never violate these hard rules:
+
+- **Render Pipeline**: Keep `Linear` color space (`m_ActiveColorSpace: 1`), `Deferred` rendering (`m_DefaultRenderingPath: 3`), `m_LightsUseLinearIntensity: 1`, `ACES` tonemapping (no hard black-floor lift), and balanced CRT settings (`Curvature ~0.055`, `ScanlineDarkness ~0.24`, `PhosphorMask ~0.18`, `TapeRollNoise <= 0.004`).
+- **Value Hierarchy & Lighting**: Keep 3D hex floor tiles darkened (no bright white caps/emission stealing focus), maintain `5.4 m` vaulted ceilings with upper vault trim on `GrayboxLayers.Ceiling`, keep a cold industrial `ReflectionProbe` active so metallic trims never turn pitch black, and align lamp fixtures to `CeilingHeight`.
+- **Prop Grounding & Isolation**: Always spawn FBX prop prefabs under a neutral parent carrying `localPosition`/`yaw`/`BoxCollider` while preserving `prefab.transform.localRotation` (prevents `-90° X` lying-down props). Exclude narrative hero rooms (`SubterraneanChapel`, `QuarantineWard`) from random props and cooling towers.
+- **Depth-Tested Signage & Interaction UX**: Never use `TextMesh` (`GUI/Text Shader`, bleeds through walls) for 3D signage; every interactive mechanic (ladders, vents, doors) must show contextual `GrayboxHUD` prompts.
+- **Visual Self-Audit**: Verify scene/material changes with live GPU PlayMode screenshots (`VisualAuditCaptureTests`) and inspect them via `read_file` before declaring done.

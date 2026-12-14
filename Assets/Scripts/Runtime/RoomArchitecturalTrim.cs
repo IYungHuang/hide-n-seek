@@ -15,19 +15,26 @@ namespace HideNSeek
     {
         public float HexRadius;
         public float WallHeight;
+        /// <summary>Total ceiling height (>= WallHeight). When higher than WallHeight, an upper clerestory/vault band seamlessly closes the gap above 4m door frames.</summary>
+        public float CeilingHeight;
         public float WallThickness;
         /// <summary>Per-edge half-opening width along the edge from midpoint (length 6, optional).</summary>
         public float[] EdgeHalfGaps;
         public RoomTrimStyle Style;
         public int Seed;
 
-        public static RoomTrimSpec DefaultFor(Room room, RoomTrimStyle style, int seed, float wallHeight = 4.0f, float wallThickness = 0.5f, float[] edgeHalfGaps = null)
+        public float EffectiveCeilingHeight => Mathf.Max(WallHeight, CeilingHeight);
+
+        public static RoomTrimSpec DefaultFor(Room room, RoomTrimStyle style, int seed, float wallHeight = 4.0f, float wallThickness = 0.5f, float[] edgeHalfGaps = null, float ceilingHeight = 0f)
         {
             float radius = (room != null && room.Size > 0.5f) ? room.Size : 7.5f;
+            float wh = Mathf.Max(2.4f, wallHeight);
+            float ch = ceilingHeight > wh ? ceilingHeight : wh;
             return new RoomTrimSpec
             {
                 HexRadius = radius,
-                WallHeight = Mathf.Max(2.4f, wallHeight),
+                WallHeight = wh,
+                CeilingHeight = ch,
                 WallThickness = Mathf.Max(0.1f, wallThickness),
                 EdgeHalfGaps = edgeHalfGaps,
                 Style = style,
@@ -65,7 +72,10 @@ namespace HideNSeek
             switch (archetype)
             {
                 case RoomArchetypeId.Observatory:
+                case RoomArchetypeId.QuarantineWard:
                     return RoomTrimStyle.Clinical;
+                case RoomArchetypeId.SubterraneanChapel:
+                    return RoomTrimStyle.Chapel;
                 default:
                     return RoomTrimStyle.Industrial;
             }
@@ -90,6 +100,7 @@ namespace HideNSeek
 
             float radius = Mathf.Max(1.5f, spec.HexRadius);
             float wallHeight = Mathf.Max(2.4f, spec.WallHeight);
+            float ceilingHeight = Mathf.Max(wallHeight, spec.CeilingHeight);
             float wallInnerInset = Mathf.Max(0.05f, spec.WallThickness * 0.5f);
 
             // Pointy-top hex vertices: angle(k) = 30 + k * 60 deg.
@@ -115,10 +126,14 @@ namespace HideNSeek
             var ceilingBeamMesh = new TrimMeshBuilder();
             var cableMesh = new TrimMeshBuilder();
 
-            BuildCornerColumns(steelWallMesh, innerVerts, wallHeight, spec.Style);
+            BuildCornerColumns(steelWallMesh, innerVerts, ceilingHeight, spec.Style);
             BuildWallBaseboardsAndConduits(steelWallMesh, baseboardMesh, outerVerts, wallInnerInset, wallHeight, spec.EdgeHalfGaps);
-            BuildCeilingBeams(ceilingBeamMesh, innerVerts, wallHeight, spec.Style, spec.Seed);
-            BuildCatenaryCables(cableMesh, innerVerts, wallHeight, spec.Style, spec.Seed);
+            if (ceilingHeight > wallHeight + 0.05f)
+            {
+                BuildUpperVaultBand(ceilingBeamMesh, outerVerts, wallInnerInset, wallHeight, ceilingHeight);
+            }
+            BuildCeilingBeams(ceilingBeamMesh, innerVerts, ceilingHeight, spec.Style, spec.Seed);
+            BuildCatenaryCables(cableMesh, innerVerts, ceilingHeight, spec.Style, spec.Seed);
 
             CreatePart("Trim_StructuralSteel", steelWallMesh, GetSteelMaterial(spec.Style), gameObject.layer, castShadows: true);
             CreatePart("Trim_Baseboards", baseboardMesh, GetBaseboardMaterial(spec.Style), gameObject.layer, castShadows: false);
@@ -275,6 +290,38 @@ namespace HideNSeek
                         steelBuilder.AddBox(clampPos, new Vector3(0.045f, 0.17f, 0.048f), wallRot);
                     }
                 }
+            }
+        }
+
+        private static void BuildUpperVaultBand(
+            TrimMeshBuilder builder,
+            Vector3[] outerVerts,
+            float wallInnerInset,
+            float wallHeight,
+            float ceilingHeight)
+        {
+            float bandBottom = wallHeight - 0.04f;
+            float bandHeight = (ceilingHeight - bandBottom) + 0.04f;
+            float bandCenterY = bandBottom + bandHeight * 0.5f;
+            float bandThickness = 0.24f;
+
+            for (int e = 0; e < 6; e++)
+            {
+                Vector3 a = outerVerts[e];
+                Vector3 b = outerVerts[(e + 1) % 6];
+                Vector3 edgeVec = b - a;
+                float edgeLen = edgeVec.magnitude;
+                if (edgeLen < 0.5f)
+                {
+                    continue;
+                }
+
+                Vector3 mid = (a + b) * 0.5f;
+                Vector3 inward = (-mid).normalized;
+                Quaternion wallRot = Quaternion.LookRotation(inward, Vector3.up);
+                // Sits flush with the inner wall face so 4m doorways transition seamlessly into the upper vault.
+                Vector3 pos = mid + inward * (wallInnerInset - bandThickness * 0.5f) + Vector3.up * bandCenterY;
+                builder.AddBox(pos, new Vector3(edgeLen + 0.1f, bandHeight, bandThickness), wallRot);
             }
         }
 

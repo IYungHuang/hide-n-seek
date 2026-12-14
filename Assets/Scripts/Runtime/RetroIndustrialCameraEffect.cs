@@ -22,75 +22,75 @@ namespace HideNSeek
     {
         [Header("Convex Glass Optics")]
         [Tooltip("Spherical lens curvature of the thick front glass tube.")]
-        [Range(0.0f, 0.25f)] public float Curvature = 0.09f;
+        [Range(0.0f, 0.25f)] public float Curvature = 0.055f;
 
         [Tooltip("Superellipse power controlling the rounded corners of the tube.")]
-        [Range(10.0f, 60.0f)] public float CornerRoundness = 24.0f;
+        [Range(10.0f, 60.0f)] public float CornerRoundness = 26.0f;
 
         [Tooltip("Anti-aliasing feathering around the outer bezel border.")]
         [Range(0.001f, 0.05f)] public float BezelSmoothness = 0.012f;
 
         [Tooltip("Subtle overhead specular reflection glare on the convex glass.")]
-        [Range(0.0f, 0.25f)] public float GlassReflection = 0.05f;
+        [Range(0.0f, 0.25f)] public float GlassReflection = 0.014f;
 
         [Tooltip("Glass thickness darkening rim and edge fresnel highlight.")]
-        [Range(0.0f, 0.06f)] public float GlassThickness = 0.022f;
+        [Range(0.0f, 0.06f)] public float GlassThickness = 0.016f;
 
         [Tooltip("Drift speed multiplier of the overhead specular glare.")]
         [Range(0.0f, 2.0f)] public float GlareDrift = 1.0f;
 
         [Tooltip("Secondary lower-left glass reflection intensity.")]
-        [Range(0.0f, 1.0f)] public float SecondGlare = 0.25f;
+        [Range(0.0f, 1.0f)] public float SecondGlare = 0.12f;
 
         [Tooltip("Surface dust and fingerprint grime visibility near perimeter and glare.")]
-        [Range(0.0f, 0.12f)] public float Grime = 0.045f;
+        [Range(0.0f, 0.12f)] public float Grime = 0.022f;
 
         [Header("Phosphor & Electron Beam")]
-        public float ScanlineCount = 360f;
+        public float ScanlineCount = 420f;
 
         [Tooltip("Darkness of the black beam gap between scanlines in dark areas.")]
-        [Range(0.0f, 0.85f)] public float ScanlineDarkness = 0.42f;
+        [Range(0.0f, 0.85f)] public float ScanlineDarkness = 0.24f;
 
         [Tooltip("How much the electron beam expands and blooms into scanline gaps on bright highlights.")]
-        [Range(0.0f, 1.0f)] public float BeamBloom = 0.65f;
+        [Range(0.0f, 1.0f)] public float BeamBloom = 0.72f;
 
         [Tooltip("Trinitron RGB vertical phosphor stripe triad visibility.")]
-        [Range(0.0f, 1.0f)] public float PhosphorMask = 0.38f;
+        [Range(0.0f, 1.0f)] public float PhosphorMask = 0.18f;
 
         [Tooltip("Horizontal composite video chroma smear and bleed.")]
-        [Range(0.0f, 0.008f)] public float ChromaSmear = 0.0022f;
+        [Range(0.0f, 0.008f)] public float ChromaSmear = 0.0012f;
 
         [Header("CCTV Signal & Atmosphere")]
         [Tooltip("Occasional tracking roll line drifting vertically up the monitor.")]
-        [Range(0.0f, 0.15f)] public float TapeRollNoise = 0.035f;
+        [Range(0.0f, 0.15f)] public float TapeRollNoise = 0.004f;
 
         [Tooltip("Faint 60Hz AC power hum electron beam flicker.")]
-        [Range(0.0f, 0.05f)] public float Flicker60Hz = 0.018f;
+        [Range(0.0f, 0.05f)] public float Flicker60Hz = 0.010f;
 
         [Tooltip("Slow AC power line voltage drift / breathing.")]
-        [Range(0.0f, 0.03f)] public float PowerBreath = 0.012f;
+        [Range(0.0f, 0.03f)] public float PowerBreath = 0.008f;
 
         [Tooltip("Alternating 30Hz interlace field line dimming (off by default to prevent eye strain).")]
         [Range(0.0f, 0.18f)] public float Interlace = 0.0f;
 
         [Tooltip("Periphery darkening from the physical tube shape.")]
-        [Range(0.0f, 1.0f)] public float Vignette = 0.45f;
+        [Range(0.0f, 1.0f)] public float Vignette = 0.36f;
 
         [Tooltip("High-frequency analog sensor grain.")]
-        [Range(0.0f, 0.1f)] public float FilmGrain = 0.032f;
+        [Range(0.0f, 0.1f)] public float FilmGrain = 0.016f;
 
         [Header("Intermittent Static Glitch")]
         [Tooltip("Frequency multiplier for occasional static burst glitches.")]
-        [Range(0.0f, 2.0f)] public float GlitchFrequency = 1.0f;
+        [Range(0.0f, 2.0f)] public float GlitchFrequency = 0.6f;
 
         [Tooltip("Strength of periodic analog snow & horizontal tear bursts.")]
-        [Range(0.0f, 1.0f)] public float GlitchIntensity = 0.68f;
+        [Range(0.0f, 1.0f)] public float GlitchIntensity = 0.45f;
 
         [Header("Surveillance Color Grading")]
-        [Range(0.8f, 1.8f)] public float Contrast = 1.15f;
-        [Range(0.4f, 1.4f)] public float Saturation = 0.86f;
-        [Range(1.0f, 2.5f)] public float EmissiveBoost = 1.45f;
-        public Color ColdTint = new Color(0.92f, 1.03f, 1.02f, 1.0f);
+        [Range(0.8f, 1.8f)] public float Contrast = 1.08f;
+        [Range(0.4f, 1.4f)] public float Saturation = 0.92f;
+        [Range(1.0f, 2.5f)] public float EmissiveBoost = 1.35f;
+        public Color ColdTint = new Color(0.96f, 1.01f, 1.02f, 1.0f);
 
         [Header("Dynamic Feedback")]
         [Range(0f, 1f)] public float DamageFlash = 0f;

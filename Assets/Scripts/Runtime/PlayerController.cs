@@ -472,6 +472,12 @@ namespace HideNSeek
             if ((Grab != null && Grab.IsBusy) || (Grip != null && Grip.IsLifting) || Climb.IsClimbing || Ladder.IsOnLadder || VentCrawl.IsCrawling)
             {
                 HoldStill();
+                bool peekPressed = frame.Peek && !wasPeekHeld;
+                wasPeekHeld = frame.Peek;
+                if (peekPressed && VentCrawl.IsCrawling && VentCrawl.CurrentVent != null)
+                {
+                    VentCrawl.CurrentVent.TryToggleGrate(Rig);
+                }
             }
             else
             {

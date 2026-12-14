@@ -11,6 +11,7 @@ namespace HideNSeek
         private const float HexRadius = 7.5f;
         private const float HexTileRadius = 1.25f;
         private const float WallHeight = 4f;
+        private const float CeilingHeight = 5.4f;
         private const float WallThickness = 0.5f;
         private const float DoorWidth = 1.8f;
         /// <summary>Thickness of a door post along the wall. Its inner face is the clear opening's edge (D-061 draft: the opening between the posts is <see cref="DoorWidth"/>, the posts stand outside it).</summary>
@@ -252,33 +253,33 @@ namespace HideNSeek
             Application.targetFrameRate = 60;
             runSeed = SeedOverride ?? (ulong)System.DateTime.UtcNow.Ticks;
             Debug.Log("Run seed: " + runSeed);
-            RenderSettings.ambientLight = new Color(0.22f, 0.24f, 0.3f);
+            RenderSettings.ambientLight = new Color(0.19f, 0.22f, 0.27f);
             RenderSettings.fog = true;
-            RenderSettings.fogColor = new Color(0.02f, 0.02f, 0.04f);
-            RenderSettings.fogDensity = 0.012f;
+            RenderSettings.fogColor = new Color(0.014f, 0.018f, 0.025f);
+            RenderSettings.fogDensity = 0.032f;
 
-            floorMaterial = MakeMaterial("FloorHazard", Color.white);
+            floorMaterial = MakeMaterial("FloorHazard", new Color(0.42f, 0.44f, 0.46f));
             if (FloorTexture != null)
             {
                 floorMaterial.mainTexture = FloorTexture;
-                floorMaterial.SetFloat("_Glossiness", 0.35f);
-                floorMaterial.SetFloat("_Metallic", 0.5f);
+                floorMaterial.SetFloat("_Glossiness", 0.42f);
+                floorMaterial.SetFloat("_Metallic", 0.35f);
             }
             else
             {
-                floorMaterial.color = new Color(0.13f, 0.14f, 0.17f);
+                floorMaterial.color = new Color(0.11f, 0.12f, 0.14f);
             }
 
-            floorSafeMaterial = MakeMaterial("FloorSafe", Color.white);
+            floorSafeMaterial = MakeMaterial("FloorSafe", new Color(0.42f, 0.46f, 0.44f));
             if (FloorSafeTexture != null)
             {
                 floorSafeMaterial.mainTexture = FloorSafeTexture;
-                floorSafeMaterial.SetFloat("_Glossiness", 0.35f);
-                floorSafeMaterial.SetFloat("_Metallic", 0.5f);
+                floorSafeMaterial.SetFloat("_Glossiness", 0.42f);
+                floorSafeMaterial.SetFloat("_Metallic", 0.35f);
             }
             else
             {
-                floorSafeMaterial.color = new Color(0.25f, 0.45f, 0.35f);
+                floorSafeMaterial.color = new Color(0.16f, 0.26f, 0.22f);
             }
 
             floorBaseMaterial = MakeMaterial("FloorBase", new Color(0.10f, 0.11f, 0.13f));
@@ -291,7 +292,13 @@ namespace HideNSeek
             oniMaterial = MakeMaterial("Oni", new Color(0.85f, 0.08f, 0.06f));
             oniMaterialAlt = MakeMaterial("OniAlt", new Color(0.15f, 0.75f, 0.7f));
             exitMaterial = MakeMaterial("Exit", new Color(0.1f, 0.95f, 0.45f));
-            doorLeafMaterial = MakeMaterial("DoorLeaf", new Color(0.45f, 0.28f, 0.12f));
+            Material shutterBase = TerrainArtCatalog.GetPbrMaterial(
+                "CorrugatedShutter", new Color(0.36f, 0.28f, 0.22f), 0.72f, 0.36f, false, 1.15f);
+            doorLeafMaterial = new Material(shutterBase)
+            {
+                name = "DoorLeaf",
+                color = new Color(0.58f, 0.48f, 0.40f, 1f)
+            };
             oniEyeMaterial = MakeMaterial("OniEye", new Color(1f, 0.92f, 0.2f));
             visionFanMaterial = new Material(Shader.Find("Sprites/Default")) { name = "VisionFan" };
 
@@ -520,7 +527,7 @@ namespace HideNSeek
             GameObject ceiling = new GameObject("Ceiling");
             ceiling.layer = GrayboxLayers.Ceiling;
             ceiling.transform.SetParent(roomTransform, false);
-            ceiling.transform.localPosition = new Vector3(0f, WallHeight, 0f);
+            ceiling.transform.localPosition = new Vector3(0f, CeilingHeight, 0f);
             ceiling.AddComponent<MeshFilter>().sharedMesh = hexCeilingMesh;
             MeshRenderer renderer = ceiling.AddComponent<MeshRenderer>();
             renderer.sharedMaterial = floorBaseMaterial;
@@ -1584,6 +1591,8 @@ namespace HideNSeek
             GameObject cameraObject = new GameObject("PlayerCamera");
             cameraObject.transform.SetParent(cameraPivot.transform, false);
             Camera camera = cameraObject.AddComponent<Camera>();
+            camera.fieldOfView = 72f;
+            camera.allowHDR = true;
             camera.nearClipPlane = 0.05f;
             camera.farClipPlane = 200f;
             camera.clearFlags = CameraClearFlags.SolidColor;
@@ -1797,6 +1806,13 @@ namespace HideNSeek
                     continue;
                 }
 
+                if (RoomArchetypesEnabled && plannedArchetypes.TryGetValue(ToRoomId(coord), out RoomArchetypeAssignment archAssign)
+                    && (archAssign.Archetype == RoomArchetypeId.SubterraneanChapel
+                        || archAssign.Archetype == RoomArchetypeId.QuarantineWard))
+                {
+                    continue;
+                }
+
                 bool isStart = false;
                 for (int i = 0; i < Mathf.Min(oniCount, oniStarts.Length); i++)
                 {
@@ -1884,6 +1900,8 @@ namespace HideNSeek
                     {
                         SeismographMonitor.AttachTo(room, new Vector3(0f, 1.25f, -5.85f), Quaternion.identity);
                     }
+
+                    RoomHeroSetpieces.SpawnForRoom(room, assignment, CeilingHeight);
                 }
 
                 Physics.SyncTransforms();
@@ -1904,6 +1922,18 @@ namespace HideNSeek
             for (int i = 0; i < Mathf.Min(oniCount, oniStarts.Length); i++)
             {
                 keepEmpty.Add(ToRoomId(oniStarts[i]));
+            }
+
+            if (RoomArchetypesEnabled && plannedArchetypes.Count > 0)
+            {
+                foreach (RoomArchetypeAssignment assignment in plannedArchetypes.Values)
+                {
+                    if (assignment.Archetype == RoomArchetypeId.SubterraneanChapel
+                        || assignment.Archetype == RoomArchetypeId.QuarantineWard)
+                    {
+                        keepEmpty.Add(assignment.Room);
+                    }
+                }
             }
 
             plannedInteriorStructures = InteriorStructurePlanner.Plan(
@@ -2010,6 +2040,18 @@ namespace HideNSeek
                 keepEmpty.Add(ToRoomId(oniStarts[i]));
             }
 
+            if (RoomArchetypesEnabled && plannedArchetypes.Count > 0)
+            {
+                foreach (RoomArchetypeAssignment assignment in plannedArchetypes.Values)
+                {
+                    if (assignment.Archetype == RoomArchetypeId.SubterraneanChapel
+                        || assignment.Archetype == RoomArchetypeId.QuarantineWard)
+                    {
+                        keepEmpty.Add(assignment.Room);
+                    }
+                }
+            }
+
             List<PlannedFloorSurface> planned = FloorSurfacePlanner.Plan(
                 layout,
                 keepEmpty,
@@ -2064,7 +2106,7 @@ namespace HideNSeek
                     : RoomTrimStyle.Industrial;
 
                 int trimSeed = unchecked((int)(runSeed ^ (ulong)(room.Coord.x * 73856093 ^ room.Coord.y * 19349663)));
-                RoomTrimSpec spec = RoomTrimSpec.DefaultFor(room, style, trimSeed, WallHeight, WallThickness, edgeHalfGaps);
+                RoomTrimSpec spec = RoomTrimSpec.DefaultFor(room, style, trimSeed, WallHeight, WallThickness, edgeHalfGaps, CeilingHeight);
                 RoomArchitecturalTrim.BuildFor(room, spec);
             }
         }
@@ -2080,6 +2122,18 @@ namespace HideNSeek
             for (int i = 0; i < Mathf.Min(oniCount, oniStarts.Length); i++)
             {
                 keepEmpty.Add(ToRoomId(oniStarts[i]));
+            }
+
+            if (RoomArchetypesEnabled && plannedArchetypes.Count > 0)
+            {
+                foreach (RoomArchetypeAssignment assignment in plannedArchetypes.Values)
+                {
+                    if (assignment.Archetype == RoomArchetypeId.SubterraneanChapel
+                        || assignment.Archetype == RoomArchetypeId.QuarantineWard)
+                    {
+                        keepEmpty.Add(assignment.Room);
+                    }
+                }
             }
 
             PlanCoolingTowers();
@@ -2409,7 +2463,7 @@ namespace HideNSeek
             lightObject.transform.SetParent(mazeRoot, false);
             Light light = lightObject.AddComponent<Light>();
             light.type = LightType.Directional;
-            light.intensity = LightingZonesEnabled ? 0.14f : 1.15f;
+            light.intensity = LightingZonesEnabled ? 0.03f : 1.15f;
             light.color = new Color(1f, 0.95f, 0.88f);
             light.shadows = LightingZonesEnabled ? LightShadows.None : LightShadows.Soft;
             lightObject.transform.rotation = Quaternion.Euler(55f, -35f, 0f);
@@ -2459,37 +2513,76 @@ namespace HideNSeek
                     ? found
                     : new PlannedRoomLighting(rid, RoomLightMode.Normal, 1UL);
 
+                RoomArchetypeId roomArch = room.TryGetComponent(out RoomArchetypeTag archTag)
+                    ? archTag.Archetype
+                    : RoomArchetypeId.Utility;
+
                 GameObject roomLightObject = new GameObject("RoomLight");
                 roomLightObject.transform.SetParent(room.transform, false);
-                roomLightObject.transform.localPosition = new Vector3(0f, 3.4f, 0f);
                 Light roomLight = roomLightObject.AddComponent<Light>();
                 roomLight.type = LightType.Point;
-                roomLight.range = 14f;
-                roomLight.intensity = 0.55f;
-                roomLight.color = plan.Mode == RoomLightMode.SteamHaze
-                    ? new Color(0.84f, 0.92f, 0.98f)
-                    : new Color(1f, 0.84f, 0.66f);
                 roomLight.shadows = LightShadows.None;
 
-                // Angled explosion-proof spotlight projecting long B-022 doorway/room silhouettes.
+                if (roomArch == RoomArchetypeId.SubterraneanChapel)
+                {
+                    // Warm candlelit focal pool centered over the altar, keeping corners deep in shadow
+                    roomLightObject.transform.localPosition = new Vector3(0f, 2.05f, 0.45f);
+                    roomLight.range = 8.2f;
+                    roomLight.intensity = 1.85f;
+                    roomLight.color = new Color(1.0f, 0.58f, 0.26f);
+                }
+                else if (roomArch == RoomArchetypeId.QuarantineWard)
+                {
+                    // Sickly clinical fluorescent overhead glow
+                    roomLightObject.transform.localPosition = new Vector3(0f, CeilingHeight - 0.75f, 0f);
+                    roomLight.range = 7.6f;
+                    roomLight.intensity = 1.35f;
+                    roomLight.color = new Color(0.68f, 0.96f, 0.78f);
+                }
+                else
+                {
+                    roomLightObject.transform.localPosition = new Vector3(0f, CeilingHeight - 0.75f, 0f);
+                    roomLight.range = 7.4f;
+                    roomLight.intensity = 1.15f;
+                    roomLight.color = plan.Mode == RoomLightMode.SteamHaze
+                        ? new Color(0.74f, 0.88f, 0.96f)
+                        : new Color(1f, 0.82f, 0.62f);
+                }
+
+                // Angled explosion-proof spotlight projecting dramatic doorway/room silhouettes.
                 GameObject spotObj = new GameObject("RoomShadowSpot");
                 spotObj.transform.SetParent(room.transform, false);
-                spotObj.transform.localPosition = new Vector3(-3.2f, 3.5f, -3.2f);
-                spotObj.transform.localRotation = Quaternion.LookRotation(new Vector3(3.2f, -3.5f, 3.2f).normalized, Vector3.up);
                 Light spotLight = spotObj.AddComponent<Light>();
                 spotLight.type = LightType.Spot;
-                spotLight.range = 16f;
-                spotLight.spotAngle = 82f;
-                spotLight.intensity = 1.6f;
-                spotLight.color = new Color(1f, 0.88f, 0.72f);
                 spotLight.shadows = LightShadows.None;
+                if (roomArch == RoomArchetypeId.SubterraneanChapel)
+                {
+                    spotObj.transform.localPosition = new Vector3(0f, CeilingHeight - 0.45f, 0.35f);
+                    spotObj.transform.localRotation = Quaternion.Euler(82f, 0f, 0f);
+                    spotLight.range = 14f;
+                    spotLight.spotAngle = 58f;
+                    spotLight.intensity = 3.2f;
+                    spotLight.color = new Color(1.0f, 0.66f, 0.32f);
+                }
+                else
+                {
+                    spotObj.transform.localPosition = new Vector3(-3.0f, CeilingHeight - 0.55f, -3.0f);
+                    spotObj.transform.localRotation = Quaternion.LookRotation(new Vector3(3.0f, -(CeilingHeight - 0.55f), 3.0f).normalized, Vector3.up);
+                    spotLight.range = 16f;
+                    spotLight.spotAngle = 68f;
+                    spotLight.intensity = 3.8f;
+                    spotLight.color = roomArch == RoomArchetypeId.QuarantineWard
+                        ? new Color(0.72f, 0.98f, 0.84f)
+                        : new Color(1f, 0.86f, 0.68f);
+                }
 
                 GameObject lampPrefab = TerrainArtCatalog.LoadModel("ExplosionProofLamp");
                 if (lampPrefab != null)
                 {
                     GameObject lampFixture = Instantiate(lampPrefab, room.transform, false);
                     lampFixture.name = "ExplosionProofLampFixture";
-                    lampFixture.transform.localPosition = new Vector3(-3.2f, 3.95f, -3.2f);
+                    lampFixture.layer = GrayboxLayers.Ceiling;
+                    lampFixture.transform.localPosition = new Vector3(-3.0f, CeilingHeight - 0.14f, -3.0f);
                     TerrainArtCatalog.ApplyPropMaterials(lampFixture);
                     foreach (Collider c in lampFixture.GetComponentsInChildren<Collider>(true))
                     {
@@ -2518,6 +2611,22 @@ namespace HideNSeek
                     WallBreakerSwitch.AttachTo(room, ctrl, new Vector3(1.55f, 1.35f, -5.95f), Quaternion.identity);
                 }
             }
+
+            // Cold industrial reflection probe so metallic columns, door frames and iron props catch specular edge highlights instead of turning pitch black.
+            GameObject probeObj = new GameObject("MazeReflectionProbe");
+            probeObj.transform.SetParent(mazeRoot, false);
+            probeObj.transform.position = mazeBounds.center + Vector3.up * 2.0f;
+            ReflectionProbe probe = probeObj.AddComponent<ReflectionProbe>();
+            probe.mode = UnityEngine.Rendering.ReflectionProbeMode.Realtime;
+            probe.refreshMode = UnityEngine.Rendering.ReflectionProbeRefreshMode.OnAwake;
+            probe.timeSlicingMode = UnityEngine.Rendering.ReflectionProbeTimeSlicingMode.NoTimeSlicing;
+            probe.size = mazeBounds.size + new Vector3(24f, 16f, 24f);
+            probe.intensity = 0.85f;
+            probe.clearFlags = UnityEngine.Rendering.ReflectionProbeClearFlags.SolidColor;
+            probe.backgroundColor = new Color(0.08f, 0.11f, 0.15f, 1f);
+            probe.cullingMask = ~(1 << GrayboxLayers.MapWall);
+            probe.resolution = 128;
+            probe.RenderProbe();
 
             shadowPool.RefreshNow();
         }
@@ -2699,6 +2808,7 @@ namespace HideNSeek
                 {
                     // 3D tiles are 0.08m thick; y = -0.08 aligns top plate flush with y = 0
                     tiledFloor.transform.position = new Vector3(0f, -0.08f, 0f);
+                    var darkenedMats = new Dictionary<Material, Material>();
 
                     foreach (var kvp in entry.Value)
                     {
@@ -2710,6 +2820,33 @@ namespace HideNSeek
                         tile.name = isSafe ? "Tile_Safe" : "Tile_Hazard";
                         tile.transform.position = new Vector3(center.x, -0.08f, center.y);
                         tile.transform.localRotation = prefab.transform.localRotation;
+
+                        // Keep the floor grounded as the darkest value anchor so props, doorways and silhouettes pop.
+                        foreach (Renderer rend in tile.GetComponentsInChildren<Renderer>(true))
+                        {
+                            Material[] mats = rend.sharedMaterials;
+                            bool changed = false;
+                            for (int mi = 0; mi < mats.Length; mi++)
+                            {
+                                Material orig = mats[mi];
+                                if (orig == null) continue;
+                                if (!darkenedMats.TryGetValue(orig, out Material dark))
+                                {
+                                    dark = new Material(orig) { name = orig.name + "_Darkened" };
+                                    dark.color = orig.color * new Color(0.24f, 0.26f, 0.28f, 1f);
+                                    dark.DisableKeyword("_EMISSION");
+                                    dark.SetColor("_EmissionColor", Color.black);
+                                    if (dark.HasProperty("_Glossiness"))
+                                    {
+                                        dark.SetFloat("_Glossiness", Mathf.Min(dark.GetFloat("_Glossiness"), 0.34f));
+                                    }
+                                    darkenedMats[orig] = dark;
+                                }
+                                mats[mi] = dark;
+                                changed = true;
+                            }
+                            if (changed) rend.sharedMaterials = mats;
+                        }
                     }
                 }
                 else

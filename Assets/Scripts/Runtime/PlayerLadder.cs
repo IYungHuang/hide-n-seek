@@ -21,11 +21,11 @@ namespace HideNSeek
             controller = GetComponent<PlayerController>();
         }
 
-        public bool TryMountNearest(float maxDistance = 1.15f)
+        public LadderVolume FindNearest(float maxDistance = 1.35f)
         {
-            if (IsOnLadder || controller == null)
+            if (controller == null)
             {
-                return false;
+                return null;
             }
 
             Vector3 feet = controller.PhysicalPosition;
@@ -57,11 +57,23 @@ namespace HideNSeek
                 }
             }
 
+            return best;
+        }
+
+        public bool TryMountNearest(float maxDistance = 1.35f)
+        {
+            if (IsOnLadder || controller == null)
+            {
+                return false;
+            }
+
+            LadderVolume best = FindNearest(maxDistance);
             if (best == null)
             {
                 return false;
             }
 
+            Vector3 feet = controller.PhysicalPosition;
             CurrentLadder = best;
             IsOnLadder = true;
             currentHeight = Mathf.Clamp(feet.y - best.BottomWorld.y, 0f, best.Spec.TopY - best.Spec.BottomY);

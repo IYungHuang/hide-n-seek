@@ -1423,6 +1423,20 @@ namespace HideNSeek
                     }
                 }
             }
+            else if (rig.Controller != null && rig.Controller.Ladder != null && rig.Controller.Ladder.IsOnLadder)
+            {
+                DrawPrompt(half, "【攀爬梯子中】W/S 上下攀爬", "C 靜音慢爬 · S+Shift 緊急滑降 · Space 跳離", PromptKind.Info);
+            }
+            else if (rig.Controller != null && rig.Controller.VentCrawl != null && rig.Controller.VentCrawl.IsCrawling)
+            {
+                string interactKey = InputDeviceTracker.Prompt(Core.GameAction.PeekInteract, rig.Controller);
+                DrawPrompt(half, "【頭頂通風管】W/S 爬行", "C 靜音 · 按 " + interactKey + " 或 Space 開啟出口格柵落下", PromptKind.Info);
+            }
+            else if (rig.Controller != null && rig.Controller.Ladder != null && rig.Controller.Ladder.FindNearest(1.35f) != null)
+            {
+                string interactKey = InputDeviceTracker.Prompt(Core.GameAction.PeekInteract, rig.Controller);
+                DrawPrompt(half, "【垂直檢修梯】按 " + interactKey + " 攀爬", "可爬上頭頂通風管繞行或暫避地刺", PromptKind.Info);
+            }
 
             if (!rig.IsActive)
             {

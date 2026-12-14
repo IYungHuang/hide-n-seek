@@ -255,18 +255,17 @@ Shader "HideNSeek/RetroIndustrialPostProcess"
                     float3 phosphor = PhosphorTriad(i.pos.x, _PhosphorMask);
                     col *= phosphor;
 
-                    // 9. Surveillance Contrast, Saturation & Cold Phosphor Tint
-                    col = ((col - 0.5) * _Contrast) + 0.5;
+                    // 9. ACES Filmic Tonemapping, Contrast, Saturation & Cold Phosphor Tint
+                    float3 x = max(col, 0.0) * 1.15;
+                    col = saturate((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14));
+                    col = saturate(((col - 0.5) * _Contrast) + 0.5);
                     luma = dot(col, float3(0.299, 0.587, 0.114));
                     col = lerp(float3(luma, luma, luma), col, _Saturation);
                     col *= _ColdTint.rgb;
 
                     // Boost intense emissive neon
-                    float emissiveFactor = smoothstep(0.48, 0.95, luma);
+                    float emissiveFactor = smoothstep(0.55, 0.95, luma);
                     col = lerp(col, col * _EmissiveBoost, emissiveFactor);
-
-                    // Lift deep blacks to cold steel
-                    col = max(col, float3(0.014, 0.018, 0.022));
 
                     // Boost squeezed line intensity during collapse
                     if (_PowerCollapse > 0.001)
