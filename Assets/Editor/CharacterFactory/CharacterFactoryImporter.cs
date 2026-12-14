@@ -340,7 +340,9 @@ namespace CharacterFactory.Unity.Editor
                 var smr = prefab != null ? prefab.GetComponentInChildren<SkinnedMeshRenderer>() : null;
                 int mats = smr != null ? smr.sharedMaterials.Length : 0;
                 int shapes = smr != null && smr.sharedMesh != null ? smr.sharedMesh.blendShapeCount : 0;
-                Debug.Log($"[CharacterFactory] Verify {id}: materials={mats} blendShapes={shapes}");
+                var eyeCtrl = prefab != null ? prefab.GetComponent<HideNSeek.Runtime.EyeLookAtController>() : null;
+                int eyes = (eyeCtrl != null ? ((eyeCtrl.EyeLeft != null ? 1 : 0) + (eyeCtrl.EyeRight != null ? 1 : 0)) : 0);
+                Debug.Log($"[CharacterFactory] Verify {id}: materials={mats} blendShapes={shapes} eyes={eyes}");
             }
         }
 
@@ -473,6 +475,12 @@ namespace CharacterFactory.Unity.Editor
                 anim.avatar = avatar;
                 anim.runtimeAnimatorController = controller;
                 anim.applyRootMotion = false;
+                if (FindTransformName(instance.transform, "Eye_L") != null || FindTransformName(instance.transform, "Eye_R") != null)
+                {
+                    var eyeCtrl = instance.GetComponent<HideNSeek.Runtime.EyeLookAtController>()
+                                  ?? instance.AddComponent<HideNSeek.Runtime.EyeLookAtController>();
+                    eyeCtrl.AutoBindReferences();
+                }
                 PrefabUtility.SaveAsPrefabAsset(instance, prefabPath);
             }
             finally
@@ -657,7 +665,7 @@ namespace CharacterFactory.Unity.Editor
             return d.TryGetValue(key, out object v) && v is string s && s.Length > 0 ? s : fallback;
         }
 
-        static readonly string[] TextureKeys = { "albedo", "normal", "metallic_gloss", "mask_map", "ao", "emission", "metallic", "roughness" };
+        static readonly string[] TextureKeys = { "albedo", "normal", "metallic_gloss", "mask_map", "ao", "emission", "metallic", "roughness", "detail_normal", "detail_mask" };
 
         static readonly Dictionary<string, string[]> TextureFallbackNames = new Dictionary<string, string[]>
         {
@@ -665,6 +673,7 @@ namespace CharacterFactory.Unity.Editor
             { "metallic_gloss", new[] { "MetallicGlossMap" } }, { "mask_map", new[] { "MaskMap" } },
             { "ao", new[] { "Occlusion", "AO" } }, { "emission", new[] { "Emission" } },
             { "metallic", new[] { "Metallic" } }, { "roughness", new[] { "Roughness" } },
+            { "detail_normal", new[] { "DetailNormal" } }, { "detail_mask", new[] { "DetailMask" } },
         };
 
         static Dictionary<string, string> ResolveTextures(Dictionary<string, object> manifest, string dir, string characterId, Result result)
@@ -685,7 +694,14 @@ namespace CharacterFactory.Unity.Editor
                 if (declared != null)
                     foreach (KeyValuePair<string, object> kv in declared)
                         if (kv.Key.ToLowerInvariant() == key && kv.Value is string s) rel = s;
-                string path = rel != null ? (dir + "/" + rel).Replace('\\', '/') : null;
+                string path = null;
+                if (rel != null)
+                {
+                    string cleanRel = rel.Replace('\\', '/');
+                    path = cleanRel.StartsWith("Assets/", System.StringComparison.OrdinalIgnoreCase)
+                        ? cleanRel
+                        : (dir + "/" + cleanRel).Replace('\\', '/');
+                }
                 if (path == null || !File.Exists(path))
                 {
                     path = null;
@@ -706,7 +722,7 @@ namespace CharacterFactory.Unity.Editor
                 var ti = AssetImporter.GetAtPath(kv.Value) as TextureImporter;
                 if (ti == null) continue;
                 bool dirty = false;
-                if (kv.Key == "normal")
+                if (kv.Key == "normal" || kv.Key == "detail_normal")
                 {
                     if (ti.textureType != TextureImporterType.NormalMap) { ti.textureType = TextureImporterType.NormalMap; dirty = true; }
                     if (ti.convertToNormalmap) { ti.convertToNormalmap = false; dirty = true; }
@@ -716,7 +732,7 @@ namespace CharacterFactory.Unity.Editor
                     bool srgb = kv.Key == "albedo" || kv.Key == "emission";
                     if (ti.textureType != TextureImporterType.Default) { ti.textureType = TextureImporterType.Default; dirty = true; }
                     if (ti.sRGBTexture != srgb) { ti.sRGBTexture = srgb; dirty = true; }
-                    bool alpha = kv.Key == "metallic_gloss" || kv.Key == "mask_map";
+                    bool alpha = kv.Key == "metallic_gloss" || kv.Key == "mask_map" || kv.Key == "detail_mask";
                     if (alpha && !ti.alphaIsTransparency && ti.alphaSource != TextureImporterAlphaSource.FromInput)
                     {
                         ti.alphaSource = TextureImporterAlphaSource.FromInput;
@@ -798,6 +814,15 @@ namespace CharacterFactory.Unity.Editor
                 }
                 else result.messages.Add("No MetallicGlossMap packed (run pack_textures.py)");
                 if (SetTex(mat, "_OcclusionMap", ao)) { if (urp) mat.EnableKeyword("_OCCLUSIONMAP"); }
+                Texture2D detailNormal = Load("detail_normal"), detailMask = Load("detail_mask");
+                if (!urp && SetTex(mat, "_DetailNormalMap", detailNormal))
+                {
+                    mat.EnableKeyword("_DETAIL_MULX2");
+                    SetFloat(mat, "_DetailNormalMapScale", 0.45f);
+                    SetFloat(mat, "_BumpScale", 1.15f);
+                    if (mat.HasProperty("_DetailAlbedoMap")) mat.SetTextureScale("_DetailAlbedoMap", new Vector2(12f, 12f));
+                    SetTex(mat, "_DetailMask", detailMask);
+                }
                 if (SetTex(mat, "_EmissionMap", emission))
                 {
                     mat.EnableKeyword("_EMISSION");
