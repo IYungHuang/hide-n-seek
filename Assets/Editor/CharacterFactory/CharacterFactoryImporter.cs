@@ -3,6 +3,7 @@ using System.Globalization;
 using System.IO;
 using System.Text;
 using UnityEditor;
+using UnityEditor.Animations;
 using UnityEngine;
 
 namespace CharacterFactory.Unity.Editor
@@ -259,6 +260,151 @@ namespace CharacterFactory.Unity.Editor
             result.ok = result.avatarValid && result.avatarHuman;
             if (!result.ok) result.messages.Add("Avatar is not a valid humanoid; see the import log");
             return result;
+        }
+
+        /// <summary>Batchmode entrypoint for importing RaincoatAlien_v1 model, Humanoid animations, controller, and prefab.</summary>
+        public static void ConfigureRaincoatAlien()
+        {
+            ConfigureCharacterAnimations("Assets/Art/Characters/RaincoatAlien_v1");
+        }
+
+        /// <summary>
+        /// Configures a Character Factory character directory: runs <see cref="Configure"/> on its model FBX,
+        /// imports all <c>Animations/*.fbx</c> as looping Humanoid clips sharing the character's Avatar,
+        /// builds a locomotion <see cref="AnimatorController"/>, and saves a ready-to-use Prefab.
+        /// </summary>
+        public static void ConfigureCharacterAnimations(string characterDir)
+        {
+            string dir = characterDir.TrimEnd('/').Replace('\\', '/');
+            string characterId = Path.GetFileName(dir);
+            string modelAssetPath = $"{dir}/{characterId}.fbx";
+            if (!File.Exists(modelAssetPath))
+                throw new System.Exception($"Model FBX not found: {modelAssetPath}");
+
+            Result modelResult = Configure(modelAssetPath);
+            Debug.Log($"[CharacterFactory] Model {modelAssetPath}: {modelResult}");
+            if (!modelResult.ok)
+                throw new System.Exception($"CharacterFactoryImporter failed for {modelAssetPath}: {modelResult}");
+
+            Avatar avatar = null;
+            foreach (Object sub in AssetDatabase.LoadAllAssetsAtPath(modelAssetPath))
+                if (sub is Avatar a) avatar = a;
+            if (avatar == null || !avatar.isValid || !avatar.isHuman)
+                throw new System.Exception($"Invalid Humanoid Avatar on {modelAssetPath}");
+
+            string animDir = $"{dir}/Animations";
+            var clipsByName = new Dictionary<string, AnimationClip>(System.StringComparer.OrdinalIgnoreCase);
+            if (Directory.Exists(animDir))
+            {
+                string[] animFiles = Directory.GetFiles(animDir, "*.fbx");
+                System.Array.Sort(animFiles, System.StringComparer.OrdinalIgnoreCase);
+                foreach (string animFile in animFiles)
+                {
+                    string animAssetPath = animFile.Replace('\\', '/');
+                    var animImp = AssetImporter.GetAtPath(animAssetPath) as ModelImporter;
+                    if (animImp == null) continue;
+
+                    animImp.animationType = ModelImporterAnimationType.Human;
+                    animImp.avatarSetup = ModelImporterAvatarSetup.CopyFromOther;
+                    animImp.sourceAvatar = avatar;
+                    animImp.importAnimation = true;
+                    animImp.optimizeGameObjects = false;
+                    animImp.materialImportMode = ModelImporterMaterialImportMode.None;
+                    animImp.SaveAndReimport();
+
+                    animImp = AssetImporter.GetAtPath(animAssetPath) as ModelImporter;
+                    ModelImporterClipAnimation[] clipAnims = animImp != null ? animImp.defaultClipAnimations : null;
+                    if (clipAnims != null && clipAnims.Length > 0)
+                    {
+                        for (int i = 0; i < clipAnims.Length; i++)
+                            clipAnims[i].loopTime = true;
+                        animImp.clipAnimations = clipAnims;
+                        animImp.SaveAndReimport();
+                    }
+
+                    foreach (Object sub in AssetDatabase.LoadAllAssetsAtPath(animAssetPath))
+                    {
+                        if (sub is AnimationClip c && !c.name.StartsWith("__preview__"))
+                        {
+                            string key = Path.GetFileNameWithoutExtension(animAssetPath);
+                            clipsByName[key] = c;
+                            Debug.Log($"[CharacterFactory] Imported Humanoid clip '{c.name}' (loop={c.isLooping}) from {animAssetPath}");
+                            break;
+                        }
+                    }
+                }
+            }
+
+            if (clipsByName.Count == 0)
+                throw new System.Exception($"No AnimationClips imported from {animDir}");
+
+            string controllerPath = $"{dir}/{characterId}.controller";
+            if (File.Exists(controllerPath)) AssetDatabase.DeleteAsset(controllerPath);
+            AnimatorController controller = AnimatorController.CreateAnimatorControllerAtPath(controllerPath);
+            controller.AddParameter("Speed", AnimatorControllerParameterType.Float);
+            controller.AddParameter("UseInjuredWalk", AnimatorControllerParameterType.Bool);
+            AnimatorStateMachine sm = controller.layers[0].stateMachine;
+
+            AnimationClip FindClip(string suffix)
+            {
+                foreach (var kv in clipsByName)
+                    if (kv.Key.EndsWith(suffix, System.StringComparison.OrdinalIgnoreCase))
+                        return kv.Value;
+                return null;
+            }
+
+            AnimationClip idleClip = FindClip("breathing_idle") ?? FindClip("idle");
+            AnimationClip sadWalkClip = FindClip("sad_walk") ?? FindClip("walk");
+            AnimationClip injuredWalkClip = FindClip("injured_walk");
+            AnimationClip runClip = FindClip("mutant_run") ?? FindClip("run");
+
+            AnimatorState idleState = sm.AddState("BreathingIdle", new Vector3(260, 40, 0));
+            idleState.motion = idleClip;
+            sm.defaultState = idleState;
+
+            AnimatorState sadState = sm.AddState("SadWalk", new Vector3(520, -40, 0));
+            sadState.motion = sadWalkClip;
+
+            AnimatorState injuredState = sm.AddState("InjuredWalk", new Vector3(520, 120, 0));
+            injuredState.motion = injuredWalkClip ?? sadWalkClip;
+
+            AnimatorState runState = sm.AddState("MutantRun", new Vector3(780, 40, 0));
+            runState.motion = runClip;
+
+            void Wire(AnimatorState src, AnimatorState dst, System.Action<AnimatorStateTransition> cfg)
+            {
+                AnimatorStateTransition tr = src.AddTransition(dst);
+                tr.hasExitTime = false;
+                tr.duration = 0.18f;
+                cfg(tr);
+            }
+
+            Wire(idleState, sadState, tr => { tr.AddCondition(AnimatorConditionMode.Greater, 0.1f, "Speed"); tr.AddCondition(AnimatorConditionMode.IfNot, 0f, "UseInjuredWalk"); });
+            Wire(idleState, injuredState, tr => { tr.AddCondition(AnimatorConditionMode.Greater, 0.1f, "Speed"); tr.AddCondition(AnimatorConditionMode.If, 0f, "UseInjuredWalk"); });
+            Wire(sadState, idleState, tr => tr.AddCondition(AnimatorConditionMode.Less, 0.1f, "Speed"));
+            Wire(injuredState, idleState, tr => tr.AddCondition(AnimatorConditionMode.Less, 0.1f, "Speed"));
+            Wire(sadState, runState, tr => tr.AddCondition(AnimatorConditionMode.Greater, 2.5f, "Speed"));
+            Wire(injuredState, runState, tr => tr.AddCondition(AnimatorConditionMode.Greater, 2.5f, "Speed"));
+            Wire(runState, sadState, tr => { tr.AddCondition(AnimatorConditionMode.Less, 2.5f, "Speed"); tr.AddCondition(AnimatorConditionMode.IfNot, 0f, "UseInjuredWalk"); });
+            Wire(runState, injuredState, tr => { tr.AddCondition(AnimatorConditionMode.Less, 2.5f, "Speed"); tr.AddCondition(AnimatorConditionMode.If, 0f, "UseInjuredWalk"); });
+
+            string prefabPath = $"{dir}/{characterId}.prefab";
+            var modelAsset = AssetDatabase.LoadAssetAtPath<GameObject>(modelAssetPath);
+            var instance = PrefabUtility.InstantiatePrefab(modelAsset) as GameObject;
+            try
+            {
+                var anim = instance.GetComponent<Animator>() ?? instance.AddComponent<Animator>();
+                anim.avatar = avatar;
+                anim.runtimeAnimatorController = controller;
+                anim.applyRootMotion = false;
+                PrefabUtility.SaveAsPrefabAsset(instance, prefabPath);
+            }
+            finally
+            {
+                if (instance != null) Object.DestroyImmediate(instance);
+            }
+            AssetDatabase.SaveAssets();
+            Debug.Log($"[CharacterFactory] SetupAnimationsAndPrefab OK: avatarValid={modelResult.avatarValid} avatarHuman={modelResult.avatarHuman} clips={clipsByName.Count} controller={controllerPath} prefab={prefabPath}");
         }
 
         // -----------------------------------------------------------------------------------------------------------------
