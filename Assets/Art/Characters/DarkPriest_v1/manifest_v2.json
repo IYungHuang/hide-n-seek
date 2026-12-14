@@ -1,0 +1,275 @@
+{
+  "schema_version": "2.0",
+  "character_id": "DarkPriest_v1",
+  "rig_archetype": "humanoid_core",
+  "finger_tier": "none",
+  "height_m": 1.88,
+  "canonical_pose": {
+    "name": "A_POSE_NATIVE",
+    "arm_angle_deg": -63.89
+  },
+  "artifacts": {
+    "blend": "DarkPriest_v1_A4.blend",
+    "fbx": "DarkPriest_v1.fbx"
+  },
+  "textures": {
+    "pipeline": "builtin",
+    "albedo": "textures/Body/Body_Albedo.png",
+    "normal": "textures/Body/Body_Normal.png",
+    "metallic_gloss": "textures/Body/Body_MetallicGlossMap.png",
+    "packing": "MetallicGlossMap RGB=Metallic A=1-Roughness",
+    "ao": "textures/Body/Body_Occlusion.png"
+  },
+  "material_slots": [
+    {
+      "slot_name": "Body",
+      "material_name": "Mat_DarkPriest_v1_Body",
+      "textures": {
+        "pipeline": "builtin",
+        "albedo": "textures/Body/Body_Albedo.png",
+        "normal": "textures/Body/Body_Normal.png",
+        "metallic_gloss": "textures/Body/Body_MetallicGlossMap.png",
+        "packing": "MetallicGlossMap RGB=Metallic A=1-Roughness",
+        "ao": "textures/Body/Body_Occlusion.png"
+      }
+    },
+    {
+      "slot_name": "HeadHands",
+      "material_name": "Mat_DarkPriest_v1_HeadHands",
+      "textures": {
+        "pipeline": "builtin",
+        "albedo": "textures/HeadHands/HeadHands_Albedo.png",
+        "normal": "textures/HeadHands/HeadHands_Normal.png",
+        "metallic_gloss": "textures/HeadHands/HeadHands_MetallicGlossMap.png",
+        "packing": "MetallicGlossMap RGB=Metallic A=1-Roughness",
+        "ao": "textures/HeadHands/HeadHands_Occlusion.png"
+      }
+    }
+  ],
+  "bone_map": {
+    "unity": {
+      "Pelvis": "Hips",
+      "Spine_01": "Spine",
+      "Spine_02": "Chest",
+      "Spine_03": "UpperChest",
+      "Neck_01": "Neck",
+      "Head": "Head",
+      "Clavicle_L": "LeftShoulder",
+      "UpperArm_L": "LeftUpperArm",
+      "LowerArm_L": "LeftLowerArm",
+      "Hand_L": "LeftHand",
+      "Thumb_01_L": "LeftThumbProximal",
+      "Fingers_01_L": "LeftIndexProximal",
+      "Thumb_02_L": "LeftThumbIntermediate",
+      "Thumb_03_L": "LeftThumbDistal",
+      "Index_01_L": "LeftIndexProximal",
+      "Index_02_L": "LeftIndexIntermediate",
+      "Index_03_L": "LeftIndexDistal",
+      "Middle_01_L": "LeftMiddleProximal",
+      "Middle_02_L": "LeftMiddleIntermediate",
+      "Middle_03_L": "LeftMiddleDistal",
+      "Ring_01_L": "LeftRingProximal",
+      "Ring_02_L": "LeftRingIntermediate",
+      "Ring_03_L": "LeftRingDistal",
+      "Pinky_01_L": "LeftLittleProximal",
+      "Pinky_02_L": "LeftLittleIntermediate",
+      "Pinky_03_L": "LeftLittleDistal",
+      "Clavicle_R": "RightShoulder",
+      "UpperArm_R": "RightUpperArm",
+      "LowerArm_R": "RightLowerArm",
+      "Hand_R": "RightHand",
+      "Thumb_01_R": "RightThumbProximal",
+      "Fingers_01_R": "RightIndexProximal",
+      "Thumb_02_R": "RightThumbIntermediate",
+      "Thumb_03_R": "RightThumbDistal",
+      "Index_01_R": "RightIndexProximal",
+      "Index_02_R": "RightIndexIntermediate",
+      "Index_03_R": "RightIndexDistal",
+      "Middle_01_R": "RightMiddleProximal",
+      "Middle_02_R": "RightMiddleIntermediate",
+      "Middle_03_R": "RightMiddleDistal",
+      "Ring_01_R": "RightRingProximal",
+      "Ring_02_R": "RightRingIntermediate",
+      "Ring_03_R": "RightRingDistal",
+      "Pinky_01_R": "RightLittleProximal",
+      "Pinky_02_R": "RightLittleIntermediate",
+      "Pinky_03_R": "RightLittleDistal",
+      "Thigh_L": "LeftUpperLeg",
+      "Calf_L": "LeftLowerLeg",
+      "Foot_L": "LeftFoot",
+      "Toe_L": "LeftToes",
+      "Thigh_R": "RightUpperLeg",
+      "Calf_R": "RightLowerLeg",
+      "Foot_R": "RightFoot",
+      "Toe_R": "RightToes"
+    }
+  },
+  "twist_drivers": [
+    {
+      "bone": "ForeArmTwist_L",
+      "source": "Hand_L",
+      "axis_from": "LowerArm_L",
+      "mode": "twist",
+      "weight": 0.6
+    },
+    {
+      "bone": "UpperArmTwist_L",
+      "source": "UpperArm_L",
+      "axis_from": "UpperArm_L",
+      "mode": "twist",
+      "weight": -0.55
+    },
+    {
+      "bone": "ForeArmTwist_R",
+      "source": "Hand_R",
+      "axis_from": "LowerArm_R",
+      "mode": "twist",
+      "weight": 0.6
+    },
+    {
+      "bone": "UpperArmTwist_R",
+      "source": "UpperArm_R",
+      "axis_from": "UpperArm_R",
+      "mode": "twist",
+      "weight": -0.55
+    }
+  ],
+  "helper_drivers": [
+    {
+      "bone": "Helper_Pauldron_L",
+      "source": "UpperArm_L",
+      "mode": "swing",
+      "weight": 0.45,
+      "twist_weight": 0.0,
+      "max_angle_deg": 35.0
+    },
+    {
+      "bone": "Helper_Pauldron_R",
+      "source": "UpperArm_R",
+      "mode": "swing",
+      "weight": 0.45,
+      "twist_weight": 0.0,
+      "max_angle_deg": 35.0
+    },
+    {
+      "bone": "Helper_Helmet",
+      "source": "Head",
+      "relative_to": "Spine_03",
+      "mode": "follow",
+      "weight": 0.4,
+      "max_angle_deg": 30.0
+    }
+  ],
+  "sockets": [
+    {
+      "name": "Socket_Helmet",
+      "parent": "Helper_Helmet",
+      "position": [
+        0.0,
+        -0.01036,
+        1.8424
+      ]
+    },
+    {
+      "name": "Socket_EyeAnchor",
+      "parent": "Head",
+      "position": [
+        0.0,
+        -0.11376,
+        1.71832
+      ]
+    },
+    {
+      "name": "Socket_Back",
+      "parent": "Spine_03",
+      "position": [
+        0.0,
+        0.13064,
+        1.38086
+      ]
+    },
+    {
+      "name": "Socket_Cape",
+      "parent": "Spine_03",
+      "position": [
+        0.0,
+        0.10244,
+        1.5134
+      ]
+    },
+    {
+      "name": "Socket_Pauldron_L",
+      "parent": "Helper_Pauldron_L",
+      "position": [
+        0.19889,
+        0.02119,
+        1.5792
+      ]
+    },
+    {
+      "name": "Socket_Weapon_L",
+      "parent": "Hand_L",
+      "position": [
+        0.45387,
+        -0.08757,
+        0.8902
+      ]
+    },
+    {
+      "name": "Socket_Pauldron_R",
+      "parent": "Helper_Pauldron_R",
+      "position": [
+        -0.19889,
+        0.02119,
+        1.5792
+      ]
+    },
+    {
+      "name": "Socket_Weapon_R",
+      "parent": "Hand_R",
+      "position": [
+        -0.45387,
+        -0.08757,
+        0.8902
+      ]
+    }
+  ],
+  "rig_validation": {
+    "passed": true,
+    "errors": [],
+    "bone_count": 38,
+    "finger_tier": "none",
+    "arm_angle_deg": {
+      "L": -63.889697914612015,
+      "R": -63.889697914612015
+    },
+    "location": [
+      0.0,
+      0.0,
+      0.0
+    ]
+  },
+  "weight_report": {
+    "vertex_count": 17986,
+    "zero_weight_vertices": 0,
+    "max_influences": 4,
+    "max_sum_error": 2.220446049250313e-16,
+    "auto_assigned_empty": 0,
+    "base_method": "ARMATURE_AUTO",
+    "anatomical_audit": {
+      "passed": true,
+      "counts": {
+        "helper_helmet_chest_leak": 0,
+        "head_below_collar_leak": 0,
+        "forearm_L_midline_leak": 0,
+        "forearm_R_midline_leak": 0
+      },
+      "issues": []
+    },
+    "stored_zero_weight_vertices": 0,
+    "stored_max_influences": 4,
+    "stored_max_sum_error": 5.21540641784668e-08,
+    "non_deform_weighted": [],
+    "unknown_groups": []
+  }
+}
