@@ -825,5 +825,145 @@ def verify_mesh_weights(mesh_obj, arm_obj) -> Dict[str, object]:
     }
 
 
+def apply_organic_cloth_barriers(
+    weights: np.ndarray,
+    co: np.ndarray,
+    bone_names: Sequence[str],
+    joints: Mapping[str, Mapping[str, Sequence[float]]],
+) -> np.ndarray:
+    """Zero out cross-seam weight leakage for coated/hooded organic characters (pure numpy).
+
+    - Prevents ``Head`` / ``Neck_01`` from pulling chest/upper-back coat vertices below the collar.
+    - Prevents ``LowerArm_*`` / ``Hand_*`` / ``UpperArm_*`` from leaking onto the coat skirt/midline.
+    """
+    W = np.array(weights, dtype=np.float64, copy=True)
+    co = np.asarray(co, dtype=np.float64)
+    b_idx = {n: i for i, n in enumerate(bone_names)}
+    x_co = co[:, 0]
+    z_co = co[:, 2]
+
+    if "Neck_01" in joints:
+        neck_z = float(joints["Neck_01"]["head"][2])
+        head_z = float(joints["Head"]["head"][2]) if "Head" in joints else neck_z + 0.08
+        if "Head" in b_idx:
+            span = max(head_z - neck_z, 0.04)
+            W[:, b_idx["Head"]] *= np.clip((z_co - neck_z) / span, 0.0, 1.0)
+        if "Neck_01" in b_idx:
+            W[:, b_idx["Neck_01"]] *= np.clip((z_co - (neck_z - 0.08)) / 0.08, 0.0, 1.0)
+
+    if "LowerArm_L" in joints:
+        la_lx = abs(float(joints["LowerArm_L"]["head"][0]))
+        la_lz = float(joints["LowerArm_L"]["head"][2])
+        for bn in ("LowerArm_L", "ForeArmTwist_L", "Hand_L"):
+            if bn in b_idx:
+                W[x_co < la_lx * 0.80, b_idx[bn]] = 0.0
+        if "UpperArm_L" in b_idx and "UpperArm_L" in joints:
+            ua_lx = abs(float(joints["UpperArm_L"]["head"][0]))
+            mask_ua_l = (x_co < ua_lx * 1.15) | ((z_co < la_lz * 0.95) & (x_co < la_lx * 0.78))
+            W[mask_ua_l, b_idx["UpperArm_L"]] = 0.0
+
+    if "LowerArm_R" in joints:
+        la_rx = abs(float(joints["LowerArm_R"]["head"][0]))
+        la_rz = float(joints["LowerArm_R"]["head"][2])
+        for bn in ("LowerArm_R", "ForeArmTwist_R", "Hand_R"):
+            if bn in b_idx:
+                W[x_co > -la_rx * 0.80, b_idx[bn]] = 0.0
+        if "UpperArm_R" in b_idx and "UpperArm_R" in joints:
+            ua_rx = abs(float(joints["UpperArm_R"]["head"][0]))
+            mask_ua_r = (x_co > -ua_rx * 1.15) | ((z_co < la_rz * 0.95) & (x_co > -la_rx * 0.78))
+            W[mask_ua_r, b_idx["UpperArm_R"]] = 0.0
+
+    return W
+
+
+def audit_anatomical_weights(
+    weights: np.ndarray,
+    co: np.ndarray,
+    bone_names: Sequence[str],
+    joints: Mapping[str, Mapping[str, Sequence[float]]],
+    *,
+    allow_helper_helmet: bool = False,
+) -> Dict[str, object]:
+    """Anatomical sanity gate catching cross-seam weight leakage (pure numpy)."""
+    W = np.asarray(weights, dtype=np.float64)
+    co = np.asarray(co, dtype=np.float64)
+    b_idx = {n: i for i, n in enumerate(bone_names)}
+    row_sum = W.sum(axis=1)
+    has_w = row_sum > 1e-9
+    dom = np.argmax(W, axis=1)
+    z_co = co[:, 2]
+    x_co = co[:, 0]
+
+    neck_z = float(joints["Neck_01"]["head"][2]) if "Neck_01" in joints else 1.50
+    counts: Dict[str, int] = {
+        "helper_helmet_chest_leak": 0,
+        "head_below_collar_leak": 0,
+        "forearm_L_midline_leak": 0,
+        "forearm_R_midline_leak": 0,
+    }
+    if not allow_helper_helmet and "Helper_Helmet" in b_idx:
+        counts["helper_helmet_chest_leak"] = int(
+            np.sum(has_w & (dom == b_idx["Helper_Helmet"]) & (z_co < neck_z))
+        )
+    if "Head" in b_idx:
+        counts["head_below_collar_leak"] = int(
+            np.sum(has_w & (dom == b_idx["Head"]) & (z_co < neck_z - 0.04))
+        )
+    for side, key, op in (("L", "forearm_L_midline_leak", "lt"), ("R", "forearm_R_midline_leak", "gt")):
+        fa_ids = [b_idx[bn] for bn in (f"LowerArm_{side}", f"ForeArmTwist_{side}", f"Hand_{side}") if bn in b_idx]
+        if fa_ids:
+            is_fa = np.isin(dom, fa_ids)
+            cross = (x_co < 0.10) if op == "lt" else (x_co > -0.10)
+            counts[key] = int(np.sum(has_w & is_fa & cross))
+
+    issues = [f"{k}={v}" for k, v in counts.items() if v > 0]
+    return {"passed": len(issues) == 0, "counts": counts, "issues": issues}
+
+
+def bind_organic_cloth(mesh_obj, arm_obj, smooth_repeat: int = 4) -> Dict[str, object]:
+    """Bind a hooded/coated organic character with anatomical X/Z barriers + smoothing."""
+    import bpy
+
+    for b in arm_obj.data.bones:
+        if (
+            b.name.startswith("Helper_")
+            or "Twist" in b.name
+            or b.name.startswith("Socket_")
+        ):
+            b.use_deform = False
+
+    names = [b.name for b in arm_obj.data.bones]
+    deform = np.array([b.use_deform for b in arm_obj.data.bones])
+    W, method = auto_weights(mesh_obj, arm_obj, names)
+    co, _ = mesh_arrays(mesh_obj)
+    joints = rig_joints(arm_obj)
+    heads = np.array([joints[nm]["head"] for nm in names])
+    tails = np.array([joints[nm]["tail"] for nm in names])
+
+    W = apply_organic_cloth_barriers(W, co, names, joints)
+    W, stats = normalize_top_k(W, co, heads, tails, deform)
+    write_weights(mesh_obj, W, names)
+
+    if smooth_repeat > 0:
+        if bpy.context.object is not None and bpy.context.object.mode != "OBJECT":
+            bpy.ops.object.mode_set(mode="OBJECT")
+        for o in bpy.context.selected_objects:
+            o.select_set(False)
+        mesh_obj.select_set(True)
+        bpy.context.view_layer.objects.active = mesh_obj
+        bpy.ops.object.mode_set(mode="WEIGHT_PAINT")
+        bpy.ops.object.vertex_group_smooth(group_select_mode="ALL", factor=0.5, repeat=smooth_repeat, expand=0.0)
+        bpy.ops.object.mode_set(mode="OBJECT")
+        W_sm = apply_organic_cloth_barriers(read_weights(mesh_obj, names), co, names, joints)
+        W, stats = normalize_top_k(W_sm, co, heads, tails, deform)
+        write_weights(mesh_obj, W, names)
+
+    audit = audit_anatomical_weights(W, co, names, joints, allow_helper_helmet=False)
+    stats["base_method"] = method
+    stats["anatomical_audit"] = audit
+    stats.update(verify_mesh_weights(mesh_obj, arm_obj))
+    return stats
+
+
 def _deg(rad: float) -> float:
     return math.degrees(rad)
