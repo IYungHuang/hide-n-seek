@@ -16,3 +16,10 @@ Binary art and audio go through Git LFS (set up 2026-10-25). `.gitattributes` tr
 - Source files that are not game assets (`.blend` working files, reference images) live outside `Assets/` (currently `~/Downloads/3d準備/`), or Unity tries to import them.
 
 Keep this section and the one in `CLAUDE.md` the same.
+
+## Character Art Final-Phase Polish (Head-Body Split)
+
+Current 5 4K characters (`DarkPriest_v1`, `HeavyFemalePatient_v1`, `HeavyMalePatient_v1`, `MaleSurvivorBase_v1`, `TallNun_v1`) use `Hunyuan3D-2mv` (`octree=512`) meshes upgraded with Layer-1 HD portrait/pore PBR and Layer-2 independent 3D eyeballs + `EyeLookAtController`, which is sufficient for core gameplay development.
+
+- **Deferred to final game polish phase**: Because watertight full-body `Hunyuan3D-2mv` meshes hit a ~3.5–4 mm facial voxel ceiling (no true eyelid/mouth edge loops), close-up facial geometry will be upgraded in the final polish phase using **Option 1: Head-Body Split (頭身分離)** — keeping `Hunyuan3D-2mv` for bodies/garments while swapping in a standard anatomical head topology fitted via 3DMM (`MICA`/`DECA`) from the 1K HD portraits, preserving `Canonical Humanoid v1` and all existing animations.
+- Full roadmap & priority order: `docs/handoffs/2026-12-14-character-head-body-split-roadmap.md`.
