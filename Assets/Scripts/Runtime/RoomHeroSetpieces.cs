@@ -3,8 +3,16 @@ using UnityEngine;
 
 namespace HideNSeek
 {
+    public enum MegaChamberRole
+    {
+        None = 0,
+        Primary = 1,   // Focal end (e.g. Cathedral Altar end / Deep Ward end)
+        Secondary = 2  // Nave / Approach end facing Primary across the merged open edge
+    }
+
     /// <summary>
     /// Spawns narrative, sightline-breaking hero setpieces for D-6 Subterranean Chapel and D-7 Quarantine Ward
+    /// (supporting both single-hex rooms and 26m merged multi-hex Mega Chambers)
     /// as children of <see cref="Room"/> so they rotate and move intact with B-029 reconfiguration.
     /// </summary>
     public static class RoomHeroSetpieces
@@ -13,7 +21,12 @@ namespace HideNSeek
         private static Material curtainMat;
         private static Material curtainRailMat;
 
-        public static GameObject SpawnForRoom(Room room, RoomArchetypeAssignment assignment, float ceilingHeight = 5.4f)
+        public static GameObject SpawnForRoom(
+            Room room,
+            RoomArchetypeAssignment assignment,
+            float ceilingHeight = 5.4f,
+            MegaChamberRole megaRole = MegaChamberRole.None,
+            float megaAxisYaw = 0f)
         {
             if (room == null)
             {
@@ -41,55 +54,60 @@ namespace HideNSeek
             var root = new GameObject("HeroSetpiece");
             root.transform.SetParent(room.transform, false);
             root.transform.localPosition = Vector3.zero;
-            root.transform.localRotation = Quaternion.Euler(0f, assignment.LayoutRotationStep * 60f, 0f);
+            float yaw = megaRole != MegaChamberRole.None ? megaAxisYaw : assignment.LayoutRotationStep * 60f;
+            root.transform.localRotation = Quaternion.Euler(0f, yaw, 0f);
 
             if (assignment.Archetype == RoomArchetypeId.SubterraneanChapel)
             {
-                BuildSubterraneanChapel(root.transform, catalog, ceilingHeight);
+                BuildSubterraneanChapel(root.transform, catalog, ceilingHeight, megaRole);
             }
             else if (assignment.Archetype == RoomArchetypeId.QuarantineWard)
             {
-                BuildQuarantineWard(root.transform, catalog, ceilingHeight);
+                BuildQuarantineWard(root.transform, catalog, ceilingHeight, megaRole);
             }
 
             return root;
         }
 
-        private static void BuildSubterraneanChapel(Transform parent, HeroPropCatalog catalog, float ceilingHeight)
+        private static void BuildSubterraneanChapel(Transform parent, HeroPropCatalog catalog, float ceilingHeight, MegaChamberRole megaRole)
         {
-            // 1. Focal point (far-midground): Stone/iron altar table on the ritual axis with bronze chalice on top
-            if (catalog.ChapelAltarTable != null)
+            bool hasAltar = megaRole != MegaChamberRole.Secondary;
+
+            // 1. Focal point: Stone/iron altar table + bronze chalice on the sanctuary end (+Z)
+            if (hasAltar)
             {
-                SpawnGroundedProp(catalog.ChapelAltarTable, "Chapel_AltarTable", parent,
-                    new Vector3(0f, 0f, 1.85f), 180f, new Vector3(1.62f, 1.02f, 0.88f));
+                float altarZ = megaRole == MegaChamberRole.Primary ? 2.45f : 1.85f;
+                if (catalog.ChapelAltarTable != null)
+                {
+                    SpawnGroundedProp(catalog.ChapelAltarTable, "Chapel_AltarTable", parent,
+                        new Vector3(0f, 0f, altarZ), 180f, new Vector3(1.62f, 1.02f, 0.88f));
+                }
+
+                if (catalog.GothicChalice != null)
+                {
+                    SpawnVisualProp(catalog.GothicChalice, "Chapel_GothicChalice", parent,
+                        new Vector3(0.05f, 1.03f, altarZ - 0.03f), 25f);
+                }
             }
 
-            if (catalog.GothicChalice != null)
-            {
-                // Placed directly on top of the altar table (visual only; altar box covers collision)
-                SpawnVisualProp(catalog.GothicChalice, "Chapel_GothicChalice", parent,
-                    new Vector3(0.05f, 1.03f, 1.82f), 25f);
-            }
-
-            // 2. Foreground overhead tension: Bronze censer hanging from ceiling beam down to y ~ 2.45m with gentle sway
+            // 2. Monumental overhead censer suspended from vaulted ceiling (up to 8.5m!)
             if (catalog.GothicCenser != null)
             {
                 EnsureMaterials();
                 float anchorY = Mathf.Max(3.6f, ceilingHeight - 0.16f);
-                float censerTopY = 2.95f;
+                float censerTopY = ceilingHeight > 6.5f ? 3.35f : 2.95f;
                 float chainLen = Mathf.Max(0.25f, anchorY - censerTopY);
 
                 var pivot = new GameObject("Chapel_HangingCenserPivot");
                 pivot.transform.SetParent(parent, false);
-                pivot.transform.localPosition = new Vector3(0.15f, anchorY, 0.10f);
+                pivot.transform.localPosition = new Vector3(0.10f, anchorY, megaRole == MegaChamberRole.Secondary ? 0.8f : 0.10f);
 
-                // Vertical suspension rod/chain from ceiling down to censer ring
                 GameObject chain = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
                 chain.name = "CenserChain";
                 Object.DestroyImmediate(chain.GetComponent<Collider>());
                 chain.transform.SetParent(pivot.transform, false);
                 chain.transform.localPosition = new Vector3(0f, -chainLen * 0.5f, 0f);
-                chain.transform.localScale = new Vector3(0.025f, chainLen * 0.5f, 0.025f);
+                chain.transform.localScale = new Vector3(0.028f, chainLen * 0.5f, 0.028f);
                 Renderer cr = chain.GetComponent<Renderer>();
                 if (cr != null) cr.sharedMaterial = chainMat;
 
@@ -101,21 +119,44 @@ namespace HideNSeek
                 pivot.AddComponent<HangingCenserSway>();
             }
 
-            // 3. Midground aisle framing: 4 aged church pews flanking the central walkway (keeps all 6 doorways clear)
+            // 3. Pew rows flanking a grand central aisle (+Z faces altar)
             if (catalog.BrokenChurchPew != null)
             {
-                SpawnGroundedProp(catalog.BrokenChurchPew, "Chapel_Pew_L1", parent,
-                    new Vector3(-2.10f, 0f, -0.35f), 0f, new Vector3(1.66f, 0.92f, 0.58f));
-                SpawnGroundedProp(catalog.BrokenChurchPew, "Chapel_Pew_R1", parent,
-                    new Vector3(2.10f, 0f, -0.35f), 4f, new Vector3(1.66f, 0.92f, 0.58f));
-                SpawnGroundedProp(catalog.BrokenChurchPew, "Chapel_Pew_L2", parent,
-                    new Vector3(-2.15f, 0f, -1.95f), -6f, new Vector3(1.66f, 0.92f, 0.58f));
-                SpawnGroundedProp(catalog.BrokenChurchPew, "Chapel_Pew_R2", parent,
-                    new Vector3(2.10f, 0f, -1.95f), 9f, new Vector3(1.66f, 0.92f, 0.58f));
+                if (megaRole == MegaChamberRole.Secondary)
+                {
+                    // Cathedral nave approach: 4 pews lining the 13m nave toward the open arch
+                    SpawnGroundedProp(catalog.BrokenChurchPew, "Chapel_Pew_L1", parent,
+                        new Vector3(-2.30f, 0f, 1.45f), 0f, new Vector3(1.66f, 0.92f, 0.58f));
+                    SpawnGroundedProp(catalog.BrokenChurchPew, "Chapel_Pew_R1", parent,
+                        new Vector3(2.30f, 0f, 1.45f), 3f, new Vector3(1.66f, 0.92f, 0.58f));
+                    SpawnGroundedProp(catalog.BrokenChurchPew, "Chapel_Pew_L2", parent,
+                        new Vector3(-2.30f, 0f, -0.55f), -5f, new Vector3(1.66f, 0.92f, 0.58f));
+                    SpawnGroundedProp(catalog.BrokenChurchPew, "Chapel_Pew_R2", parent,
+                        new Vector3(2.30f, 0f, -0.55f), 8f, new Vector3(1.66f, 0.92f, 0.58f));
+                }
+                else if (megaRole == MegaChamberRole.Primary)
+                {
+                    // Sanctuary end: 2 front pews framing the altar
+                    SpawnGroundedProp(catalog.BrokenChurchPew, "Chapel_Pew_L1", parent,
+                        new Vector3(-2.30f, 0f, -1.10f), 0f, new Vector3(1.66f, 0.92f, 0.58f));
+                    SpawnGroundedProp(catalog.BrokenChurchPew, "Chapel_Pew_R1", parent,
+                        new Vector3(2.30f, 0f, -1.10f), -4f, new Vector3(1.66f, 0.92f, 0.58f));
+                }
+                else
+                {
+                    SpawnGroundedProp(catalog.BrokenChurchPew, "Chapel_Pew_L1", parent,
+                        new Vector3(-2.10f, 0f, -0.35f), 0f, new Vector3(1.66f, 0.92f, 0.58f));
+                    SpawnGroundedProp(catalog.BrokenChurchPew, "Chapel_Pew_R1", parent,
+                        new Vector3(2.10f, 0f, -0.35f), 4f, new Vector3(1.66f, 0.92f, 0.58f));
+                    SpawnGroundedProp(catalog.BrokenChurchPew, "Chapel_Pew_L2", parent,
+                        new Vector3(-2.15f, 0f, -1.95f), -6f, new Vector3(1.66f, 0.92f, 0.58f));
+                    SpawnGroundedProp(catalog.BrokenChurchPew, "Chapel_Pew_R2", parent,
+                        new Vector3(2.10f, 0f, -1.95f), 9f, new Vector3(1.66f, 0.92f, 0.58f));
+                }
             }
         }
 
-        private static void BuildQuarantineWard(Transform parent, HeroPropCatalog catalog, float ceilingHeight)
+        private static void BuildQuarantineWard(Transform parent, HeroPropCatalog catalog, float ceilingHeight, MegaChamberRole megaRole)
         {
             // 1. Staggered hospital beds breaking straight sightlines across the room while leaving wide navigable lanes
             if (catalog.RustyHospitalBed != null)

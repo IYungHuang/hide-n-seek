@@ -15,7 +15,7 @@ namespace HideNSeek
         private Mesh ownedMesh;
         private GameObject decalObj;
 
-        public static RoomNarrativeDecals BuildFor(Room room, RoomArchetypeId archetype, int seed, float hexRadius = 7.5f, float wallThickness = 0.5f)
+        public static RoomNarrativeDecals BuildFor(Room room, RoomArchetypeId archetype, int seed, float hexRadius = 7.5f, float wallThickness = 0.5f, int openEdgeMask = 0)
         {
             if (room == null)
             {
@@ -23,11 +23,11 @@ namespace HideNSeek
             }
 
             RoomNarrativeDecals comp = room.GetComponent<RoomNarrativeDecals>() ?? room.gameObject.AddComponent<RoomNarrativeDecals>();
-            comp.Rebuild(archetype, seed, hexRadius, wallThickness);
+            comp.Rebuild(archetype, seed, hexRadius, wallThickness, openEdgeMask);
             return comp;
         }
 
-        public void Rebuild(RoomArchetypeId archetype, int seed, float hexRadius, float wallThickness)
+        public void Rebuild(RoomArchetypeId archetype, int seed, float hexRadius, float wallThickness, int openEdgeMask = 0)
         {
             Clear();
             Material mat = GetMaterial();
@@ -79,6 +79,10 @@ namespace HideNSeek
             for (int i = 0; i < wallDecals; i++)
             {
                 int e = (startEdge + i * 2) % 6;
+                if ((openEdgeMask & (1 << e)) != 0)
+                {
+                    continue;
+                }
                 float aRad = Mathf.Deg2Rad * (30f + e * 60f);
                 float bRad = Mathf.Deg2Rad * (30f + (e + 1) * 60f);
                 Vector3 a = new Vector3(Mathf.Cos(aRad), 0f, Mathf.Sin(aRad)) * hexRadius;

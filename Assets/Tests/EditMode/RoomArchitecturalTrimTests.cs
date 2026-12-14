@@ -170,5 +170,23 @@ namespace HideNSeek.Tests.EditMode
             Assert.LessOrEqual(ceilingMesh.bounds.min.y, 4.0f, "Upper vault band must seamlessly meet the 4m lower walls.");
             Assert.Greater(ceilingMesh.bounds.max.y, 5.35f, "Upper vault and beams must reach 5.4m.");
         }
+
+        [Test]
+        public void BuildFor_MergedOpenEdgeSkipsWallTrimAndSupports8_5mCathedralVault()
+        {
+            const int openEdge = 2;
+            RoomTrimSpec spec = RoomTrimSpec.DefaultFor(
+                room, RoomTrimStyle.Chapel, seed: 7,
+                wallHeight: 4.0f, wallThickness: 0.5f, edgeHalfGaps: null,
+                ceilingHeight: 8.5f, openEdgeMask: 1 << openEdge);
+            RoomArchitecturalTrim trim = RoomArchitecturalTrim.BuildFor(room, spec);
+
+            Mesh steelMesh = trim.TrimRoot.transform.Find("Trim_StructuralSteel").GetComponent<MeshFilter>().sharedMesh;
+            Mesh ceilingMesh = trim.TrimRoot.transform.Find("Trim_CeilingBeams").GetComponent<MeshFilter>().sharedMesh;
+
+            Assert.Greater(steelMesh.bounds.max.y, 8.45f, "Cathedral columns must reach 8.5m.");
+            Assert.Greater(ceilingMesh.bounds.max.y, 8.45f, "Cathedral vault beams must reach 8.5m.");
+            Assert.AreEqual(0, trim.TrimRoot.GetComponentsInChildren<Collider>(true).Length);
+        }
     }
 }

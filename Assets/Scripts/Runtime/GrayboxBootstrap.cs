@@ -56,6 +56,18 @@ namespace HideNSeek
         /// <summary>Spawn procedural architectural oppression trim (corner columns, baseboards, wall conduits, ceiling I-beams and hanging cables).</summary>
         public static bool ArchitecturalTrimEnabled = true;
 
+        /// <summary>Merge 1-2 pairs of adjacent rooms on still floors into 26m wall-less Mega Chambers (Cathedral / Quarantine Ward).</summary>
+        public static bool MegaChambersEnabled = true;
+
+        private struct MegaChamberRoomInfo
+        {
+            public MegaChamberRole Role;
+            public int OpenEdgeMask;
+            public float AxisYaw;
+        }
+
+        private readonly Dictionary<RoomId, MegaChamberRoomInfo> megaChambers = new Dictionary<RoomId, MegaChamberRoomInfo>();
+
         /// <summary>Difficulty the run starts on (the menu can still change it). Tests set this before the scene loads.</summary>
         public static DifficultyDefinition StartDifficulty = DifficultyCatalog.Default;
 
@@ -333,8 +345,8 @@ namespace HideNSeek
                 mazeBounds.Encapsulate(new Bounds(room.Center, new Vector3(HexRadius * 2f, WallHeight, HexRadius * 2f)));
             }
 
-            BuildWalls();
             PlanFloorArchetypes();
+            BuildWalls();
             PlanAndCreateInteriorStructures();
             PlanAndCreateVentsAndLadders();
             PlanAndCreateFloorSurfaces();
@@ -1020,6 +1032,13 @@ namespace HideNSeek
                         Material wallMatToUse = (WallMaterials != null && WallMaterials.Length > 0) ? WallMaterials[0] : wallMaterial;
                         ExitGate.Create(midpoint, exitRot, room, room.transform, wallMatToUse, exitMaterial);
                         CreateMapWall(midpoint, new Vector3(DoorWidth, MapWallHeight, WallThickness), exitMaterial, exitRot, room.transform);
+                        continue;
+                    }
+
+                    if (megaChambers.TryGetValue(id, out MegaChamberRoomInfo megaInfo)
+                        && (megaInfo.OpenEdgeMask & (1 << edgeIndex)) != 0)
+                    {
+                        // Merged Mega Chamber open edge: remove wall, plug, and door frame completely so both hex rooms form one 26m hall.
                         continue;
                     }
 
@@ -1863,6 +1882,117 @@ namespace HideNSeek
                 ToRoomId(ExitCoord),
                 SeededRandom.Derive(runSeed, 0xD101UL),
                 oniStarts);
+
+            PlanMegaChambers(oniStarts);
+        }
+
+        private void PlanMegaChambers(List<RoomId> oniStarts)
+        {
+            megaChambers.Clear();
+            if (!MegaChambersEnabled || Reconfigures || layout == null || arranged == null || plannedArchetypes.Count == 0)
+            {
+                return;
+            }
+
+            var excluded = new HashSet<RoomId> { ToRoomId(SpawnCoord), ToRoomId(ExitCoord) };
+            for (int i = 0; i < oniStarts.Count; i++)
+            {
+                excluded.Add(oniStarts[i]);
+            }
+
+            var used = new HashSet<RoomId>();
+            RoomArchetypeId[] desired = { RoomArchetypeId.SubterraneanChapel, RoomArchetypeId.QuarantineWard };
+            int maxChambers = floorNumber >= 6 ? 2 : 2;
+            int created = 0;
+
+            for (int targetIdx = 0; targetIdx < desired.Length && created < maxChambers; targetIdx++)
+            {
+                RoomArchetypeId targetArch = desired[targetIdx];
+                bool paired = false;
+
+                foreach (Room roomA in rooms.Values)
+                {
+                    RoomId idA = ToRoomId(roomA.Coord);
+                    if (excluded.Contains(idA) || used.Contains(idA)) continue;
+
+                    var edgesA = arranged.Edges(idA);
+                    for (int eA = 0; eA < 6; eA++)
+                    {
+                        ResolvedEdge re = edgesA[eA];
+                        if (re.State != EdgeState.Open || !re.Across.HasValue) continue;
+                        RoomId idB = re.Across.Value;
+                        if (excluded.Contains(idB) || used.Contains(idB)) continue;
+                        if (!rooms.TryGetValue(new Vector2Int(idB.Q, idB.R), out Room roomB)) continue;
+
+                        // Find reverse edge on roomB pointing back to roomA
+                        int eB = -1;
+                        var edgesB = arranged.Edges(idB);
+                        for (int k = 0; k < 6; k++)
+                        {
+                            if (edgesB[k].Across.HasValue && edgesB[k].Across.Value == idA)
+                            {
+                                eB = k;
+                                break;
+                            }
+                        }
+                        if (eB < 0) continue;
+
+                        // Compute shared cathedral/ward axis yaw pointing from Secondary (A) toward Primary (B)
+                        Vector3 dirAB = (roomB.Center - roomA.Center);
+                        dirAB.y = 0f;
+                        float axisYaw = Mathf.Atan2(dirAB.x, dirAB.z) * Mathf.Rad2Deg;
+
+                        megaChambers[idA] = new MegaChamberRoomInfo
+                        {
+                            Role = MegaChamberRole.Secondary,
+                            OpenEdgeMask = 1 << eA,
+                            AxisYaw = axisYaw
+                        };
+                        megaChambers[idB] = new MegaChamberRoomInfo
+                        {
+                            Role = MegaChamberRole.Primary,
+                            OpenEdgeMask = 1 << eB,
+                            AxisYaw = axisYaw
+                        };
+
+                        // Unify both rooms to the target Mega Chamber archetype with Empty structure preset
+                        UpgradeRoomToMegaArchetype(idA, targetArch);
+                        UpgradeRoomToMegaArchetype(idB, targetArch);
+
+                        used.Add(idA);
+                        used.Add(idB);
+                        created++;
+                        paired = true;
+                        Debug.Log($"[MegaChamber] Merged {idA} + {idB} into 26m {targetArch} (axisYaw={axisYaw:F0} deg)");
+                        break;
+                    }
+
+                    if (paired) break;
+                }
+            }
+        }
+
+        private void UpgradeRoomToMegaArchetype(RoomId id, RoomArchetypeId arch)
+        {
+            if (!plannedArchetypes.TryGetValue(id, out RoomArchetypeAssignment existing))
+            {
+                return;
+            }
+
+            RoomArchetypeSpec spec = RoomArchetypeCatalog.For(arch);
+            RoomSurfacePreset surface = spec.Surfaces.Count > 0 ? spec.Surfaces[0] : null;
+            RoomLightMode lightMode = RoomArchetypeCatalog.LightModeFor(arch, floorNumber);
+            string code = $"{spec.StencilPrefix}-M{Mathf.Abs(id.Q * 3 + id.R * 5) % 90 + 10:D2}";
+            plannedArchetypes[id] = new RoomArchetypeAssignment(
+                id,
+                arch,
+                RoomStructurePreset.Empty,
+                surface,
+                lightMode,
+                code,
+                existing.LayoutRotationStep,
+                hasSeismograph: false,
+                existing.FlickerSeed);
         }
 
         private void PlanAndCreateInteriorStructures()
@@ -1901,7 +2031,15 @@ namespace HideNSeek
                         SeismographMonitor.AttachTo(room, new Vector3(0f, 1.25f, -5.85f), Quaternion.identity);
                     }
 
-                    RoomHeroSetpieces.SpawnForRoom(room, assignment, CeilingHeight);
+                    float roomCeilingH = RoomArchitecturalTrim.CeilingHeightFor(assignment.Archetype);
+                    MegaChamberRole megaRole = MegaChamberRole.None;
+                    float megaYaw = 0f;
+                    if (megaChambers.TryGetValue(assignment.Room, out MegaChamberRoomInfo megaInfo))
+                    {
+                        megaRole = megaInfo.Role;
+                        megaYaw = megaInfo.AxisYaw;
+                    }
+                    RoomHeroSetpieces.SpawnForRoom(room, assignment, roomCeilingH, megaRole, megaYaw);
                 }
 
                 Physics.SyncTransforms();
@@ -2105,12 +2243,23 @@ namespace HideNSeek
                     ? tag.Archetype
                     : RoomArchetypeId.Utility;
                 RoomTrimStyle style = RoomArchitecturalTrim.StyleForArchetype(roomArch);
+                float roomCeilingH = RoomArchitecturalTrim.CeilingHeightFor(roomArch);
+                int openMask = megaChambers.TryGetValue(ToRoomId(room.Coord), out MegaChamberRoomInfo megaInfo)
+                    ? megaInfo.OpenEdgeMask
+                    : 0;
+
+                // Match this room's physical ceiling slab to its archetype height (4.0m oppressive ward <-> 5.2m industrial <-> 8.5m vaulted cathedral)
+                Transform ceilingSlab = room.transform.Find("Ceiling");
+                if (ceilingSlab != null)
+                {
+                    ceilingSlab.localPosition = new Vector3(0f, roomCeilingH, 0f);
+                }
 
                 int trimSeed = unchecked((int)(runSeed ^ (ulong)(room.Coord.x * 73856093 ^ room.Coord.y * 19349663)));
-                RoomTrimSpec spec = RoomTrimSpec.DefaultFor(room, style, trimSeed, WallHeight, WallThickness, edgeHalfGaps, CeilingHeight);
+                RoomTrimSpec spec = RoomTrimSpec.DefaultFor(room, style, trimSeed, WallHeight, WallThickness, edgeHalfGaps, roomCeilingH, openMask);
                 RoomArchitecturalTrim.BuildFor(room, spec);
-                RoomNarrativeDecals.BuildFor(room, roomArch, trimSeed, room.Size > 0.5f ? room.Size : HexRadius, WallThickness);
-                RoomAtmosphereParticles.SpawnForRoom(room, roomArch, room.Size > 0.5f ? room.Size : HexRadius, CeilingHeight);
+                RoomNarrativeDecals.BuildFor(room, roomArch, trimSeed, room.Size > 0.5f ? room.Size : HexRadius, WallThickness, openMask);
+                RoomAtmosphereParticles.SpawnForRoom(room, roomArch, room.Size > 0.5f ? room.Size : HexRadius, roomCeilingH);
             }
         }
 
@@ -2519,6 +2668,7 @@ namespace HideNSeek
                 RoomArchetypeId roomArch = room.TryGetComponent(out RoomArchetypeTag archTag)
                     ? archTag.Archetype
                     : RoomArchetypeId.Utility;
+                float roomCeilingH = RoomArchitecturalTrim.CeilingHeightFor(roomArch);
 
                 GameObject roomLightObject = new GameObject("RoomLight");
                 roomLightObject.transform.SetParent(room.transform, false);
@@ -2528,23 +2678,23 @@ namespace HideNSeek
 
                 if (roomArch == RoomArchetypeId.SubterraneanChapel)
                 {
-                    // Warm candlelit focal pool centered over the altar, keeping corners deep in shadow
-                    roomLightObject.transform.localPosition = new Vector3(0f, 2.05f, 0.45f);
-                    roomLight.range = 8.2f;
-                    roomLight.intensity = 1.85f;
+                    // Warm candlelit focal pool centered over the altar, letting the 8.5m vaulted ceiling fade into abyssal darkness
+                    roomLightObject.transform.localPosition = new Vector3(0f, 2.15f, 0.45f);
+                    roomLight.range = 9.5f;
+                    roomLight.intensity = 2.0f;
                     roomLight.color = new Color(1.0f, 0.58f, 0.26f);
                 }
                 else if (roomArch == RoomArchetypeId.QuarantineWard)
                 {
-                    // Sickly clinical fluorescent overhead glow
-                    roomLightObject.transform.localPosition = new Vector3(0f, CeilingHeight - 0.75f, 0f);
+                    // Oppressive low-ceiling sickly clinical fluorescent glow
+                    roomLightObject.transform.localPosition = new Vector3(0f, roomCeilingH - 0.55f, 0f);
                     roomLight.range = 7.6f;
                     roomLight.intensity = 1.35f;
                     roomLight.color = new Color(0.68f, 0.96f, 0.78f);
                 }
                 else
                 {
-                    roomLightObject.transform.localPosition = new Vector3(0f, CeilingHeight - 0.75f, 0f);
+                    roomLightObject.transform.localPosition = new Vector3(0f, roomCeilingH - 0.70f, 0f);
                     roomLight.range = 7.4f;
                     roomLight.intensity = 1.15f;
                     roomLight.color = plan.Mode == RoomLightMode.SteamHaze
@@ -2560,17 +2710,17 @@ namespace HideNSeek
                 spotLight.shadows = LightShadows.None;
                 if (roomArch == RoomArchetypeId.SubterraneanChapel)
                 {
-                    spotObj.transform.localPosition = new Vector3(0f, CeilingHeight - 0.45f, 0.35f);
+                    spotObj.transform.localPosition = new Vector3(0f, Mathf.Min(roomCeilingH - 0.5f, 6.2f), 0.35f);
                     spotObj.transform.localRotation = Quaternion.Euler(82f, 0f, 0f);
-                    spotLight.range = 14f;
-                    spotLight.spotAngle = 58f;
-                    spotLight.intensity = 3.2f;
+                    spotLight.range = 16f;
+                    spotLight.spotAngle = 60f;
+                    spotLight.intensity = 3.6f;
                     spotLight.color = new Color(1.0f, 0.66f, 0.32f);
                 }
                 else
                 {
-                    spotObj.transform.localPosition = new Vector3(-3.0f, CeilingHeight - 0.55f, -3.0f);
-                    spotObj.transform.localRotation = Quaternion.LookRotation(new Vector3(3.0f, -(CeilingHeight - 0.55f), 3.0f).normalized, Vector3.up);
+                    spotObj.transform.localPosition = new Vector3(-3.0f, roomCeilingH - 0.50f, -3.0f);
+                    spotObj.transform.localRotation = Quaternion.LookRotation(new Vector3(3.0f, -(roomCeilingH - 0.50f), 3.0f).normalized, Vector3.up);
                     spotLight.range = 16f;
                     spotLight.spotAngle = 68f;
                     spotLight.intensity = 3.8f;
@@ -2585,7 +2735,7 @@ namespace HideNSeek
                     GameObject lampFixture = Instantiate(lampPrefab, room.transform, false);
                     lampFixture.name = "ExplosionProofLampFixture";
                     lampFixture.layer = GrayboxLayers.Ceiling;
-                    lampFixture.transform.localPosition = new Vector3(-3.0f, CeilingHeight - 0.14f, -3.0f);
+                    lampFixture.transform.localPosition = new Vector3(-3.0f, roomCeilingH - 0.14f, -3.0f);
                     TerrainArtCatalog.ApplyPropMaterials(lampFixture);
                     foreach (Collider c in lampFixture.GetComponentsInChildren<Collider>(true))
                     {
@@ -3105,8 +3255,8 @@ namespace HideNSeek
                 mazeBounds.Encapsulate(new Bounds(room.Center, new Vector3(HexRadius * 2f, WallHeight, HexRadius * 2f)));
             }
 
-            BuildWalls();
             PlanFloorArchetypes();
+            BuildWalls();
             PlanAndCreateInteriorStructures();
             PlanAndCreateVentsAndLadders();
             PlanAndCreateFloorSurfaces();

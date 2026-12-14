@@ -48,9 +48,9 @@ namespace HideNSeek.Tests.PlayMode
             }
 
             Room spawnRoom = null;
-            Room chapelRoom = null;
+            Room chapelNaveRoom = null;
+            Room chapelAltarRoom = null;
             Room wardRoom = null;
-            LadderVolume anyLadder = null;
 
             foreach (Room r in Object.FindObjectsOfType<Room>())
             {
@@ -60,52 +60,54 @@ namespace HideNSeek.Tests.PlayMode
                 }
                 if (r.TryGetComponent(out RoomArchetypeTag tag))
                 {
-                    if (chapelRoom == null && tag.Archetype == RoomArchetypeId.SubterraneanChapel) chapelRoom = r;
-                    if (wardRoom == null && tag.Archetype == RoomArchetypeId.QuarantineWard) wardRoom = r;
+                    if (tag.Archetype == RoomArchetypeId.SubterraneanChapel)
+                    {
+                        bool hasAltar = r.transform.Find("HeroSetpiece/Chapel_AltarTable") != null;
+                        if (hasAltar && chapelAltarRoom == null) chapelAltarRoom = r;
+                        else if (!hasAltar && chapelNaveRoom == null) chapelNaveRoom = r;
+                    }
+                    if (wardRoom == null && tag.Archetype == RoomArchetypeId.QuarantineWard)
+                    {
+                        wardRoom = r;
+                    }
                 }
             }
 
-            if (LadderVolume.All.Count > 0)
+            // Shot 1: 26m Merged MegaChapel Nave looking all the way down into the 8.5m vaulted Sanctuary Altar!
+            Room chapelStart = chapelNaveRoom ?? chapelAltarRoom;
+            if (chapelStart != null)
             {
-                anyLadder = LadderVolume.All[0];
+                Transform setpiece = chapelStart.transform.Find("HeroSetpiece");
+                Quaternion rot = setpiece != null ? setpiece.rotation : chapelStart.transform.rotation;
+                Vector3 pos = chapelStart.Center + rot * new Vector3(0.0f, 0.05f, -4.8f);
+                Vector3 lookAt = (chapelAltarRoom != null ? chapelAltarRoom.Center : chapelStart.Center) + rot * new Vector3(0.0f, 2.2f, 2.2f);
+                yield return CaptureView(rig, pos, lookAt, "01_spawn_industrial.png");
             }
 
-            // Shot 1: Spawn Industrial Room (look toward center + doorway + ceiling beams)
-            if (spawnRoom != null)
+            // Shot 2: Looking UP in the 8.5m Vaulted Cathedral toward the suspended bronze censer & high vault beams
+            if (chapelAltarRoom != null)
             {
-                yield return CaptureView(rig, spawnRoom.Center + new Vector3(-3.6f, 0.05f, -3.6f), spawnRoom.Center + new Vector3(1.5f, 1.9f, 2.5f), "01_spawn_industrial.png");
-            }
-
-            // Shot 2: D-6 Subterranean Chapel (standing at entrance aisle looking toward altar, chalice, pews & hanging censer)
-            if (chapelRoom != null)
-            {
-                Transform setpiece = chapelRoom.transform.Find("HeroSetpiece");
-                Quaternion rot = setpiece != null ? setpiece.rotation : chapelRoom.transform.rotation;
-                Vector3 pos = chapelRoom.Center + rot * new Vector3(0.0f, 0.05f, -4.4f);
-                Vector3 lookAt = chapelRoom.Center + rot * new Vector3(0.0f, 1.65f, 1.85f);
+                Transform setpiece = chapelAltarRoom.transform.Find("HeroSetpiece");
+                Quaternion rot = setpiece != null ? setpiece.rotation : chapelAltarRoom.transform.rotation;
+                Vector3 pos = chapelAltarRoom.Center + rot * new Vector3(0.0f, 0.05f, -4.2f);
+                Vector3 lookAt = chapelAltarRoom.Center + rot * new Vector3(0.0f, 3.6f, 2.2f);
                 yield return CaptureView(rig, pos, lookAt, "02_d6_chapel.png");
             }
 
-            // Shot 3: D-7 Quarantine Ward (looking across staggered hospital beds, medical carts & curtains)
+            // Shot 3: 26m Low-Ceiling (3.58m oppressive) Quarantine Ward looking down the merged hall
             if (wardRoom != null)
             {
                 Transform setpiece = wardRoom.transform.Find("HeroSetpiece");
                 Quaternion rot = setpiece != null ? setpiece.rotation : wardRoom.transform.rotation;
-                Vector3 pos = wardRoom.Center + rot * new Vector3(0.4f, 0.05f, -4.4f);
-                Vector3 lookAt = wardRoom.Center + rot * new Vector3(-0.4f, 1.35f, 1.2f);
+                Vector3 pos = wardRoom.Center + rot * new Vector3(0.3f, 0.05f, -4.8f);
+                Vector3 lookAt = wardRoom.Center + rot * new Vector3(-0.2f, 1.55f, 4.5f);
                 yield return CaptureView(rig, pos, lookAt, "03_d7_ward.png");
             }
 
-            // Shot 4: Standing right in front of a vertical ladder (verifies HUD prompt + ladder visibility)
-            if (anyLadder != null)
+            // Shot 4: Standard 5.2m Industrial Spawn Room for scale comparison
+            if (spawnRoom != null)
             {
-                Vector3 ladderPos = anyLadder.BottomWorld;
-                Vector3 toCenter = (anyLadder.Room.Center - ladderPos);
-                toCenter.y = 0f;
-                Vector3 standPos = ladderPos + toCenter.normalized * 1.05f;
-                standPos.y = 0.05f;
-                Vector3 lookAt = ladderPos + Vector3.up * 1.75f;
-                yield return CaptureView(rig, standPos, lookAt, "04_ladder_prompt.png");
+                yield return CaptureView(rig, spawnRoom.Center + new Vector3(-3.6f, 0.05f, -3.6f), spawnRoom.Center + new Vector3(1.5f, 2.1f, 2.5f), "04_ladder_prompt.png");
             }
 
             GrayboxBootstrap.SeedOverride = null;

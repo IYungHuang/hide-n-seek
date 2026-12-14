@@ -20,12 +20,14 @@ namespace HideNSeek
         public float WallThickness;
         /// <summary>Per-edge half-opening width along the edge from midpoint (length 6, optional).</summary>
         public float[] EdgeHalfGaps;
+        /// <summary>6-bit mask of edges completely opened to merge adjacent rooms into a multi-hex Mega Chamber.</summary>
+        public int OpenEdgeMask;
         public RoomTrimStyle Style;
         public int Seed;
 
         public float EffectiveCeilingHeight => Mathf.Max(WallHeight, CeilingHeight);
 
-        public static RoomTrimSpec DefaultFor(Room room, RoomTrimStyle style, int seed, float wallHeight = 4.0f, float wallThickness = 0.5f, float[] edgeHalfGaps = null, float ceilingHeight = 0f)
+        public static RoomTrimSpec DefaultFor(Room room, RoomTrimStyle style, int seed, float wallHeight = 4.0f, float wallThickness = 0.5f, float[] edgeHalfGaps = null, float ceilingHeight = 0f, int openEdgeMask = 0)
         {
             float radius = (room != null && room.Size > 0.5f) ? room.Size : 7.5f;
             float wh = Mathf.Max(2.4f, wallHeight);
@@ -37,6 +39,7 @@ namespace HideNSeek
                 CeilingHeight = ch,
                 WallThickness = Mathf.Max(0.1f, wallThickness),
                 EdgeHalfGaps = edgeHalfGaps,
+                OpenEdgeMask = openEdgeMask,
                 Style = style,
                 Seed = seed
             };
@@ -66,6 +69,20 @@ namespace HideNSeek
 
         public RoomTrimSpec Spec { get; private set; }
         public GameObject TrimRoot => trimRoot;
+
+        public static float CeilingHeightFor(RoomArchetypeId archetype)
+        {
+            switch (archetype)
+            {
+                case RoomArchetypeId.SubterraneanChapel:
+                    return 8.5f; // Monumental vaulted cathedral ceiling (megalophobia release)
+                case RoomArchetypeId.QuarantineWard:
+                case RoomArchetypeId.DrillingTunnel:
+                    return 4.0f; // Oppressive low ceiling (with 3.55m suspended light/pipe racks)
+                default:
+                    return 5.2f; // Standard industrial facility vault
+            }
+        }
 
         public static RoomTrimStyle StyleForArchetype(RoomArchetypeId archetype)
         {
@@ -127,12 +144,12 @@ namespace HideNSeek
             var cableMesh = new TrimMeshBuilder();
 
             BuildCornerColumns(steelWallMesh, innerVerts, ceilingHeight, spec.Style);
-            BuildWallBaseboardsAndConduits(steelWallMesh, baseboardMesh, outerVerts, wallInnerInset, wallHeight, spec.EdgeHalfGaps);
+            BuildWallBaseboardsAndConduits(steelWallMesh, baseboardMesh, outerVerts, wallInnerInset, wallHeight, spec.EdgeHalfGaps, spec.OpenEdgeMask);
             if (ceilingHeight > wallHeight + 0.05f)
             {
-                BuildUpperVaultBand(ceilingBeamMesh, outerVerts, wallInnerInset, wallHeight, ceilingHeight);
+                BuildUpperVaultBand(ceilingBeamMesh, outerVerts, wallInnerInset, wallHeight, ceilingHeight, spec.OpenEdgeMask);
             }
-            BuildCeilingBeams(ceilingBeamMesh, innerVerts, ceilingHeight, spec.Style, spec.Seed);
+            BuildCeilingBeams(ceilingBeamMesh, innerVerts, ceilingHeight, spec.Style, spec.Seed, spec.OpenEdgeMask);
             BuildCatenaryCables(cableMesh, innerVerts, ceilingHeight, spec.Style, spec.Seed);
 
             CreatePart("Trim_StructuralSteel", steelWallMesh, GetSteelMaterial(spec.Style), gameObject.layer, castShadows: true);
@@ -224,7 +241,8 @@ namespace HideNSeek
             Vector3[] outerVerts,
             float wallInnerInset,
             float wallHeight,
-            float[] edgeHalfGaps)
+            float[] edgeHalfGaps,
+            int openEdgeMask)
         {
             float conduitLowY = Mathf.Min(2.42f, wallHeight * 0.62f);
             float conduitHighY = conduitLowY + 0.10f;
@@ -234,6 +252,10 @@ namespace HideNSeek
 
             for (int e = 0; e < 6; e++)
             {
+                if ((openEdgeMask & (1 << e)) != 0)
+                {
+                    continue;
+                }
                 Vector3 a = outerVerts[e];
                 Vector3 b = outerVerts[(e + 1) % 6];
                 Vector3 edgeVec = b - a;
@@ -298,7 +320,8 @@ namespace HideNSeek
             Vector3[] outerVerts,
             float wallInnerInset,
             float wallHeight,
-            float ceilingHeight)
+            float ceilingHeight,
+            int openEdgeMask)
         {
             float bandBottom = wallHeight - 0.04f;
             float bandHeight = (ceilingHeight - bandBottom) + 0.04f;
@@ -319,6 +342,16 @@ namespace HideNSeek
                 Vector3 mid = (a + b) * 0.5f;
                 Vector3 inward = (-mid).normalized;
                 Quaternion wallRot = Quaternion.LookRotation(inward, Vector3.up);
+
+                if ((openEdgeMask & (1 << e)) != 0)
+                {
+                    // Merged Mega Chamber open edge: leave entire 8.5m height open, add only a grand overhead arch header beam
+                    float headerH = 0.42f;
+                    Vector3 headerPos = mid + Vector3.up * (ceilingHeight - headerH * 0.5f);
+                    builder.AddBox(headerPos, new Vector3(edgeLen + 0.1f, headerH, 0.36f), wallRot);
+                    continue;
+                }
+
                 // Sits flush with the inner wall face so 4m doorways transition seamlessly into the upper vault.
                 Vector3 pos = mid + inward * (wallInnerInset - bandThickness * 0.5f) + Vector3.up * bandCenterY;
                 builder.AddBox(pos, new Vector3(edgeLen + 0.1f, bandHeight, bandThickness), wallRot);
@@ -330,7 +363,8 @@ namespace HideNSeek
             Vector3[] innerVerts,
             float wallHeight,
             RoomTrimStyle style,
-            int seed)
+            int seed,
+            int openEdgeMask)
         {
             float beamH = CeilingBeamDepth;
             float beamTopY = wallHeight - 0.005f;
@@ -338,6 +372,21 @@ namespace HideNSeek
             float flangeW = 0.22f;
             float flangeH = 0.032f;
             float webW = 0.075f;
+
+            // Oppressive low suspended pipe/light rack in low-ceiling clinical wards (effective visual clearance ~3.55m)
+            if (style == RoomTrimStyle.Clinical && wallHeight <= 4.15f)
+            {
+                float rackY = 3.58f;
+                Vector3 pA = innerVerts[0] * 0.85f;
+                Vector3 pB = innerVerts[3] * 0.85f;
+                Vector3 dir = (pB - pA).normalized;
+                Vector3 perp = Vector3.Cross(Vector3.up, dir).normalized;
+                for (int side = -1; side <= 1; side += 2)
+                {
+                    Vector3 mid = perp * (side * 2.1f);
+                    AddIBeam(builder, mid - dir * 4.8f, mid + dir * 4.8f, rackY, 0.12f, 0.16f, 0.025f, 0.055f);
+                }
+            }
 
             // 1. Hex perimeter ring beams linking the 6 corner columns
             for (int k = 0; k < 6; k++)
