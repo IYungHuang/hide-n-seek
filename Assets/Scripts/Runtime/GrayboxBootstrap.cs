@@ -52,6 +52,9 @@ namespace HideNSeek
         /// <summary>Spawn Plan E vertical ladders, overhead vent ducts and dynamic fire dampers.</summary>
         public static bool VentsAndLaddersEnabled = true;
 
+        /// <summary>Spawn procedural architectural oppression trim (corner columns, baseboards, wall conduits, ceiling I-beams and hanging cables).</summary>
+        public static bool ArchitecturalTrimEnabled = true;
+
         /// <summary>Difficulty the run starts on (the menu can still change it). Tests set this before the scene loads.</summary>
         public static DifficultyDefinition StartDifficulty = DifficultyCatalog.Default;
 
@@ -328,6 +331,7 @@ namespace HideNSeek
             PlanAndCreateInteriorStructures();
             PlanAndCreateVentsAndLadders();
             PlanAndCreateFloorSurfaces();
+            PlanAndCreateArchitecturalTrim();
             if (PropsEnabled)
             {
                 CreateProps();
@@ -2022,6 +2026,49 @@ namespace HideNSeek
             }
         }
 
+        private void PlanAndCreateArchitecturalTrim()
+        {
+            if (!ArchitecturalTrimEnabled || rooms == null)
+            {
+                return;
+            }
+
+            float normalGap = DoorWidth * 0.5f + DoorPostWidth;
+            foreach (Room room in rooms.Values)
+            {
+                if (room == null)
+                {
+                    continue;
+                }
+
+                var edgeHalfGaps = new float[6];
+                for (int edgeIndex = 0; edgeIndex < 6; edgeIndex++)
+                {
+                    RoomEdge edge = room.Edges[edgeIndex];
+                    if (edge != null && edge.IsExit)
+                    {
+                        edgeHalfGaps[edgeIndex] = normalGap + 0.25f;
+                    }
+                    else if (edge != null && edge.Plug == null)
+                    {
+                        edgeHalfGaps[edgeIndex] = 1.8f;
+                    }
+                    else
+                    {
+                        edgeHalfGaps[edgeIndex] = normalGap;
+                    }
+                }
+
+                RoomTrimStyle style = room.TryGetComponent(out RoomArchetypeTag tag)
+                    ? RoomArchitecturalTrim.StyleForArchetype(tag.Archetype)
+                    : RoomTrimStyle.Industrial;
+
+                int trimSeed = unchecked((int)(runSeed ^ (ulong)(room.Coord.x * 73856093 ^ room.Coord.y * 19349663)));
+                RoomTrimSpec spec = RoomTrimSpec.DefaultFor(room, style, trimSeed, WallHeight, WallThickness, edgeHalfGaps);
+                RoomArchitecturalTrim.BuildFor(room, spec);
+            }
+        }
+
         /// <summary>
         /// Crates, pillars, low passages and gas cylinders from this run's seed; the exit and oni start rooms stay empty,
         /// and in rooms with cooling towers they keep out of the tower's corner.
@@ -2923,6 +2970,7 @@ namespace HideNSeek
             PlanAndCreateInteriorStructures();
             PlanAndCreateVentsAndLadders();
             PlanAndCreateFloorSurfaces();
+            PlanAndCreateArchitecturalTrim();
             if (PropsEnabled)
             {
                 CreateProps();

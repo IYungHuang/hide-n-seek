@@ -15,6 +15,10 @@ namespace HideNSeek.EditorTools
         {
             ConfigureProp("GothicCenser_v1");
             ConfigureProp("GothicChalice_v1");
+            ConfigureProp("BrokenChurchPew_v1");
+            ConfigureProp("ChapelAltarTable_v1");
+            ConfigureProp("MedicalCart_v1");
+            ConfigureProp("RustyHospitalBed_v1");
             AssetDatabase.SaveAssets();
             AssetDatabase.Refresh();
         }
