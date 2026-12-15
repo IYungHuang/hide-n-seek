@@ -15,7 +15,9 @@ namespace HideNSeek.Core
         FloodedPump = 4,        // D-4 (P-xx)
         BlackoutSubstation = 5, // D-5 (E-xx)
         SubterraneanChapel = 6, // D-6 (R-xx)
-        QuarantineWard = 7      // D-7 (W-xx)
+        QuarantineWard = 7,     // D-7 (W-xx)
+        VentilationAtrium = 8,  // D-8 (V-xx) 3-hex 12.5m triangular ventilation shaft atrium
+        SubterraneanLavatory = 9 // D-9 (L-xx) 2-hex 3.25m low-ceiling restrooms & showers
     }
 
     public sealed class RoomArchetypeSpec
@@ -98,6 +100,18 @@ namespace HideNSeek.Core
             new[] { RoomStructurePreset.Empty },
             new[] { RoomSurfacePreset.GravelStrip });
 
+        public static readonly RoomArchetypeSpec VentilationAtrium = new RoomArchetypeSpec(
+            RoomArchetypeId.VentilationAtrium,
+            "V",
+            new[] { RoomStructurePreset.Empty },
+            Array.Empty<RoomSurfacePreset>());
+
+        public static readonly RoomArchetypeSpec SubterraneanLavatory = new RoomArchetypeSpec(
+            RoomArchetypeId.SubterraneanLavatory,
+            "L",
+            new[] { RoomStructurePreset.Empty },
+            new[] { RoomSurfacePreset.WaterLeakPatch });
+
         public static readonly IReadOnlyList<RoomArchetypeSpec> All = new[]
         {
             Utility,
@@ -128,6 +142,10 @@ namespace HideNSeek.Core
                     return SubterraneanChapel;
                 case RoomArchetypeId.QuarantineWard:
                     return QuarantineWard;
+                case RoomArchetypeId.VentilationAtrium:
+                    return VentilationAtrium;
+                case RoomArchetypeId.SubterraneanLavatory:
+                    return SubterraneanLavatory;
                 default:
                     return Utility;
             }

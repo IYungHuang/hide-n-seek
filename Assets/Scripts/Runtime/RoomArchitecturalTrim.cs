@@ -74,11 +74,14 @@ namespace HideNSeek
         {
             switch (archetype)
             {
+                case RoomArchetypeId.VentilationAtrium:
+                    return 12.5f; // Monumental 3-hex central ventilation shaft with rotating fan blades
                 case RoomArchetypeId.SubterraneanChapel:
                     return 8.5f; // Monumental vaulted cathedral ceiling (megalophobia release)
+                case RoomArchetypeId.SubterraneanLavatory:
                 case RoomArchetypeId.QuarantineWard:
                 case RoomArchetypeId.DrillingTunnel:
-                    return 4.0f; // Oppressive low ceiling (with 3.55m suspended light/pipe racks)
+                    return 4.0f; // Oppressive low ceiling (with suspended racks/pipes at 3.25-3.58m)
                 default:
                     return 5.2f; // Standard industrial facility vault
             }
@@ -90,6 +93,7 @@ namespace HideNSeek
             {
                 case RoomArchetypeId.Observatory:
                 case RoomArchetypeId.QuarantineWard:
+                case RoomArchetypeId.SubterraneanLavatory:
                     return RoomTrimStyle.Clinical;
                 case RoomArchetypeId.SubterraneanChapel:
                     return RoomTrimStyle.Chapel;

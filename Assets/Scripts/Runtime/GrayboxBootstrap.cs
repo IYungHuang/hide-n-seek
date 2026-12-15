@@ -67,6 +67,7 @@ namespace HideNSeek
         }
 
         private readonly Dictionary<RoomId, MegaChamberRoomInfo> megaChambers = new Dictionary<RoomId, MegaChamberRoomInfo>();
+        private Vector3? ventilationAtriumCentroid;
 
         /// <summary>Difficulty the run starts on (the menu can still change it). Tests set this before the scene loads.</summary>
         public static DifficultyDefinition StartDifficulty = DifficultyCatalog.Default;
@@ -1826,8 +1827,7 @@ namespace HideNSeek
                 }
 
                 if (RoomArchetypesEnabled && plannedArchetypes.TryGetValue(ToRoomId(coord), out RoomArchetypeAssignment archAssign)
-                    && (archAssign.Archetype == RoomArchetypeId.SubterraneanChapel
-                        || archAssign.Archetype == RoomArchetypeId.QuarantineWard))
+                    && IsHeroNarrativeArchetype(archAssign.Archetype))
                 {
                     continue;
                 }
@@ -1886,9 +1886,18 @@ namespace HideNSeek
             PlanMegaChambers(oniStarts);
         }
 
+        private static bool IsHeroNarrativeArchetype(RoomArchetypeId arch)
+        {
+            return arch == RoomArchetypeId.SubterraneanChapel
+                || arch == RoomArchetypeId.QuarantineWard
+                || arch == RoomArchetypeId.VentilationAtrium
+                || arch == RoomArchetypeId.SubterraneanLavatory;
+        }
+
         private void PlanMegaChambers(List<RoomId> oniStarts)
         {
             megaChambers.Clear();
+            ventilationAtriumCentroid = null;
             if (!MegaChambersEnabled || Reconfigures || layout == null || arranged == null || plannedArchetypes.Count == 0)
             {
                 return;
@@ -1901,11 +1910,57 @@ namespace HideNSeek
             }
 
             var used = new HashSet<RoomId>();
-            RoomArchetypeId[] desired = { RoomArchetypeId.SubterraneanChapel, RoomArchetypeId.QuarantineWard };
-            int maxChambers = floorNumber >= 6 ? 2 : 2;
+
+            // 1. Try to form ONE 3-hex triangular Central Ventilation Atrium (12.5m tall + 11m rotating fan)
+            bool atriumBuilt = false;
+            foreach (Room roomA in rooms.Values)
+            {
+                RoomId idA = ToRoomId(roomA.Coord);
+                if (excluded.Contains(idA) || used.Contains(idA)) continue;
+                var edgesA = arranged.Edges(idA);
+
+                for (int eA1 = 0; eA1 < 6 && !atriumBuilt; eA1++)
+                {
+                    if (!edgesA[eA1].Across.HasValue) continue;
+                    RoomId idB = edgesA[eA1].Across.Value;
+                    if (excluded.Contains(idB) || used.Contains(idB)) continue;
+
+                    int eA2 = (eA1 + 1) % 6;
+                    if (!edgesA[eA2].Across.HasValue) continue;
+                    RoomId idC = edgesA[eA2].Across.Value;
+                    if (excluded.Contains(idC) || used.Contains(idC) || idC == idB) continue;
+
+                    if (!rooms.TryGetValue(new Vector2Int(idB.Q, idB.R), out Room roomB)) continue;
+                    if (!rooms.TryGetValue(new Vector2Int(idC.Q, idC.R), out Room roomC)) continue;
+
+                    int eBA = FindEdgeAcross(idB, idA);
+                    int eBC = FindEdgeAcross(idB, idC);
+                    int eCA = FindEdgeAcross(idC, idA);
+                    int eCB = FindEdgeAcross(idC, idB);
+                    if (eBA < 0 || eBC < 0 || eCA < 0 || eCB < 0) continue;
+
+                    megaChambers[idA] = new MegaChamberRoomInfo { Role = MegaChamberRole.Primary, OpenEdgeMask = (1 << eA1) | (1 << eA2), AxisYaw = 0f };
+                    megaChambers[idB] = new MegaChamberRoomInfo { Role = MegaChamberRole.Secondary, OpenEdgeMask = (1 << eBA) | (1 << eBC), AxisYaw = 0f };
+                    megaChambers[idC] = new MegaChamberRoomInfo { Role = MegaChamberRole.Secondary, OpenEdgeMask = (1 << eCA) | (1 << eCB), AxisYaw = 0f };
+
+                    UpgradeRoomToMegaArchetype(idA, RoomArchetypeId.VentilationAtrium);
+                    UpgradeRoomToMegaArchetype(idB, RoomArchetypeId.VentilationAtrium);
+                    UpgradeRoomToMegaArchetype(idC, RoomArchetypeId.VentilationAtrium);
+
+                    used.Add(idA); used.Add(idB); used.Add(idC);
+                    ventilationAtriumCentroid = (roomA.Center + roomB.Center + roomC.Center) / 3f;
+                    atriumBuilt = true;
+                    Debug.Log($"[MegaChamber] Merged 3-hex triangle {idA}+{idB}+{idC} into 12.5m VentilationAtrium");
+                }
+                if (atriumBuilt) break;
+            }
+
+            // 2. Pair 2-hex halls: 26m Mega-Cathedral (8.5m) + 26m Subterranean Lavatory & Showers (3.25m)
+            RoomArchetypeId[] desired = { RoomArchetypeId.SubterraneanChapel, RoomArchetypeId.SubterraneanLavatory, RoomArchetypeId.QuarantineWard };
+            int maxPairs = 2;
             int created = 0;
 
-            for (int targetIdx = 0; targetIdx < desired.Length && created < maxChambers; targetIdx++)
+            for (int targetIdx = 0; targetIdx < desired.Length && created < maxPairs; targetIdx++)
             {
                 RoomArchetypeId targetArch = desired[targetIdx];
                 bool paired = false;
@@ -1924,38 +1979,16 @@ namespace HideNSeek
                         if (excluded.Contains(idB) || used.Contains(idB)) continue;
                         if (!rooms.TryGetValue(new Vector2Int(idB.Q, idB.R), out Room roomB)) continue;
 
-                        // Find reverse edge on roomB pointing back to roomA
-                        int eB = -1;
-                        var edgesB = arranged.Edges(idB);
-                        for (int k = 0; k < 6; k++)
-                        {
-                            if (edgesB[k].Across.HasValue && edgesB[k].Across.Value == idA)
-                            {
-                                eB = k;
-                                break;
-                            }
-                        }
+                        int eB = FindEdgeAcross(idB, idA);
                         if (eB < 0) continue;
 
-                        // Compute shared cathedral/ward axis yaw pointing from Secondary (A) toward Primary (B)
-                        Vector3 dirAB = (roomB.Center - roomA.Center);
+                        Vector3 dirAB = roomB.Center - roomA.Center;
                         dirAB.y = 0f;
                         float axisYaw = Mathf.Atan2(dirAB.x, dirAB.z) * Mathf.Rad2Deg;
 
-                        megaChambers[idA] = new MegaChamberRoomInfo
-                        {
-                            Role = MegaChamberRole.Secondary,
-                            OpenEdgeMask = 1 << eA,
-                            AxisYaw = axisYaw
-                        };
-                        megaChambers[idB] = new MegaChamberRoomInfo
-                        {
-                            Role = MegaChamberRole.Primary,
-                            OpenEdgeMask = 1 << eB,
-                            AxisYaw = axisYaw
-                        };
+                        megaChambers[idA] = new MegaChamberRoomInfo { Role = MegaChamberRole.Secondary, OpenEdgeMask = 1 << eA, AxisYaw = axisYaw };
+                        megaChambers[idB] = new MegaChamberRoomInfo { Role = MegaChamberRole.Primary, OpenEdgeMask = 1 << eB, AxisYaw = axisYaw };
 
-                        // Unify both rooms to the target Mega Chamber archetype with Empty structure preset
                         UpgradeRoomToMegaArchetype(idA, targetArch);
                         UpgradeRoomToMegaArchetype(idB, targetArch);
 
@@ -1970,6 +2003,19 @@ namespace HideNSeek
                     if (paired) break;
                 }
             }
+        }
+
+        private int FindEdgeAcross(RoomId from, RoomId target)
+        {
+            var edges = arranged.Edges(from);
+            for (int k = 0; k < 6; k++)
+            {
+                if (edges[k].Across.HasValue && edges[k].Across.Value == target)
+                {
+                    return k;
+                }
+            }
+            return -1;
         }
 
         private void UpgradeRoomToMegaArchetype(RoomId id, RoomArchetypeId arch)
@@ -2042,6 +2088,14 @@ namespace HideNSeek
                     RoomHeroSetpieces.SpawnForRoom(room, assignment, roomCeilingH, megaRole, megaYaw);
                 }
 
+                if (ventilationAtriumCentroid.HasValue)
+                {
+                    RoomHeroSetpieces.SpawnVentilationAtriumCenterpiece(
+                        mazeRoot,
+                        ventilationAtriumCentroid.Value,
+                        RoomArchitecturalTrim.CeilingHeightFor(RoomArchetypeId.VentilationAtrium));
+                }
+
                 Physics.SyncTransforms();
                 return;
             }
@@ -2066,8 +2120,7 @@ namespace HideNSeek
             {
                 foreach (RoomArchetypeAssignment assignment in plannedArchetypes.Values)
                 {
-                    if (assignment.Archetype == RoomArchetypeId.SubterraneanChapel
-                        || assignment.Archetype == RoomArchetypeId.QuarantineWard)
+                    if (IsHeroNarrativeArchetype(assignment.Archetype))
                     {
                         keepEmpty.Add(assignment.Room);
                     }
@@ -2182,8 +2235,7 @@ namespace HideNSeek
             {
                 foreach (RoomArchetypeAssignment assignment in plannedArchetypes.Values)
                 {
-                    if (assignment.Archetype == RoomArchetypeId.SubterraneanChapel
-                        || assignment.Archetype == RoomArchetypeId.QuarantineWard)
+                    if (IsHeroNarrativeArchetype(assignment.Archetype))
                     {
                         keepEmpty.Add(assignment.Room);
                     }
@@ -2280,8 +2332,7 @@ namespace HideNSeek
             {
                 foreach (RoomArchetypeAssignment assignment in plannedArchetypes.Values)
                 {
-                    if (assignment.Archetype == RoomArchetypeId.SubterraneanChapel
-                        || assignment.Archetype == RoomArchetypeId.QuarantineWard)
+                    if (IsHeroNarrativeArchetype(assignment.Archetype))
                     {
                         keepEmpty.Add(assignment.Room);
                     }
@@ -2684,13 +2735,23 @@ namespace HideNSeek
                     roomLight.intensity = 2.0f;
                     roomLight.color = new Color(1.0f, 0.58f, 0.26f);
                 }
-                else if (roomArch == RoomArchetypeId.QuarantineWard)
+                else if (roomArch == RoomArchetypeId.QuarantineWard || roomArch == RoomArchetypeId.SubterraneanLavatory)
                 {
-                    // Oppressive low-ceiling sickly clinical fluorescent glow
+                    // Oppressive low-ceiling sickly clinical/tiled fluorescent glow
                     roomLightObject.transform.localPosition = new Vector3(0f, roomCeilingH - 0.55f, 0f);
                     roomLight.range = 7.6f;
-                    roomLight.intensity = 1.35f;
-                    roomLight.color = new Color(0.68f, 0.96f, 0.78f);
+                    roomLight.intensity = roomArch == RoomArchetypeId.SubterraneanLavatory ? 1.55f : 1.35f;
+                    roomLight.color = roomArch == RoomArchetypeId.SubterraneanLavatory
+                        ? new Color(0.76f, 0.94f, 0.88f)
+                        : new Color(0.68f, 0.96f, 0.78f);
+                }
+                else if (roomArch == RoomArchetypeId.VentilationAtrium)
+                {
+                    // Faint cool rim fill letting the 12.5m overhead rotating fan spotlight dominate
+                    roomLightObject.transform.localPosition = new Vector3(0f, 3.8f, 0f);
+                    roomLight.range = 8.0f;
+                    roomLight.intensity = 0.65f;
+                    roomLight.color = new Color(0.68f, 0.82f, 0.96f);
                 }
                 else
                 {
@@ -2753,6 +2814,10 @@ namespace HideNSeek
                 ledLight.intensity = 0.35f;
                 ledLight.color = new Color(0.95f, 0.18f, 0.14f);
                 ledLight.shadows = LightShadows.None;
+
+                // Attach shadowless Deferred indirect bounce, water refraction shimmer & wall-grazing cove lights.
+                int lightSeed = unchecked((int)(runSeed ^ (ulong)(room.Coord.x * 19349663 ^ room.Coord.y * 83492791)));
+                IndirectRefractedLighting.AttachForRoom(room, roomArch, roomCeilingH, lightSeed);
 
                 RoomLightingController ctrl = room.GetComponent<RoomLightingController>() ?? room.gameObject.AddComponent<RoomLightingController>();
                 ctrl.Configure(plan.Mode, plan.FlickerSeed, roomLight, spotLight, ledLight);

@@ -47,17 +47,14 @@ namespace HideNSeek.Tests.PlayMode
                 oni.gameObject.SetActive(false);
             }
 
-            Room spawnRoom = null;
             Room chapelNaveRoom = null;
             Room chapelAltarRoom = null;
-            Room wardRoom = null;
+            Room lavatoryStallRoom = null;
+            Room lavatoryShowerRoom = null;
+            Room atriumRoom = null;
 
             foreach (Room r in Object.FindObjectsOfType<Room>())
             {
-                if (spawnRoom == null && Vector3.Distance(r.Center, rig.Controller.PhysicalPosition) < 8f)
-                {
-                    spawnRoom = r;
-                }
                 if (r.TryGetComponent(out RoomArchetypeTag tag))
                 {
                     if (tag.Archetype == RoomArchetypeId.SubterraneanChapel)
@@ -66,48 +63,61 @@ namespace HideNSeek.Tests.PlayMode
                         if (hasAltar && chapelAltarRoom == null) chapelAltarRoom = r;
                         else if (!hasAltar && chapelNaveRoom == null) chapelNaveRoom = r;
                     }
-                    if (wardRoom == null && tag.Archetype == RoomArchetypeId.QuarantineWard)
+                    else if (tag.Archetype == RoomArchetypeId.SubterraneanLavatory)
                     {
-                        wardRoom = r;
+                        bool hasStalls = r.transform.Find("HeroSetpiece/Lavatory_StallBackTileWall") != null;
+                        if (hasStalls && lavatoryStallRoom == null) lavatoryStallRoom = r;
+                        else if (!hasStalls && lavatoryShowerRoom == null) lavatoryShowerRoom = r;
+                    }
+                    else if (tag.Archetype == RoomArchetypeId.VentilationAtrium && atriumRoom == null)
+                    {
+                        atriumRoom = r;
                     }
                 }
             }
 
-            // Shot 1: 26m Merged MegaChapel Nave looking all the way down into the 8.5m vaulted Sanctuary Altar!
+            // Shot 1: Polished 26m Mega-Cathedral (Red runner + 8.5m vault uplights + altar tapestry & giant iron cross)
             Room chapelStart = chapelNaveRoom ?? chapelAltarRoom;
             if (chapelStart != null)
             {
                 Transform setpiece = chapelStart.transform.Find("HeroSetpiece");
                 Quaternion rot = setpiece != null ? setpiece.rotation : chapelStart.transform.rotation;
-                Vector3 pos = chapelStart.Center + rot * new Vector3(0.0f, 0.05f, -4.8f);
-                Vector3 lookAt = (chapelAltarRoom != null ? chapelAltarRoom.Center : chapelStart.Center) + rot * new Vector3(0.0f, 2.2f, 2.2f);
+                Vector3 pos = chapelStart.Center + rot * new Vector3(0.0f, 0.05f, -4.4f);
+                Vector3 lookAt = (chapelAltarRoom != null ? chapelAltarRoom.Center : chapelStart.Center) + rot * new Vector3(0.0f, 2.55f, 2.4f);
                 yield return CaptureView(rig, pos, lookAt, "01_spawn_industrial.png");
             }
 
-            // Shot 2: Looking UP in the 8.5m Vaulted Cathedral toward the suspended bronze censer & high vault beams
-            if (chapelAltarRoom != null)
+            // Shot 2: #7 3-Hex 12.5m Central Ventilation Atrium looking up at the 11m rotating exhaust fan & sweeping light beams
+            GameObject atriumCenter = GameObject.Find("VentilationAtriumCenterpiece");
+            if (atriumCenter != null && atriumRoom != null)
             {
-                Transform setpiece = chapelAltarRoom.transform.Find("HeroSetpiece");
-                Quaternion rot = setpiece != null ? setpiece.rotation : chapelAltarRoom.transform.rotation;
-                Vector3 pos = chapelAltarRoom.Center + rot * new Vector3(0.0f, 0.05f, -4.2f);
-                Vector3 lookAt = chapelAltarRoom.Center + rot * new Vector3(0.0f, 3.6f, 2.2f);
+                Vector3 c = atriumCenter.transform.position;
+                Vector3 dir = (atriumRoom.Center - c);
+                dir.y = 0f;
+                Vector3 pos = c + dir.normalized * 7.8f;
+                pos.y = 0.05f;
+                Vector3 lookAt = c + Vector3.up * 6.2f;
                 yield return CaptureView(rig, pos, lookAt, "02_d6_chapel.png");
             }
 
-            // Shot 3: 26m Low-Ceiling (3.58m oppressive) Quarantine Ward looking down the merged hall
-            if (wardRoom != null)
+            // Shot 3: #2 26m Low-Ceiling (3.25m) Subterranean Lavatory (35cm gap stalls + moldy tiles + sink/mirrors)
+            if (lavatoryStallRoom != null)
             {
-                Transform setpiece = wardRoom.transform.Find("HeroSetpiece");
-                Quaternion rot = setpiece != null ? setpiece.rotation : wardRoom.transform.rotation;
-                Vector3 pos = wardRoom.Center + rot * new Vector3(0.3f, 0.05f, -4.8f);
-                Vector3 lookAt = wardRoom.Center + rot * new Vector3(-0.2f, 1.55f, 4.5f);
+                Transform setpiece = lavatoryStallRoom.transform.Find("HeroSetpiece");
+                Quaternion rot = setpiece != null ? setpiece.rotation : lavatoryStallRoom.transform.rotation;
+                Vector3 pos = lavatoryStallRoom.Center + rot * new Vector3(0.25f, 0.05f, -4.4f);
+                Vector3 lookAt = lavatoryStallRoom.Center + rot * new Vector3(-0.25f, 1.35f, 2.5f);
                 yield return CaptureView(rig, pos, lookAt, "03_d7_ward.png");
             }
 
-            // Shot 4: Standard 5.2m Industrial Spawn Room for scale comparison
-            if (spawnRoom != null)
+            // Shot 4: #2 Decontamination Showers (chrome pipes + glossy standing puddles + low soffits)
+            if (lavatoryShowerRoom != null)
             {
-                yield return CaptureView(rig, spawnRoom.Center + new Vector3(-3.6f, 0.05f, -3.6f), spawnRoom.Center + new Vector3(1.5f, 2.1f, 2.5f), "04_ladder_prompt.png");
+                Transform setpiece = lavatoryShowerRoom.transform.Find("HeroSetpiece");
+                Quaternion rot = setpiece != null ? setpiece.rotation : lavatoryShowerRoom.transform.rotation;
+                Vector3 pos = lavatoryShowerRoom.Center + rot * new Vector3(0.15f, 0.05f, -4.2f);
+                Vector3 lookAt = lavatoryShowerRoom.Center + rot * new Vector3(0.0f, 1.35f, 2.2f);
+                yield return CaptureView(rig, pos, lookAt, "04_ladder_prompt.png");
             }
 
             GrayboxBootstrap.SeedOverride = null;
