@@ -22,43 +22,43 @@ namespace HideNSeek
     {
         [Header("Convex Glass Optics")]
         [Tooltip("Spherical lens curvature of the thick front glass tube.")]
-        [Range(0.0f, 0.25f)] public float Curvature = 0.085f;
+        [Range(0.0f, 0.25f)] public float Curvature = 0.055f;
 
         [Tooltip("Superellipse power controlling the rounded corners of the tube.")]
-        [Range(10.0f, 60.0f)] public float CornerRoundness = 22.0f;
+        [Range(10.0f, 60.0f)] public float CornerRoundness = 26.0f;
 
         [Tooltip("Anti-aliasing feathering around the outer bezel border.")]
         [Range(0.001f, 0.05f)] public float BezelSmoothness = 0.012f;
 
         [Tooltip("Subtle overhead specular reflection glare on the convex glass.")]
-        [Range(0.0f, 0.25f)] public float GlassReflection = 0.038f;
+        [Range(0.0f, 0.25f)] public float GlassReflection = 0.014f;
 
         [Tooltip("Glass thickness darkening rim and edge fresnel highlight.")]
-        [Range(0.0f, 0.06f)] public float GlassThickness = 0.022f;
+        [Range(0.0f, 0.06f)] public float GlassThickness = 0.016f;
 
         [Tooltip("Drift speed multiplier of the overhead specular glare.")]
         [Range(0.0f, 2.0f)] public float GlareDrift = 1.0f;
 
         [Tooltip("Secondary lower-left glass reflection intensity.")]
-        [Range(0.0f, 1.0f)] public float SecondGlare = 0.22f;
+        [Range(0.0f, 1.0f)] public float SecondGlare = 0.18f;
 
         [Tooltip("Surface dust and fingerprint grime visibility near perimeter and glare.")]
-        [Range(0.0f, 0.12f)] public float Grime = 0.035f;
+        [Range(0.0f, 0.12f)] public float Grime = 0.020f;
 
         [Header("Phosphor & Electron Beam")]
-        public float ScanlineCount = 340f;
+        public float ScanlineCount = 420f;
 
         [Tooltip("Darkness of the black beam gap between scanlines in dark areas.")]
-        [Range(0.0f, 0.85f)] public float ScanlineDarkness = 0.36f;
+        [Range(0.0f, 0.85f)] public float ScanlineDarkness = 0.22f;
 
         [Tooltip("How much the electron beam expands and blooms into scanline gaps on bright highlights.")]
         [Range(0.0f, 1.0f)] public float BeamBloom = 0.65f;
 
         [Tooltip("Trinitron RGB vertical phosphor stripe triad visibility.")]
-        [Range(0.0f, 1.0f)] public float PhosphorMask = 0.28f;
+        [Range(0.0f, 1.0f)] public float PhosphorMask = 0.14f;
 
         [Tooltip("Horizontal composite video chroma smear and bleed.")]
-        [Range(0.0f, 0.008f)] public float ChromaSmear = 0.0018f;
+        [Range(0.0f, 0.008f)] public float ChromaSmear = 0.0011f;
 
         [Header("CCTV Signal & Atmosphere")]
         [Tooltip("Occasional tracking roll line drifting vertically up the monitor.")]

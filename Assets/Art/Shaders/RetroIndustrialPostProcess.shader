@@ -212,9 +212,13 @@ Shader "HideNSeek/RetroIndustrialPostProcess"
                     uv.x += glitchBand * _GlitchHorizontalShift * _GlitchBurstIntensity;
                 }
 
-                // Analog Line Jitter
-                float twitch = (sin(uv.y * 280.0 + _Time.y * 35.0) > 0.985 ? 1.0 : 0.0) * 0.0012;
-                uv.x += twitch;
+                // Analog Line Jitter (only during active EMI glitch or sync loss so static 2K PBR stays razor-sharp)
+                if (_GlitchBurstIntensity > 0.001 || _SyncLoss > 0.001)
+                {
+                    float jitterDrive = saturate(_GlitchBurstIntensity + _SyncLoss);
+                    float twitch = (sin(uv.y * 280.0 + _Time.y * 35.0) > 0.985 ? 1.0 : 0.0) * 0.0012 * jitterDrive;
+                    uv.x += twitch;
+                }
 
                 // 4. Vertical Scan Collapse (Beam squeezed to horizontal line)
                 bool inActiveBeam = true;
@@ -368,8 +372,13 @@ Shader "HideNSeek/RetroIndustrialPostProcess"
                 float vig = 1.0 - saturate(vigDist * _Vignette);
                 col *= vig;
 
-                float grain = (Hash(uv + frac(_Time.y * 4.3)) - 0.5) * _FilmGrain;
-                col += grain;
+                // 1965 silver-halide luminance-weighted monochrome grain: strong archival texture in midtones/highlights while preserving deep black shadow anchors.
+                float postLuma = dot(col, float3(0.299, 0.587, 0.114));
+                float grainMask = smoothstep(0.015, 0.16, postLuma) * (1.0 - smoothstep(0.78, 1.0, postLuma) * 0.45);
+                float grainWeight = lerp(0.14, 1.0, grainMask);
+                float2 grainCoord = floor(i.pos.xy * 0.75) * 0.013 + frac(_Time.y * 23.7);
+                float grainSample = (Hash(grainCoord) - 0.5) + (Hash(grainCoord * 1.73 + 11.3) - 0.5);
+                col += grainSample * (_FilmGrain * 0.85 * grainWeight);
 
                 // 16. Damage & Alarm Flash Overlays
                 float activeFlash = _DamageFlash;

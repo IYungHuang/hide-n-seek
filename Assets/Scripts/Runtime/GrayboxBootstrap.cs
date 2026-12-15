@@ -3006,8 +3006,9 @@ namespace HideNSeek
                     spotObj.transform.localPosition = new Vector3(0f, Mathf.Min(roomCeilingH - 0.5f, 6.2f), 0.35f);
                     spotObj.transform.localRotation = Quaternion.Euler(82f, 0f, 0f);
                     spotLight.range = 18f;
-                    spotLight.spotAngle = 68f;
-                    spotLight.intensity = 4.6f;
+                    spotLight.spotAngle = 72f;
+                    spotLight.innerSpotAngle = 24f;
+                    spotLight.intensity = 4.2f;
                     spotLight.color = new Color(1.0f, 0.62f, 0.26f);
                     VolumetricLightShaft.AttachToSpotlight(spotObj.transform, 6.0f, 0.22f, 2.5f, new Color(1.0f, 0.58f, 0.24f), peakAlpha: 0.075f);
                 }
@@ -3016,8 +3017,9 @@ namespace HideNSeek
                     spotObj.transform.localPosition = new Vector3(-3.0f, roomCeilingH - 0.45f, -3.0f);
                     spotObj.transform.localRotation = Quaternion.LookRotation(new Vector3(3.0f, -(roomCeilingH - 0.45f), 3.0f).normalized, Vector3.up);
                     spotLight.range = 18f;
-                    spotLight.spotAngle = 74f;
-                    spotLight.intensity = 5.4f;
+                    spotLight.spotAngle = 82f;
+                    spotLight.innerSpotAngle = 28f;
+                    spotLight.intensity = 3.8f;
                     // Dead Space / Prey complementary contrast: warm sodium amber spotlights slicing through cool steel-blue haze
                     bool isClinical = roomArch == RoomArchetypeId.QuarantineWard || roomArch == RoomArchetypeId.SubterraneanLavatory;
                     spotLight.color = isClinical
@@ -3043,6 +3045,9 @@ namespace HideNSeek
                     {
                         DestroyImmediate(c);
                     }
+                    float swayPhase = (room.Coord.x * 1.7f + room.Coord.y * 2.3f);
+                    lampFixture.AddComponent<HangingLampSway>().Configure(0.95f, 0.36f, swayPhase);
+                    spotObj.AddComponent<HangingLampSway>().Configure(0.65f, 0.36f, swayPhase);
                 }
 
                 // Faint emergency red LED for Blackout orientation.
@@ -3080,11 +3085,12 @@ namespace HideNSeek
             probe.refreshMode = UnityEngine.Rendering.ReflectionProbeRefreshMode.OnAwake;
             probe.timeSlicingMode = UnityEngine.Rendering.ReflectionProbeTimeSlicingMode.NoTimeSlicing;
             probe.size = mazeBounds.size + new Vector3(24f, 16f, 24f);
-            probe.intensity = 1.15f;
+            probe.boxProjection = true;
+            probe.intensity = 1.25f;
             probe.clearFlags = UnityEngine.Rendering.ReflectionProbeClearFlags.SolidColor;
-            probe.backgroundColor = new Color(0.09f, 0.16f, 0.24f, 1f);
+            probe.backgroundColor = new Color(0.08f, 0.11f, 0.14f, 1f);
             probe.cullingMask = ~(1 << GrayboxLayers.MapWall);
-            probe.resolution = 128;
+            probe.resolution = 256;
             probe.RenderProbe();
 
             shadowPool.RefreshNow();

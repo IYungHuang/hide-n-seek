@@ -54,7 +54,7 @@ namespace HideNSeek
                 mat.EnableKeyword("_METALLICGLOSSMAP");
                 mat.SetTexture("_MetallicGlossMap", metallic);
                 mat.SetFloat("_Metallic", 1.0f);
-                mat.SetFloat("_GlossMapScale", 1.0f);
+                mat.SetFloat("_GlossMapScale", ResolveGlossMapScale(texturePrefix));
             }
             else
             {
@@ -87,6 +87,51 @@ namespace HideNSeek
 
             materialCache[texturePrefix] = mat;
             return mat;
+        }
+
+        /// <summary>
+        /// Five-tier PBR roughness separation so wet puddles/glazed tile, brushed steel, aged enamel,
+        /// dry concrete, and matte peeling plaster read as distinct physical materials under Deferred lighting.
+        /// </summary>
+        private static float ResolveGlossMapScale(string prefix)
+        {
+            if (string.IsNullOrEmpty(prefix))
+            {
+                return 0.55f;
+            }
+
+            // Tier 1: Wet puddles, oil slicks, damp glazed tile (high specular anchors in dark rooms)
+            if (prefix.Contains("Water") || prefix.Contains("OilSlick") || prefix.Contains("StainedGlazedTile") || prefix.Contains("Glass"))
+            {
+                return 0.90f;
+            }
+
+            // Tier 2: Brushed steel, diamond plate, metal grating, corrugated steel doors, pipes
+            if (prefix.Contains("DiamondPlate") || prefix.Contains("MetalGrating") || prefix.Contains("Corrugated")
+                || prefix.Contains("Steel") || prefix.Contains("DoorFrame") || prefix.Contains("Pipe") || prefix.Contains("Grate"))
+            {
+                return 0.78f;
+            }
+
+            // Tier 5: Matte peeling plaster, dry gravel, heavy rust (chalky zero-glare contrast)
+            if (prefix.Contains("PeelingOlivePlaster") || prefix.Contains("Gravel") || prefix.Contains("Debris") || prefix.Contains("Rust"))
+            {
+                return 0.16f;
+            }
+
+            // Tier 4: Dry concrete, weathered stone, acoustic ceiling tiles
+            if (prefix.Contains("Concrete") || prefix.Contains("CathedralStone") || prefix.Contains("AcousticCeiling") || prefix.Contains("Wall"))
+            {
+                return 0.28f;
+            }
+
+            // Tier 3: Aged institutional terrazzo, painted enamel, weathered wood & props
+            if (prefix.Contains("Terrazzo"))
+            {
+                return 0.64f;
+            }
+
+            return 0.56f;
         }
 
         public static GameObject LoadModel(string modelName)

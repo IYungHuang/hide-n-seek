@@ -172,16 +172,18 @@ namespace HideNSeek
             Shader standard = Shader.Find("Standard");
 
             waterMat = TerrainArtCatalog.GetPbrMaterial(
-                "FloorWater", new Color(0.18f, 0.30f, 0.36f, 1f), 0.15f, 0.88f);
+                "FloorWater", new Color(0.14f, 0.20f, 0.24f, 1f), 0.18f, 0.88f);
+            waterMat.color = new Color(0.58f, 0.66f, 0.70f, 1f);
 
             gravelMat = TerrainArtCatalog.GetPbrMaterial(
-                "FloorGravel", new Color(0.45f, 0.40f, 0.31f, 1f), 0.02f, 0.10f);
+                "FloorGravel", new Color(0.32f, 0.29f, 0.23f, 1f), 0.02f, 0.12f);
 
             oilMat = TerrainArtCatalog.GetPbrMaterial(
-                "FloorOilSlick", new Color(0.09f, 0.08f, 0.12f, 1f), 0.35f, 0.92f);
+                "FloorOilSlick", new Color(0.08f, 0.08f, 0.10f, 1f), 0.38f, 0.92f);
+            oilMat.color = new Color(0.45f, 0.48f, 0.54f, 1f);
 
             metalMat = TerrainArtCatalog.GetPbrMaterial(
-                "FloorMetalGrating", new Color(0.36f, 0.39f, 0.40f, 1f), 0.75f, 0.50f);
+                "FloorMetalGrating", new Color(0.32f, 0.35f, 0.36f, 1f), 0.82f, 0.68f);
 
             mapWaterMat = new Material(standard) { name = "MapSurfaceWater", color = new Color(0.30f, 0.50f, 0.62f, 1f) };
             mapGravelMat = new Material(standard) { name = "MapSurfaceGravel", color = new Color(0.62f, 0.55f, 0.40f, 1f) };

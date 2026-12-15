@@ -729,76 +729,76 @@ namespace HideNSeek
             float fieldW = Screen.width - inset * 2f;
             DrawMenuChrome();
 
-            // Top briefing header (no overhead hex map spoiled — map discovery is gameplay content)
-            float topY = ChromeInset + 30f * s;
-            float titleH = TacticalUI.LegacyFontSize(26) + 10f * s;
-            string briefingTitle = GrayboxGame.RevealMapInPreview
-                ? "迷宮戰術偵察與撤離準備 // TACTICAL RECON"
-                : "檔案潛入部署 // SECTOR UNMAPPED";
-            GUI.Label(new Rect(inset, topY, fieldW, titleH), briefingTitle, titleStyle);
-            float hintH = 18f * s;
-            string previewHint = GrayboxGame.RevealMapInPreview
-                ? (InputDeviceTracker.UsingGamepad
+            // Only show the top recon header & 4 intel badges when the overhead map preview is explicitly enabled.
+            // In unmapped CCTV deployment mode, leave the upper 80% of the CRT viewport completely clear.
+            float storyY = ChromeInset + 36f * s;
+            if (GrayboxGame.RevealMapInPreview)
+            {
+                float topY = ChromeInset + 30f * s;
+                float titleH = TacticalUI.LegacyFontSize(26) + 10f * s;
+                GUI.Label(new Rect(inset, topY, fieldW, titleH), "迷宮戰術偵察與撤離準備 // TACTICAL RECON", titleStyle);
+                float hintH = 18f * s;
+                string previewHint = InputDeviceTracker.UsingGamepad
                     ? "右搖桿旋轉／縮放 · " + InputDeviceTracker.CancelLabel() + " 返回"
-                    : "滑鼠拖曳 / [A][D] 旋轉 · 滾輪 / [W][S] 縮放 · [Esc] 返回")
-                : (InputDeviceTracker.UsingGamepad
-                    ? "設施平面圖未公開 — 請於現場探索推斷結構 · " + InputDeviceTracker.CancelLabel() + " 返回"
-                    : "設施平面圖未公開 — 請於現場探索推斷結構 · [Esc] 返回");
-            GUI.Label(new Rect(inset, topY + titleH + 2f * s, fieldW, hintH), previewHint, TacticalUI.MakeStyle(1, TacticalUI.TextMuted, TextAnchor.MiddleCenter));
+                    : "滑鼠拖曳 / [A][D] 旋轉 · 滾輪 / [W][S] 縮放 · [Esc] 返回";
+                GUI.Label(new Rect(inset, topY + titleH + 2f * s, fieldW, hintH), previewHint, TacticalUI.MakeStyle(1, TacticalUI.TextMuted, TextAnchor.MiddleCenter));
 
-            // Tactical recon deck (4 badges)
-            var intel = Game.Run?.Intel;
-            float badgeY = topY + titleH + hintH + 14f * s;
-            float badgeGap = 12f * s;
-            float badgeWidth = Mathf.Min(260f * s, (fieldW - 3f * badgeGap) / 4f);
-            float badgeHeight = 30f * s;
-            float totalBadgesWidth = 4 * badgeWidth + 3 * badgeGap;
-            float badgeStartX = cx - totalBadgesWidth * 0.5f;
+                var intel = Game.Run?.Intel;
+                float badgeY = topY + titleH + hintH + 14f * s;
+                float badgeGap = 12f * s;
+                float badgeWidth = Mathf.Min(260f * s, (fieldW - 3f * badgeGap) / 4f);
+                float badgeHeight = 30f * s;
+                float totalBadgesWidth = 4 * badgeWidth + 3 * badgeGap;
+                float badgeStartX = cx - totalBadgesWidth * 0.5f;
 
-            bool exitUnlocked = intel != null && intel.RevealExit;
-            TacticalUI.DrawBadge(
-                new Rect(badgeStartX, badgeY, badgeWidth, badgeHeight),
-                exitUnlocked ? "撤離點：已定位" : "撤離點：未探知",
-                exitUnlocked ? TacticalUI.GreenAccent : TacticalUI.TextMuted,
-                exitUnlocked ? new Color(0.05f, 0.22f, 0.12f, 0.9f) : TacticalUI.BgCard,
-                exitUnlocked ? TacticalUI.GreenAccent : TacticalUI.BorderSubtle,
-                badgeStyle);
+                bool exitUnlocked = intel != null && intel.RevealExit;
+                TacticalUI.DrawBadge(
+                    new Rect(badgeStartX, badgeY, badgeWidth, badgeHeight),
+                    exitUnlocked ? "撤離點：已定位" : "撤離點：未探知",
+                    exitUnlocked ? TacticalUI.GreenAccent : TacticalUI.TextMuted,
+                    exitUnlocked ? new Color(0.05f, 0.22f, 0.12f, 0.9f) : TacticalUI.BgCard,
+                    exitUnlocked ? TacticalUI.GreenAccent : TacticalUI.BorderSubtle,
+                    badgeStyle);
 
-            bool pickupUnlocked = intel != null && intel.RevealPickups;
-            TacticalUI.DrawBadge(
-                new Rect(badgeStartX + badgeWidth + badgeGap, badgeY, badgeWidth, badgeHeight),
-                pickupUnlocked ? "補給品：已標記" : "補給品：盲區",
-                pickupUnlocked ? TacticalUI.GoldAccent : TacticalUI.TextMuted,
-                pickupUnlocked ? new Color(0.22f, 0.18f, 0.05f, 0.9f) : TacticalUI.BgCard,
-                pickupUnlocked ? TacticalUI.GoldAccent : TacticalUI.BorderSubtle,
-                badgeStyle);
+                bool pickupUnlocked = intel != null && intel.RevealPickups;
+                TacticalUI.DrawBadge(
+                    new Rect(badgeStartX + badgeWidth + badgeGap, badgeY, badgeWidth, badgeHeight),
+                    pickupUnlocked ? "補給品：已標記" : "補給品：盲區",
+                    pickupUnlocked ? TacticalUI.GoldAccent : TacticalUI.TextMuted,
+                    pickupUnlocked ? new Color(0.22f, 0.18f, 0.05f, 0.9f) : TacticalUI.BgCard,
+                    pickupUnlocked ? TacticalUI.GoldAccent : TacticalUI.BorderSubtle,
+                    badgeStyle);
 
-            bool oniUnlocked = intel != null && intel.RevealOnis;
-            TacticalUI.DrawBadge(
-                new Rect(badgeStartX + 2 * (badgeWidth + badgeGap), badgeY, badgeWidth, badgeHeight),
-                oniUnlocked ? "魔王熱源：追蹤中" : "魔王熱源：未掌握",
-                oniUnlocked ? TacticalUI.RedAccent : TacticalUI.TextMuted,
-                oniUnlocked ? new Color(0.24f, 0.06f, 0.06f, 0.9f) : TacticalUI.BgCard,
-                oniUnlocked ? TacticalUI.RedAccent : TacticalUI.BorderSubtle,
-                badgeStyle);
+                bool oniUnlocked = intel != null && intel.RevealOnis;
+                TacticalUI.DrawBadge(
+                    new Rect(badgeStartX + 2 * (badgeWidth + badgeGap), badgeY, badgeWidth, badgeHeight),
+                    oniUnlocked ? "魔王熱源：追蹤中" : "魔王熱源：未掌握",
+                    oniUnlocked ? TacticalUI.RedAccent : TacticalUI.TextMuted,
+                    oniUnlocked ? new Color(0.24f, 0.06f, 0.06f, 0.9f) : TacticalUI.BgCard,
+                    oniUnlocked ? TacticalUI.RedAccent : TacticalUI.BorderSubtle,
+                    badgeStyle);
 
-            bool hazardUnlocked = intel != null && intel.RevealHazards;
-            TacticalUI.DrawBadge(
-                new Rect(badgeStartX + 3 * (badgeWidth + badgeGap), badgeY, badgeWidth, badgeHeight),
-                hazardUnlocked ? "尖刺：測繪完成" : "尖刺：未知",
-                hazardUnlocked ? TacticalUI.AmberAccent : TacticalUI.TextMuted,
-                hazardUnlocked ? new Color(0.22f, 0.14f, 0.04f, 0.9f) : TacticalUI.BgCard,
-                hazardUnlocked ? TacticalUI.AmberAccent : TacticalUI.BorderSubtle,
-                badgeStyle);
+                bool hazardUnlocked = intel != null && intel.RevealHazards;
+                TacticalUI.DrawBadge(
+                    new Rect(badgeStartX + 3 * (badgeWidth + badgeGap), badgeY, badgeWidth, badgeHeight),
+                    hazardUnlocked ? "尖刺：測繪完成" : "尖刺：未知",
+                    hazardUnlocked ? TacticalUI.AmberAccent : TacticalUI.TextMuted,
+                    hazardUnlocked ? new Color(0.22f, 0.14f, 0.04f, 0.9f) : TacticalUI.BgCard,
+                    hazardUnlocked ? TacticalUI.AmberAccent : TacticalUI.BorderSubtle,
+                    badgeStyle);
 
-            // The story's one line (a box that arrived): under the badges.
-            StoryArchive.DrawFlash(new Rect(inset, badgeY + badgeHeight + 10f * s, fieldW, 22f * s), StoryScreen.Preview, 2);
+                storyY = badgeY + badgeHeight + 10f * s;
+            }
+
+            // The story's one line (a box that arrived), subtle when present.
+            StoryArchive.DrawFlash(new Rect(inset, storyY, fieldW, 22f * s), StoryScreen.Preview, 2);
 
             // Bottom readiness deck
             int playerCount = Game.Flow.PlayerCount;
             float rowH = 22f * s;
             float bottomDeckWidth = Mathf.Min(560f * s, fieldW);
-            float bottomDeckHeight = rowH * (playerCount + (string.IsNullOrEmpty(Hint) ? 0 : 1)) + 56f * s;
+            float backHintH = GrayboxGame.RevealMapInPreview ? 0f : 16f * s;
+            float bottomDeckHeight = rowH * (playerCount + (string.IsNullOrEmpty(Hint) ? 0 : 1)) + 56f * s + backHintH;
             float bottomDeckX = cx - bottomDeckWidth * 0.5f;
             float bottomDeckY = Screen.height - bottomDeckHeight - inset - 10f * s;
             TacticalUI.DrawGlassPanel(new Rect(bottomDeckX, bottomDeckY, bottomDeckWidth, bottomDeckHeight), TacticalUI.BgDark, TacticalUI.PhosphorDim, 1.5f);
@@ -812,7 +812,7 @@ namespace HideNSeek
                     : "P2 手把 " + GamepadBindingProfile.ButtonLabel(GamepadButtonId.South, InputDeviceTracker.Profile.GlyphStyle);
                 string statusText = pTag + " : " + (isReady ? "已就緒" : "等待準備");
                 Color old = textStyle.normal.textColor;
-                textStyle.normal.textColor = isReady ? TacticalUI.GreenAccent : new Color(0.9f, 0.75f, 0.3f);
+                textStyle.normal.textColor = isReady ? TacticalUI.Phosphor : TacticalUI.TextMuted;
                 GUI.Label(new Rect(bottomDeckX, statusY + i * rowH, bottomDeckWidth, rowH), statusText, textStyle);
                 textStyle.normal.textColor = old;
             }
@@ -835,6 +835,17 @@ namespace HideNSeek
             if (GUI.Button(readyBtnRect, btnText, readyButtonStyle))
             {
                 Game.SetReady(0, !Game.Flow.ReadyOf(0));
+            }
+
+            if (!GrayboxGame.RevealMapInPreview)
+            {
+                string backHint = InputDeviceTracker.UsingGamepad
+                    ? InputDeviceTracker.CancelLabel() + " 返回"
+                    : "[Esc] 返回";
+                GUI.Label(
+                    new Rect(bottomDeckX, readyBtnRect.yMax + 4f * s, bottomDeckWidth, backHintH),
+                    backHint,
+                    TacticalUI.MakeStyle(1, TacticalUI.TextMuted, TextAnchor.MiddleCenter));
             }
         }
 

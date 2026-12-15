@@ -289,8 +289,75 @@ namespace HideNSeek
         private string tutorialToast = "";
         private float tutorialToastUntil;
 
+        // Diegetic HUD restraint state (per-player, max 2): vitals auto-fade during calm full-health exploration,
+        // and verbose item descriptions appear only briefly on pickup/switch or when holding Tab.
+        private readonly float[] vitalsAlpha = { 1f, 1f };
+        private readonly float[] vitalsCalmTime = { 0f, 0f };
+        private readonly float[] itemHintTimer = { 0f, 0f };
+        private readonly int[] lastObservedSlot = { -1, -1 };
+        private readonly Core.PickupType[] lastObservedItem = { Core.PickupType.None, Core.PickupType.None };
+        private readonly bool[] lastObservedHasItem = { false, false };
+
+        private void UpdateHudRestraint()
+        {
+            if (Game == null || Game.Players == null)
+            {
+                return;
+            }
+
+            float dt = Time.unscaledDeltaTime;
+            for (int i = 0; i < Game.Players.Count && i < 2; i++)
+            {
+                PlayerRig rig = Game.Players[i];
+                if (rig == null)
+                {
+                    continue;
+                }
+
+                bool dispOpen = rig.Readout != null && rig.Readout.Open > 0.01f;
+                float hpRatio = rig.Health != null ? rig.Health.Ratio : 1f;
+                bool hpCrit = rig.Health != null && rig.Health.IsCritical;
+                float staRatio = (rig.Stamina != null && rig.Stamina.Pool != null) ? Mathf.Clamp01(rig.Stamina.Pool.Ratio) : 1f;
+                int injuries = rig.Stamina != null ? Core.InjuryRecords.Read(rig.Stamina.Modifiers).Count : 0;
+
+                bool vitalsActive = dispOpen || hpRatio < 0.995f || hpCrit || staRatio < 0.985f || injuries > 0 || Game.Stats.Seconds < 2.2f;
+                if (vitalsActive)
+                {
+                    vitalsCalmTime[i] = 0f;
+                    vitalsAlpha[i] = Mathf.MoveTowards(vitalsAlpha[i], 1f, dt * 7.0f);
+                }
+                else
+                {
+                    vitalsCalmTime[i] += dt;
+                    if (vitalsCalmTime[i] >= 2.5f)
+                    {
+                        vitalsAlpha[i] = Mathf.MoveTowards(vitalsAlpha[i], 0f, dt * 1.6f);
+                    }
+                }
+
+                bool hasItem = rig.Inventory != null && rig.Inventory.HasItem;
+                Core.PickupType itemKind = hasItem ? rig.Inventory.Slot : Core.PickupType.None;
+                int slotIdx = rig.Inventory != null ? rig.Inventory.SelectedIndex : -1;
+                if (hasItem != lastObservedHasItem[i] || itemKind != lastObservedItem[i] || slotIdx != lastObservedSlot[i])
+                {
+                    lastObservedHasItem[i] = hasItem;
+                    lastObservedItem[i] = itemKind;
+                    lastObservedSlot[i] = slotIdx;
+                    if (hasItem)
+                    {
+                        itemHintTimer[i] = 3.2f;
+                    }
+                }
+                else if (itemHintTimer[i] > 0f)
+                {
+                    itemHintTimer[i] = Mathf.Max(0f, itemHintTimer[i] - dt);
+                }
+            }
+        }
+
         private void Update()
         {
+            UpdateHudRestraint();
             if (Game != null && Game.Run != null && Game.Run.CurrentFloor == 0 && Game.IsPlaying && !Game.IsPaused && Game.Players.Count > 0)
             {
                 PlayerRig rig0 = Game.Players[0];
@@ -737,13 +804,10 @@ namespace HideNSeek
                 return;
             }
 
-            bool simplified = Core.CrtScreen.SimplifiedFx;
             Rect body = new Rect(half.x + ChromeInset, half.y + ChromeInset, half.width - ChromeInset * 2f, half.height - ChromeInset * 2f);
             TacticalUI.DrawDeviceFrame(body);
-            if (!simplified)
-            {
-                TacticalUI.DrawScanlines(half);
-            }
+            // Note: CRT scanlines are rendered natively by RetroIndustrialPostProcess.shader with beam blooming;
+            // drawing a second GUI scanline layer here caused moiré interference over 2K PBR textures.
 
             Core.CrtScreen tube = rig.Screen;
             if (tube != null && tube.Phase == Core.CrtPowerPhase.Off && !rig.IsActive)
@@ -824,17 +888,23 @@ namespace HideNSeek
             PlayerHealth health = rig.Health;
             PlayerStamina stamina = rig.Stamina;
 
-            // Top left: recording lamp and timecode.
+            bool dispOpen = rig.Readout != null && rig.Readout.Open > 0.01f;
+            int idx = Mathf.Clamp(rig.Id, 0, 1);
+            float stampAlpha = dispOpen ? 0.96f : 0.72f;
+            Color oldGui = GUI.color;
+
+            // Top left: restrained recording lamp and timecode.
+            GUI.color = new Color(oldGui.r, oldGui.g, oldGui.b, oldGui.a * stampAlpha);
             bool lampLit = Core.CrtHudRules.RecLit(Time.unscaledTime);
             HudText(new Rect(c.TopLeft.x, c.TopLeft.y, fp * 1.2f, lh), "●", u, lampLit ? TacticalUI.Danger : TacticalUI.PhosphorDim);
             HudText(new Rect(c.TopLeft.x + fp * 1.3f, c.TopLeft.y, c.TopLeft.width - fp * 1.3f, lh),
                 "REC " + RecTimecode(), u, TacticalUI.Phosphor);
 
-            // Top right: floor and channel; model and signal on the second line.
+            // Top right: compact floor and channel stamp; device tag & signal bars appear only in Tab readout so the 3D world breathes.
             int floor = Game.Run != null ? Game.Run.CurrentFloor : 1;
             HudText(new Rect(c.TopRight.x, c.TopRight.y, c.TopRight.width, lh),
-                "FLOOR " + floor.ToString("00") + " · CH-0" + (rig.Id + 1), u, TacticalUI.Phosphor, TextAnchor.MiddleRight);
-            if (!simplified)
+                "F" + floor.ToString("00") + " · CH-0" + (rig.Id + 1), u, TacticalUI.Phosphor, TextAnchor.MiddleRight);
+            if (!simplified && dispOpen)
             {
                 HudText(new Rect(c.TopRight.x, c.TopRight.y + lh, c.TopRight.width, lh), ModelTag, u, TacticalUI.TextMuted, TextAnchor.MiddleRight);
                 TacticalUI.DrawSignalBars(
@@ -842,19 +912,24 @@ namespace HideNSeek
                     Core.CrtHudRules.SignalBars, Core.CrtHudRules.SignalBars);
             }
 
-            // Bottom left: vitals.
-            DrawVital(c.BottomLeft.x, c.BottomLeft.y, c.BottomLeft.width, lh, fp, u, "HP", health.Ratio, health.IsCritical,
-                health.CurrentHealth.ToString(), health.IsCritical ? TacticalUI.Danger : TacticalUI.Phosphor);
-            float staRatio = (stamina != null && stamina.Pool != null) ? Mathf.Clamp01(stamina.Pool.Ratio) : 1f;
-            DrawVital(c.BottomLeft.x, c.BottomLeft.y + lh, c.BottomLeft.width, lh, fp, u, "STA", staRatio, false,
-                Mathf.RoundToInt(staRatio * 100f).ToString(), TacticalUI.Phosphor);
-            int injuries = stamina != null ? Core.InjuryRecords.Read(stamina.Modifiers).Count : 0;
-            if (injuries > 0)
+            // Bottom left: vitals (auto-fade out during calm full-health exploration; snap back on sprint/damage/Tab).
+            float vAlpha = vitalsAlpha[idx];
+            if (vAlpha > 0.01f)
             {
-                HudText(new Rect(c.BottomLeft.x, c.BottomLeft.y + lh * 2f, c.BottomLeft.width, lh), "INJ ▲", u, TacticalUI.Notice);
+                GUI.color = new Color(oldGui.r, oldGui.g, oldGui.b, oldGui.a * vAlpha);
+                DrawVital(c.BottomLeft.x, c.BottomLeft.y, c.BottomLeft.width, lh, fp, u, "HP", health.Ratio, health.IsCritical,
+                    health.CurrentHealth.ToString(), health.IsCritical ? TacticalUI.Danger : TacticalUI.Phosphor);
+                float staRatio = (stamina != null && stamina.Pool != null) ? Mathf.Clamp01(stamina.Pool.Ratio) : 1f;
+                DrawVital(c.BottomLeft.x, c.BottomLeft.y + lh, c.BottomLeft.width, lh, fp, u, "STA", staRatio, false,
+                    Mathf.RoundToInt(staRatio * 100f).ToString(), TacticalUI.Phosphor);
+                int injuries = stamina != null ? Core.InjuryRecords.Read(stamina.Modifiers).Count : 0;
+                if (injuries > 0)
+                {
+                    HudText(new Rect(c.BottomLeft.x, c.BottomLeft.y + lh * 2f, c.BottomLeft.width, lh), "INJ ▲", u, TacticalUI.Notice);
+                }
             }
 
-            // Bottom right: the held item, its key, and a short usage hint — strictly contained inside c.BottomRight with clear vertical spacing.
+            // Bottom right: held item keybind; verbose Chinese summary only appears for 3.2s after pickup/switch or when Tab is open.
             string useKey = InputDeviceTracker.Prompt(Core.GameAction.UseItem, rig.Controller);
             bool hasItem = rig.Inventory != null && rig.Inventory.HasItem;
             bool hasBackpack = rig.Inventory != null && rig.Inventory.HasBackpack;
@@ -862,15 +937,19 @@ namespace HideNSeek
                 ? useKey + " " + GetItemIcon(rig.Inventory.Slot) + " " + Core.TacticalItemInfo.GetName(rig.Inventory.Slot)
                 : useKey + " --";
 
+            float itemAlpha = hasItem ? (dispOpen || itemHintTimer[idx] > 0f ? 0.96f : 0.68f) : (dispOpen ? 0.65f : 0.28f);
+            GUI.color = new Color(oldGui.r, oldGui.g, oldGui.b, oldGui.a * itemAlpha);
             float rowGap = Mathf.Max(2f, lh * 0.12f);
             float itemY = hasBackpack ? c.BottomRight.y : c.BottomRight.y + lh * 0.55f;
             HudText(new Rect(c.BottomRight.x, itemY, c.BottomRight.width, lh), itemText, u,
                 hasItem ? TacticalUI.Notice : TacticalUI.PhosphorDim, TextAnchor.MiddleRight);
-            if (hasItem)
+            float hintAlpha = dispOpen ? 0.90f : Mathf.Clamp01(itemHintTimer[idx] / 0.5f);
+            if (hasItem && hintAlpha > 0.01f)
             {
                 string summary = GetShortItemSummary(rig.Inventory.Slot);
                 if (!string.IsNullOrEmpty(summary))
                 {
+                    GUI.color = new Color(oldGui.r, oldGui.g, oldGui.b, oldGui.a * hintAlpha);
                     float sumW = Mathf.Min(c.BottomRight.width * 1.15f, half.width * 0.48f);
                     float sumY = itemY + lh + rowGap;
                     HudText(new Rect(c.BottomRight.xMax - sumW, sumY, sumW, lh), summary, 1, TacticalUI.TextMuted, TextAnchor.MiddleRight);
@@ -878,10 +957,12 @@ namespace HideNSeek
             }
             if (hasBackpack)
             {
+                GUI.color = new Color(oldGui.r, oldGui.g, oldGui.b, oldGui.a * itemAlpha);
                 float slotY = c.BottomRight.yMax - lh;
                 HudText(new Rect(c.BottomRight.x, slotY, c.BottomRight.width, lh),
                     "SLOT " + (rig.Inventory.SelectedIndex + 1) + "/" + Core.PlayerInventory.SlotCount, u, TacticalUI.TextMuted, TextAnchor.MiddleRight);
             }
+            GUI.color = oldGui;
         }
 
         private void DrawVital(float x, float y, float width, float lh, float fp, int u, string label, float ratio, bool critical, string number, Color numberColor)

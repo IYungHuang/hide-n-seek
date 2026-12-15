@@ -66,9 +66,9 @@ namespace HideNSeek
                         Contrast = 1.15f,
                         ColorTint = new Color(0.94f, 0.98f, 0.96f, 1f),
                         Vignette = 0.44f,
-                        FilmGrain = 0.028f,
-                        PhosphorMask = 0.12f,
-                        ScanlineDarkness = 0.22f,
+                        FilmGrain = 0.024f,
+                        PhosphorMask = 0.11f,
+                        ScanlineDarkness = 0.18f,
                         GlassReflection = 0.018f,
                         BloomThreshold = 0.90f,
                         BloomIntensity = 0.44f,
@@ -88,9 +88,9 @@ namespace HideNSeek
                         Contrast = 1.12f,
                         ColorTint = new Color(0.96f, 0.99f, 1.02f, 1f),
                         Vignette = 0.36f,
-                        FilmGrain = 0.018f,
-                        PhosphorMask = 0.14f,
-                        ScanlineDarkness = 0.16f,
+                        FilmGrain = 0.012f,
+                        PhosphorMask = 0.06f,
+                        ScanlineDarkness = 0.08f,
                         GlassReflection = 0.022f,
                         BloomThreshold = 0.82f,
                         BloomIntensity = 0.52f,
@@ -128,20 +128,20 @@ namespace HideNSeek
                     {
                         Id = ChapterThemeId.Chapter1_Archival1965,
                         TapeLabel = "TAPE-01  1965-04-12",
-                        AmbientLight = new Color(0.36f, 0.39f, 0.35f), // Clear readable 1965 archival mid-tones without crushing to black
-                        FogColor = new Color(0.022f, 0.025f, 0.022f),
+                        AmbientLight = new Color(0.24f, 0.26f, 0.24f), // Balanced 1965 archival shadow anchors: deep mood without crushing unlit walls to black
+                        FogColor = new Color(0.017f, 0.020f, 0.018f),
                         FogDensity = 0.018f,
                         BaseLampColor = new Color(1.00f, 0.90f, 0.74f), // 3900K dirty-warm industrial bulb / aged fluorescent
-                        Saturation = 0.62f,
-                        Contrast = 1.05f,
+                        Saturation = 0.68f,
+                        Contrast = 1.11f,
                         ColorTint = new Color(0.95f, 0.98f, 0.93f, 1f), // Subtle olive-graphite archival tint
-                        Vignette = 0.24f,
-                        FilmGrain = 0.030f,
-                        PhosphorMask = 0.08f,
-                        ScanlineDarkness = 0.18f,
-                        GlassReflection = 0.012f,
-                        BloomThreshold = 0.92f,
-                        BloomIntensity = 0.42f,
+                        Vignette = 0.30f,
+                        FilmGrain = 0.032f, // Preserves strong 1965 analog silver-halide grain (evolves cleaner in Ch2 -> Ch3)
+                        PhosphorMask = 0.14f,
+                        ScanlineDarkness = 0.22f,
+                        GlassReflection = 0.014f,
+                        BloomThreshold = 1.02f,
+                        BloomIntensity = 0.36f,
                         EmissiveBoost = 1.10f
                     };
             }
