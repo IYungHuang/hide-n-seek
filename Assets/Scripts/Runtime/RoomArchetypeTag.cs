@@ -27,16 +27,23 @@ namespace HideNSeek
             ['G'] = new[] { "01111", "10000", "10000", "10111", "10001", "10001", "01110" },
             ['H'] = new[] { "10001", "10001", "10001", "11111", "10001", "10001", "10001" },
             ['I'] = new[] { "01110", "00100", "00100", "00100", "00100", "00100", "01110" },
+            ['J'] = new[] { "00111", "00010", "00010", "00010", "10010", "10010", "01100" },
+            ['K'] = new[] { "10001", "10010", "10100", "11000", "10100", "10010", "10001" },
             ['L'] = new[] { "10000", "10000", "10000", "10000", "10000", "10000", "11111" },
             ['M'] = new[] { "10001", "11011", "10101", "10101", "10001", "10001", "10001" },
             ['N'] = new[] { "10001", "11001", "10101", "10011", "10001", "10001", "10001" },
             ['O'] = new[] { "01110", "10001", "10001", "10001", "10001", "10001", "01110" },
             ['P'] = new[] { "11110", "10001", "10001", "11110", "10000", "10000", "10000" },
+            ['Q'] = new[] { "01110", "10001", "10001", "10001", "10101", "10010", "01101" },
             ['R'] = new[] { "11110", "10001", "10001", "11110", "10100", "10010", "10001" },
             ['S'] = new[] { "01111", "10000", "10000", "01110", "00001", "00001", "11110" },
             ['T'] = new[] { "11111", "00100", "00100", "00100", "00100", "00100", "00100" },
             ['U'] = new[] { "10001", "10001", "10001", "10001", "10001", "10001", "01110" },
+            ['V'] = new[] { "10001", "10001", "10001", "10001", "10001", "01010", "00100" },
             ['W'] = new[] { "10001", "10001", "10001", "10101", "10101", "11011", "10001" },
+            ['X'] = new[] { "10001", "10001", "01010", "00100", "01010", "10001", "10001" },
+            ['Y'] = new[] { "10001", "10001", "01010", "00100", "00100", "00100", "00100" },
+            ['Z'] = new[] { "11111", "00001", "00010", "00100", "01000", "10000", "11111" },
             ['-'] = new[] { "00000", "00000", "00000", "11111", "00000", "00000", "00000" },
             ['0'] = new[] { "01110", "10001", "10011", "10101", "11001", "10001", "01110" },
             ['1'] = new[] { "00100", "01100", "00100", "00100", "00100", "00100", "01110" },
@@ -70,24 +77,65 @@ namespace HideNSeek
                 return;
             }
 
-            // Compute exact inner wall face on hex edge 4 (bottom-right fixed panel, well clear of doorway & corner column).
+            // Mount flush onto an actual physical fixed wall panel on this room (skips merged MegaChamber open edges and exit edges).
             Room room = GetComponent<Room>();
-            float hexRadius = (room != null && room.Size > 0.5f) ? room.Size : 7.5f;
-            const float wallInnerInset = 0.25f;
             const float surfaceOffset = 0.008f;
+            Vector3 localPos;
+            Vector3 inward;
+            float signWidth = 1.15f;
+            float signHeight = 0.42f;
 
-            int edgeIndex = 4;
-            float aRad = Mathf.Deg2Rad * (30f + edgeIndex * 60f);
-            float bRad = Mathf.Deg2Rad * (30f + (edgeIndex + 1) * 60f);
-            Vector3 a = new Vector3(Mathf.Cos(aRad), 0f, Mathf.Sin(aRad)) * hexRadius;
-            Vector3 b = new Vector3(Mathf.Cos(bRad), 0f, Mathf.Sin(bRad)) * hexRadius;
-            Vector3 mid = (a + b) * 0.5f;
-            Vector3 along = (b - a).normalized;
-            Vector3 inward = (-mid).normalized;
+            if (TryFindSolidWallPanel(room, out Transform wallPanel))
+            {
+                Vector3 wallPos = wallPanel.localPosition;
+                Vector3 outward = wallPanel.localRotation * Vector3.forward;
+                outward.y = 0f;
+                if (outward.sqrMagnitude < 1e-4f)
+                {
+                    outward = new Vector3(wallPos.x, 0f, wallPos.z);
+                }
+                outward.Normalize();
+                // Ensure outward points away from room center so inward always faces into the room.
+                if (Vector3.Dot(new Vector3(wallPos.x, 0f, wallPos.z), outward) < 0f)
+                {
+                    outward = -outward;
+                }
 
-            // Place on the left fixed wall segment (offset -2.25m from edge midpoint, clear of 1.15m door opening & corner post).
-            float alongOffset = Mathf.Min(2.25f, hexRadius * 0.30f);
-            Vector3 localPos = mid - along * alongOffset + inward * (wallInnerInset + surfaceOffset) + Vector3.up * 2.02f;
+                inward = -outward;
+                float halfThickness = wallPanel.localScale.z * 0.5f;
+                float wallHeight = wallPanel.localScale.y > 0.5f ? wallPanel.localScale.y : 4.0f;
+                float mountY = Mathf.Clamp(2.02f, 0.7f, Mathf.Max(1.2f, wallHeight - 0.5f));
+                localPos = new Vector3(wallPos.x, mountY, wallPos.z) + inward * (halfThickness + surfaceOffset);
+
+                float maxWidth = Mathf.Max(0.6f, wallPanel.localScale.x - 0.20f);
+                if (signWidth > maxWidth)
+                {
+                    float scale = maxWidth / signWidth;
+                    signWidth = maxWidth;
+                    signHeight *= scale;
+                }
+            }
+            else if (HasAnyBuiltEdges(room))
+            {
+                // Every edge on this built room is open/exit (no solid wall segment exists); never spawn a floating sign.
+                return;
+            }
+            else
+            {
+                // Fallback for synthetic/unbuilt test rooms without RoomEdge geometry.
+                float hexRadius = (room != null && room.Size > 0.5f) ? room.Size : 7.5f;
+                const float wallInnerInset = 0.25f;
+                int edgeIndex = 4;
+                float aRad = Mathf.Deg2Rad * (30f + edgeIndex * 60f);
+                float bRad = Mathf.Deg2Rad * (30f + (edgeIndex + 1) * 60f);
+                Vector3 a = new Vector3(Mathf.Cos(aRad), 0f, Mathf.Sin(aRad)) * hexRadius;
+                Vector3 b = new Vector3(Mathf.Cos(bRad), 0f, Mathf.Sin(bRad)) * hexRadius;
+                Vector3 mid = (a + b) * 0.5f;
+                Vector3 along = (b - a).normalized;
+                inward = (-mid).normalized;
+                float alongOffset = Mathf.Min(2.25f, hexRadius * 0.30f);
+                localPos = mid - along * alongOffset + inward * (wallInnerInset + surfaceOffset) + Vector3.up * 2.02f;
+            }
 
             // Unity Quad front face points along -Z, so LookRotation(-inward) faces into the room and back-face culls from behind.
             stencilSign = GameObject.CreatePrimitive(PrimitiveType.Quad);
@@ -101,7 +149,7 @@ namespace HideNSeek
             stencilSign.transform.SetParent(transform, false);
             stencilSign.transform.localPosition = localPos;
             stencilSign.transform.localRotation = Quaternion.LookRotation(-inward, Vector3.up);
-            stencilSign.transform.localScale = new Vector3(1.15f, 0.42f, 1f);
+            stencilSign.transform.localScale = new Vector3(signWidth, signHeight, 1f);
 
             Renderer rend = stencilSign.GetComponent<Renderer>();
             if (rend != null)
@@ -109,6 +157,70 @@ namespace HideNSeek
                 rend.sharedMaterial = GetStencilMaterial(Assignment.StencilCode);
                 rend.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             }
+        }
+
+        private static bool TryFindSolidWallPanel(Room room, out Transform wallTransform)
+        {
+            wallTransform = null;
+            if (room == null || room.Edges == null)
+            {
+                return false;
+            }
+
+            // Prefer edge 4 (legacy convention), then scan remaining hex edges for an active fixed wall segment.
+            int[] order = { 4, 5, 3, 2, 1, 0 };
+            const float minPanelWidth = 1.05f;
+            for (int i = 0; i < order.Length; i++)
+            {
+                int idx = order[i];
+                if (idx < 0 || idx >= room.Edges.Length)
+                {
+                    continue;
+                }
+
+                RoomEdge edge = room.Edges[idx];
+                if (edge == null || edge.IsExit)
+                {
+                    continue;
+                }
+
+                if (IsUsableWallPanel(edge.WallLeft, minPanelWidth))
+                {
+                    wallTransform = edge.WallLeft.transform;
+                    return true;
+                }
+
+                if (IsUsableWallPanel(edge.WallRight, minPanelWidth))
+                {
+                    wallTransform = edge.WallRight.transform;
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        private static bool HasAnyBuiltEdges(Room room)
+        {
+            if (room == null || room.Edges == null)
+            {
+                return false;
+            }
+
+            for (int i = 0; i < room.Edges.Length; i++)
+            {
+                if (room.Edges[i] != null)
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        private static bool IsUsableWallPanel(GameObject wall, float minWidth)
+        {
+            return wall != null && wall.activeInHierarchy && wall.transform.localScale.x >= minWidth;
         }
 
         private static Material GetStencilMaterial(string code)

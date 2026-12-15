@@ -247,7 +247,7 @@ namespace HideNSeek
             c.TopLeft = new Rect(half.x + m, half.y + m, cw, lh * 2f);
             c.TopRight = new Rect(half.xMax - m - cw, half.y + m, cw, lh * 2f);
             c.BottomLeft = new Rect(half.x + m, half.yMax - m - lh * 3f, cw, lh * 3f);
-            c.BottomRight = new Rect(half.xMax - m - cw, half.yMax - m - lh * 2f, cw, lh * 2f);
+            c.BottomRight = new Rect(half.xMax - m - cw, half.yMax - m - lh * 3f, cw, lh * 3f);
 
             float centerW = Mathf.Min(560f * s, half.width - m * 2f);
             c.Center = new Rect(half.center.x - centerW * 0.5f, half.center.y + 40f * s, centerW, lh * 3f);
@@ -476,6 +476,12 @@ namespace HideNSeek
                 return;
             }
 
+            if (Game.IsPaused)
+            {
+                DrawPauseOverlay();
+                return;
+            }
+
             int count = Game.Players.Count;
             if (count == 1 && Game.Flow.Phase == Core.MatchPhase.Over)
             {
@@ -498,7 +504,8 @@ namespace HideNSeek
                 GUI.color = oldLine;
             }
 
-            if (!string.IsNullOrEmpty(Game.Message) && Game.Flow.Phase != Core.MatchPhase.Over)
+            if (!string.IsNullOrEmpty(Game.Message) && Game.Flow.Phase != Core.MatchPhase.Over
+                && !(Game.IsPlaying && Game.Message.Contains("迷宮已就緒")))
             {
                 Rect full = new Rect(0f, 0f, Screen.width, Screen.height);
                 BeginPrompts(full, CornerRects(full));
@@ -508,11 +515,6 @@ namespace HideNSeek
             if (Game.Run != null && Game.Run.CurrentFloor == 0 && Game.IsPlaying && !Game.IsPaused)
             {
                 DrawTutorialDirective(Game.Players[0]);
-            }
-
-            if (Game.IsPaused)
-            {
-                DrawPauseOverlay();
             }
         }
 
@@ -852,27 +854,32 @@ namespace HideNSeek
                 HudText(new Rect(c.BottomLeft.x, c.BottomLeft.y + lh * 2f, c.BottomLeft.width, lh), "INJ ▲", u, TacticalUI.Notice);
             }
 
-            // Bottom right: the held item, its key, and a short usage hint.
+            // Bottom right: the held item, its key, and a short usage hint — strictly contained inside c.BottomRight with clear vertical spacing.
             string useKey = InputDeviceTracker.Prompt(Core.GameAction.UseItem, rig.Controller);
             bool hasItem = rig.Inventory != null && rig.Inventory.HasItem;
+            bool hasBackpack = rig.Inventory != null && rig.Inventory.HasBackpack;
             string itemText = hasItem
                 ? useKey + " " + GetItemIcon(rig.Inventory.Slot) + " " + Core.TacticalItemInfo.GetName(rig.Inventory.Slot)
                 : useKey + " --";
-            HudText(new Rect(c.BottomRight.x, c.BottomRight.y, c.BottomRight.width, lh), itemText, u,
+
+            float rowGap = Mathf.Max(2f, lh * 0.12f);
+            float itemY = hasBackpack ? c.BottomRight.y : c.BottomRight.y + lh * 0.55f;
+            HudText(new Rect(c.BottomRight.x, itemY, c.BottomRight.width, lh), itemText, u,
                 hasItem ? TacticalUI.Notice : TacticalUI.PhosphorDim, TextAnchor.MiddleRight);
             if (hasItem)
             {
                 string summary = GetShortItemSummary(rig.Inventory.Slot);
                 if (!string.IsNullOrEmpty(summary))
                 {
-                    float sumW = Mathf.Min(c.BottomRight.width * 1.4f, half.width * 0.55f);
-                    float sumY = (rig.Inventory != null && rig.Inventory.HasBackpack) ? c.BottomRight.y - lh : c.BottomRight.y + lh;
+                    float sumW = Mathf.Min(c.BottomRight.width * 1.15f, half.width * 0.48f);
+                    float sumY = itemY + lh + rowGap;
                     HudText(new Rect(c.BottomRight.xMax - sumW, sumY, sumW, lh), summary, 1, TacticalUI.TextMuted, TextAnchor.MiddleRight);
                 }
             }
-            if (rig.Inventory != null && rig.Inventory.HasBackpack)
+            if (hasBackpack)
             {
-                HudText(new Rect(c.BottomRight.x, c.BottomRight.y + lh, c.BottomRight.width, lh),
+                float slotY = c.BottomRight.yMax - lh;
+                HudText(new Rect(c.BottomRight.x, slotY, c.BottomRight.width, lh),
                     "SLOT " + (rig.Inventory.SelectedIndex + 1) + "/" + Core.PlayerInventory.SlotCount, u, TacticalUI.TextMuted, TextAnchor.MiddleRight);
             }
         }
@@ -1166,14 +1173,8 @@ namespace HideNSeek
             HudCorners corners = CornerRects(half);
             bool hasBackpack = rig.Inventory != null && rig.Inventory.HasBackpack;
 
-            // Damage flash vignette
-            if (Time.time - health.LastDamageTime < 0.25f)
-            {
-                Color oldColor = GUI.color;
-                GUI.color = new Color(1f, 0.1f, 0.1f, 0.22f);
-                GUI.DrawTexture(half, TacticalUI.WhiteTexture);
-                GUI.color = oldColor;
-            }
+            // Cinematic radial dark crimson vignette + pulsing heartbeat border (preserves central 45% visibility so the Oni stays terrifyingly visible).
+            DrawDamageAndGrabVignette(rig, half);
 
             BeginPrompts(half, corners);
             DrawGrabCues(rig, half);
@@ -1482,6 +1483,113 @@ namespace HideNSeek
             }
         }
 
+        private static Texture2D crimsonVignetteTex;
+        private static bool tracedFirstPlayingHud;
+
+        /// <summary>
+        /// Lazily generates a 256x256 radial dark crimson blood-vein vignette texture whose central 45% radius
+        /// is strictly transparent (alpha = 0) so the player always keeps clear sight of the Oni during grabs/damage.
+        /// </summary>
+        private static Texture2D GetCrimsonVignetteTexture()
+        {
+            if (crimsonVignetteTex != null)
+            {
+                return crimsonVignetteTex;
+            }
+
+            const int size = 256;
+            var tex = new Texture2D(size, size, TextureFormat.RGBA32, mipChain: false)
+            {
+                name = "HUD_RadialCrimsonVignette",
+                wrapMode = TextureWrapMode.Clamp,
+                filterMode = FilterMode.Bilinear
+            };
+
+            var pixels = new Color32[size * size];
+            for (int y = 0; y < size; y++)
+            {
+                float dy = ((y + 0.5f) / size - 0.5f) * 2f;
+                for (int x = 0; x < size; x++)
+                {
+                    float dx = ((x + 0.5f) / size - 0.5f) * 2f;
+                    // Smooth corner-only falloff (r in [0 .. 1.414]): zero hard oval ring or cutout!
+                    float r = Mathf.Sqrt(dx * dx + dy * dy);
+                    float t = Mathf.Clamp01((r - 0.58f) / 0.84f);
+                    float alpha = Mathf.Pow(t, 2.5f) * 0.65f;
+
+                    // Subtle dark-crimson tint fading smoothly to zero toward the center
+                    byte cr = (byte)Mathf.RoundToInt(Mathf.Lerp(95f, 48f, t));
+                    byte cg = 6;
+                    byte cb = 8;
+                    byte ca = (byte)Mathf.Clamp(Mathf.RoundToInt(alpha * 255f), 0, 255);
+                    pixels[y * size + x] = new Color32(cr, cg, cb, ca);
+                }
+            }
+
+            tex.SetPixels32(pixels);
+            tex.Apply(updateMipmaps: false, makeNoLongerReadable: true);
+            crimsonVignetteTex = tex;
+            return crimsonVignetteTex;
+        }
+
+        /// <summary>
+        /// Draws a cinematic peripheral dark-crimson radial vignette with subtle lub-dub heartbeat border pulse
+        /// on damage, Oni grab struggle, or critical health — preserving central 45% visibility.
+        /// </summary>
+        private void DrawDamageAndGrabVignette(PlayerRig rig, Rect half)
+        {
+            PlayerHealth health = rig.Health;
+            PlayerGrab grab = rig.Grab;
+
+            float damageAge = health != null ? Time.time - health.LastDamageTime : 99f;
+            float damageStrength = damageAge >= 0f && damageAge < 0.45f
+                ? Mathf.Pow(1f - damageAge / 0.45f, 1.5f) * 0.85f
+                : 0f;
+
+            bool grabbed = grab != null && grab.IsBusy;
+            bool tooTired = grabbed && grab.TooTired;
+            bool critical = health != null && health.IsCritical;
+
+            if (damageStrength <= 0.001f && !grabbed && !critical)
+            {
+                return;
+            }
+
+            // Double-beat lub-dub heartbeat curve.
+            float t = Time.unscaledTime;
+            float beat1 = Mathf.Pow(Mathf.Sin(t * 7.2f) * 0.5f + 0.5f, 4f);
+            float beat2 = Mathf.Pow(Mathf.Sin(t * 7.2f - 0.85f) * 0.5f + 0.5f, 6f) * 0.55f;
+            float heartbeat = Mathf.Clamp01(beat1 + beat2);
+            if (Core.CrtScreen.SimplifiedFx)
+            {
+                heartbeat *= 0.35f;
+            }
+
+            float grabStrength = grabbed
+                ? (tooTired ? 0.55f + heartbeat * 0.15f : 0.40f + heartbeat * 0.14f)
+                : 0f;
+            float criticalStrength = critical ? (0.22f + heartbeat * 0.16f) : 0f;
+            float vignetteAlpha = Mathf.Clamp(Mathf.Max(damageStrength * 0.65f, Mathf.Max(grabStrength, criticalStrength)), 0f, 0.68f);
+
+            Color old = GUI.color;
+            GUI.color = new Color(1f, 1f, 1f, vignetteAlpha);
+            GUI.DrawTexture(half, GetCrimsonVignetteTexture(), ScaleMode.StretchToFill, alphaBlend: true);
+
+            // Subtle pulsing dark-crimson heartbeat border frame during grabs, impacts, or critical HP.
+            float borderAlpha = Mathf.Clamp01((grabbed ? 0.28f + heartbeat * 0.38f : 0f) + damageStrength * 0.45f + (critical ? heartbeat * 0.24f : 0f));
+            if (borderAlpha > 0.02f)
+            {
+                float thickness = Mathf.Round(Mathf.Lerp(2f, 4f, heartbeat) * TacticalUI.ScaleFor(half.height));
+                GUI.color = new Color(0.55f, 0.025f, 0.035f, borderAlpha);
+                GUI.DrawTexture(new Rect(half.x, half.y, half.width, thickness), TacticalUI.WhiteTexture);
+                GUI.DrawTexture(new Rect(half.x, half.yMax - thickness, half.width, thickness), TacticalUI.WhiteTexture);
+                GUI.DrawTexture(new Rect(half.x, half.y + thickness, thickness, Mathf.Max(0f, half.height - thickness * 2f)), TacticalUI.WhiteTexture);
+                GUI.DrawTexture(new Rect(half.xMax - thickness, half.y + thickness, thickness, Mathf.Max(0f, half.height - thickness * 2f)), TacticalUI.WhiteTexture);
+            }
+
+            GUI.color = old;
+        }
+
         /// <summary>
         /// A grab shows the 1/4 stamina threshold (spec 5.3) and, on the first grab of a run, how to get out. Nothing here is a
         /// button prompt: timing is carried by sound, direction by the camera.
@@ -1496,10 +1604,6 @@ namespace HideNSeek
 
             if (grab.IsBusy && grab.TooTired)
             {
-                Color old = GUI.color;
-                GUI.color = new Color(0.9f, 0.05f, 0.05f, 0.16f);
-                GUI.DrawTexture(half, TacticalUI.WhiteTexture);
-                GUI.color = old;
                 DrawPrompt(half, "太累了 · 倒下就爬不起來", "", PromptKind.Danger);
             }
 
@@ -1587,36 +1691,52 @@ namespace HideNSeek
 
         private readonly System.Collections.Generic.List<string> pauseScratch = new System.Collections.Generic.List<string>();
 
-        /// <summary>The pause screen: a standby terminal, not a frozen game. Five entries, each also on its own key.</summary>
+        /// <summary>
+        /// 1965 Cold War Archival VCR STILL / TAPE HOLD pause overlay:
+        /// Translucent warm-charcoal veil keeping the frozen 3D room visible underneath, archival ivory/ash
+        /// typography with muted crimson tape-head accent (zero neon mint-green), and a structured Field Manual card.
+        /// </summary>
         private void DrawPauseOverlay()
         {
             int s = TacticalUI.Scale;
             Rect screen = new Rect(0f, 0f, Screen.width, Screen.height);
+
+            // Cold P4 1965 monochrome silver-gelatin CCTV OSD palette (unified with TacticalUI across all screens)
+            Color archivalSilver = TacticalUI.Phosphor;
+            Color archivalBright = new Color(0.95f, 0.98f, 1.00f, 1.00f);
+            Color archivalAsh = new Color(0.50f, 0.56f, 0.60f, 0.86f);
+            Color archivalLine = new Color(0.70f, 0.76f, 0.80f, 0.24f);
+            Color tapeCrimson = TacticalUI.Danger;
+
+            // Soft cold-charcoal veil so the paused 3D horror frame stays dimly visible behind the VCR OSD
             Color old = GUI.color;
-            GUI.color = new Color(0.01f, 0.06f, 0.045f, 1f);
+            GUI.color = new Color(0.012f, 0.016f, 0.020f, 0.48f);
             GUI.DrawTexture(screen, TacticalUI.WhiteTexture);
             GUI.color = old;
 
             Rect body = new Rect(ChromeInset, ChromeInset, Screen.width - ChromeInset * 2f, Screen.height - ChromeInset * 2f);
             TacticalUI.DrawDeviceFrame(body);
 
-            // Faint PAUSED watermark.
-            Color wm = TacticalUI.Phosphor;
-            wm.a = 0.1f;
-            HudText(new Rect(0f, Screen.height * 0.2f - 60f * s, Screen.width, 120f * s), "PAUSED", 6, wm, TextAnchor.MiddleCenter);
-
-            float m = (ChromeInset + 4f) * s;
+            float m = (ChromeInset + 14f) * s;
             float lh = (TacticalUI.UnitSize(2) + 4) * s;
-            bool lampLit = Core.CrtHudRules.RecLit(Time.unscaledTime);
-            HudText(new Rect(m, m, 24f * s, lh), "●", 2, lampLit ? TacticalUI.Danger : TacticalUI.PhosphorDim);
-            HudText(new Rect(m + 28f * s, m, 400f * s, lh), "PAUSE " + RecTimecode(), 2, TacticalUI.Phosphor);
-            HudText(new Rect(Screen.width - m - 300f * s, m, 300f * s, lh), "STANDBY", 2, TacticalUI.Phosphor, TextAnchor.MiddleRight);
-
             int floor = Game.Run != null ? Game.Run.CurrentFloor : 1;
             string diff = Game.Run != null ? Game.Run.Difficulty.Name : "";
-            float opW = 420f * s;
-            HudText(new Rect(Screen.width - m - opW, Screen.height - m - lh * 2f, opW, lh), "OPERATOR: P1", 2, TacticalUI.Phosphor, TextAnchor.MiddleRight);
-            HudText(new Rect(Screen.width - m - opW, Screen.height - m - lh, opW, lh), "FLOOR " + floor.ToString("00") + " / " + diff, 2, TacticalUI.Phosphor, TextAnchor.MiddleRight);
+
+            // Top archival VCR tape-hold header strip (restrained, no giant blocky arcade watermark)
+            bool lampLit = Core.CrtHudRules.RecLit(Time.unscaledTime);
+            HudText(new Rect(m, m, 22f * s, lh), "●", 2, lampLit ? tapeCrimson : new Color(0.36f, 0.14f, 0.14f, 0.65f));
+            HudText(new Rect(m + 24f * s, m, 460f * s, lh), "STILL // TAPE HOLD   " + RecTimecode(), 2, archivalSilver);
+            HudText(new Rect(Screen.width - m - 360f * s, m, 360f * s, lh), "VT-1965  ·  FLOOR " + floor.ToString("00") + " / " + diff, 1, archivalAsh, TextAnchor.MiddleRight);
+
+            // Subtle archival horizontal hairline under header
+            old = GUI.color;
+            GUI.color = archivalLine;
+            GUI.DrawTexture(new Rect(m, m + lh + 6f * s, Screen.width - m * 2f, 1f * s), TacticalUI.WhiteTexture);
+            GUI.color = old;
+
+            // Subtle bottom-right operator stamp
+            float opW = 360f * s;
+            HudText(new Rect(Screen.width - m - opW, Screen.height - m - lh, opW, lh), "OPERATOR: P1  //  STANDBY", 1, archivalAsh, TextAnchor.MiddleRight);
 
             if (controlsMenuOpen)
             {
@@ -1624,12 +1744,12 @@ namespace HideNSeek
                 return;
             }
 
-            // Menu: six entries with a highlight bar on the hovered or selected one.
+            // Left command dossier rail
             bool pad = InputDeviceTracker.UsingGamepad;
-            string[] names = { "繼續", "減少畫面晃動", "螢幕特效", "控制設定", "重來本層", "離開" };
+            string[] names = { "繼續潛入", "減少畫面晃動", "螢幕特效", "控制設定", "重來本層", "離開設施" };
             string[] keys = pad
                 ? new[] { InputDeviceTracker.Prompt(Core.GameAction.Pause), "", "", "", "", "" }
-                : new[] { "[Esc]", "[V]", "[B]", "", "[R]", "[Q]" };
+                : new[] { "ESC", "V", "B", "", "R", "Q" };
             string[] values =
             {
                 "",
@@ -1639,10 +1759,29 @@ namespace HideNSeek
                 "",
                 ""
             };
-            float rowH = lh * 1.4f;
-            float menuW = Mathf.Min(420f * s, Screen.width * 0.45f);
-            float menuX = m + 12f * s;
-            float menuY = Screen.height * 0.5f - rowH * 3f;
+
+            float rowH = lh * 1.48f;
+            float menuW = Mathf.Min(400f * s, Screen.width * 0.42f);
+            float menuX = m + 8f * s;
+            float panelPad = 14f * s;
+            float menuTotalH = rowH * names.Length;
+            float menuY = Screen.height * 0.5f - menuTotalH * 0.5f;
+
+            // Smoked archival glass card behind command rail
+            Rect menuCard = new Rect(menuX - panelPad, menuY - panelPad - 22f * s, menuW + panelPad * 2f, menuTotalH + panelPad * 2f + 22f * s);
+            old = GUI.color;
+            GUI.color = new Color(0.018f, 0.020f, 0.018f, 0.64f);
+            GUI.DrawTexture(menuCard, TacticalUI.WhiteTexture);
+            // Thin top & left archival borders
+            GUI.color = archivalLine;
+            GUI.DrawTexture(new Rect(menuCard.x, menuCard.y, menuCard.width, 1f * s), TacticalUI.WhiteTexture);
+            GUI.DrawTexture(new Rect(menuCard.x, menuCard.yMax - 1f * s, menuCard.width, 1f * s), TacticalUI.WhiteTexture);
+            GUI.color = new Color(tapeCrimson.r, tapeCrimson.g, tapeCrimson.b, 0.72f);
+            GUI.DrawTexture(new Rect(menuCard.x, menuCard.y, 2f * s, menuCard.height), TacticalUI.WhiteTexture);
+            GUI.color = old;
+
+            HudText(new Rect(menuX, menuCard.y + 8f * s, menuW, 18f * s), "TAPE CONTROL // 指令選單", 1, archivalAsh);
+
             Event e = Event.current;
             for (int i = 0; i < names.Length; i++)
             {
@@ -1655,13 +1794,21 @@ namespace HideNSeek
                 if (hover)
                 {
                     old = GUI.color;
-                    GUI.color = new Color(TacticalUI.Phosphor.r, TacticalUI.Phosphor.g, TacticalUI.Phosphor.b, 0.85f);
+                    GUI.color = new Color(0.86f, 0.84f, 0.76f, 0.13f);
                     GUI.DrawTexture(row, TacticalUI.WhiteTexture);
+                    GUI.color = tapeCrimson;
+                    GUI.DrawTexture(new Rect(row.x, row.y + 3f * s, 3f * s, row.height - 6f * s), TacticalUI.WhiteTexture);
+                    GUI.color = archivalLine;
+                    GUI.DrawTexture(new Rect(row.x, row.yMax - 1f * s, row.width, 1f * s), TacticalUI.WhiteTexture);
                     GUI.color = old;
                 }
-                Color text = hover ? new Color(0.01f, 0.06f, 0.045f, 1f) : TacticalUI.Phosphor;
-                HudText(new Rect(row.x + 8f * s, row.y, row.width * 0.65f, row.height), (hover ? "> " : "  ") + names[i] + (values[i].Length > 0 ? "：" + values[i] : ""), 2, text);
-                HudText(new Rect(row.x, row.y, row.width - 8f * s, row.height), keys[i], 2, hover ? text : TacticalUI.TextMuted, TextAnchor.MiddleRight);
+                Color text = hover ? archivalBright : archivalSilver;
+                string label = (hover ? "▸ " : "  ") + names[i] + (values[i].Length > 0 ? "  ·  " + values[i] : "");
+                HudText(new Rect(row.x + 10f * s, row.y, row.width * 0.74f, row.height), label, 2, text);
+                if (!string.IsNullOrEmpty(keys[i]))
+                {
+                    HudText(new Rect(row.x, row.y, row.width - 10f * s, row.height), keys[i], 1, hover ? archivalBright : archivalAsh, TextAnchor.MiddleRight);
+                }
                 if (e != null && e.type == EventType.MouseDown && row.Contains(e.mousePosition))
                 {
                     e.Use();
@@ -1671,40 +1818,68 @@ namespace HideNSeek
                 }
             }
 
-            // Controls as adaptive terminal text, right of the menu.
-            string[] controls = pad
+            // Right structured Field Manual card (2-column aligned key + action table)
+            string[] ctrlKeys = pad
                 ? new[]
                 {
-                    "操作（手把 · " + Core.GamepadBindingProfile.StyleDisplayName(InputDeviceTracker.Profile.GlyphStyle) + "）", "",
-                    "左搖桿       移動",
-                    "右搖桿       視角",
-                    InputDeviceTracker.Prompt(Core.GameAction.Sprint).PadRight(13) + "衝刺",
-                    InputDeviceTracker.Prompt(Core.GameAction.Walk).PadRight(13) + "慢走（切換 / 輕推搖桿）",
-                    InputDeviceTracker.Prompt(Core.GameAction.Jump).PadRight(13) + "跳躍",
-                    InputDeviceTracker.Prompt(Core.GameAction.Crouch).PadRight(13) + "蹲伏（衝刺中滑鏟）",
-                    InputDeviceTracker.Prompt(Core.GameAction.WallHug).PadRight(13) + "貼牆橫移",
-                    InputDeviceTracker.Prompt(Core.GameAction.PeekInteract).PadRight(13) + "互動 / 偷看",
-                    (InputDeviceTracker.Prompt(Core.GameAction.LeanLeft) + " / " + InputDeviceTracker.Prompt(Core.GameAction.LeanRight)).PadRight(13) + "左右探頭",
-                    "[←] / [→]".PadRight(13) + "切換道具",
-                    InputDeviceTracker.Prompt(Core.GameAction.UseItem).PadRight(13) + "使用道具",
-                    InputDeviceTracker.Prompt(Core.GameAction.Grip).PadRight(13) + "抓取推拉",
-                    InputDeviceTracker.Prompt(Core.GameAction.MapStatus).PadRight(13) + "地圖 / 狀態",
-                    InputDeviceTracker.Prompt(Core.GameAction.Pause).PadRight(13) + "暫停"
+                    "左搖桿", "右搖桿",
+                    InputDeviceTracker.Prompt(Core.GameAction.Sprint),
+                    InputDeviceTracker.Prompt(Core.GameAction.Walk),
+                    InputDeviceTracker.Prompt(Core.GameAction.Jump),
+                    InputDeviceTracker.Prompt(Core.GameAction.Crouch),
+                    InputDeviceTracker.Prompt(Core.GameAction.WallHug),
+                    InputDeviceTracker.Prompt(Core.GameAction.PeekInteract),
+                    InputDeviceTracker.Prompt(Core.GameAction.LeanLeft) + " / " + InputDeviceTracker.Prompt(Core.GameAction.LeanRight),
+                    "← / →",
+                    InputDeviceTracker.Prompt(Core.GameAction.UseItem),
+                    InputDeviceTracker.Prompt(Core.GameAction.Grip),
+                    InputDeviceTracker.Prompt(Core.GameAction.MapStatus)
                 }
                 : new[]
                 {
-                    "操作（鍵盤滑鼠）", "",
-                    "W A S D      移動", "Shift        衝刺", "Ctrl         慢走", "Space        跳躍",
-                    "C            蹲伏（衝刺中滑鏟）", "V            貼牆橫移", "Q E          左右探頭 / 互動", "1-4 滾輪     切換道具",
-                    "F            使用道具", "右鍵 / G     抓取推拉", "Tab          狀態 / 地圖"
+                    "W A S D", "SHIFT", "CTRL", "SPACE", "C", "V", "Q / E", "1-4 · 滾輪", "F", "右鍵 / G", "TAB"
                 };
-            float cx = menuX + menuW + 40f * s;
-            float cw = Screen.width - cx - m;
-            if (cw > 200f * s)
-            {
-                for (int i = 0; i < controls.Length; i++)
+
+            string[] ctrlDescs = pad
+                ? new[]
                 {
-                    HudText(new Rect(cx, menuY + i * lh * 0.85f, cw, lh), controls[i], 1, i == 0 ? TacticalUI.PhosphorDim : TacticalUI.Phosphor);
+                    "移動", "視角", "衝刺", "慢走（切換）", "跳躍", "蹲伏 / 滑鏟", "貼牆橫移",
+                    "互動 / 偷看", "左右探頭", "切換道具", "使用道具", "抓取推拉", "狀態讀數"
+                }
+                : new[]
+                {
+                    "移動", "衝刺", "慢走", "跳躍", "蹲伏（衝刺中滑鏟）", "貼牆橫移",
+                    "左右探頭 / 互動", "切換道具", "使用道具", "抓取推拉", "狀態讀數"
+                };
+
+            float cx = menuCard.xMax + 28f * s;
+            float cw = Mathf.Min(380f * s, Screen.width - cx - m);
+            if (cw > 210f * s)
+            {
+                float maxControlsBottom = Screen.height - m - lh * 2.2f;
+                float controlsStep = Mathf.Min(lh * 0.92f, Mathf.Max(lh * 0.62f, (maxControlsBottom - menuY) / Mathf.Max(1, ctrlKeys.Length)));
+                float cardH = ctrlKeys.Length * controlsStep + panelPad * 2f + 22f * s;
+                Rect ctrlCard = new Rect(cx - panelPad, menuY - panelPad - 22f * s, cw + panelPad * 2f, cardH);
+
+                old = GUI.color;
+                GUI.color = new Color(0.018f, 0.020f, 0.018f, 0.52f);
+                GUI.DrawTexture(ctrlCard, TacticalUI.WhiteTexture);
+                GUI.color = archivalLine;
+                GUI.DrawTexture(new Rect(ctrlCard.x, ctrlCard.y, ctrlCard.width, 1f * s), TacticalUI.WhiteTexture);
+                GUI.DrawTexture(new Rect(ctrlCard.x, ctrlCard.yMax - 1f * s, ctrlCard.width, 1f * s), TacticalUI.WhiteTexture);
+                GUI.color = old;
+
+                string manualTitle = pad
+                    ? "FIELD MANUAL // 手把（" + Core.GamepadBindingProfile.StyleDisplayName(InputDeviceTracker.Profile.GlyphStyle) + "）"
+                    : "FIELD MANUAL // 操作指引";
+                HudText(new Rect(cx, ctrlCard.y + 8f * s, cw, 18f * s), manualTitle, 1, archivalAsh);
+
+                float keyColW = cw * 0.40f;
+                for (int i = 0; i < ctrlKeys.Length; i++)
+                {
+                    float ry = menuY + i * controlsStep;
+                    HudText(new Rect(cx, ry, keyColW, controlsStep), ctrlKeys[i], 1, archivalSilver);
+                    HudText(new Rect(cx + keyColW, ry, cw - keyColW, controlsStep), ctrlDescs[i], 1, archivalAsh);
                 }
             }
         }
@@ -2231,12 +2406,6 @@ namespace HideNSeek
             TacticalUI.DrawGlassPanel(rect, TacticalUI.BgCard, TacticalUI.AmberAccent, 1.5f);
             GUI.Label(new Rect(rect.x + 14f, rect.y + 10f, rect.width - 28f, 30f), "戰術背包整頓 LOADOUT", pauseHeaderStyle);
             GUI.Label(new Rect(rect.x + 14f, rect.y + 40f, rect.width - 28f, 24f), "點兩格互換 · [←][→] 移動手上道具 · [↑][↓] 選格", slotTabStyle);
-
-            if (Game.IsLayoutScanOpen)
-            {
-                DrawLayoutScanOverlay();
-                return;
-            }
 
             int count = Game.Players.Count;
             float blockTop = rect.y + 70f;

@@ -44,7 +44,13 @@ namespace HideNSeek
 
             bool supported = assignment.Archetype == RoomArchetypeId.SubterraneanChapel
                           || assignment.Archetype == RoomArchetypeId.QuarantineWard
-                          || assignment.Archetype == RoomArchetypeId.SubterraneanLavatory;
+                          || assignment.Archetype == RoomArchetypeId.SubterraneanLavatory
+                          || assignment.Archetype == RoomArchetypeId.Observatory
+                          || assignment.Archetype == RoomArchetypeId.BlackoutSubstation
+                          || assignment.Archetype == RoomArchetypeId.FloodedPump
+                          || assignment.Archetype == RoomArchetypeId.DrillingTunnel
+                          || assignment.Archetype == RoomArchetypeId.CagedInspection
+                          || assignment.Archetype == RoomArchetypeId.Utility;
             if (!supported)
             {
                 return null;
@@ -75,6 +81,30 @@ namespace HideNSeek
             else if (assignment.Archetype == RoomArchetypeId.SubterraneanLavatory)
             {
                 BuildSubterraneanLavatory(root.transform, ceilingHeight, megaRole);
+            }
+            else if (assignment.Archetype == RoomArchetypeId.Observatory)
+            {
+                BuildObservatorySetpiece(root.transform, ceilingHeight);
+            }
+            else if (assignment.Archetype == RoomArchetypeId.BlackoutSubstation)
+            {
+                BuildBlackoutSubstationSetpiece(root.transform, ceilingHeight);
+            }
+            else if (assignment.Archetype == RoomArchetypeId.FloodedPump)
+            {
+                BuildFloodedPumpSetpiece(root.transform, ceilingHeight);
+            }
+            else if (assignment.Archetype == RoomArchetypeId.DrillingTunnel)
+            {
+                BuildDrillingTunnelSetpiece(root.transform, ceilingHeight);
+            }
+            else if (assignment.Archetype == RoomArchetypeId.CagedInspection)
+            {
+                BuildCagedInspectionSetpiece(root.transform, ceilingHeight);
+            }
+            else if (assignment.Archetype == RoomArchetypeId.Utility)
+            {
+                BuildUtilitySetpiece(root.transform, ceilingHeight);
             }
 
             return root;
@@ -179,6 +209,28 @@ namespace HideNSeek
                 skyR.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             }
 
+            // 2c. Structural shaft wall rings at 7.2m and 9.4m so the upper 12.5m abyss reads as industrial architecture
+            float[] ringHeights = { 7.2f, 9.4f };
+            for (int rIdx = 0; rIdx < ringHeights.Length; rIdx++)
+            {
+                float ry = ringHeights[rIdx];
+                for (int s = 0; s < 6; s++)
+                {
+                    float ang = Mathf.Deg2Rad * (s * 60f + 30f);
+                    Vector3 rPos = new Vector3(Mathf.Cos(ang) * 6.4f, ry, Mathf.Sin(ang) * 6.4f);
+                    GameObject rib = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                    rib.name = $"AtriumShaftRib_{rIdx}_{s}";
+                    rib.layer = GrayboxLayers.Ceiling;
+                    Object.DestroyImmediate(rib.GetComponent<Collider>());
+                    rib.transform.SetParent(root.transform, false);
+                    rib.transform.localPosition = rPos;
+                    rib.transform.localRotation = Quaternion.LookRotation(-rPos.normalized, Vector3.up);
+                    rib.transform.localScale = new Vector3(7.4f, 0.32f, 0.45f);
+                    Renderer rbr = rib.GetComponent<Renderer>();
+                    if (rbr != null) rbr.sharedMaterial = darkIronMat;
+                }
+            }
+
             // 3. Overhead cold-white shaft spotlight above the fan blades projecting sweeping rotating shadow bands!
             var spotObj = new GameObject("AtriumShaftSpotlight");
             spotObj.transform.SetParent(root.transform, false);
@@ -192,6 +244,7 @@ namespace HideNSeek
             spot.color = new Color(0.76f, 0.90f, 1.0f);
             spot.shadows = LightShadows.Soft;
             spot.shadowStrength = 0.90f;
+            VolumetricLightShaft.AttachToSpotlight(spotObj.transform, ceilingHeight * 0.95f, 2.8f, 6.8f, new Color(0.55f, 0.82f, 1.0f), peakAlpha: 0.055f);
 
             // Subtle red warning beacon glow near the hub
             var beaconObj = new GameObject("AtriumWarningBeacon");
@@ -397,6 +450,13 @@ namespace HideNSeek
             EnsureMaterials();
             BuildCurtainDivider(parent, "Ward_Curtain_1", new Vector3(-1.35f, 0f, 0.40f), 8f, 1.55f, ceilingHeight);
             BuildCurtainDivider(parent, "Ward_Curtain_2", new Vector3(1.45f, 0f, -1.25f), -12f, 1.50f, ceilingHeight);
+
+            // Cold Morgue & Specimen Containment focal bay in QuarantineWard
+            if (megaRole == MegaChamberRole.Primary || megaRole == MegaChamberRole.None)
+            {
+                SpawnCatalogProp(parent, "AutopsyExamTable", "Ward_AutopsyTable", new Vector3(1.95f, 0f, 1.85f), -18f, Vector3.one);
+                SpawnCatalogProp(parent, "BioSpecimenTank", "Ward_SpecimenTank", new Vector3(2.35f, 0f, -2.05f), -35f, Vector3.one);
+            }
         }
 
         /// <summary>
@@ -418,7 +478,7 @@ namespace HideNSeek
                 soffit.transform.SetParent(parent, false);
                 soffit.transform.localPosition = new Vector3(side * 2.55f, 3.28f, 0f);
                 soffit.transform.localScale = new Vector3(2.2f, 0.14f, 8.5f);
-                soffit.GetComponent<Renderer>().sharedMaterial = tileWallMat;
+                soffit.GetComponent<Renderer>().sharedMaterial = darkIronMat;
             }
 
             if (megaRole != MegaChamberRole.Primary)
@@ -480,25 +540,9 @@ namespace HideNSeek
                 sinkWall.transform.localScale = new Vector3(0.14f, 3.30f, 4.8f);
                 sinkWall.GetComponent<Renderer>().sharedMaterial = tileWallMat;
 
-                GameObject counter = GameObject.CreatePrimitive(PrimitiveType.Cube);
-                counter.name = "Lavatory_SinkCounter";
-                counter.transform.SetParent(parent, false);
-                counter.transform.localPosition = new Vector3(2.72f, 0.84f, -0.4f);
-                counter.transform.localScale = new Vector3(0.72f, 0.14f, 4.2f);
-                counter.GetComponent<Renderer>().sharedMaterial = porcelainMat;
-
-                for (int s = -1; s <= 1; s++)
-                {
-                    float sz = -0.4f + s * 1.35f;
-                    GameObject mirror = GameObject.CreatePrimitive(PrimitiveType.Cube);
-                    mirror.name = $"Lavatory_Mirror_{s + 1}";
-                    Object.DestroyImmediate(mirror.GetComponent<Collider>());
-                    mirror.transform.SetParent(parent, false);
-                    mirror.transform.localPosition = new Vector3(3.04f, 1.68f, sz);
-                    mirror.transform.localRotation = Quaternion.Euler(0f, 0f, s == 0 ? 4.5f : 0f); // center mirror slightly crooked
-                    mirror.transform.localScale = new Vector3(0.03f, 0.95f, 0.82f);
-                    mirror.GetComponent<Renderer>().sharedMaterial = mirrorMat;
-                }
+                // Real 2K PBR InstitutionalSinkUnit double-basin sinks + rusted mirror cabinets (replaces crude cube counter & flat mirrors)
+                SpawnCatalogProp(parent, "InstitutionalSinkUnit", "Lavatory_SinkUnit_0", new Vector3(2.58f, 0f, -1.25f), -90f, Vector3.one);
+                SpawnCatalogProp(parent, "InstitutionalSinkUnit", "Lavatory_SinkUnit_1", new Vector3(2.58f, 0f, 0.75f), -90f, Vector3.one);
             }
             else
             {
@@ -540,7 +584,7 @@ namespace HideNSeek
                 puddle.name = "Shower_StandingWater";
                 Object.DestroyImmediate(puddle.GetComponent<Collider>());
                 puddle.transform.SetParent(parent, false);
-                puddle.transform.localPosition = new Vector3(0f, 0.022f, 0.2f);
+                puddle.transform.localPosition = new Vector3(0f, 0.048f, 0.2f);
                 puddle.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
                 puddle.transform.localScale = new Vector3(4.2f, 5.2f, 1f);
                 Renderer pr = puddle.GetComponent<Renderer>();
@@ -675,17 +719,28 @@ namespace HideNSeek
 
             tileWallMat = new Material(standard) { name = "Mat_LavatoryMoldyTile", color = Color.white };
             tileWallMat.SetTexture("_MainTex", CreateMoldyTileTexture());
+            tileWallMat.SetTexture("_BumpMap", CreateMoldyTileNormalTexture());
+            tileWallMat.SetFloat("_BumpScale", 1.35f);
+            tileWallMat.EnableKeyword("_NORMALMAP");
+            tileWallMat.SetTexture("_MetallicGlossMap", CreateMoldyTileMetallicGlossTexture());
+            tileWallMat.SetFloat("_SmoothnessTextureChannel", 0f);
+            tileWallMat.SetFloat("_GlossMapScale", 1.0f);
+            tileWallMat.EnableKeyword("_METALLICGLOSSMAP");
             tileWallMat.mainTextureScale = new Vector2(3f, 2f);
-            tileWallMat.SetFloat("_Metallic", 0.05f);
-            tileWallMat.SetFloat("_Glossiness", 0.45f);
+            tileWallMat.SetTextureScale("_BumpMap", new Vector2(3f, 2f));
+            tileWallMat.SetTextureScale("_MetallicGlossMap", new Vector2(3f, 2f));
 
-            stallMetalMat = new Material(standard) { name = "Mat_LavatoryStallMetal", color = new Color(0.24f, 0.30f, 0.28f, 1f) };
-            stallMetalMat.SetFloat("_Metallic", 0.62f);
-            stallMetalMat.SetFloat("_Glossiness", 0.30f);
+            stallMetalMat = new Material(TerrainArtCatalog.GetPbrMaterial("CorrugatedShutter", new Color(0.24f, 0.30f, 0.28f), 0.55f, 0.28f, false, 0.85f))
+            {
+                name = "Mat_LavatoryStallMetal",
+                color = new Color(0.38f, 0.46f, 0.43f, 1f)
+            };
 
-            porcelainMat = new Material(standard) { name = "Mat_LavatoryPorcelain", color = new Color(0.58f, 0.59f, 0.54f, 1f) };
-            porcelainMat.SetFloat("_Metallic", 0.02f);
-            porcelainMat.SetFloat("_Glossiness", 0.62f);
+            porcelainMat = new Material(TerrainArtCatalog.GetPbrMaterial("ConcretePartition", new Color(0.58f, 0.59f, 0.54f), 0.04f, 0.48f, false, 0.45f))
+            {
+                name = "Mat_LavatoryPorcelain",
+                color = new Color(0.68f, 0.70f, 0.65f, 1f)
+            };
 
             chromeMat = new Material(standard) { name = "Mat_LavatoryChrome", color = new Color(0.65f, 0.68f, 0.68f, 1f) };
             chromeMat.SetFloat("_Metallic", 0.88f);
@@ -735,6 +790,63 @@ namespace HideNSeek
             tex.SetPixels32(px);
             tex.Apply(true, false);
             return tex;
+        }
+
+        private static Texture2D CreateMoldyTileNormalTexture()
+        {
+            const int sz = 256;
+            const int tilePx = 32;
+            var tex = new Texture2D(sz, sz, TextureFormat.RGBA32, true, true);
+            var px = new Color32[sz * sz];
+            for (int y = 0; y < sz; y++)
+            {
+                int ly = y % tilePx;
+                for (int x = 0; x < sz; x++)
+                {
+                    int lx = x % tilePx;
+                    float nx = 0f;
+                    float ny = 0f;
+                    // Beveled ceramic tile edges recessing sharply into grout lines
+                    if (lx == 2) nx = 0.65f;
+                    else if (lx == tilePx - 1) nx = -0.65f;
+                    if (ly == 2) ny = 0.65f;
+                    else if (ly == tilePx - 1) ny = -0.65f;
+                    float nz = Mathf.Sqrt(Mathf.Max(0.01f, 1f - nx * nx - ny * ny));
+                    byte r = (byte)Mathf.RoundToInt((nx * 0.5f + 0.5f) * 255f);
+                    byte g = (byte)Mathf.RoundToInt((ny * 0.5f + 0.5f) * 255f);
+                    byte b = (byte)Mathf.RoundToInt((nz * 0.5f + 0.5f) * 255f);
+                    px[y * sz + x] = new Color32(r, g, b, 255);
+                }
+            }
+            tex.SetPixels32(px);
+            tex.Apply(true, false);
+            return tex;
+        }
+
+        private static Texture2D CreateMoldyTileMetallicGlossTexture()
+        {
+            const int sz = 256;
+            const int tilePx = 32;
+            var tex = new Texture2D(sz, sz, TextureFormat.RGBA32, true, true);
+            var px = new Color32[sz * sz];
+            uint hash = 0x3391B7C5u;
+            for (int y = 0; y < sz; y++)
+            {
+                float ny = (float)y / (sz - 1);
+                for (int x = 0; x < sz; x++)
+                {
+                    bool grout = (x % tilePx < 2) || (y % tilePx < 2);
+                    hash ^= hash << 13; hash ^= hash >> 17; hash ^= hash << 5;
+                    float grime = ((hash & 63) / 63f);
+                    // Wet glossy glaze on tile faces (0.68-0.84) vs matte rough moldy grout (0.10)
+                    float smooth = grout ? 0.10f : Mathf.Lerp(0.45f, 0.80f, ny * 0.6f + grime * 0.4f);
+                    byte s = (byte)Mathf.Clamp(Mathf.RoundToInt(smooth * 255f), 0, 255);
+                    px[y * sz + x] = new Color32(12, 12, 12, s);
+                }
+            }
+            tex.SetPixels32(px);
+            tex.Apply(true, false);
+            return px.Length > 0 ? tex : tex;
         }
 
         private static Texture2D CreateMoldyTileTexture()
@@ -793,6 +905,278 @@ namespace HideNSeek
             tex.SetPixels32(pixels);
             tex.Apply(true, false);
             return tex;
+        }
+
+        private static Material phosphorScreenMat;
+        private static Material amberBeaconMat;
+        private static Material hazardYellowMat;
+        private static Material valveRedMat;
+        private static Material copperBusMat;
+
+        private static void EnsureThemedMaterials()
+        {
+            EnsureMaterials();
+            if (phosphorScreenMat == null)
+            {
+                phosphorScreenMat = new Material(Shader.Find("Standard"));
+                phosphorScreenMat.color = new Color(0.06f, 0.20f, 0.14f);
+                phosphorScreenMat.SetFloat("_Glossiness", 0.78f);
+                phosphorScreenMat.EnableKeyword("_EMISSION");
+                phosphorScreenMat.SetColor("_EmissionColor", new Color(0.18f, 1.35f, 0.85f));
+            }
+            if (amberBeaconMat == null)
+            {
+                amberBeaconMat = new Material(Shader.Find("Standard"));
+                amberBeaconMat.color = new Color(0.32f, 0.16f, 0.04f);
+                amberBeaconMat.EnableKeyword("_EMISSION");
+                amberBeaconMat.SetColor("_EmissionColor", new Color(1.9f, 0.95f, 0.22f));
+            }
+            if (hazardYellowMat == null)
+            {
+                hazardYellowMat = new Material(Shader.Find("Standard"));
+                hazardYellowMat.color = new Color(0.68f, 0.50f, 0.08f);
+                hazardYellowMat.SetFloat("_Metallic", 0.35f);
+                hazardYellowMat.SetFloat("_Glossiness", 0.38f);
+            }
+            if (valveRedMat == null)
+            {
+                valveRedMat = new Material(Shader.Find("Standard"));
+                valveRedMat.color = new Color(0.56f, 0.09f, 0.07f);
+                valveRedMat.SetFloat("_Metallic", 0.45f);
+                valveRedMat.SetFloat("_Glossiness", 0.46f);
+            }
+            if (copperBusMat == null)
+            {
+                copperBusMat = new Material(Shader.Find("Standard"));
+                copperBusMat.color = new Color(0.42f, 0.22f, 0.12f);
+                copperBusMat.SetFloat("_Metallic", 0.85f);
+                copperBusMat.SetFloat("_Glossiness", 0.58f);
+            }
+        }
+
+        private static GameObject AddPart(Transform parent, string name, PrimitiveType type, Vector3 pos, Vector3 scale, Quaternion rot, Material mat)
+        {
+            GameObject go = GameObject.CreatePrimitive(type);
+            go.name = name;
+            Object.DestroyImmediate(go.GetComponent<Collider>());
+            go.transform.SetParent(parent, false);
+            go.transform.localPosition = pos;
+            go.transform.localRotation = rot;
+            go.transform.localScale = scale;
+            Renderer r = go.GetComponent<Renderer>();
+            if (r != null && mat != null) r.sharedMaterial = mat;
+            return go;
+        }
+
+        private static Transform CreateCornerStation(Transform parent, string name, int cornerIdx, float radius)
+        {
+            float rad = Mathf.Deg2Rad * (30f + cornerIdx * 60f);
+            Vector3 outward = new Vector3(Mathf.Cos(rad), 0f, Mathf.Sin(rad));
+            var station = new GameObject(name).transform;
+            station.SetParent(parent, false);
+            station.localPosition = outward * radius;
+            station.localRotation = Quaternion.LookRotation(-outward, Vector3.up);
+            return station;
+        }
+
+        /// <summary>D-3 Observatory (S-xx): Real 1965 Cold War Archive & Tape Vault (ReelToReelMainframe + SteelArchiveRack).</summary>
+        private static void BuildObservatorySetpiece(Transform parent, float ceilingHeight)
+        {
+            EnsureThemedMaterials();
+            Transform tapeStation = CreateCornerStation(parent, "ObsTapeMainframeBay", 0, 4.35f);
+            SpawnCatalogProp(tapeStation, "ReelToReelMainframe", "ObsTapeMainframe_0", new Vector3(-0.62f, 0f, 0f), 4f, Vector3.one);
+            SpawnCatalogProp(tapeStation, "ReelToReelMainframe", "ObsTapeMainframe_1", new Vector3(0.62f, 0f, 0f), -6f, Vector3.one);
+
+            Transform archiveBay = CreateCornerStation(parent, "ObsArchiveRackBay", 3, 4.35f);
+            SpawnCatalogProp(archiveBay, "SteelArchiveRack", "ObsArchiveRack_0", new Vector3(-0.68f, 0f, 0f), 0f, Vector3.one);
+            SpawnCatalogProp(archiveBay, "SteelArchiveRack", "ObsArchiveRack_1", new Vector3(0.68f, 0f, 0.08f), -10f, Vector3.one);
+        }
+
+        /// <summary>D-5 BlackoutSubstation (E-xx): Twin High-Voltage Transformer Banks with ceramic insulators & ceiling busbars.</summary>
+        private static void BuildBlackoutSubstationSetpiece(Transform parent, float ceilingHeight)
+        {
+            EnsureThemedMaterials();
+            int[] corners = { 1, 4 };
+            for (int c = 0; c < corners.Length; c++)
+            {
+                Transform st = CreateCornerStation(parent, $"HVTransformer_{c}", corners[c], 5.15f);
+                // Concrete plinth + ribbed steel transformer tank
+                AddPart(st, "Plinth", PrimitiveType.Cube, new Vector3(0f, 0.10f, 0f), new Vector3(2.2f, 0.20f, 1.15f), Quaternion.identity, darkIronMat);
+                AddPart(st, "TankBody", PrimitiveType.Cube, new Vector3(0f, 1.05f, 0f), new Vector3(1.85f, 1.70f, 0.92f), Quaternion.identity, stallMetalMat);
+                // Cooling radiator fins along front
+                for (int f = -3; f <= 3; f++)
+                {
+                    AddPart(st, $"Fin_{f}", PrimitiveType.Cube, new Vector3(f * 0.22f, 1.05f, 0.48f), new Vector3(0.04f, 1.35f, 0.10f), Quaternion.identity, darkIronMat);
+                }
+                // 3 Ceramic high-voltage insulator bushings + copper busbars rising straight into ceiling
+                float busH = Mathf.Max(1.0f, ceilingHeight - 2.35f);
+                for (int b = -1; b <= 1; b++)
+                {
+                    AddPart(st, $"Insulator_{b}", PrimitiveType.Cylinder, new Vector3(b * 0.55f, 2.15f, 0f), new Vector3(0.20f, 0.25f, 0.20f), Quaternion.identity, porcelainMat);
+                    AddPart(st, $"Busbar_{b}", PrimitiveType.Cylinder, new Vector3(b * 0.55f, 2.35f + busH * 0.5f, 0f), new Vector3(0.06f, busH * 0.5f, 0.06f), Quaternion.identity, copperBusMat);
+                }
+                // Hazard stripe + glowing amber HV status beacon
+                AddPart(st, "HazardBar", PrimitiveType.Cube, new Vector3(0f, 0.22f, 0.58f), new Vector3(2.2f, 0.08f, 0.06f), Quaternion.identity, hazardYellowMat);
+                AddPart(st, "HvBeacon", PrimitiveType.Sphere, new Vector3(0.75f, 1.98f, 0.36f), new Vector3(0.14f, 0.14f, 0.14f), Quaternion.identity, amberBeaconMat);
+            }
+        }
+
+        /// <summary>D-4 FloodedPump (P-xx): Real 2K PBR PipeValveManifold boiler/pipe racks + collapsed ConcreteDebrisPile.</summary>
+        private static void BuildFloodedPumpSetpiece(Transform parent, float ceilingHeight)
+        {
+            EnsureThemedMaterials();
+            int[] corners = { 0, 2 };
+            for (int c = 0; c < corners.Length; c++)
+            {
+                Transform st = CreateCornerStation(parent, $"PumpManifold_{c}", corners[c], 4.85f);
+                SpawnCatalogProp(st, "PipeValveManifold", $"BoilerPipeManifold_{c}", Vector3.zero, 0f, Vector3.one);
+            }
+
+            Transform rubbleBay = CreateCornerStation(parent, "FloodedDebrisCorner", 4, 4.75f);
+            SpawnCatalogProp(rubbleBay, "ConcreteDebrisPile", "BoilerConcreteDebris", Vector3.zero, 25f, Vector3.one * 0.95f);
+        }
+
+        /// <summary>D-1 DrillingTunnel (D-xx): Real 2K PBR PipeValveManifold + ConcreteDebrisPile collapsed masonry.</summary>
+        private static void BuildDrillingTunnelSetpiece(Transform parent, float ceilingHeight)
+        {
+            EnsureThemedMaterials();
+            Transform pipeBay = CreateCornerStation(parent, "TunnelPipeStation", 1, 4.85f);
+            SpawnCatalogProp(pipeBay, "PipeValveManifold", "TunnelPipeManifold", Vector3.zero, 0f, Vector3.one);
+
+            Transform debrisBay = CreateCornerStation(parent, "TunnelCollapseBay", 5, 4.75f);
+            SpawnCatalogProp(debrisBay, "ConcreteDebrisPile", "TunnelConcreteDebris", Vector3.zero, -18f, Vector3.one * 1.05f);
+        }
+
+        /// <summary>D-2 CagedInspection (C-xx): Real 2K PBR SeismographConsole + CRTMonitor security check-in booth.</summary>
+        private static void BuildCagedInspectionSetpiece(Transform parent, float ceilingHeight)
+        {
+            EnsureThemedMaterials();
+            Transform booth = CreateCornerStation(parent, "InspectionBooth", 0, 4.85f);
+            SpawnCatalogProp(booth, "SeismographConsole", "InspectionConsole", Vector3.zero, 0f, Vector3.one);
+            SpawnCatalogProp(booth, "SteelCabinet", "InspectionCabinet", new Vector3(1.15f, 0f, -0.15f), -12f, Vector3.one);
+        }
+
+        /// <summary>
+        /// D-0 Utility (A-xx): Alternates between 1965 Abandoned Staff Dormitory (IronBunkBed + InstitutionalSinkUnit)
+        /// and 1965 Underground Mess Hall (MessHallTableBench dining units) — bringing Upper Floors C+D to life
+        /// with 100% 2K PBR Blender-forged models and zero crude graybox cubes.
+        /// </summary>
+        private static void BuildUtilitySetpiece(Transform parent, float ceilingHeight)
+        {
+            EnsureThemedMaterials();
+            Vector3 wp = parent != null ? parent.position : Vector3.zero;
+            bool isMessHall = (Mathf.Abs(Mathf.RoundToInt(wp.x + wp.z)) % 2) == 0;
+
+            if (isMessHall)
+            {
+                Transform diningA = CreateCornerStation(parent, "MessHallBay_A", 2, 4.10f);
+                SpawnCatalogProp(diningA, "MessHallTableBench", "MessHallTable_0", Vector3.zero, 6f, Vector3.one);
+
+                Transform diningB = CreateCornerStation(parent, "MessHallBay_B", 5, 4.10f);
+                SpawnCatalogProp(diningB, "MessHallTableBench", "MessHallTable_1", Vector3.zero, -14f, Vector3.one);
+            }
+            else
+            {
+                Transform bunkA = CreateCornerStation(parent, "DormBunkBay_A", 2, 4.10f);
+                SpawnCatalogProp(bunkA, "IronBunkBed", "DormBunkBed_0", Vector3.zero, 4f, Vector3.one);
+
+                Transform washBay = CreateCornerStation(parent, "DormWashBay_B", 5, 4.35f);
+                SpawnCatalogProp(washBay, "InstitutionalSinkUnit", "DormSinkUnit", Vector3.zero, 0f, Vector3.one);
+            }
+        }
+
+        /// <summary>
+        /// Exact metric BoxCollider dimensions for every Resources/Terrain/Models prop so players cannot walk
+        /// through furniture and CAN jump onto climbable surfaces (e.g. 0.83m MessHallTableBench, 0.68m rubble).
+        /// </summary>
+        private static Vector3 ColliderSizeForModel(string modelName)
+        {
+            switch (modelName)
+            {
+                case "MessHallTableBench": return new Vector3(1.62f, 0.83f, 2.06f);
+                case "IronBunkBed": return new Vector3(2.34f, 1.92f, 1.18f);
+                case "InstitutionalSinkUnit": return new Vector3(1.28f, 1.84f, 0.58f);
+                case "PipeValveManifold": return new Vector3(1.58f, 1.82f, 0.88f);
+                case "ConcreteDebrisPile": return new Vector3(1.72f, 0.68f, 1.72f);
+                case "SeismographConsole": return new Vector3(1.32f, 1.04f, 0.70f);
+                case "SteelCabinet": return new Vector3(0.86f, 1.80f, 0.54f);
+                case "ReelToReelMainframe": return new Vector3(1.02f, 2.10f, 0.72f);
+                case "SteelArchiveRack": return new Vector3(1.20f, 2.14f, 0.65f);
+                case "AutopsyExamTable": return new Vector3(2.14f, 0.92f, 1.38f);
+                case "BioSpecimenTank": return new Vector3(1.20f, 2.12f, 1.08f);
+                case "WheelBulkheadDoor": return new Vector3(1.48f, 2.44f, 0.42f);
+                default: return new Vector3(1.0f, 1.0f, 1.0f);
+            }
+        }
+
+        private static void SpawnCatalogProp(Transform parent, string modelName, string instanceName, Vector3 localPos, float yawDeg, Vector3 scale)
+        {
+            GameObject prefab = TerrainArtCatalog.LoadModel(modelName);
+            if (prefab == null)
+            {
+                return;
+            }
+
+            Vector3 colSize = Vector3.Scale(ColliderSizeForModel(modelName), scale);
+            Vector3 worldPos = parent.TransformPoint(localPos);
+            Quaternion worldRot = parent.rotation * Quaternion.Euler(0f, yawDeg, 0f);
+
+            // Unified spatial non-overlap guard: never spawn furniture clipping through an existing pillar,
+            // baffle wall, or corner bulkhead. Check slightly above floor (y + 0.20m) against TallWall/SeeThroughBarrier.
+            int obstacleMask = (1 << GrayboxLayers.TallWall) | (1 << GrayboxLayers.SeeThroughBarrier);
+            Vector3 checkHalf = new Vector3(
+                Mathf.Max(0.15f, colSize.x * 0.5f - 0.08f),
+                Mathf.Max(0.15f, (colSize.y - 0.24f) * 0.5f),
+                Mathf.Max(0.15f, colSize.z * 0.5f - 0.08f));
+            Vector3 checkCenter = worldPos + Vector3.up * (0.20f + checkHalf.y);
+            if (Physics.CheckBox(checkCenter, checkHalf, worldRot, obstacleMask, QueryTriggerInteraction.Ignore))
+            {
+                // Try nudging 0.65m inward toward parent origin before skipping
+                Vector3 inward = (parent.position - worldPos);
+                inward.y = 0f;
+                if (inward.sqrMagnitude > 0.04f)
+                {
+                    Vector3 nudgedWorld = worldPos + inward.normalized * 0.65f;
+                    Vector3 nudgedCenter = nudgedWorld + Vector3.up * (0.20f + checkHalf.y);
+                    if (!Physics.CheckBox(nudgedCenter, checkHalf, worldRot, obstacleMask, QueryTriggerInteraction.Ignore))
+                    {
+                        localPos = parent.InverseTransformPoint(nudgedWorld);
+                    }
+                    else
+                    {
+                        return; // Skip prop cleanly rather than clipping through a pillar/wall
+                    }
+                }
+                else
+                {
+                    return;
+                }
+            }
+
+            var holder = new GameObject(instanceName);
+            holder.layer = GrayboxLayers.TallWall;
+            holder.transform.SetParent(parent, false);
+            holder.transform.localPosition = localPos;
+            holder.transform.localRotation = Quaternion.Euler(0f, yawDeg, 0f);
+
+            // Solid upright BoxCollider: prevents walking through furniture & enables jumping/standing on tables
+            BoxCollider box = holder.AddComponent<BoxCollider>();
+            box.size = colSize;
+            box.center = new Vector3(0f, colSize.y * 0.5f, 0f);
+
+            GameObject inst = Object.Instantiate(prefab, holder.transform, false);
+            inst.name = modelName;
+            inst.transform.localScale = Vector3.Scale(inst.transform.localScale, scale);
+            TerrainArtCatalog.ApplyPropMaterials(inst);
+
+            foreach (Transform t in inst.GetComponentsInChildren<Transform>(true))
+            {
+                t.gameObject.layer = GrayboxLayers.TallWall;
+            }
+            foreach (Collider c in inst.GetComponentsInChildren<Collider>(true))
+            {
+                Object.DestroyImmediate(c);
+            }
         }
     }
 

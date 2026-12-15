@@ -79,15 +79,16 @@ namespace HideNSeek
             return result;
         }
 
-        // 1965 surveillance terminal: one phosphor colour; red only for danger, amber only for notices and items.
-        public static readonly Color Phosphor = new Color(0.42f, 1.0f, 0.74f, 1.0f);
-        public static readonly Color PhosphorDim = new Color(0.17f, 0.42f, 0.33f, 1.0f);
-        public static readonly Color Danger = new Color(1.0f, 0.28f, 0.24f, 1.0f);
-        public static readonly Color Notice = new Color(1.0f, 0.78f, 0.18f, 1.0f);
+        // 1965 P4 cold monochrome silver-gelatin CCTV monitor palette: crisp cold silver-white OSD,
+        // cool slate ash for secondary labels, muted tungsten crimson for REC/danger, restrained amber for notices.
+        public static readonly Color Phosphor = new Color(0.84f, 0.88f, 0.90f, 1.0f);
+        public static readonly Color PhosphorDim = new Color(0.42f, 0.47f, 0.50f, 1.0f);
+        public static readonly Color Danger = new Color(0.84f, 0.20f, 0.16f, 1.0f);
+        public static readonly Color Notice = new Color(0.86f, 0.72f, 0.34f, 1.0f);
 
-        public static readonly Color BgDark = new Color(0.01f, 0.05f, 0.04f, 0.82f);
-        public static readonly Color BgCard = new Color(0.02f, 0.08f, 0.06f, 0.86f);
-        public static readonly Color BgCardHover = new Color(0.05f, 0.16f, 0.12f, 0.92f);
+        public static readonly Color BgDark = new Color(0.014f, 0.018f, 0.022f, 0.72f);
+        public static readonly Color BgCard = new Color(0.024f, 0.030f, 0.036f, 0.78f);
+        public static readonly Color BgCardHover = new Color(0.07f, 0.09f, 0.11f, 0.88f);
         public static readonly Color BorderSubtle = PhosphorDim;
         public static readonly Color BorderActive = Phosphor;
 

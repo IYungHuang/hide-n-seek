@@ -40,17 +40,21 @@ namespace HideNSeek.Tests.EditMode
             Assert.AreEqual(0, colliders.Length, "Architectural trim must be purely visual with zero colliders.");
 
             MeshFilter[] filters = trim.TrimRoot.GetComponentsInChildren<MeshFilter>(true);
-            Assert.AreEqual(4, filters.Length, "Expected 4 batched meshes (steel, baseboards, ceiling beams, cables).");
+            Assert.AreEqual(5, filters.Length, "Expected 5 batched meshes (steel, baseboards, ceiling beams, cables, restrained architectural emissives).");
 
             Transform beams = trim.TrimRoot.transform.Find("Trim_CeilingBeams");
             Transform cables = trim.TrimRoot.transform.Find("Trim_CatenaryCables");
             Transform steel = trim.TrimRoot.transform.Find("Trim_StructuralSteel");
             Transform baseboards = trim.TrimRoot.transform.Find("Trim_Baseboards");
+            Transform strips = trim.TrimRoot.transform.Find("Trim_EmissiveStrips");
+            Transform stripWash = trim.TrimRoot.transform.Find("Trim_StripWash");
 
             Assert.IsNotNull(beams);
             Assert.IsNotNull(cables);
             Assert.IsNotNull(steel);
             Assert.IsNotNull(baseboards);
+            Assert.IsNotNull(strips);
+            Assert.IsNull(stripWash, "Trim_StripWash neon hex outline must be removed.");
 
             Assert.AreEqual(GrayboxLayers.Ceiling, beams.gameObject.layer, "Ceiling beams must use Ceiling layer.");
             Assert.AreEqual(GrayboxLayers.Ceiling, cables.gameObject.layer, "Hanging cables must use Ceiling layer.");
@@ -187,6 +191,22 @@ namespace HideNSeek.Tests.EditMode
             Assert.Greater(steelMesh.bounds.max.y, 8.45f, "Cathedral columns must reach 8.5m.");
             Assert.Greater(ceilingMesh.bounds.max.y, 8.45f, "Cathedral vault beams must reach 8.5m.");
             Assert.AreEqual(0, trim.TrimRoot.GetComponentsInChildren<Collider>(true).Length);
+        }
+
+        [Test]
+        public void BuildFor_RemovesHexPerimeterBaseboardNeonAndStripWash()
+        {
+            RoomTrimSpec spec = RoomTrimSpec.DefaultFor(room, RoomTrimStyle.Industrial, seed: 19, wallHeight: 4.0f);
+            RoomArchitecturalTrim trim = RoomArchitecturalTrim.BuildFor(room, spec);
+
+            Assert.IsNull(trim.TrimRoot.transform.Find("Trim_StripWash"), "Hex perimeter strip wash must not be generated.");
+
+            Mesh emissiveMesh = trim.TrimRoot.transform.Find("Trim_EmissiveStrips").GetComponent<MeshFilter>().sharedMesh;
+            Assert.Greater(emissiveMesh.vertexCount, 0, "Ceiling fixtures and 2 restrained column indicators should remain.");
+            foreach (Vector3 v in emissiveMesh.vertices)
+            {
+                Assert.Greater(v.y, 1.5f, $"Found low baseboard-height emissive vertex at y={v.y:F3}; hex perimeter baseboard neon must be removed.");
+            }
         }
     }
 }

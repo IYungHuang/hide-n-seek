@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using HideNSeek.Core;
 using UnityEngine;
 
@@ -20,7 +21,14 @@ namespace HideNSeek
         /// <summary>Boots and a knee dragging: what an oni sounds like while it is down low.</summary>
         public AudioClip OniScrapeClip { get; private set; }
 
+        /// <summary>Distant subterranean steel structure stress groan (sfx_metal_groan).</summary>
+        public AudioClip MetalGroanClip { get; private set; }
+
+        /// <summary>Heavy blast door pneumatic pressure release and latch slam (sfx_door_pneumatic).</summary>
+        public AudioClip DoorPneumaticClip { get; private set; }
+
         private const int SampleRate = 44100;
+        private readonly HashSet<AudioClip> proceduralClips = new HashSet<AudioClip>();
 
         private AudioSource source;
         private AudioSource sirenSource;
@@ -123,7 +131,9 @@ namespace HideNSeek
             doorBash = CreateDoorBash();
             canClatter = CreateCanClatter();
             smokeHiss = CreateSmokeHiss();
-            flashlightClick = CreateFlashlightClick();
+            flashlightClick = LoadOrSynthesize("Audio/sfx_flashlight_click", CreateFlashlightClick);
+            DoorPneumaticClip = LoadOrSynthesize("Audio/sfx_door_pneumatic", CreateDoorBarricade);
+            MetalGroanClip = LoadOrSynthesize("Audio/sfx_metal_groan", CreateTurnstileCreak);
             dispOn = CreateDispClick("DispOn", 280f, 440f);
             dispOff = CreateDispClick("DispOff", 420f, 190f);
             flashlightPop = CreateFlashlightPop();
@@ -163,17 +173,17 @@ namespace HideNSeek
             sirenSource.volume = 0.38f;
             sirenSource.clip = alarmSiren;
 
-            // Continuous low-frequency underground facility drone (54Hz/81Hz transformer hum + cold air flow)
-            ambientDrone = CreateUndergroundAmbientDrone();
+            // Continuous low-frequency underground facility drone (prefers real multi-layer WAV in Resources/Audio/)
+            ambientDrone = LoadOrSynthesize("Audio/amb_facility_bed", CreateUndergroundAmbientDrone);
             ambientDroneSource = gameObject.AddComponent<AudioSource>();
             ambientDroneSource.playOnAwake = false;
             ambientDroneSource.loop = true;
             ambientDroneSource.spatialBlend = 0f;
-            ambientDroneSource.volume = 0.22f;
+            ambientDroneSource.volume = 0.24f;
             ambientDroneSource.clip = ambientDrone;
             ambientDroneSource.Play();
 
-            Debug.Log("Graybox audio ready: underground reverb + ambient drone.");
+            Debug.Log("Graybox audio ready: underground reverb + multi-layer ambient bed.");
         }
 
         private void Update()
@@ -256,6 +266,44 @@ namespace HideNSeek
             DestroyClip(footstepMetal);
             DestroyClip(ventGrateOpen);
             DestroyClip(ventClawScrape);
+            DestroyClip(ambientDrone);
+            DestroyClip(DoorPneumaticClip);
+            DestroyClip(MetalGroanClip);
+            DestroyClip(AbyssWindClip);
+            DestroyClip(slide);
+            DestroyClip(struggleEffort);
+            proceduralClips.Clear();
+        }
+
+        /// <summary>Loads an audio clip from Resources/Audio/{clipName} without extension, or returns null if missing.</summary>
+        public static AudioClip LoadResourceClip(string clipName)
+        {
+            if (string.IsNullOrEmpty(clipName))
+            {
+                return null;
+            }
+
+            string path = clipName.StartsWith("Audio/", StringComparison.Ordinal)
+                ? clipName
+                : "Audio/" + clipName;
+            return Resources.Load<AudioClip>(path);
+        }
+
+        private AudioClip LoadOrSynthesize(string resourcePath, Func<AudioClip> fallbackSynthesizer)
+        {
+            AudioClip loaded = Resources.Load<AudioClip>(resourcePath);
+            if (loaded != null)
+            {
+                return loaded;
+            }
+
+            AudioClip created = fallbackSynthesizer != null ? fallbackSynthesizer() : null;
+            if (created != null)
+            {
+                proceduralClips.Add(created);
+            }
+
+            return created;
         }
 
         public void PlayVentGrateOpen() => Play(ventGrateOpen, 0.45f);
@@ -470,7 +518,52 @@ namespace HideNSeek
 
         public void PlayFlashlightClick()
         {
-            Play(flashlightClick, 0.45f);
+            Play(flashlightClick, 0.52f);
+        }
+
+        /// <summary>Heavy blast door pneumatic valve release and mechanical bolt latch.</summary>
+        public void PlayDoorPneumatic(float volume = 0.72f)
+        {
+            Play(DoorPneumaticClip, volume);
+        }
+
+        /// <summary>Plays the pneumatic blast door cue as a 3D positional one-shot at <paramref name="worldPosition"/>.</summary>
+        public void PlayDoorPneumaticAt(Vector3 worldPosition, float volume = 0.82f, float maxDistance = 16f)
+        {
+            PlayOneShot3D(DoorPneumaticClip, worldPosition, volume, 2.0f, maxDistance);
+        }
+
+        /// <summary>Plays a distant subterranean steel structure stress groan (2D fallback).</summary>
+        public void PlayMetalGroan(float volume = 0.50f)
+        {
+            Play(MetalGroanClip, volume);
+        }
+
+        /// <summary>Plays a distant 3D subterranean steel structure stress groan at <paramref name="worldPosition"/>.</summary>
+        public void PlayMetalGroanAt(Vector3 worldPosition, float volume = 0.62f, float maxDistance = 32f)
+        {
+            PlayOneShot3D(MetalGroanClip, worldPosition, volume, 4.0f, maxDistance);
+        }
+
+        private void PlayOneShot3D(AudioClip clip, Vector3 worldPosition, float volume, float minDistance, float maxDistance)
+        {
+            if (Muted || clip == null)
+            {
+                return;
+            }
+
+            GameObject emitter = new GameObject("Audio3DOneShot_" + clip.name);
+            emitter.transform.position = worldPosition;
+            AudioSource src = emitter.AddComponent<AudioSource>();
+            src.clip = clip;
+            src.spatialBlend = 1f;
+            src.rolloffMode = AudioRolloffMode.Logarithmic;
+            src.minDistance = minDistance;
+            src.maxDistance = maxDistance;
+            src.dopplerLevel = 0f;
+            src.volume = Mathf.Clamp01(volume);
+            src.Play();
+            Destroy(emitter, clip.length + 0.15f);
         }
 
         public void PlayFlashlightPop()
@@ -1249,12 +1342,21 @@ namespace HideNSeek
             return clip;
         }
 
-        private static void DestroyClip(AudioClip clip)
+        private void DestroyClip(AudioClip clip)
         {
-            if (clip != null)
+            if (clip != null && !IsResourceAsset(clip))
             {
                 Destroy(clip);
             }
+        }
+
+        private bool IsResourceAsset(AudioClip clip)
+        {
+            if (clip == null) return false;
+            if (proceduralClips.Contains(clip)) return false;
+            // Clips loaded via Resources.Load carry the asset filename (amb_* or sfx_*); never Destroy them.
+            string n = clip.name;
+            return n.StartsWith("amb_", StringComparison.Ordinal) || n.StartsWith("sfx_", StringComparison.Ordinal);
         }
     }
 }

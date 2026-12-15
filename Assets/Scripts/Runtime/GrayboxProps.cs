@@ -41,6 +41,8 @@ namespace HideNSeek
             }
 
             GameObject modelPrefab = null;
+            bool applyCatalogPbr = false;
+            Vector3 modelScale = Vector3.one;
             if (kind == PropKind.GasCylinder)
             {
                 modelPrefab = gasCylinderModel;
@@ -49,13 +51,34 @@ namespace HideNSeek
             {
                 modelPrefab = roboticArmModel;
             }
+            else if (kind == PropKind.SmallCrate)
+            {
+                modelPrefab = TerrainArtCatalog.LoadModel("RustedToolbox");
+                applyCatalogPbr = modelPrefab != null;
+                modelScale = new Vector3(1.15f, 1.15f, 1.15f);
+            }
+            else if (kind == PropKind.Crate)
+            {
+                modelPrefab = TerrainArtCatalog.LoadModel("SteelCabinet");
+                applyCatalogPbr = modelPrefab != null;
+                modelScale = new Vector3(1.15f, 0.72f, 1.45f);
+            }
 
             if (modelPrefab != null)
             {
                 GameObject instance = Object.Instantiate(modelPrefab, root.transform);
                 instance.transform.localPosition = Vector3.zero;
                 instance.transform.localRotation = modelPrefab.transform.localRotation;
-                foreach (Transform part in instance.GetComponentsInChildren<Transform>())
+                instance.transform.localScale = Vector3.Scale(instance.transform.localScale, modelScale);
+                if (applyCatalogPbr)
+                {
+                    TerrainArtCatalog.ApplyPropMaterials(instance);
+                }
+                foreach (Collider c in instance.GetComponentsInChildren<Collider>(true))
+                {
+                    Object.DestroyImmediate(c);
+                }
+                foreach (Transform part in instance.GetComponentsInChildren<Transform>(true))
                 {
                     part.gameObject.layer = GrayboxLayers.TallWall;
                 }

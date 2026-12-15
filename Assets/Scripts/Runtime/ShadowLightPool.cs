@@ -12,8 +12,8 @@ namespace HideNSeek
     {
         public static ShadowLightPool Instance { get; private set; }
 
-        /// <summary>Configurable shadow spotlight budget (1=low, 2=default, 3=high).</summary>
-        public int MaxShadowLights = 2;
+        /// <summary>Configurable shadow spotlight budget (Deferred RP handles 4 nearby soft-shadow spotlights smoothly).</summary>
+        public int MaxShadowLights = 4;
         public float RefreshInterval = 0.25f;
         public float MaxActiveDistance = 28f;
 

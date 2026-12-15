@@ -200,6 +200,56 @@ namespace HideNSeek
                 return GetPbrMaterial("Props/Prop_CRTMonitor", new Color(0.24f, 0.30f, 0.28f), 0.45f, 0.44f, false, 1.0f);
             }
 
+            if (matName.Contains("PipeValveManifoldHunyuan"))
+            {
+                return GetPbrMaterial("Props/Prop_PipeValveManifold", new Color(0.76f, 0.74f, 0.72f), 0.72f, 0.42f, false, 1.05f);
+            }
+
+            if (matName.Contains("IronBunkBedHunyuan"))
+            {
+                return GetPbrMaterial("Props/Prop_IronBunkBed", new Color(0.74f, 0.76f, 0.72f), 0.36f, 0.30f, false, 1.0f);
+            }
+
+            if (matName.Contains("MessHallTableBenchHunyuan"))
+            {
+                return GetPbrMaterial("Props/Prop_MessHallTableBench", new Color(0.76f, 0.78f, 0.72f), 0.52f, 0.38f, false, 1.0f);
+            }
+
+            if (matName.Contains("InstitutionalSinkUnitHunyuan"))
+            {
+                return GetPbrMaterial("Props/Prop_InstitutionalSinkUnit", new Color(0.78f, 0.80f, 0.78f), 0.22f, 0.58f, false, 1.0f);
+            }
+
+            if (matName.Contains("ConcreteDebrisPileHunyuan"))
+            {
+                return GetPbrMaterial("Props/Prop_ConcreteDebrisPile", new Color(0.66f, 0.68f, 0.64f), 0.08f, 0.22f, false, 1.15f);
+            }
+
+            if (matName.Contains("ReelToReelMainframeHunyuan"))
+            {
+                return GetPbrMaterial("Props/Prop_ReelToReelMainframe", new Color(0.76f, 0.78f, 0.74f), 0.58f, 0.42f, false, 1.05f);
+            }
+
+            if (matName.Contains("SteelArchiveRackHunyuan"))
+            {
+                return GetPbrMaterial("Props/Prop_SteelArchiveRack", new Color(0.76f, 0.75f, 0.70f), 0.34f, 0.28f, false, 1.05f);
+            }
+
+            if (matName.Contains("AutopsyExamTableHunyuan"))
+            {
+                return GetPbrMaterial("Props/Prop_AutopsyExamTable", new Color(0.80f, 0.82f, 0.82f), 0.78f, 0.62f, false, 1.0f);
+            }
+
+            if (matName.Contains("BioSpecimenTankHunyuan"))
+            {
+                return GetPbrMaterial("Props/Prop_BioSpecimenTank", new Color(0.74f, 0.80f, 0.70f), 0.52f, 0.56f, false, 1.05f);
+            }
+
+            if (matName.Contains("WheelBulkheadDoorHunyuan"))
+            {
+                return GetPbrMaterial("Props/Prop_WheelBulkheadDoor", new Color(0.72f, 0.74f, 0.72f), 0.74f, 0.42f, false, 1.10f);
+            }
+
             if (matName.Contains("WallBreakerBody"))
             {
                 return GetPbrMaterial("Props/Prop_WallBreakerBody", new Color(0.22f, 0.24f, 0.25f), 0.75f, 0.45f, false, 1.1f);

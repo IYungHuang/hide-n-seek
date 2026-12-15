@@ -56,16 +56,21 @@ namespace HideNSeek
 
         private void Apply(MatchPhase next, bool initial)
         {
-            bool menu = next == MatchPhase.ModeSelect;
+            bool showMenuCctv = next == MatchPhase.ModeSelect
+                || (next == MatchPhase.MapPreview && !GrayboxGame.RevealMapInPreview);
             if (MenuCamera != null)
             {
-                MenuCamera.enabled = menu;
+                MenuCamera.enabled = showMenuCctv;
             }
 
-            if (menu)
+            if (showMenuCctv)
             {
+                if (Preview != null && Preview.Camera != null)
+                {
+                    Preview.Camera.enabled = false;
+                }
                 CrtScreen screen = ScreenOf(MenuCamera);
-                if (screen != null)
+                if (screen != null && next == MatchPhase.ModeSelect)
                 {
                     screen.WarmUp();
                 }
@@ -74,6 +79,10 @@ namespace HideNSeek
 
             if (next == MatchPhase.MapPreview)
             {
+                if (Preview != null && Preview.Camera != null)
+                {
+                    Preview.Camera.enabled = true;
+                }
                 CrtScreen screen = Preview != null && Preview.Camera != null ? ScreenOf(Preview.Camera) : null;
                 if (screen != null)
                 {

@@ -22,62 +22,62 @@ namespace HideNSeek
     {
         [Header("Convex Glass Optics")]
         [Tooltip("Spherical lens curvature of the thick front glass tube.")]
-        [Range(0.0f, 0.25f)] public float Curvature = 0.055f;
+        [Range(0.0f, 0.25f)] public float Curvature = 0.085f;
 
         [Tooltip("Superellipse power controlling the rounded corners of the tube.")]
-        [Range(10.0f, 60.0f)] public float CornerRoundness = 26.0f;
+        [Range(10.0f, 60.0f)] public float CornerRoundness = 22.0f;
 
         [Tooltip("Anti-aliasing feathering around the outer bezel border.")]
         [Range(0.001f, 0.05f)] public float BezelSmoothness = 0.012f;
 
         [Tooltip("Subtle overhead specular reflection glare on the convex glass.")]
-        [Range(0.0f, 0.25f)] public float GlassReflection = 0.014f;
+        [Range(0.0f, 0.25f)] public float GlassReflection = 0.038f;
 
         [Tooltip("Glass thickness darkening rim and edge fresnel highlight.")]
-        [Range(0.0f, 0.06f)] public float GlassThickness = 0.016f;
+        [Range(0.0f, 0.06f)] public float GlassThickness = 0.022f;
 
         [Tooltip("Drift speed multiplier of the overhead specular glare.")]
         [Range(0.0f, 2.0f)] public float GlareDrift = 1.0f;
 
         [Tooltip("Secondary lower-left glass reflection intensity.")]
-        [Range(0.0f, 1.0f)] public float SecondGlare = 0.12f;
+        [Range(0.0f, 1.0f)] public float SecondGlare = 0.22f;
 
         [Tooltip("Surface dust and fingerprint grime visibility near perimeter and glare.")]
-        [Range(0.0f, 0.12f)] public float Grime = 0.022f;
+        [Range(0.0f, 0.12f)] public float Grime = 0.035f;
 
         [Header("Phosphor & Electron Beam")]
-        public float ScanlineCount = 420f;
+        public float ScanlineCount = 340f;
 
         [Tooltip("Darkness of the black beam gap between scanlines in dark areas.")]
-        [Range(0.0f, 0.85f)] public float ScanlineDarkness = 0.24f;
+        [Range(0.0f, 0.85f)] public float ScanlineDarkness = 0.36f;
 
         [Tooltip("How much the electron beam expands and blooms into scanline gaps on bright highlights.")]
-        [Range(0.0f, 1.0f)] public float BeamBloom = 0.72f;
+        [Range(0.0f, 1.0f)] public float BeamBloom = 0.65f;
 
         [Tooltip("Trinitron RGB vertical phosphor stripe triad visibility.")]
-        [Range(0.0f, 1.0f)] public float PhosphorMask = 0.18f;
+        [Range(0.0f, 1.0f)] public float PhosphorMask = 0.28f;
 
         [Tooltip("Horizontal composite video chroma smear and bleed.")]
-        [Range(0.0f, 0.008f)] public float ChromaSmear = 0.0012f;
+        [Range(0.0f, 0.008f)] public float ChromaSmear = 0.0018f;
 
         [Header("CCTV Signal & Atmosphere")]
         [Tooltip("Occasional tracking roll line drifting vertically up the monitor.")]
         [Range(0.0f, 0.15f)] public float TapeRollNoise = 0.004f;
 
         [Tooltip("Faint 60Hz AC power hum electron beam flicker.")]
-        [Range(0.0f, 0.05f)] public float Flicker60Hz = 0.010f;
+        [Range(0.0f, 0.05f)] public float Flicker60Hz = 0.014f;
 
         [Tooltip("Slow AC power line voltage drift / breathing.")]
-        [Range(0.0f, 0.03f)] public float PowerBreath = 0.008f;
+        [Range(0.0f, 0.03f)] public float PowerBreath = 0.010f;
 
         [Tooltip("Alternating 30Hz interlace field line dimming (off by default to prevent eye strain).")]
         [Range(0.0f, 0.18f)] public float Interlace = 0.0f;
 
         [Tooltip("Periphery darkening from the physical tube shape.")]
-        [Range(0.0f, 1.0f)] public float Vignette = 0.36f;
+        [Range(0.0f, 1.0f)] public float Vignette = 0.34f;
 
         [Tooltip("High-frequency analog sensor grain.")]
-        [Range(0.0f, 0.1f)] public float FilmGrain = 0.016f;
+        [Range(0.0f, 0.1f)] public float FilmGrain = 0.022f;
 
         [Header("Intermittent Static Glitch")]
         [Tooltip("Frequency multiplier for occasional static burst glitches.")]
@@ -87,10 +87,15 @@ namespace HideNSeek
         [Range(0.0f, 1.0f)] public float GlitchIntensity = 0.45f;
 
         [Header("Surveillance Color Grading")]
-        [Range(0.8f, 1.8f)] public float Contrast = 1.08f;
-        [Range(0.4f, 1.4f)] public float Saturation = 0.92f;
-        [Range(1.0f, 2.5f)] public float EmissiveBoost = 1.35f;
-        public Color ColdTint = new Color(0.96f, 1.01f, 1.02f, 1.0f);
+        [Range(0.8f, 1.8f)] public float Contrast = 1.18f;
+        [Range(0.4f, 1.4f)] public float Saturation = 0.58f;
+        [Range(1.0f, 2.5f)] public float EmissiveBoost = 1.05f;
+        public Color ColdTint = new Color(0.94f, 0.97f, 0.92f, 1.0f);
+
+        [Header("HDR Bloom & Contact AO")]
+        [Range(0f, 1.5f)] public float BloomIntensity = 0.40f;
+        [Range(0.2f, 2.0f)] public float BloomThreshold = 0.98f;
+        [Range(0f, 1.5f)] public float ContactAoStrength = 0.68f;
 
         [Header("Dynamic Feedback")]
         [Range(0f, 1f)] public float DamageFlash = 0f;
@@ -180,8 +185,31 @@ namespace HideNSeek
 
         private void OnEnable()
         {
+            ApplyChapterVisualPreset();
             EnsureMaterial();
             nextGlitchInterval = GetNextGlitchInterval();
+        }
+
+        /// <summary>Applies the active chapter's color grading, grain, halation, and CRT balance.</summary>
+        public void ApplyChapterVisualPreset()
+        {
+            if (Profile == CrtProfile.Degraded)
+            {
+                return;
+            }
+
+            ChapterVisualProfile p = ChapterVisualPreset.Current;
+            Saturation = p.Saturation;
+            Contrast = p.Contrast;
+            ColdTint = p.ColorTint;
+            Vignette = p.Vignette;
+            FilmGrain = p.FilmGrain;
+            PhosphorMask = p.PhosphorMask;
+            ScanlineDarkness = p.ScanlineDarkness;
+            GlassReflection = p.GlassReflection;
+            BloomThreshold = p.BloomThreshold;
+            BloomIntensity = p.BloomIntensity;
+            EmissiveBoost = p.EmissiveBoost;
         }
 
         private void OnDisable()
@@ -414,8 +442,41 @@ namespace HideNSeek
 
             material.SetFloat("_DamageFlash", activeFlash);
             material.SetColor("_DamageColor", DamageColor);
+            material.SetFloat("_BloomIntensity", CrtScreen.SimplifiedFx ? 0.25f : BloomIntensity);
+            material.SetFloat("_BloomThreshold", BloomThreshold);
+            material.SetFloat("_AoStrength", (Profile == CrtProfile.Degraded || CrtScreen.SimplifiedFx) ? 0f : ContactAoStrength);
 
-            Graphics.Blit(src, dest, material);
+            Camera cam = GetComponent<Camera>();
+            if (cam != null && (cam.depthTextureMode & DepthTextureMode.Depth) == 0)
+            {
+                cam.depthTextureMode |= DepthTextureMode.Depth;
+            }
+
+            // Multi-pass HDR Kawase Bloom (1/2 -> 1/4 -> 1/8 -> upsample)
+            int bw = Mathf.Max(16, src.width / 2);
+            int bh = Mathf.Max(16, src.height / 2);
+            RenderTextureFormat fmt = src.format;
+            RenderTexture rtHalf = RenderTexture.GetTemporary(bw, bh, 0, fmt);
+            RenderTexture rtQuarter = RenderTexture.GetTemporary(Mathf.Max(8, bw / 2), Mathf.Max(8, bh / 2), 0, fmt);
+            RenderTexture rtEighth = RenderTexture.GetTemporary(Mathf.Max(4, bw / 4), Mathf.Max(4, bh / 4), 0, fmt);
+            try
+            {
+                Graphics.Blit(src, rtHalf, material, 1); // Pass 1: HDR bright extract
+                material.SetFloat("_BlurSpread", 1.25f);
+                Graphics.Blit(rtHalf, rtQuarter, material, 2); // Pass 2: Blur downsample 1/4
+                material.SetFloat("_BlurSpread", 2.25f);
+                Graphics.Blit(rtQuarter, rtEighth, material, 2); // Pass 2: Blur downsample 1/8
+                material.SetFloat("_BlurSpread", 1.75f);
+                Graphics.Blit(rtEighth, rtQuarter, material, 2); // Pass 2: Smooth upsample 1/4
+                material.SetTexture("_BloomTex", rtQuarter);
+                Graphics.Blit(src, dest, material, 0); // Pass 0: Composite AO + Bloom + ACES + CRT
+            }
+            finally
+            {
+                RenderTexture.ReleaseTemporary(rtHalf);
+                RenderTexture.ReleaseTemporary(rtQuarter);
+                RenderTexture.ReleaseTemporary(rtEighth);
+            }
         }
     }
 }

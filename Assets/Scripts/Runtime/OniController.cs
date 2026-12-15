@@ -2154,9 +2154,16 @@ namespace HideNSeek
             {
                 Room nextStepRoom = (next != CurrentRoom && next != null) ? next : targetRoom;
                 Door connectingDoor = map != null ? map.GetDoorBetween(RoomMap.ToId(CurrentRoom), RoomMap.ToId(nextStepRoom)) : null;
+                // Wall-less MegaChamber open boundary: no physical door or wall separates these merged hexes,
+                // so skip narrow doorway alignment and let the oni glide straight across the hall.
+                bool openMegaBoundary = connectingDoor == null
+                    && !Physics.Linecast(
+                        CurrentRoom.Center + Vector3.up * 1.2f,
+                        nextStepRoom.Center + Vector3.up * 1.2f,
+                        1 << GrayboxLayers.TallWall);
                 bool doorPassable = connectingDoor == null || connectingDoor.CanOniPass();
 
-                if (!doorPassable)
+                if (openMegaBoundary || !doorPassable)
                 {
                     inDoorwayTransit = false;
                 }

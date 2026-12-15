@@ -202,6 +202,15 @@ namespace HideNSeek
                 return;
             }
 
+            if (phase == MatchPhase.ModeSelect && !Game.SkipPreview)
+            {
+                BootIntroSplash.TryStart();
+            }
+            if (BootIntroSplash.IsPlaying)
+            {
+                return;
+            }
+
             GamepadMenuInput.MenuNav nav = GamepadMenuInput.Read();
 
             if (phase == MatchPhase.ModeSelect)
@@ -465,6 +474,11 @@ namespace HideNSeek
                 return;
             }
 
+            if (BootIntroSplash.IsPlaying)
+            {
+                return;
+            }
+
             EnsureStyles();
             if (StoryVideoOverlay.IsPlaying)
             {
@@ -648,17 +662,30 @@ namespace HideNSeek
 
             MenuRects r = MenuLayout(new Rect(0f, 0f, Screen.width, Screen.height), items.Length, tips.Length);
 
-            // Translucent dark terminal glass rail + thin phosphor accent bar on the left edge
-            GUI.color = new Color(0.01f, 0.03f, 0.03f, 0.72f * menuReveal);
+            // Subtle translucent dark glass wash over live 3D CCTV feed (no heavy opaque box)
+            GUI.color = new Color(0.006f, 0.011f, 0.016f, 0.36f * menuReveal);
             GUI.DrawTexture(r.Plate, TacticalUI.WhiteTexture);
-            GUI.color = new Color(TacticalUI.Phosphor.r, TacticalUI.Phosphor.g, TacticalUI.Phosphor.b, 0.55f * menuReveal);
-            GUI.DrawTexture(new Rect(r.Plate.x, r.Plate.y, 3f * s, r.Plate.height), TacticalUI.WhiteTexture);
-            GUI.color = new Color(1f, 1f, 1f, menuReveal);
+            GUI.color = new Color(TacticalUI.Phosphor.r, TacticalUI.Phosphor.g, TacticalUI.Phosphor.b, 0.42f * menuReveal);
+            GUI.DrawTexture(new Rect(r.Plate.x, r.Plate.y, 2f * s, r.Plate.height), TacticalUI.WhiteTexture);
 
+            // Drop shadow + crisp phosphor title
+            GUIStyle titleShadow = TacticalUI.MakeStyle(4, new Color(0f, 0f, 0f, 0.75f), TextAnchor.MiddleLeft);
+            GUI.color = new Color(1f, 1f, 1f, menuReveal);
+            GUI.Label(new Rect(r.Title.x + 2f * s, r.Title.y + 2f * s, r.Title.width, r.Title.height), "N-TAP-E", titleShadow);
             GUI.Label(r.Title, "N-TAP-E", title);
-            GUI.Label(r.Sub, "// STANDBY", sub);
+
+            // Story-authentic redacted facility stamp (solid black bar, per Story Bible §3) + standby tag
+            float redactW = 24f * s;
+            float redactH = Mathf.Max(10f * s, r.Sub.height * 0.52f);
+            float redactY = r.Sub.y + (r.Sub.height - redactH) * 0.5f;
+            GUI.color = new Color(0.01f, 0.01f, 0.01f, 0.92f * menuReveal);
+            GUI.DrawTexture(new Rect(r.Sub.x, redactY, redactW, redactH), TacticalUI.WhiteTexture);
+            GUI.color = new Color(1f, 1f, 1f, menuReveal);
+            GUI.Label(new Rect(r.Sub.x + redactW + 6f * s, r.Sub.y, r.Sub.width - redactW - 6f * s, r.Sub.height), "地質地震觀測所  //  REEL STANDBY", sub);
 
             Event e = Event.current;
+            Color selectedTextColor = new Color(0.86f, 1.0f, 0.93f, 1f);
+            Color idleTextColor = new Color(TacticalUI.Phosphor.r, TacticalUI.Phosphor.g, TacticalUI.Phosphor.b, 0.78f);
             for (int i = 0; i < items.Length; i++)
             {
                 if (items[i].Length == 0) continue;
@@ -667,12 +694,17 @@ namespace HideNSeek
                 bool selected = menuIndex == i || (e != null && row.Contains(e.mousePosition));
                 if (selected)
                 {
-                    GUI.color = new Color(TacticalUI.Phosphor.r, TacticalUI.Phosphor.g, TacticalUI.Phosphor.b, 0.85f * menuReveal);
+                    // Sleek CRT OSD selection: translucent phosphor wash + left bar + thin underline
+                    GUI.color = new Color(TacticalUI.Phosphor.r, TacticalUI.Phosphor.g, TacticalUI.Phosphor.b, 0.16f * menuReveal);
                     GUI.DrawTexture(row, TacticalUI.WhiteTexture);
+                    GUI.color = new Color(TacticalUI.Phosphor.r, TacticalUI.Phosphor.g, TacticalUI.Phosphor.b, 0.90f * menuReveal);
+                    GUI.DrawTexture(new Rect(row.x, row.y, 3f * s, row.height), TacticalUI.WhiteTexture);
+                    GUI.color = new Color(TacticalUI.Phosphor.r, TacticalUI.Phosphor.g, TacticalUI.Phosphor.b, 0.45f * menuReveal);
+                    GUI.DrawTexture(new Rect(row.x, row.yMax - 1f * s, row.width, 1f * s), TacticalUI.WhiteTexture);
                     GUI.color = new Color(1f, 1f, 1f, menuReveal);
                 }
-                GUIStyle st = TacticalUI.MakeStyle(2, selected ? new Color(0.01f, 0.06f, 0.045f, 1f) : TacticalUI.Phosphor, TextAnchor.MiddleLeft);
-                GUI.Label(new Rect(row.x + 8f * s, row.y, row.width - 16f * s, row.height), (selected ? "▸ " : "  ") + items[i], st);
+                GUIStyle st = TacticalUI.MakeStyle(2, selected ? selectedTextColor : idleTextColor, TextAnchor.MiddleLeft);
+                GUI.Label(new Rect(row.x + 10f * s, row.y, row.width - 18f * s, row.height), (selected ? "▸ " : "  ") + items[i], st);
                 if (e != null && e.type == EventType.MouseDown && row.Contains(e.mousePosition))
                 {
                     e.Use();
@@ -697,14 +729,21 @@ namespace HideNSeek
             float fieldW = Screen.width - inset * 2f;
             DrawMenuChrome();
 
-            // Top briefing header
+            // Top briefing header (no overhead hex map spoiled — map discovery is gameplay content)
             float topY = ChromeInset + 30f * s;
             float titleH = TacticalUI.LegacyFontSize(26) + 10f * s;
-            GUI.Label(new Rect(inset, topY, fieldW, titleH), "迷宮戰術偵察與撤離準備 // TACTICAL RECON", titleStyle);
+            string briefingTitle = GrayboxGame.RevealMapInPreview
+                ? "迷宮戰術偵察與撤離準備 // TACTICAL RECON"
+                : "檔案潛入部署 // SECTOR UNMAPPED";
+            GUI.Label(new Rect(inset, topY, fieldW, titleH), briefingTitle, titleStyle);
             float hintH = 18f * s;
-            string previewHint = InputDeviceTracker.UsingGamepad
-                ? "右搖桿旋轉／縮放 · " + InputDeviceTracker.CancelLabel() + " 返回"
-                : "滑鼠拖曳 / [A][D] 旋轉 · 滾輪 / [W][S] 縮放 · [Esc] 返回";
+            string previewHint = GrayboxGame.RevealMapInPreview
+                ? (InputDeviceTracker.UsingGamepad
+                    ? "右搖桿旋轉／縮放 · " + InputDeviceTracker.CancelLabel() + " 返回"
+                    : "滑鼠拖曳 / [A][D] 旋轉 · 滾輪 / [W][S] 縮放 · [Esc] 返回")
+                : (InputDeviceTracker.UsingGamepad
+                    ? "設施平面圖未公開 — 請於現場探索推斷結構 · " + InputDeviceTracker.CancelLabel() + " 返回"
+                    : "設施平面圖未公開 — 請於現場探索推斷結構 · [Esc] 返回");
             GUI.Label(new Rect(inset, topY + titleH + 2f * s, fieldW, hintH), previewHint, TacticalUI.MakeStyle(1, TacticalUI.TextMuted, TextAnchor.MiddleCenter));
 
             // Tactical recon deck (4 badges)

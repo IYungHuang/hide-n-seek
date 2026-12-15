@@ -61,9 +61,11 @@ namespace HideNSeek.EditorTools
 
         private static void EnsureStandardShaderIncluded()
         {
-            // Both are looked up with Shader.Find at runtime, so the player build would strip them otherwise.
+            // Shaders looked up with Shader.Find at runtime must be included so player builds never strip them.
             EnsureShaderIncluded("Standard");
             EnsureShaderIncluded("Sprites/Default");
+            EnsureShaderIncluded("HideNSeek/VolumetricLightShaft");
+            EnsureShaderIncluded("HideNSeek/BaseboardLightWash");
         }
 
         private static void EnsureShaderIncluded(string shaderName)

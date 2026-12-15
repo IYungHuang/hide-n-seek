@@ -87,7 +87,7 @@ namespace HideNSeek
         private void BuildVisual(FloorSurfaceZone zone)
         {
             EnsureMaterials();
-            float baseY = Mathf.Max(0f, zone.MinHeight);
+            float baseY = Mathf.Max(RoomFloorOverlay.OverlayHeightY + 0.012f, zone.MinHeight);
             PrimitiveType primitive = zone.Shape == SurfaceZoneShape.Circle ? PrimitiveType.Cylinder : PrimitiveType.Cube;
 
             GameObject patch = GameObject.CreatePrimitive(primitive);

@@ -87,6 +87,14 @@ namespace HideNSeek.Core
                 clearance[i] = float.MaxValue;
             }
 
+            // Precompute static wall clearance once (independent of crouched posture) using AABB bounds
+            // instead of brute-forcing every cell x every wall on every posture pass.
+            float[] wallClearance = null;
+            if (walls != null && walls.Count > 0)
+            {
+                wallClearance = BuildWallClearance(walls, lanes, bodyRadius, count);
+            }
+
             // A block is as wide to this body as the widest collider it meets (BodySpec.ClearanceRadius), in the posture the body has
             // at the cell: standing wherever it has headroom, crouched only where a low ceiling forces the crouch. The posture comes
             // from the clearance, which the blocks' widths in turn set, so the grid is laid again until no cell changes (a
@@ -100,14 +108,22 @@ namespace HideNSeek.Core
                     costly[i] = false;
                 }
 
-                foreach (PropBox box in props)
+                for (int p = 0; p < props.Count; p++)
                 {
-                    PlaceBox(box, bodyRadius, crouched);
+                    PlaceBox(props[p], bodyRadius, crouched);
                 }
 
-                if (walls != null)
+                if (wallClearance != null)
                 {
-                    PlaceWalls(walls, lanes, bodyRadius);
+                    for (int i = 0; i < count; i++)
+                    {
+                        float wc = wallClearance[i];
+                        if (wc < float.MaxValue)
+                        {
+                            clearance[i] = Math.Min(clearance[i], wc);
+                            costly[i] = false;
+                        }
+                    }
                 }
 
                 bool changed = false;
@@ -128,50 +144,77 @@ namespace HideNSeek.Core
             }
         }
 
-        private void PlaceWalls(IReadOnlyList<WallBlock> walls, IReadOnlyList<WallBlock> lanes, float bodyRadius)
+        private float[] BuildWallClearance(IReadOnlyList<WallBlock> walls, IReadOnlyList<WallBlock> lanes, float bodyRadius, int count)
         {
-            // Each block keeps the body as far as the widest of its colliders that reach the block's heights (a wall: all of them).
-            var inflates = new float[walls.Count];
-            for (int w = 0; w < walls.Count; w++)
+            var wallClearance = new float[count];
+            for (int i = 0; i < count; i++)
             {
-                inflates[w] = body != null ? Math.Max(bodyRadius, body.ClearanceRadius(walls[w].Bottom, walls[w].Top, false)) : bodyRadius;
+                wallClearance[i] = float.MaxValue;
             }
 
-            for (int z = 0; z < size; z++)
+            bool[] inLaneGrid = null;
+            if (lanes != null && lanes.Count > 0)
             {
-                for (int x = 0; x < size; x++)
+                inLaneGrid = new bool[count];
+                for (int l = 0; l < lanes.Count; l++)
                 {
-                    float cx = CenterX(x);
-                    float cz = CenterZ(z);
-                    bool inLane = false;
-                    if (lanes != null)
+                    WallBlock lane = lanes[l];
+                    float ex = Math.Abs(lane.AxisX) * lane.HalfLength + Math.Abs(lane.AxisZ) * lane.HalfWidth;
+                    float ez = Math.Abs(lane.AxisZ) * lane.HalfLength + Math.Abs(lane.AxisX) * lane.HalfWidth;
+                    int minX = Math.Max(0, (int)Math.Floor((lane.CenterX - ex - originX) / cell));
+                    int maxX = Math.Min(size - 1, (int)Math.Floor((lane.CenterX + ex - originX) / cell));
+                    int minZ = Math.Max(0, (int)Math.Floor((lane.CenterZ - ez - originZ) / cell));
+                    int maxZ = Math.Min(size - 1, (int)Math.Floor((lane.CenterZ + ez - originZ) / cell));
+                    for (int z = minZ; z <= maxZ; z++)
                     {
-                        foreach (WallBlock lane in lanes)
+                        float cz = CenterZ(z);
+                        int row = z * size;
+                        for (int x = minX; x <= maxX; x++)
                         {
-                            if (lane.DistanceTo(cx, cz) <= 0f)
+                            if (!inLaneGrid[row + x] && lane.DistanceTo(CenterX(x), cz) <= 0f)
                             {
-                                inLane = true;
-                                break;
-                            }
-                        }
-                    }
-
-                    for (int w = 0; w < walls.Count; w++)
-                    {
-                        if ((!inLane || walls[w].KeptInLanes) && walls[w].DistanceTo(cx, cz) <= inflates[w])
-                        {
-                            int index = z * size + x;
-                            float overhead = walls[w].Bottom <= SolidBelow ? 0f : walls[w].Bottom;
-                            clearance[index] = Math.Min(clearance[index], overhead);
-                            costly[index] = false;
-                            if (overhead <= 0f)
-                            {
-                                break;
+                                inLaneGrid[row + x] = true;
                             }
                         }
                     }
                 }
             }
+
+            for (int w = 0; w < walls.Count; w++)
+            {
+                WallBlock wall = walls[w];
+                float inflate = body != null ? Math.Max(bodyRadius, body.ClearanceRadius(wall.Bottom, wall.Top, false)) : bodyRadius;
+                float overhead = wall.Bottom <= SolidBelow ? 0f : wall.Bottom;
+                float ex = Math.Abs(wall.AxisX) * wall.HalfLength + Math.Abs(wall.AxisZ) * wall.HalfWidth + inflate;
+                float ez = Math.Abs(wall.AxisZ) * wall.HalfLength + Math.Abs(wall.AxisX) * wall.HalfWidth + inflate;
+                int minX = Math.Max(0, (int)Math.Floor((wall.CenterX - ex - originX) / cell));
+                int maxX = Math.Min(size - 1, (int)Math.Floor((wall.CenterX + ex - originX) / cell));
+                int minZ = Math.Max(0, (int)Math.Floor((wall.CenterZ - ez - originZ) / cell));
+                int maxZ = Math.Min(size - 1, (int)Math.Floor((wall.CenterZ + ez - originZ) / cell));
+                for (int z = minZ; z <= maxZ; z++)
+                {
+                    float cz = CenterZ(z);
+                    int row = z * size;
+                    for (int x = minX; x <= maxX; x++)
+                    {
+                        int index = row + x;
+                        if (wallClearance[index] <= overhead)
+                        {
+                            continue;
+                        }
+                        if (inLaneGrid != null && inLaneGrid[index] && !wall.KeptInLanes)
+                        {
+                            continue;
+                        }
+                        if (wall.DistanceTo(CenterX(x), cz) <= inflate)
+                        {
+                            wallClearance[index] = Math.Min(wallClearance[index], overhead);
+                        }
+                    }
+                }
+            }
+
+            return wallClearance;
         }
 
         private void PlaceBox(PropBox box, float bodyRadius, bool[] crouched)

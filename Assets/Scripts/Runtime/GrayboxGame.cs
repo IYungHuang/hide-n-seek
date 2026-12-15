@@ -67,7 +67,13 @@ namespace HideNSeek
         /// <summary>Skip the map preview when a round restarts (tests drive the maze directly).</summary>
         public bool SkipPreview;
 
-        public bool IsPreviewShowing => Flow.Phase == MatchPhase.MapPreview && Preview != null && Preview.Camera != null && Preview.Camera.enabled;
+        /// <summary>
+        /// Design decision (2026-12-15): Do NOT reveal the overhead hex maze map during pre-deploy briefing.
+        /// Map discovery / recon is reserved as in-game gameplay content (e.g. LayoutScanner, terminal intel).
+        /// </summary>
+        public static bool RevealMapInPreview = false;
+
+        public bool IsPreviewShowing => RevealMapInPreview && Flow.Phase == MatchPhase.MapPreview && Preview != null && Preview.Camera != null && Preview.Camera.enabled;
         public bool IsPlaying => Flow.Phase == MatchPhase.Playing;
 
         /// <summary>The floor was cleared and the players are in the intermission room (debrief, loadout, perk, medical).</summary>
@@ -1197,7 +1203,7 @@ namespace HideNSeek
             Flow.Tick();
             if (!wasPlaying && Flow.Phase == MatchPhase.Playing)
             {
-                BeginPlay();
+                VcrDeployTransition.Play(this, BeginPlay, skipImmediately: SkipPreview);
             }
         }
 
@@ -1210,7 +1216,12 @@ namespace HideNSeek
                 {
                     Preview.ApplyIntel(Run.Intel);
                 }
-                Preview.Camera.enabled = true;
+                Preview.Camera.enabled = RevealMapInPreview && Flow.Phase != MatchPhase.ModeSelect;
+            }
+
+            if (MenuCamera != null && !RevealMapInPreview)
+            {
+                MenuCamera.enabled = true;
             }
 
             foreach (PlayerRig rig in Players)
@@ -1285,6 +1296,8 @@ namespace HideNSeek
 
         private void BeginPlay()
         {
+            Message = "";
+
             if (Run != null)
             {
                 Run.Begin();

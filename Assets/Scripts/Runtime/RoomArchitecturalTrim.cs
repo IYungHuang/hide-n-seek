@@ -59,12 +59,12 @@ namespace HideNSeek
         public const float BaseboardHeight = 0.18f;
         public const float BaseboardDepth = 0.045f;
         public const float ColumnWidth = 0.24f;
-        public const float CeilingBeamDepth = 0.16f;
+        public const float CeilingBeamDepth = 0.56f;
         public const float MinCableClearanceY = 2.75f;
 
         private static readonly Dictionary<string, Material> trimMaterials = new Dictionary<string, Material>();
 
-        private readonly List<Mesh> ownedMeshes = new List<Mesh>(4);
+        private readonly List<Mesh> ownedMeshes = new List<Mesh>(5);
         private GameObject trimRoot;
 
         public RoomTrimSpec Spec { get; private set; }
@@ -146,20 +146,23 @@ namespace HideNSeek
             var baseboardMesh = new TrimMeshBuilder();
             var ceilingBeamMesh = new TrimMeshBuilder();
             var cableMesh = new TrimMeshBuilder();
+            var emissiveStripMesh = new TrimMeshBuilder();
 
             BuildCornerColumns(steelWallMesh, innerVerts, ceilingHeight, spec.Style);
             BuildWallBaseboardsAndConduits(steelWallMesh, baseboardMesh, outerVerts, wallInnerInset, wallHeight, spec.EdgeHalfGaps, spec.OpenEdgeMask);
+            BuildDiegeticLightStrips(emissiveStripMesh, steelWallMesh, innerVerts, wallHeight, spec.Style, spec.Seed);
             if (ceilingHeight > wallHeight + 0.05f)
             {
                 BuildUpperVaultBand(ceilingBeamMesh, outerVerts, wallInnerInset, wallHeight, ceilingHeight, spec.OpenEdgeMask);
             }
-            BuildCeilingBeams(ceilingBeamMesh, innerVerts, ceilingHeight, spec.Style, spec.Seed, spec.OpenEdgeMask);
+            BuildCeilingBeams(ceilingBeamMesh, emissiveStripMesh, innerVerts, ceilingHeight, wallHeight, spec.Style, spec.Seed, spec.OpenEdgeMask);
             BuildCatenaryCables(cableMesh, innerVerts, ceilingHeight, spec.Style, spec.Seed);
 
             CreatePart("Trim_StructuralSteel", steelWallMesh, GetSteelMaterial(spec.Style), gameObject.layer, castShadows: true);
             CreatePart("Trim_Baseboards", baseboardMesh, GetBaseboardMaterial(spec.Style), gameObject.layer, castShadows: false);
             CreatePart("Trim_CeilingBeams", ceilingBeamMesh, GetCeilingBeamMaterial(spec.Style), GrayboxLayers.Ceiling, castShadows: false);
             CreatePart("Trim_CatenaryCables", cableMesh, GetCableMaterial(spec.Style), GrayboxLayers.Ceiling, castShadows: false);
+            CreatePart("Trim_EmissiveStrips", emissiveStripMesh, GetEmissiveStripMaterial(spec.Style), gameObject.layer, castShadows: false);
         }
 
         public void Clear()
@@ -319,6 +322,49 @@ namespace HideNSeek
             }
         }
 
+        /// <summary>
+        /// Restrained, asymmetric architectural micro-lights: recessed low-luminance indicator slits
+        /// mounted on only 2 primary structural columns per room (no full-perimeter hex neon outline).
+        /// Real overhead fixture glow is emitted separately by <see cref="BuildCeilingBeams"/>.
+        /// </summary>
+        private static void BuildDiegeticLightStrips(
+            TrimMeshBuilder builder,
+            TrimMeshBuilder bezelBuilder,
+            Vector3[] innerVerts,
+            float wallHeight,
+            RoomTrimStyle style,
+            int seed)
+        {
+            float colW = style == RoomTrimStyle.Chapel ? ColumnWidth * 1.18f : ColumnWidth;
+            float pullIn = colW * 0.42f;
+            float stripOffset = colW * 0.5f + 0.008f;
+            float mountY = Mathf.Min(2.25f, wallHeight * 0.58f);
+
+            // Pick 2 non-hex-symmetric primary columns (offset by 2 vertices, never 3-fold or 6-fold symmetric)
+            int firstCol = ((seed % 6) + 6) % 6;
+            int secondCol = (firstCol + 2) % 6;
+
+            int[] accentedColumns = { firstCol, secondCol };
+            for (int i = 0; i < accentedColumns.Length; i++)
+            {
+                int k = accentedColumns[i];
+                Vector3 radialOut = innerVerts[k].normalized;
+                Vector3 colCenter = innerVerts[k] - radialOut * pullIn;
+                Quaternion rot = Quaternion.LookRotation(-radialOut, Vector3.up);
+
+                // Subtle recessed dark-steel bezel housing
+                if (bezelBuilder != null)
+                {
+                    Vector3 bezelPos = colCenter - radialOut * (colW * 0.5f + 0.006f) + Vector3.up * mountY;
+                    bezelBuilder.AddBox(bezelPos, new Vector3(0.056f, 0.36f, 0.014f), rot);
+                }
+
+                // Slim low-luminance embedded indicator slit inside the bezel
+                Vector3 pos = colCenter - radialOut * stripOffset + Vector3.up * mountY;
+                builder.AddBox(pos, new Vector3(0.022f, 0.28f, 0.010f), rot);
+            }
+        }
+
         private static void BuildUpperVaultBand(
             TrimMeshBuilder builder,
             Vector3[] outerVerts,
@@ -364,84 +410,214 @@ namespace HideNSeek
 
         private static void BuildCeilingBeams(
             TrimMeshBuilder builder,
+            TrimMeshBuilder emissiveBuilder,
             Vector3[] innerVerts,
+            float ceilingHeight,
             float wallHeight,
             RoomTrimStyle style,
             int seed,
             int openEdgeMask)
         {
-            float beamH = CeilingBeamDepth;
-            float beamTopY = wallHeight - 0.005f;
+            float beamH = 0.28f;
+            float beamTopY = ceilingHeight - 0.005f;
             float beamCenterY = beamTopY - beamH * 0.5f;
-            float flangeW = 0.22f;
-            float flangeH = 0.032f;
-            float webW = 0.075f;
+            float flangeW = 0.26f;
+            float flangeH = 0.036f;
+            float webW = 0.09f;
+            bool isVaulted = ceilingHeight > wallHeight + 0.25f;
+            // Lowest Y allowed by CeilingBeamDepth on standard 4m rooms; vaulted rooms (5.2m/8.5m) can drop fixtures further
+            float minSafeY = isVaulted ? (ceilingHeight - 1.35f) : (ceilingHeight - CeilingBeamDepth + 0.04f);
 
-            // Oppressive low suspended pipe/light rack in low-ceiling clinical wards (effective visual clearance ~3.55m)
-            if (style == RoomTrimStyle.Clinical && wallHeight <= 4.15f)
-            {
-                float rackY = 3.58f;
-                Vector3 pA = innerVerts[0] * 0.85f;
-                Vector3 pB = innerVerts[3] * 0.85f;
-                Vector3 dir = (pB - pA).normalized;
-                Vector3 perp = Vector3.Cross(Vector3.up, dir).normalized;
-                for (int side = -1; side <= 1; side += 2)
-                {
-                    Vector3 mid = perp * (side * 2.1f);
-                    AddIBeam(builder, mid - dir * 4.8f, mid + dir * 4.8f, rackY, 0.12f, 0.16f, 0.025f, 0.055f);
-                }
-            }
-
-            // 1. Hex perimeter ring beams linking the 6 corner columns
+            // 1. Heavy Hex perimeter ring girders linking all 6 corner columns
             for (int k = 0; k < 6; k++)
             {
                 Vector3 p0 = innerVerts[k] * 0.96f;
                 Vector3 p1 = innerVerts[(k + 1) % 6] * 0.96f;
-                AddIBeam(builder, p0, p1, beamCenterY, beamH, flangeW * 0.85f, flangeH, webW);
+                AddIBeam(builder, p0, p1, beamCenterY, beamH, flangeW * 0.88f, flangeH, webW);
             }
 
-            // 2. Primary cross-ceiling I-beams (variant driven by style + room seed)
             int axis = ((seed % 3) + 3) % 3;
             Vector3 vA0 = innerVerts[axis] * 0.96f;
             Vector3 vA1 = innerVerts[(axis + 3) % 6] * 0.96f;
+            Vector3 spanDir = (vA1 - vA0).normalized;
+            Vector3 perp = Vector3.Cross(Vector3.up, spanDir).normalized;
+            float halfRadius = vA0.magnitude;
 
             if (style == RoomTrimStyle.Chapel)
             {
-                // Cross-ribbed ceiling beams (two diagonals + central boss)
-                Vector3 vB0 = innerVerts[(axis + 1) % 6] * 0.96f;
-                Vector3 vB1 = innerVerts[(axis + 4) % 6] * 0.96f;
-                AddIBeam(builder, vA0, vA1, beamCenterY, beamH, flangeW, flangeH, webW);
-                AddIBeam(builder, vB0, vB1, beamCenterY, beamH, flangeW, flangeH, webW);
-                builder.AddBox(new Vector3(0f, beamCenterY, 0f), new Vector3(0.55f, beamH * 1.05f, 0.55f), Quaternion.identity);
-            }
-            else
-            {
-                // Two parallel span beams framing the ceiling symmetrically off-center
-                // (leaves central overhead corridor cleaner for lights and Plan E ducts)
-                Vector3 spanDir = (vA1 - vA0).normalized;
-                Vector3 perp = Vector3.Cross(Vector3.up, spanDir).normalized;
-                float halfRadius = vA0.magnitude;
-                float offset = halfRadius * 0.34f;
-                float chordHalfLen = halfRadius * 0.78f;
-
-                for (int side = -1; side <= 1; side += 2)
+                // Gothic Hexagonal Vault Ribs: 6 radial ribs meeting a central hexagonal lantern ring
+                float lanternR = Mathf.Min(1.65f, halfRadius * 0.24f);
+                for (int k = 0; k < 6; k++)
                 {
-                    Vector3 mid = perp * (side * offset);
-                    AddIBeam(
-                        builder,
-                        mid - spanDir * chordHalfLen,
-                        mid + spanDir * chordHalfLen,
-                        beamCenterY,
-                        beamH,
-                        flangeW,
-                        flangeH,
-                        webW);
+                    Vector3 outerPt = innerVerts[k] * 0.94f;
+                    Vector3 innerPt = innerVerts[k].normalized * lanternR;
+                    AddIBeam(builder, outerPt, innerPt, beamCenterY, beamH * 1.15f, flangeW * 1.05f, flangeH, webW);
+
+                    // Stepped vault haunch brackets near each corner column on tall cathedral vaults
+                    if (isVaulted)
+                    {
+                        Vector3 haunchPos = Vector3.Lerp(outerPt, innerPt, 0.22f);
+                        Quaternion hRot = Quaternion.LookRotation((innerPt - outerPt).normalized, Vector3.up);
+                        builder.AddBox(
+                            new Vector3(haunchPos.x, ceilingHeight - 0.62f, haunchPos.z),
+                            new Vector3(0.24f, 0.56f, 1.35f),
+                            hRot);
+                    }
+
+                    // Hexagonal central lantern ring segment
+                    Vector3 l0 = innerVerts[k].normalized * lanternR;
+                    Vector3 l1 = innerVerts[(k + 1) % 6].normalized * lanternR;
+                    AddIBeam(builder, l0, l1, beamCenterY - 0.04f, beamH * 0.9f, 0.18f, 0.03f, 0.07f);
                 }
 
-                if (style == RoomTrimStyle.Industrial)
+                // Hanging wrought-iron cathedral chandelier ring with 6 glowing lantern nodes
+                float chandY = Mathf.Max(minSafeY, isVaulted ? ceilingHeight - 1.20f : ceilingHeight - 0.44f);
+                float chandR = Mathf.Min(1.95f, halfRadius * 0.28f);
+                for (int k = 0; k < 6; k++)
                 {
-                    // One center tie-beam at top flush height
-                    AddIBeam(builder, vA0, vA1, beamCenterY + 0.02f, beamH * 0.75f, flangeW * 0.8f, flangeH * 0.85f, webW * 0.85f);
+                    Vector3 c0 = innerVerts[k].normalized * chandR;
+                    Vector3 c1 = innerVerts[(k + 1) % 6].normalized * chandR;
+                    AddIBeam(builder, c0, c1, chandY, 0.10f, 0.09f, 0.02f, 0.04f);
+
+                    // Vertical suspension rod up to the lantern ring
+                    float rodH = (beamCenterY - chandY);
+                    if (rodH > 0.08f)
+                    {
+                        builder.AddBox(new Vector3(c0.x, chandY + rodH * 0.5f, c0.z), new Vector3(0.035f, rodH, 0.035f), Quaternion.identity);
+                    }
+
+                    // Glowing warm lantern bulb on each ring vertex
+                    if (emissiveBuilder != null)
+                    {
+                        emissiveBuilder.AddBox(new Vector3(c0.x, chandY + 0.09f, c0.z), new Vector3(0.08f, 0.14f, 0.08f), Quaternion.identity);
+                    }
+                }
+                return;
+            }
+
+            if (style == RoomTrimStyle.Clinical)
+            {
+                // Coffered suspended acoustic/metal ceiling grid + recessed fluorescent light troffers
+                float gridY = Mathf.Max(minSafeY + 0.08f, ceilingHeight - 0.34f);
+                float chordHalfLen = halfRadius * 0.80f;
+
+                // 2 longitudinal main runners
+                for (int side = -1; side <= 1; side += 2)
+                {
+                    Vector3 mid = perp * (side * halfRadius * 0.32f);
+                    AddIBeam(builder, mid - spanDir * chordHalfLen, mid + spanDir * chordHalfLen, gridY, 0.14f, 0.16f, 0.024f, 0.055f);
+
+                    // Vertical drop hanger rods to the ceiling slab
+                    for (int h = -1; h <= 1; h++)
+                    {
+                        Vector3 hp = mid + spanDir * (h * chordHalfLen * 0.65f);
+                        float rodH = beamTopY - gridY;
+                        builder.AddBox(new Vector3(hp.x, gridY + rodH * 0.5f, hp.z), new Vector3(0.04f, rodH, 0.04f), Quaternion.identity);
+                    }
+                }
+
+                // 3 transverse cross-T ribs creating coffered bays
+                for (int t = -1; t <= 1; t++)
+                {
+                    Vector3 mid = spanDir * (t * halfRadius * 0.44f);
+                    float w = halfRadius * (t == 0 ? 0.78f : 0.62f);
+                    AddIBeam(builder, mid - perp * w, mid + perp * w, gridY + 0.03f, 0.10f, 0.12f, 0.02f, 0.045f);
+                }
+
+                // Overhead utility plumbing pipe running above the grid
+                Vector3 pipeOffset = perp * (halfRadius * 0.52f);
+                Quaternion pipeRot = Quaternion.LookRotation(spanDir, Vector3.up);
+                builder.AddBox(new Vector3(pipeOffset.x, beamCenterY + 0.02f, pipeOffset.z), new Vector3(0.16f, 0.16f, chordHalfLen * 1.75f), pipeRot);
+
+                // 2x2 Recessed fluorescent light troffer housings + glowing diffuser panels
+                for (int tx = -1; tx <= 1; tx += 2)
+                {
+                    for (int tz = -1; tz <= 1; tz += 2)
+                    {
+                        Vector3 trofPos = spanDir * (tz * halfRadius * 0.24f) + perp * (tx * halfRadius * 0.22f);
+                        Quaternion tRot = Quaternion.LookRotation(spanDir, Vector3.up);
+                        builder.AddBox(new Vector3(trofPos.x, gridY + 0.04f, trofPos.z), new Vector3(0.56f, 0.09f, 1.45f), tRot);
+                        if (emissiveBuilder != null)
+                        {
+                            emissiveBuilder.AddBox(new Vector3(trofPos.x, gridY - 0.015f, trofPos.z), new Vector3(0.42f, 0.025f, 1.30f), tRot);
+                        }
+                    }
+                }
+                return;
+            }
+
+            // Industrial style: Deep coffered roof trusses + 3D galvanized HVAC air trunk duct + triple pipe bundle + caged pendant lamps
+            float offset = halfRadius * 0.34f;
+            float indChordHalf = halfRadius * 0.80f;
+            Quaternion spanRot = Quaternion.LookRotation(spanDir, Vector3.up);
+            Quaternion perpRot = Quaternion.LookRotation(perp, Vector3.up);
+
+            // 2 heavy parallel structural girders
+            for (int side = -1; side <= 1; side += 2)
+            {
+                Vector3 mid = perp * (side * offset);
+                AddIBeam(builder, mid - spanDir * indChordHalf, mid + spanDir * indChordHalf, beamCenterY, beamH, flangeW, flangeH, webW);
+            }
+
+            // 3 transverse cross-purlins creating deep coffered industrial roof bays
+            for (int t = -1; t <= 1; t++)
+            {
+                Vector3 mid = spanDir * (t * halfRadius * 0.42f);
+                float w = halfRadius * (t == 0 ? 0.82f : 0.66f);
+                AddIBeam(builder, mid - perp * w, mid + perp * w, beamCenterY + 0.04f, beamH * 0.68f, flangeW * 0.72f, flangeH * 0.8f, webW * 0.8f);
+            }
+
+            // Large 3D galvanized HVAC trunk duct running off-center with flange collars every 1.6m
+            float ductY = Mathf.Max(minSafeY + 0.16f, ceilingHeight - 0.34f);
+            Vector3 ductBase = perp * (offset * 0.88f);
+            float ductLen = indChordHalf * 1.72f;
+            builder.AddBox(new Vector3(ductBase.x, ductY, ductBase.z), new Vector3(0.62f, 0.28f, ductLen), spanRot);
+            int flangeCount = Mathf.Max(3, Mathf.FloorToInt(ductLen / 1.6f));
+            for (int f = 0; f < flangeCount; f++)
+            {
+                float u = flangeCount == 1 ? 0.5f : (float)f / (flangeCount - 1);
+                float along = Mathf.Lerp(-ductLen * 0.45f, ductLen * 0.45f, u);
+                Vector3 fp = ductBase + spanDir * along;
+                builder.AddBox(new Vector3(fp.x, ductY, fp.z), new Vector3(0.70f, 0.34f, 0.06f), spanRot);
+            }
+
+            // Parallel triple steel pipe bundle on the opposite side with drop-hanger brackets
+            Vector3 pipeCenter = -perp * (offset * 0.92f);
+            float pipeY = Mathf.Max(minSafeY + 0.14f, ceilingHeight - 0.36f);
+            for (int p = -1; p <= 1; p++)
+            {
+                Vector3 pp = pipeCenter + perp * (p * 0.16f);
+                builder.AddBox(new Vector3(pp.x, pipeY, pp.z), new Vector3(0.09f, 0.09f, ductLen), spanRot);
+            }
+            for (int b = -1; b <= 1; b++)
+            {
+                Vector3 bp = pipeCenter + spanDir * (b * ductLen * 0.32f);
+                builder.AddBox(new Vector3(bp.x, pipeY - 0.02f, bp.z), new Vector3(0.52f, 0.05f, 0.07f), spanRot);
+                float rodH = beamTopY - pipeY;
+                builder.AddBox(new Vector3(bp.x, pipeY + rodH * 0.5f, bp.z), new Vector3(0.045f, rodH, 0.045f), spanRot);
+            }
+
+            // 3 physical caged industrial light fixtures suspended along the center nave + glowing HDR Bloom tubes
+            float lampY = Mathf.Max(minSafeY + 0.06f, isVaulted ? ceilingHeight - 0.62f : ceilingHeight - 0.44f);
+            for (int l = -1; l <= 1; l++)
+            {
+                Vector3 lp = spanDir * (l * halfRadius * 0.36f);
+                // Metal reflector hood
+                builder.AddBox(new Vector3(lp.x, lampY + 0.04f, lp.z), new Vector3(0.36f, 0.08f, 1.15f), spanRot);
+                // Dual suspension rods up to the ceiling
+                float rodH = beamTopY - (lampY + 0.06f);
+                if (rodH > 0.05f)
+                {
+                    for (int r = -1; r <= 1; r += 2)
+                    {
+                        Vector3 rp = lp + spanDir * (r * 0.44f);
+                        builder.AddBox(new Vector3(rp.x, lampY + 0.06f + rodH * 0.5f, rp.z), new Vector3(0.03f, rodH, 0.03f), perpRot);
+                    }
+                }
+                // Glowing emissive fluorescent tube inside the reflector
+                if (emissiveBuilder != null)
+                {
+                    emissiveBuilder.AddBox(new Vector3(lp.x, lampY - 0.01f, lp.z), new Vector3(0.14f, 0.035f, 1.02f), spanRot);
                 }
             }
         }
@@ -570,6 +746,7 @@ namespace HideNSeek
             return mat;
         }
 
+
         private static Material GetBaseboardMaterial(RoomTrimStyle style)
         {
             string key = $"TrimBaseboard_{style}";
@@ -590,6 +767,7 @@ namespace HideNSeek
             return mat;
         }
 
+
         private static Material GetCeilingBeamMaterial(RoomTrimStyle style)
         {
             string key = $"TrimCeilingBeam_{style}";
@@ -609,6 +787,45 @@ namespace HideNSeek
             trimMaterials[key] = mat;
             return mat;
         }
+
+
+        private static Material GetEmissiveStripMaterial(RoomTrimStyle style)
+        {
+            string key = $"TrimEmissiveStrip_{style}";
+            if (trimMaterials.TryGetValue(key, out Material cached) && cached != null)
+            {
+                return cached;
+            }
+
+            Color baseCol;
+            Color emissive;
+            switch (style)
+            {
+                case RoomTrimStyle.Chapel:
+                    baseCol = new Color(1.00f, 0.62f, 0.28f, 1f);
+                    emissive = new Color(1.00f, 0.52f, 0.20f).linear * 1.95f;
+                    break;
+                case RoomTrimStyle.Clinical:
+                    baseCol = new Color(0.72f, 0.94f, 0.86f, 1f);
+                    emissive = new Color(0.56f, 0.92f, 0.78f).linear * 1.85f;
+                    break;
+                default:
+                    // Genuine 1965 warm tungsten fluorescent troffer glow (balanced HDR, zero blocky Kawase halo)
+                    baseCol = new Color(1.00f, 0.82f, 0.56f, 1f);
+                    emissive = new Color(1.00f, 0.74f, 0.42f).linear * 1.85f;
+                    break;
+            }
+
+            var mat = new Material(Shader.Find("Standard")) { name = key, color = baseCol };
+            mat.EnableKeyword("_EMISSION");
+            mat.SetColor("_EmissionColor", emissive);
+            mat.SetFloat("_Metallic", 0.0f);
+            mat.SetFloat("_Glossiness", 0.65f);
+            mat.enableInstancing = true;
+            trimMaterials[key] = mat;
+            return mat;
+        }
+
 
         private static Material GetCableMaterial(RoomTrimStyle style)
         {

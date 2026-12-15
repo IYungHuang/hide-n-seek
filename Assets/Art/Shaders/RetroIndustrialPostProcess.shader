@@ -52,11 +52,19 @@ Shader "HideNSeek/RetroIndustrialPostProcess"
         [Header(Dynamic Feedback)]
         _DamageFlash ("Damage / Alarm Flash Intensity", Range(0, 1)) = 0.0
         _DamageColor ("Damage Flash Color", Color) = (0.85, 0.05, 0.05, 1.0)
+
+        [Header(HDR Bloom and Contact AO)]
+        _BloomTex ("Bloom Texture", 2D) = "black" {}
+        _BloomIntensity ("HDR Bloom Intensity", Range(0, 2.0)) = 0.62
+        _BloomThreshold ("HDR Bloom Threshold", Range(0.2, 2.0)) = 0.72
+        _AoStrength ("Screen-Space Contact AO Strength", Range(0, 1.5)) = 0.68
+        _BlurSpread ("Kawase Blur Spread", Float) = 1.5
     }
     SubShader
     {
         Cull Off ZWrite Off ZTest Always
 
+        // Pass 0: Main Composite (Contact AO + HDR Bloom + ACES Tonemap -> 1965 CRT Monitor Optics)
         Pass
         {
             CGPROGRAM
@@ -66,6 +74,11 @@ Shader "HideNSeek/RetroIndustrialPostProcess"
 
             sampler2D _MainTex;
             float4 _MainTex_TexelSize;
+            sampler2D _BloomTex;
+            sampler2D _CameraDepthTexture;
+
+            float _BloomIntensity;
+            float _AoStrength;
 
             float _PowerOn;
             float _PowerCollapse;
@@ -223,20 +236,55 @@ Shader "HideNSeek/RetroIndustrialPostProcess"
 
                 if (inActiveBeam)
                 {
-                    // 5. Composite Video Chroma Smear & RGB Sampling
-                    float smearScale = 1.0 + _SyncLoss * 2.5;
+                    // 5. Radial Edge-Weighted Composite Chroma Smear (center stays razor sharp, corners show vintage CRT bleed)
+                    float2 centered = (uv - 0.5) * 2.0;
+                    float radialWeight = lerp(0.14, 1.0, saturate(dot(centered, centered) * 0.75));
+                    float smearScale = (1.0 + _SyncLoss * 2.5) * radialWeight;
                     float2 hSmear = float2(_ChromaSmear * smearScale, 0.0);
-                    float r = tex2D(_MainTex, uv + hSmear * 1.6).r;
+                    float r = tex2D(_MainTex, uv + hSmear * 1.5).r;
                     float g = tex2D(_MainTex, uv).g;
                     float b = tex2D(_MainTex, uv - hSmear * 1.1).b;
-                    col = float3(r, g, b);
+                    col = max(float3(r, g, b), 0.0);
 
-                    // Phosphor halation bloom on bright highlights
+                    // 5b. Lightweight Depth-Based Screen-Space Contact AO (grounds benches, wall corners, stalls, baseboards)
+                    if (_AoStrength > 0.001)
+                    {
+                        float centerZ = LinearEyeDepth(SAMPLE_DEPTH_TEXTURE(_CameraDepthTexture, uv));
+                        if (centerZ < 32.0)
+                        {
+                            float2 px = _MainTex_TexelSize.xy * clamp(2.8 / max(0.6, centerZ * 0.25), 1.0, 4.5);
+                            float occ = 0.0;
+                            static const float2 dirs[8] = {
+                                float2(1, 0), float2(-1, 0), float2(0, 1), float2(0, -1),
+                                float2(0.707, 0.707), float2(-0.707, 0.707), float2(0.707, -0.707), float2(-0.707, -0.707)
+                            };
+                            [unroll]
+                            for (int k = 0; k < 8; k++)
+                            {
+                                float sampleZ = LinearEyeDepth(SAMPLE_DEPTH_TEXTURE(_CameraDepthTexture, uv + dirs[k] * px));
+                                float dz = centerZ - sampleZ;
+                                // Only occlude nearby crevices (0.04m .. 0.65m), ignore distant sky/silhouette jumps
+                                float rangeWeight = smoothstep(0.75, 0.12, abs(dz));
+                                occ += smoothstep(0.03, 0.28, dz) * rangeWeight;
+                            }
+                            float ao = 1.0 - saturate((occ * 0.125) * _AoStrength * 1.65);
+                            col *= lerp(0.38, 1.0, ao);
+                        }
+                    }
+
+                    // 5c. True Multi-Pass HDR Bloom Composite (before ACES so highlights bloom naturally like Dead Space / Prey)
+                    float3 bloom = tex2D(_BloomTex, uv).rgb;
+                    col += bloom * _BloomIntensity;
+
+                    // 6. ACES Filmic Tonemapping, Contrast, Saturation & Cold Phosphor Tint (BEFORE CRT scanlines!)
+                    float3 x = max(col, 0.0) * 1.12;
+                    col = saturate((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14));
+                    col = saturate(((col - 0.5) * _Contrast) + 0.5);
                     float luma = dot(col, float3(0.299, 0.587, 0.114));
-                    float3 bleedTap = tex2D(_MainTex, uv + hSmear * 3.5).rgb;
-                    col += bleedTap * saturate(dot(bleedTap, float3(0.3, 0.6, 0.1)) - 0.5) * 0.22;
+                    col = lerp(float3(luma, luma, luma), col, _Saturation);
+                    col *= _ColdTint.rgb;
 
-                    // 6. Intermittent Static Snow
+                    // 7. Intermittent Static Snow
                     if (_GlitchBurstIntensity > 0.001)
                     {
                         float staticSnow = Hash(uv * 18.0 + frac(_Time.y * 67.0));
@@ -244,28 +292,16 @@ Shader "HideNSeek/RetroIndustrialPostProcess"
                         col = lerp(col, float3(staticSnow, staticSnow * 1.08, staticSnow * 0.96), snowAmount * 0.75);
                     }
 
-                    // 7. Dynamic Scanlines with Beam Blooming
+                    // 8. Dynamic Scanlines with Beam Blooming (applied AFTER tonemapping for crisp vintage CRT look)
                     float scanPos = uv.y * _ScanlineCount;
                     float beam = sin(scanPos * 6.2831853) * 0.5 + 0.5;
-                    float bloomGap = lerp(_ScanlineDarkness, _ScanlineDarkness * (1.0 - _BeamBloom), saturate(luma * 1.3));
+                    float bloomGap = lerp(_ScanlineDarkness, _ScanlineDarkness * (1.0 - _BeamBloom), saturate(luma * 1.35));
                     float scanline = 1.0 - bloomGap * (1.0 - beam);
                     col *= scanline;
 
-                    // 8. RGB Phosphor Aperture Grille Mask
+                    // 9. RGB Phosphor Aperture Grille Mask
                     float3 phosphor = PhosphorTriad(i.pos.x, _PhosphorMask);
                     col *= phosphor;
-
-                    // 9. ACES Filmic Tonemapping, Contrast, Saturation & Cold Phosphor Tint
-                    float3 x = max(col, 0.0) * 1.15;
-                    col = saturate((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14));
-                    col = saturate(((col - 0.5) * _Contrast) + 0.5);
-                    luma = dot(col, float3(0.299, 0.587, 0.114));
-                    col = lerp(float3(luma, luma, luma), col, _Saturation);
-                    col *= _ColdTint.rgb;
-
-                    // Boost intense emissive neon
-                    float emissiveFactor = smoothstep(0.55, 0.95, luma);
-                    col = lerp(col, col * _EmissiveBoost, emissiveFactor);
 
                     // Boost squeezed line intensity during collapse
                     if (_PowerCollapse > 0.001)
@@ -277,21 +313,21 @@ Shader "HideNSeek/RetroIndustrialPostProcess"
                 // 10. Thick Glass Inner Rim (dark band & edge fresnel)
                 float glassRim = smoothstep(1.0 - _GlassThickness, 1.0, dSuper);
                 col *= (1.0 - glassRim * 0.45);
-                col += float3(0.06, 0.09, 0.14) * pow(glassRim, 4.0) * 0.7;
+                col += float3(0.08, 0.085, 0.08) * pow(glassRim, 4.0) * 0.55;
 
-                // 11. Dynamic Overhead & Secondary Glass Glare
-                float2 glare1Pos = float2(0.5 + sin(_Time.y * 0.12) * 0.03 * _GlareDrift,
-                                          0.28 + cos(_Time.y * 0.09) * 0.02 * _GlareDrift + _ViewPitch * 0.003);
-                float glare1Dist = length((uv - glare1Pos) * float2(1.0, 2.0));
-                float glare1 = smoothstep(0.45, 0.08, glare1Dist) * _GlassReflection;
+                // 11. Subtle Overhead CRT Tube Glass Glare (fixed UV y = 0.88 at top of screen, never washes out lower darks!)
+                float2 glare1Pos = float2(0.54 + sin(_Time.y * 0.12) * 0.02 * _GlareDrift,
+                                          0.88 + cos(_Time.y * 0.09) * 0.015 * _GlareDrift - _ViewPitch * 0.002);
+                float glare1Dist = length((uv - glare1Pos) * float2(1.4, 2.8));
+                float glare1 = smoothstep(0.32, 0.04, glare1Dist) * (_GlassReflection * 0.55);
 
-                float2 glare2Pos = float2(0.26 - cos(_Time.y * 0.14) * 0.02 * _GlareDrift,
-                                          0.72 + sin(_Time.y * 0.11) * 0.02 * _GlareDrift);
-                float glare2Dist = length((uv - glare2Pos) * float2(1.2, 1.6));
-                float glare2 = smoothstep(0.35, 0.05, glare2Dist) * (_GlassReflection * _SecondGlare);
+                float2 glare2Pos = float2(0.18 - cos(_Time.y * 0.14) * 0.015 * _GlareDrift,
+                                          0.82 + sin(_Time.y * 0.11) * 0.015 * _GlareDrift);
+                float glare2Dist = length((uv - glare2Pos) * float2(1.8, 2.4));
+                float glare2 = smoothstep(0.24, 0.03, glare2Dist) * (_GlassReflection * _SecondGlare * 0.45);
 
                 float totalGlare = glare1 + glare2;
-                col += float3(totalGlare * 0.85, totalGlare * 0.95, totalGlare * 1.06);
+                col += float3(totalGlare * 0.88, totalGlare * 0.90, totalGlare * 0.86);
 
                 // 12. Surface Dust & Grime
                 if (_Grime > 0.001)
@@ -350,13 +386,61 @@ Shader "HideNSeek/RetroIndustrialPostProcess"
                 {
                     float afterglowDist = abs(DistortSpherical(i.uv, _Curvature).y - _PowerLineY);
                     float afterglowLine = smoothstep(0.016, 0.0, afterglowDist) * _Afterglow;
-                    col += float3(0.25, 0.82, 0.96) * afterglowLine * 1.9;
+                    col += float3(0.84, 0.88, 0.82) * afterglowLine * 1.7;
                 }
 
                 // 19. Bezel Outer Housing Blend
                 col = lerp(housing, col, bezel);
 
                 return fixed4(saturate(col), 1.0);
+            }
+            ENDCG
+        }
+
+        // Pass 1: HDR Bright-Pass Extraction for Multi-Pass Bloom
+        Pass
+        {
+            CGPROGRAM
+            #pragma vertex vert_img
+            #pragma fragment fragBright
+            #include "UnityCG.cginc"
+
+            sampler2D _MainTex;
+            float _BloomThreshold;
+
+            half4 fragBright(v2f_img i) : SV_Target
+            {
+                half3 c = tex2D(_MainTex, i.uv).rgb;
+                half br = max(c.r, max(c.g, c.b));
+                half soft = clamp(br - _BloomThreshold + 0.25, 0.0, 0.5);
+                soft = (soft * soft) / 1.0;
+                half contrib = max(soft, br - _BloomThreshold) / max(br, 0.0001);
+                return half4(c * saturate(contrib), 1.0);
+            }
+            ENDCG
+        }
+
+        // Pass 2: Dual-Filter Kawase Blur
+        Pass
+        {
+            CGPROGRAM
+            #pragma vertex vert_img
+            #pragma fragment fragBlur
+            #include "UnityCG.cginc"
+
+            sampler2D _MainTex;
+            float4 _MainTex_TexelSize;
+            float _BlurSpread;
+
+            half4 fragBlur(v2f_img i) : SV_Target
+            {
+                float2 d = _MainTex_TexelSize.xy * _BlurSpread;
+                half3 sum = tex2D(_MainTex, i.uv).rgb * 0.25;
+                sum += tex2D(_MainTex, i.uv + float2( d.x,  d.y)).rgb * 0.1875;
+                sum += tex2D(_MainTex, i.uv + float2(-d.x,  d.y)).rgb * 0.1875;
+                sum += tex2D(_MainTex, i.uv + float2( d.x, -d.y)).rgb * 0.1875;
+                sum += tex2D(_MainTex, i.uv + float2(-d.x, -d.y)).rgb * 0.1875;
+                return half4(sum, 1.0);
             }
             ENDCG
         }
