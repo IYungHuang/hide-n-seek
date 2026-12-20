@@ -62,15 +62,16 @@
 
 | # | 資產名稱 | 上傳目標（Google Drive `Hunyuan3D_Queue/inbox_mv`） | 成功張數 | 503 失敗（未出圖） | 預估 Image Tokens | 預估費用（USD） | 狀態 |
 |---|---|---|---:|---:|---:|---:|---|
-| 1 | `LeadSuitDriller_v1` (`front/back/left/right`) | `inbox_mv/LeadSuitDriller_v1/` | 4 | 1 | ~5,160 | ~\$0.156 | **四視角 1024² 就緒上傳** |
-| 2 | `ContainmentStalker_v1` (`front/back/left/right`) | `inbox_mv/ContainmentStalker_v1/` | 4 | 0 | ~5,160 | ~\$0.156 | **四視角 1024² 就緒上傳** |
-| **小計** | **Batch 3（2 隻 P0 魔王 × 4 視角）** | **`Hunyuan3D_Queue/inbox_mv`** | **8 張** | **1 次 503** | **~10,320 img tokens** (+ ~6,400 text tokens) | **~\$0.31** | **已就緒** |
+| 1 | `LeadSuitDriller_v1` (`front/back/left/right`) | `inbox_mv/LeadSuitDriller_v1/` | 4 | 1 | ~5,160 | ~\$0.156 | **已匯入 Unity 實裝** |
+| 2 | `ContainmentStalker_v1` (`front/back/left/right`) | `inbox_mv/ContainmentStalker_v1/` | 4 | 0 | ~5,160 | ~\$0.156 | **已匯入 Unity 實裝** |
+| 3 | `FemaleSurvivor_v1` (`front` 基準圖) | 待審核後補齊四視角 | 1 | 0 | ~1,290 | ~\$0.039 | **正面圖已產出待核准** |
+| **小計** | **Batch 3（P0 魔王四視角＋P1 女倖存者正面）** | **`Hunyuan3D_Queue/inbox_mv`** | **9 張** | **1 次 503** | **~11,610 img tokens** (+ ~7,200 text tokens) | **~\$0.35** | **進行中** |
 
 ---
 
 ## 六、累計總花費摘要（截至 2026-12-20）
 
-- **累計成功生成圖片**：**26 張**（Batch 1 5 張 ＋ PBR 建築材質 6 張 ＋ Batch 2 5 張 ＋ 提案 B 片頭 2 張 ＋ M2 P0 魔王四視角 8 張；本地 Python 烘焙 Normal/Metallic 零費用）
-- **預估累計 Image Tokens**：約 **33,540 tokens**
-- **預估累計 Text Tokens（子代理 Prompt）**：約 **22,600 tokens**
-- **預估累計費用**：約 **US\$1.02**（約新台幣 **33 元**）
+- **累計成功生成圖片**：**27 張**（Batch 1 5 張 ＋ PBR 建築材質 6 張 ＋ Batch 2 5 張 ＋ 提案 B 片頭 2 張 ＋ M2 P0 魔王四視角 8 張 ＋ P1 女倖存者正面 1 張；本地 Python 烘焙 Normal/Metallic 零費用）
+- **預估累計 Image Tokens**：約 **34,830 tokens**
+- **預估累計 Text Tokens（子代理 Prompt）**：約 **23,400 tokens**
+- **預估累計費用**：約 **US\$1.06**（約新台幣 **34 元**）

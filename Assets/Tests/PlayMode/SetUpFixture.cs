@@ -21,6 +21,7 @@ namespace HideNSeek.Tests
             GrayboxBootstrap.RoomArchetypesEnabled = false;
             GrayboxBootstrap.VentsAndLaddersEnabled = false;
             GrayboxBootstrap.ArchetypesEnabled = false;
+            GrayboxBootstrap.AiCompanionEnabled = false;
             PlayerCameraBob.Enabled = false;
             CrtScreen.Enabled = false;
             // The runs play the game's real sounds: silent, so a long run does not fill the room with them.
@@ -47,6 +48,7 @@ namespace HideNSeek.Tests
             GrayboxBootstrap.RoomArchetypesEnabled = true;
             GrayboxBootstrap.VentsAndLaddersEnabled = true;
             GrayboxBootstrap.ArchetypesEnabled = true;
+            GrayboxBootstrap.AiCompanionEnabled = true;
             PlayerCameraBob.Enabled = true;
             CrtScreen.Enabled = true;
             UnityEngine.AudioListener.volume = 1f;

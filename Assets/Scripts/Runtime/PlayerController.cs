@@ -508,7 +508,7 @@ namespace HideNSeek
                 }
             }
 
-            rig?.TickUseItem(frame.UseItem || Input.GetKeyDown(KeyCode.F), frame.UseItemHeld);
+            rig?.TickUseItem(frame.UseItem || ((rig == null || !rig.IsAiCompanion) && Input.GetKeyDown(KeyCode.F)), frame.UseItemHeld);
         }
 
         /// <summary>
@@ -857,7 +857,8 @@ namespace HideNSeek
 
         private void HandleLook(PlayerInputFrame frame)
         {
-            if (Cursor.lockState != CursorLockMode.Locked || Cam == null)
+            bool isAi = Rig != null && Rig.IsAiCompanion;
+            if ((!isAi && Cursor.lockState != CursorLockMode.Locked) || Cam == null)
             {
                 return;
             }

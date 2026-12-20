@@ -9,6 +9,8 @@ namespace HideNSeek
     public class PlayerRig : MonoBehaviour, IImpactReceiver
     {
         public int Id;
+        /// <summary>True for the autonomous third-person AI companion survivor (single-player only; excluded from human player count/HUD/defeat rules).</summary>
+        public bool IsAiCompanion;
         public PlayerController Controller;
         public PlayerHealth Health;
         public PlayerPressure Pressure;
@@ -70,6 +72,11 @@ namespace HideNSeek
 
         private void Start()
         {
+            if (IsAiCompanion)
+            {
+                return;
+            }
+
             if (Flashlight == null)
             {
                 Flashlight = gameObject.AddComponent<TacticalFlashlight>();
@@ -254,7 +261,7 @@ namespace HideNSeek
             {
                 BodyView.PlayCollapse();
             }
-            else if (status == PlayerStatus.Out && BodyView != null && GrayboxGame.Instance != null && GrayboxGame.Instance.Players.Count > 1)
+            else if (status == PlayerStatus.Out && BodyView != null && GrayboxGame.Instance != null && (GrayboxGame.Instance.Players.Count > 1 || IsAiCompanion))
             {
                 // A teammate is watching: nobody vanishes on the spot. Alone nobody sees the body, and a clip falling forward would take it through the toppling eyes.
                 KeepBodyWhenOut = true;
@@ -358,7 +365,10 @@ namespace HideNSeek
             }
 
             spectating = null;
-            Camera.enabled = true;
+            if (Camera != null)
+            {
+                Camera.enabled = !IsAiCompanion;
+            }
             View = PlayerView.FirstPerson;
         }
 

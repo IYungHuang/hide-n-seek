@@ -9,8 +9,35 @@ namespace HideNSeek
     {
         public static GrayboxGame Instance { get; private set; }
 
-        /// <summary>Every player in this match; one in single-player. The fields below are shortcuts for the first.</summary>
+        /// <summary>Every human player in this match; one in single-player. The fields below are shortcuts for the first.</summary>
         public List<PlayerRig> Players = new List<PlayerRig>();
+
+        /// <summary>Optional autonomous third-person AI companion survivor (single-player only, excluded from <see cref="Players"/>).</summary>
+        public PlayerRig AiCompanion;
+
+        /// <summary>AI brain driving <see cref="AiCompanion"/>.</summary>
+        public AiSurvivorCompanion CompanionBrain;
+
+        /// <summary>All survivor rigs that Onis can perceive, chase, and grab (all human <see cref="Players"/> plus active <see cref="AiCompanion"/>).</summary>
+        public List<PlayerRig> OniTargets { get; } = new List<PlayerRig>();
+
+        /// <summary>Rebuilds <see cref="OniTargets"/> in place so all existing <see cref="OniController"/> references see updates immediately.</summary>
+        public void SyncOniTargets()
+        {
+            OniTargets.Clear();
+            for (int i = 0; i < Players.Count; i++)
+            {
+                if (Players[i] != null)
+                {
+                    OniTargets.Add(Players[i]);
+                }
+            }
+
+            if (AiCompanion != null && (CompanionBrain == null || CompanionBrain.CompanionActive))
+            {
+                OniTargets.Add(AiCompanion);
+            }
+        }
         public PlayerController Player;
         public PlayerHealth Health;
         public PlayerPressure Pressure;
@@ -320,6 +347,12 @@ namespace HideNSeek
                 return;
             }
 
+            if (rig.IsAiCompanion)
+            {
+                rig.SetOut();
+                return;
+            }
+
             if (IsLayoutScanOpen && (layoutScanRig == null || layoutScanRig == rig))
             {
                 CloseLayoutScan();
@@ -401,6 +434,12 @@ namespace HideNSeek
         {
             if (RoundOver || rig == null || !rig.IsActive || fallRoutine != null)
             {
+                return;
+            }
+
+            if (rig.IsAiCompanion)
+            {
+                rig.SetOut();
                 return;
             }
 
@@ -569,7 +608,7 @@ namespace HideNSeek
 
         public void PlayerEscaped(PlayerRig rig)
         {
-            if (RoundOver || rig == null || !rig.IsActive)
+            if (RoundOver || rig == null || !rig.IsActive || rig.IsAiCompanion)
             {
                 return;
             }
@@ -924,6 +963,11 @@ namespace HideNSeek
                 }
             }
 
+            if (AiCompanion != null && AiCompanion.Pressure != null)
+            {
+                AiCompanion.Pressure.ResetAll();
+            }
+
             Flow.ResetToPreview(Players.Count > 0 ? Players.Count : 1);
             if (SkipPreview)
             {
@@ -1143,7 +1187,15 @@ namespace HideNSeek
                 }
             }
 
+            if (AiCompanion != null)
+            {
+                Destroy(AiCompanion.gameObject);
+                AiCompanion = null;
+            }
+
+            CompanionBrain = null;
             Players.Clear();
+            OniTargets.Clear();
             Onis.Clear();
             Oni = null;
             Player = null;
@@ -1423,6 +1475,18 @@ namespace HideNSeek
                 rig.ResetForRound();
                 ApplyFloorStart(rig);
             }
+
+            if (AiCompanion != null)
+            {
+                AiCompanion.ResetForRound();
+                CompanionBrain?.ResetBrain();
+                if (CompanionBrain != null && !CompanionBrain.CompanionActive)
+                {
+                    CompanionBrain.SetCompanionActive(false);
+                }
+            }
+
+            SyncOniTargets();
 
             // Props the round knocked about go back to where they were built.
             foreach (IPhysicalProp prop in PhysicalProps.All)

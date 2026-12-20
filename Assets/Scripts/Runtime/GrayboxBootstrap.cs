@@ -65,6 +65,9 @@ namespace HideNSeek
         /// <summary>Spawn 12-floor faction ecology NPCs (DivineDegraded / DegradedPatient) via EcologyFloorDirector.</summary>
         public static bool EcologyEnabled = true;
 
+        /// <summary>Spawn an autonomous third-person AI Companion Survivor in single-player mode so the user can observe third-person survivor &amp; Oni animations without split-screen.</summary>
+        public static bool AiCompanionEnabled = true;
+
         private struct MegaChamberRoomInfo
         {
             public MegaChamberRole Role;
@@ -1281,6 +1284,12 @@ namespace HideNSeek
                     }
                 }
 
+                if (current.AiCompanion != null && current.AiCompanion.Controller != null
+                    && (current.CompanionBrain == null || current.CompanionBrain.CompanionActive))
+                {
+                    bodies.Add(current.AiCompanion.Controller);
+                }
+
                 if (current.Onis != null && current.Onis.Count > 0)
                 {
                     foreach (OniController oni in current.Onis)
@@ -1699,6 +1708,13 @@ namespace HideNSeek
             game.Pressure = first.Pressure;
             game.Stamina = first.Stamina;
 
+            if (count == 1 && AiCompanionEnabled)
+            {
+                game.AiCompanion = CreateAiCompanion(game, center);
+                game.CompanionBrain = game.AiCompanion != null ? game.AiCompanion.GetComponent<AiSurvivorCompanion>() : null;
+            }
+
+            game.SyncOniTargets();
             CreateOnis();
             BuildEcologyDirector(game);
             RegisterAllDoorBodies();
@@ -1877,6 +1893,74 @@ namespace HideNSeek
             return rig;
         }
 
+        /// <summary>
+        /// Spawns a real <see cref="PlayerRig"/> driven by <see cref="AiSurvivorCompanion"/> + <see cref="AiSurvivorInputSource"/>
+        /// for third-person observation in single-player mode. Uses Id=1 so <see cref="PlayerBodyView"/> puts third-person body/head/arms
+        /// on layers visible to Player 1's camera while keeping the companion's own camera, AudioListener, viewmodel, and post-process disabled.
+        /// </summary>
+        private PlayerRig CreateAiCompanion(GrayboxGame game, Vector3 playerSpawn)
+        {
+            // Spawn front-left of P1 inside the hex spawn room (clear of cooling tower at corner 1 and gas cylinder at corner 0).
+            Vector3 spawn = playerSpawn + new Vector3(-2.6f, 0f, 1.6f);
+            GameObject companionObj = new GameObject("AiCompanion");
+            companionObj.tag = "Player";
+            companionObj.transform.position = spawn;
+
+            PlayerPeek peek = companionObj.AddComponent<PlayerPeek>();
+            peek.Map = roomMap;
+            companionObj.AddComponent<PlayerLean>();
+            PlayerRig rig = companionObj.AddComponent<PlayerRig>();
+            rig.IsAiCompanion = true;
+            rig.Id = 1;
+
+            PlayerController controller = companionObj.AddComponent<PlayerController>();
+            PlayerHealth health = companionObj.AddComponent<PlayerHealth>();
+            PlayerPressure pressure = companionObj.AddComponent<PlayerPressure>();
+            AiSurvivorInputSource aiInput = new AiSurvivorInputSource();
+            controller.InputSource = aiInput;
+
+            // Keep a disabled Camera under PlayerCameraPivot so PlayerController and PlayerBodyView head/pitch alignment work identically to a human player.
+            GameObject cameraPivot = new GameObject("PlayerCameraPivot");
+            cameraPivot.transform.SetParent(companionObj.transform, false);
+            GameObject cameraObject = new GameObject("PlayerCamera");
+            cameraObject.transform.SetParent(cameraPivot.transform, false);
+            Camera camera = cameraObject.AddComponent<Camera>();
+            camera.fieldOfView = 72f;
+            camera.nearClipPlane = 0.05f;
+            camera.farClipPlane = 200f;
+            camera.enabled = false;
+
+            controller.Cam = camera;
+            controller.ApplyBody();
+
+            rig.Controller = controller;
+            rig.Health = health;
+            rig.Pressure = pressure;
+            rig.Stamina = companionObj.GetComponent<PlayerStamina>();
+            rig.Peek = peek;
+            rig.Grab = companionObj.AddComponent<PlayerGrab>();
+            rig.Readout = companionObj.AddComponent<StatusDisplay>();
+            rig.Camera = camera;
+            rig.Map = roomMap;
+            rig.Spawn = spawn;
+
+            bool useBody = BodiesEnabled && PlayerBodyModel != null && PlayerBodyController != null;
+            if (useBody)
+            {
+                Material clothes = PlayerBodyMaterialP2 != null ? PlayerBodyMaterialP2 : PlayerBodyMaterialP1;
+                rig.BodyView = PlayerBodyView.Create(rig, PlayerBodyModel, PlayerBodyController, clothes, showToOthers: true);
+                rig.Body = rig.BodyView != null ? rig.BodyView.gameObject : null;
+            }
+            else
+            {
+                rig.Body = CreatePlayerBody(controller, 1);
+            }
+
+            AiSurvivorCompanion brain = companionObj.AddComponent<AiSurvivorCompanion>();
+            brain.Setup(rig, aiInput, unchecked((int)(runSeed ^ 0xA1C0UL)));
+            return rig;
+        }
+
         /// <summary>A coloured capsule other players see; it sits on its own layer so the owner's camera skips it.</summary>
         private GameObject CreatePlayerBody(PlayerController player, int index)
         {
@@ -1893,6 +1977,7 @@ namespace HideNSeek
             Vector2Int[] oniStarts = GetOniStartCoords();
             int count = Mathf.Min(oniCount, oniStarts.Length);
 
+            game.SyncOniTargets();
             for (int i = 0; i < count; i++)
             {
                 Room startRoom = rooms[oniStarts[i]];
@@ -1902,7 +1987,7 @@ namespace HideNSeek
 
                 OniController controller = oni.AddComponent<OniController>();
                 controller.Setup(
-                    game.Players, roomMap, startRoom, SeededRandom.Derive(runSeed, (ulong)i),
+                    game.OniTargets, roomMap, startRoom, SeededRandom.Derive(runSeed, (ulong)i),
                     null, i);
                 controller.StaggerClock(i, count);
                 if (ArchetypesEnabled)
@@ -2581,7 +2666,10 @@ namespace HideNSeek
                         break;
                     }
                 }
-                RoomInteriorShell.BuildFor(room, roomMap, roomArch, roomCeilingH, shellYaw, openMask, isSpawn, isExit || isOniStart);
+                if (InteriorStructuresEnabled)
+                {
+                    RoomInteriorShell.BuildFor(room, roomMap, roomArch, roomCeilingH, shellYaw, openMask, isSpawn, isExit || isOniStart);
+                }
 
                 bool hasSpikes = !isSpawn && !isExit
                     && roomArch != RoomArchetypeId.SubterraneanChapel
@@ -3751,6 +3839,32 @@ namespace HideNSeek
                     rig.ResetForRound();
                     // The reset cleared every modifier: perks come back, and so do carried injuries on Harsh.
                     game.ApplyFloorStart(rig);
+                }
+
+                if (game.AiCompanion != null)
+                {
+                    PlayerRig companion = game.AiCompanion;
+                    companion.Map = roomMap;
+                    if (companion.Peek != null)
+                    {
+                        companion.Peek.Map = roomMap;
+                    }
+
+                    if (companion.Pressure != null)
+                    {
+                        companion.Pressure.ResetAll();
+                        companion.Pressure.SetSafeSeconds(floor.SpikeSafeSeconds);
+                        companion.Pressure.Disabled = !floor.SpikesEnabled;
+                    }
+
+                    companion.Spawn = game.SpawnPosition + new Vector3(-2.6f, 0f, 1.6f);
+                    companion.ResetForRound();
+                    game.CompanionBrain?.ResetBrain();
+                    if (game.CompanionBrain != null && !game.CompanionBrain.CompanionActive)
+                    {
+                        game.CompanionBrain.SetCompanionActive(false);
+                    }
+                    game.SyncOniTargets();
                 }
 
                 game.PrepareFloorPreview();

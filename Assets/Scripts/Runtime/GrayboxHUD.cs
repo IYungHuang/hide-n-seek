@@ -288,6 +288,15 @@ namespace HideNSeek
 
         private string tutorialToast = "";
         private float tutorialToastUntil;
+        private string statusToast = "";
+        private float statusToastUntil;
+
+        /// <summary>Shows a brief unobtrusive status toast at top-center (used by runtime tools like [F7]/[F8] companion controls).</summary>
+        public void ShowStatusToast(string text, float seconds = 2.5f)
+        {
+            statusToast = text ?? "";
+            statusToastUntil = Time.unscaledTime + Mathf.Max(0.2f, seconds);
+        }
 
         // Diegetic HUD restraint state (per-player, max 2): vitals auto-fade during calm full-health exploration,
         // and verbose item descriptions appear only briefly on pickup/switch or when holding Tab.
@@ -582,6 +591,21 @@ namespace HideNSeek
             if (Game.Run != null && Game.Run.CurrentFloor == 0 && Game.IsPlaying && !Game.IsPaused)
             {
                 DrawTutorialDirective(Game.Players[0]);
+            }
+
+            if (Time.unscaledTime < statusToastUntil && !string.IsNullOrEmpty(statusToast))
+            {
+                float s = Mathf.Clamp(Screen.height / 720f, 0.85f, 1.4f);
+                float hdrH = Mathf.Round(24f * s);
+                float tw = Mathf.Min(520f * s, Screen.width - 80f * s);
+                float tx = Screen.width * 0.5f - tw * 0.5f;
+                float ty = ChromeInset + 10f * s;
+                Color prev = GUI.color;
+                GUI.color = new Color(0.05f, 0.06f, 0.07f, 0.90f);
+                GUI.DrawTexture(new Rect(tx, ty, tw, hdrH + 8f * s), TacticalUI.WhiteTexture);
+                GUI.color = prev;
+                TacticalUI.DrawDeviceFrame(new Rect(tx, ty, tw, hdrH + 8f * s));
+                HudText(new Rect(tx + 8f * s, ty + 4f * s, tw - 16f * s, hdrH), statusToast, 2, new Color(0.84f, 0.88f, 0.90f, 1f), TextAnchor.MiddleCenter);
             }
         }
 
