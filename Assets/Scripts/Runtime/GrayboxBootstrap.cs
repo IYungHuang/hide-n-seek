@@ -1841,8 +1841,18 @@ namespace HideNSeek
             rig.Viewmodel = ViewmodelCamera.Create(camera, index);
             if (useBody)
             {
+                GameObject bodyModel = PlayerBodyModel;
                 Material clothes = index == 0 ? PlayerBodyMaterialP1 : PlayerBodyMaterialP2;
-                rig.BodyView = PlayerBodyView.Create(rig, PlayerBodyModel, PlayerBodyController, clothes, count > 1);
+                if (index == 1)
+                {
+                    EcologyCharacterCatalog charCat = EcologyCharacterCatalog.Load();
+                    if (charCat != null && charCat.FemaleSurvivor_v1 != null)
+                    {
+                        bodyModel = charCat.FemaleSurvivor_v1;
+                        clothes = null;
+                    }
+                }
+                rig.BodyView = PlayerBodyView.Create(rig, bodyModel, PlayerBodyController, clothes, count > 1);
             }
 
             CrtScreen tube = new CrtScreen();
@@ -1947,8 +1957,11 @@ namespace HideNSeek
             bool useBody = BodiesEnabled && PlayerBodyModel != null && PlayerBodyController != null;
             if (useBody)
             {
-                Material clothes = PlayerBodyMaterialP2 != null ? PlayerBodyMaterialP2 : PlayerBodyMaterialP1;
-                rig.BodyView = PlayerBodyView.Create(rig, PlayerBodyModel, PlayerBodyController, clothes, showToOthers: true);
+                EcologyCharacterCatalog charCat = EcologyCharacterCatalog.Load();
+                bool useFemale4K = charCat != null && charCat.FemaleSurvivor_v1 != null;
+                GameObject bodyModel = useFemale4K ? charCat.FemaleSurvivor_v1 : PlayerBodyModel;
+                Material clothes = useFemale4K ? null : (PlayerBodyMaterialP2 != null ? PlayerBodyMaterialP2 : PlayerBodyMaterialP1);
+                rig.BodyView = PlayerBodyView.Create(rig, bodyModel, PlayerBodyController, clothes, showToOthers: true);
                 rig.Body = rig.BodyView != null ? rig.BodyView.gameObject : null;
             }
             else

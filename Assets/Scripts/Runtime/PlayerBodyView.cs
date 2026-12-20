@@ -482,7 +482,41 @@ namespace HideNSeek
 
             if (selfRenderer == null || headRenderer == null || armsRenderer == null)
             {
-                Debug.LogError("PlayerBodyView: the model needs meshes named Body, Body_Arms and Body_Head.");
+                SkinnedMeshRenderer unified = GetComponentInChildren<SkinnedMeshRenderer>(true);
+                if (unified == null)
+                {
+                    Debug.LogError("PlayerBodyView: the model needs meshes named Body, Body_Arms and Body_Head.");
+                    return;
+                }
+
+                // Unified 4K Humanoid character (e.g. FemaleSurvivor_v1): render cleanly on othersLayer so P1/others see full 3rd-person body with shadows.
+                selfRenderer = null;
+                headRenderer = null;
+                armsRenderer = null;
+                armsOthersRenderer = null;
+                othersRenderer = unified;
+                if (material != null)
+                {
+                    othersRenderer.sharedMaterial = material;
+                }
+                othersRenderer.updateWhenOffscreen = true;
+                othersRenderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.On;
+                othersRenderer.receiveShadows = true;
+                othersRenderer.enabled = showToOthers || owner.IsAiCompanion;
+
+                if (CapeEnabled)
+                {
+                    AttachCape(showToOthers);
+                }
+
+                SetLayers(GrayboxLayers.SelfBody + owner.Id, GrayboxLayers.FirstBody + owner.Id);
+                BuildItems();
+                Parts = BodyParts.Attach(gameObject, PartRadii.Survivor);
+                if (Parts != null)
+                {
+                    Parts.AfterSolve = UpdateHeld;
+                    Parts.TurnUpperArms = false;
+                }
                 return;
             }
 
@@ -1270,27 +1304,33 @@ namespace HideNSeek
             SolvePeekHand();
             SwitchArmsLayer();
             clipBlock ??= new MaterialPropertyBlock();
-            selfRenderer.GetPropertyBlock(clipBlock);
-            // The lens drops a metre in a tenth of a second at the start of a slide while the clip lowers the body more slowly:
-            // until the head has come down to the lens, a wider hole keeps the inside of the chest out of the view.
-            float headAbove = head.position.y - cam.position.y;
-            ClipRadius = Mathf.Lerp(EyeClipRadius, WideEyeClipRadius, Mathf.Clamp01((headAbove - 0.1f) / 0.3f));
-            clipBlock.SetFloat("_EyeClip", ClipRadius);
-            clipBlock.SetVector("_EyePos", cam.position);
-            selfRenderer.SetPropertyBlock(clipBlock);
+            if (selfRenderer != null)
+            {
+                selfRenderer.GetPropertyBlock(clipBlock);
+                // The lens drops a metre in a tenth of a second at the start of a slide while the clip lowers the body more slowly:
+                // until the head has come down to the lens, a wider hole keeps the inside of the chest out of the view.
+                float headAbove = head.position.y - cam.position.y;
+                ClipRadius = Mathf.Lerp(EyeClipRadius, WideEyeClipRadius, Mathf.Clamp01((headAbove - 0.1f) / 0.3f));
+                clipBlock.SetFloat("_EyeClip", ClipRadius);
+                clipBlock.SetVector("_EyePos", cam.position);
+                selfRenderer.SetPropertyBlock(clipBlock);
+            }
             if (capeSelfRenderer != null)
             {
                 capeSelfRenderer.SetPropertyBlock(clipBlock);
             }
-            if (!ArmsOnHandsLayer)
+            if (armsRenderer != null)
             {
-                armsRenderer.SetPropertyBlock(clipBlock);
-            }
-            else
-            {
-                // Item poses keep the whole hand (the flashlight sits by the cheek); the sprint swing brings a sleeve past the lens.
-                clipBlock.SetFloat("_EyeClip", Pose == ArmPose.Sprint ? EyeClipRadius : 0f);
-                armsRenderer.SetPropertyBlock(clipBlock);
+                if (!ArmsOnHandsLayer)
+                {
+                    armsRenderer.SetPropertyBlock(clipBlock);
+                }
+                else
+                {
+                    // Item poses keep the whole hand (the flashlight sits by the cheek); the sprint swing brings a sleeve past the lens.
+                    clipBlock.SetFloat("_EyeClip", Pose == ArmPose.Sprint ? EyeClipRadius : 0f);
+                    armsRenderer.SetPropertyBlock(clipBlock);
+                }
             }
 
             bool isWallHugging = controller != null && controller.WallHug != null && controller.WallHug.Active;
@@ -3142,7 +3182,7 @@ namespace HideNSeek
             UpdateHeldProxy();
             bool handMode = rightWeight > 0f || bothWeight > 0f || peekWeight > 0f;
             int layer = handMode ? ViewmodelCamera.HandsLayerFor(rig.Id) : GrayboxLayers.SelfBody + rig.Id;
-            if (armsRenderer.gameObject.layer != layer)
+            if (armsRenderer != null && armsRenderer.gameObject.layer != layer)
             {
                 armsRenderer.gameObject.layer = layer;
             }

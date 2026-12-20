@@ -17,6 +17,19 @@ namespace HideNSeek.EditorTools
 
         private const string HeavyOniControllerPath = "Assets/Art/Characters/Animations/HeavyOni_Animator.controller";
         private const string StalkerOniControllerPath = "Assets/Art/Characters/Animations/StalkerOni_Animator.controller";
+        private const string SurvivorControllerPath = "Assets/Art/Characters/Survivor/Survivor.controller";
+
+        [MenuItem("HideNSeek/Configure FemaleSurvivor_v1 And Rebuild Catalog")]
+        public static void ConfigureFemaleSurvivorAndRebuildCatalog()
+        {
+            AssetDatabase.Refresh(ImportAssetOptions.ForceSynchronousImport);
+            ConfigureP0OniPrefab(
+                "FemaleSurvivor_v1",
+                SurvivorControllerPath,
+                metallic: 0.04f,
+                smoothness: 0.28f);
+            BuildCatalog();
+        }
 
         [MenuItem("HideNSeek/Configure P0 Onis And Rebuild Catalog")]
         public static void ConfigureP0OnisAndRebuildCatalog()
@@ -148,6 +161,8 @@ namespace HideNSeek.EditorTools
                 "Assets/Art/Characters/LeadSuitDriller_v1/LeadSuitDriller_v1.prefab");
             catalog.ContainmentStalker_v1 = AssetDatabase.LoadAssetAtPath<GameObject>(
                 "Assets/Art/Characters/ContainmentStalker_v1/ContainmentStalker_v1.prefab");
+            catalog.FemaleSurvivor_v1 = AssetDatabase.LoadAssetAtPath<GameObject>(
+                "Assets/Art/Characters/FemaleSurvivor_v1/FemaleSurvivor_v1.prefab");
 
             EditorUtility.SetDirty(catalog);
             AssetDatabase.SaveAssets();

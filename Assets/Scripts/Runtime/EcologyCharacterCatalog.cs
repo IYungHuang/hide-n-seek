@@ -18,6 +18,7 @@ namespace HideNSeek
         public GameObject HeavyFemalePatient_v1;
         public GameObject LeadSuitDriller_v1;
         public GameObject ContainmentStalker_v1;
+        public GameObject FemaleSurvivor_v1;
 
         private static EcologyCharacterCatalog cached;
 
