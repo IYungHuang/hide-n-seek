@@ -34,10 +34,38 @@ namespace HideNSeek.Core
         public static List<PlannedProp> Plan(IMapLayout layout, IEnumerable<RoomId> keepEmpty, IRandom random, float spotRadius,
             IEnumerable<(RoomId Room, int Corner)> takenCorners = null)
         {
+            return Plan(layout, keepEmpty, random, spotRadius, takenCorners, null);
+        }
+
+        /// <summary>
+        /// Plans props while also enforcing geometric non-overlap against <paramref name="interiorStructures"/>
+        /// (pillars, partitions, wire mesh, platforms) in addition to <paramref name="takenCorners"/>.
+        /// </summary>
+        public static List<PlannedProp> Plan(IMapLayout layout, IEnumerable<RoomId> keepEmpty, IRandom random, float spotRadius,
+            IEnumerable<(RoomId Room, int Corner)> takenCorners,
+            IReadOnlyList<PlannedInteriorStructure> interiorStructures)
+        {
             HashSet<RoomId> empty = new HashSet<RoomId>(keepEmpty);
             HashSet<(RoomId, int)> taken = takenCorners == null
                 ? new HashSet<(RoomId, int)>()
                 : new HashSet<(RoomId, int)>(takenCorners);
+            Dictionary<RoomId, PlannedInteriorStructure> structuresByRoom = null;
+            if (interiorStructures != null && interiorStructures.Count > 0)
+            {
+                structuresByRoom = new Dictionary<RoomId, PlannedInteriorStructure>(interiorStructures.Count);
+                for (int i = 0; i < interiorStructures.Count; i++)
+                {
+                    PlannedInteriorStructure item = interiorStructures[i];
+                    structuresByRoom[item.Room] = item;
+                    if (item.OccupiedCorners != null)
+                    {
+                        for (int c = 0; c < item.OccupiedCorners.Count; c++)
+                        {
+                            taken.Add((item.Room, item.OccupiedCorners[c]));
+                        }
+                    }
+                }
+            }
             List<RoomId> rooms = new List<RoomId>();
             foreach (RoomId room in layout.Rooms)
             {
@@ -86,16 +114,45 @@ namespace HideNSeek.Core
                         kind = PropKind.Crate;
                     }
 
-                    plan.Add(At(room, kind, corner, spotRadius));
+                    PlannedProp candidate = At(room, kind, corner, spotRadius);
+                    if (IsClearOfInteriorStructure(candidate, structuresByRoom))
+                    {
+                        plan.Add(candidate);
+                    }
                 }
             }
 
-            Ensure(plan, rooms, deadEnds, taken, PropKind.LowPassage, spotRadius, random);
-            Ensure(plan, rooms, deadEnds, taken, PropKind.Crate, spotRadius, random);
-            Ensure(plan, rooms, deadEnds, taken, PropKind.GasCylinder, spotRadius, random);
-            Ensure(plan, rooms, deadEnds, taken, PropKind.RoboticArm, spotRadius, random);
-            AddLooseProps(plan, rooms, deadEnds, taken, spotRadius, random);
+            Ensure(plan, rooms, deadEnds, taken, structuresByRoom, PropKind.LowPassage, spotRadius, random);
+            Ensure(plan, rooms, deadEnds, taken, structuresByRoom, PropKind.Crate, spotRadius, random);
+            Ensure(plan, rooms, deadEnds, taken, structuresByRoom, PropKind.GasCylinder, spotRadius, random);
+            Ensure(plan, rooms, deadEnds, taken, structuresByRoom, PropKind.RoboticArm, spotRadius, random);
+            AddLooseProps(plan, rooms, deadEnds, taken, structuresByRoom, spotRadius, random);
             return plan;
+        }
+
+        private static bool IsClearOfInteriorStructure(PlannedProp prop, Dictionary<RoomId, PlannedInteriorStructure> structuresByRoom)
+        {
+            if (structuresByRoom == null || !structuresByRoom.TryGetValue(prop.Room, out PlannedInteriorStructure structure))
+            {
+                return true;
+            }
+
+            if (structure.Preset == null || structure.Preset.Blocks == null || structure.Preset.Blocks.Count == 0)
+            {
+                return true;
+            }
+
+            float yawDeg = structure.RotationStep * 60f;
+            IReadOnlyList<PropBox> boxes = PropShapes.Boxes(prop.Kind, prop.OffsetX, prop.OffsetZ, prop.AlongX);
+            for (int b = 0; b < boxes.Count; b++)
+            {
+                if (!InteriorPlacementValidator.ValidatePropAgainstStructures(boxes[b], structure.Preset.Blocks, yawDeg).IsValid)
+                {
+                    return false;
+                }
+            }
+
+            return true;
         }
 
         /// <summary>
@@ -103,7 +160,8 @@ namespace HideNSeek.Core
         /// still free, so the layout drawn before it is unchanged. A dead end only gets the crate, which a player can lift.
         /// </summary>
         private static void AddLooseProps(List<PlannedProp> plan, List<RoomId> rooms, HashSet<RoomId> deadEnds,
-            HashSet<(RoomId, int)> taken, float spotRadius, IRandom random)
+            HashSet<(RoomId, int)> taken, Dictionary<RoomId, PlannedInteriorStructure> structuresByRoom,
+            float spotRadius, IRandom random)
         {
             List<int> free = new List<int>(CornerCount);
             foreach (RoomId room in rooms)
@@ -123,7 +181,9 @@ namespace HideNSeek.Core
                 free.Clear();
                 for (int corner = 0; corner < CornerCount; corner++)
                 {
-                    if (!taken.Contains((room, corner)) && !plan.Exists(p => p.Room.Equals(room) && CornerOf(p) == corner))
+                    if (!taken.Contains((room, corner))
+                        && !plan.Exists(p => p.Room.Equals(room) && CornerOf(p) == corner)
+                        && IsClearOfInteriorStructure(At(room, kind, corner, spotRadius), structuresByRoom))
                     {
                         free.Add(corner);
                     }
@@ -165,7 +225,8 @@ namespace HideNSeek.Core
         }
 
         /// <summary>Every run gets at least one of <paramref name="kind"/>, in a free corner of some room.</summary>
-        private static void Ensure(List<PlannedProp> plan, List<RoomId> rooms, HashSet<RoomId> deadEnds, HashSet<(RoomId, int)> taken, PropKind kind,
+        private static void Ensure(List<PlannedProp> plan, List<RoomId> rooms, HashSet<RoomId> deadEnds, HashSet<(RoomId, int)> taken,
+            Dictionary<RoomId, PlannedInteriorStructure> structuresByRoom, PropKind kind,
             float spotRadius, IRandom random)
         {
             if (rooms.Count == 0 || plan.Exists(p => p.Kind == kind))
@@ -191,9 +252,8 @@ namespace HideNSeek.Core
                     }
 
                     PlannedProp candidate = At(room, kind, corner, spotRadius);
-                    if (!plan.Exists(p => p.Room.Equals(room) &&
-                                          Math.Abs(p.OffsetX - candidate.OffsetX) < 0.01f &&
-                                          Math.Abs(p.OffsetZ - candidate.OffsetZ) < 0.01f))
+                    if (IsClearOfInteriorStructure(candidate, structuresByRoom) &&
+                        !plan.Exists(p => p.Room.Equals(room) && CornerOf(p) == corner))
                     {
                         plan.Add(candidate);
                         return;

@@ -57,6 +57,41 @@ namespace HideNSeek.Core
         public const float SlideDownNoise = 0.95f;
         public const float HeavyGrabHighLimit = 2.20f;
 
+        public const float MountDuration = 0.22f;
+        public const float ClimbTopDuration = 0.45f;
+        public const float ClimbTopTriggerMargin = 0.12f;
+        public const float MaxLookYawDegrees = 115f;
+        public const float MinLookPitchDegrees = -55f;
+        public const float MaxLookPitchDegrees = 75f;
+        public const float RungSpacing = 0.30f;
+        public const float SwayRollDegrees = 1.4f;
+        public const float SwayBobMeters = 0.035f;
+        public const float EmergencyDropUpSpeed = 2.0f;
+        public const float EmergencyDropBackSpeed = 1.2f;
+        public const float HardLandingHeight = 2.6f;
+        public const float HardLandingStaggerSeconds = 0.65f;
+        public const float HardLandingSpeedFactor = 0.45f;
+        public const float HardLandingNoiseSeconds = 0.90f;
+
+        public static float ClampLookYaw(float yawOffset)
+        {
+            if (yawOffset < -MaxLookYawDegrees) return -MaxLookYawDegrees;
+            if (yawOffset > MaxLookYawDegrees) return MaxLookYawDegrees;
+            return yawOffset;
+        }
+
+        public static float ClampLookPitch(float pitch)
+        {
+            if (pitch < MinLookPitchDegrees) return MinLookPitchDegrees;
+            if (pitch > MaxLookPitchDegrees) return MaxLookPitchDegrees;
+            return pitch;
+        }
+
+        public static bool IsHardLanding(float dropHeight)
+        {
+            return dropHeight > HardLandingHeight;
+        }
+
         public static float SpeedFor(bool quietHeld, bool slideDownHeld)
         {
             if (slideDownHeld)
@@ -128,12 +163,31 @@ namespace HideNSeek.Core
 
         public const float NormalCrawlSpeed = 1.80f;
         public const float QuietCrawlSpeed = 0.95f;
+        public const float FastCrawlSpeed = 2.45f;
         public const float NormalCrawlNoise = 0.38f;
         public const float QuietCrawlNoise = 0.12f;
+        public const float FastCrawlNoise = 0.62f;
         public const float GrateOpenNoise = 0.85f;
+        public const float QuietGrateOpenNoise = 0.22f;
+        public const float KickGrateOpenNoise = 0.95f;
+        public const float QuietGrateOpenDuration = 0.65f;
         public const float DefaultPurgeWarningSeconds = 4.0f;
 
+        public const float TransitionDuration = 0.28f;
+        public const float CrawlCameraHeight = 0.55f;
+        public const float CrawlCapsuleHeight = 0.72f;
+        public const float DefaultFov = 72f;
+        public const float VentFov = 64f;
+        public const float CrawlRollDegrees = 1.8f;
+        public const float GratePeekThreshold01 = 0.85f;
+
         public static float SpeedFor(bool quietHeld) => quietHeld ? QuietCrawlSpeed : NormalCrawlSpeed;
+
+        public static float SpeedFor(bool quietHeld, bool fastHeld)
+        {
+            if (quietHeld) return QuietCrawlSpeed;
+            return fastHeld ? FastCrawlSpeed : NormalCrawlSpeed;
+        }
 
         public static float NoiseFor(bool moving, bool quietHeld)
         {
@@ -143,6 +197,21 @@ namespace HideNSeek.Core
             }
 
             return quietHeld ? QuietCrawlNoise : NormalCrawlNoise;
+        }
+
+        public static float NoiseFor(bool moving, bool quietHeld, bool fastHeld)
+        {
+            if (!moving)
+            {
+                return 0.05f;
+            }
+
+            if (quietHeld)
+            {
+                return QuietCrawlNoise;
+            }
+
+            return fastHeld ? FastCrawlNoise : NormalCrawlNoise;
         }
 
         public static bool CanOniFit(BodySpec body)

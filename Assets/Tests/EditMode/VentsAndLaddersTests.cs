@@ -70,5 +70,31 @@ namespace HideNSeek.Tests.EditMode
             Assert.IsFalse(graph2.IsOpen(r1, 3), "Opposing damper must close when neighbor socket rotates away.");
             Assert.AreEqual(0, graph2.Connections.Count);
         }
+
+        [Test]
+        public void LadderLookClampAndHardLandingThresholdsMatchSpec()
+        {
+            Assert.AreEqual(LadderRules.MaxLookYawDegrees, LadderRules.ClampLookYaw(200f), 1e-4f);
+            Assert.AreEqual(-LadderRules.MaxLookYawDegrees, LadderRules.ClampLookYaw(-200f), 1e-4f);
+            Assert.AreEqual(45f, LadderRules.ClampLookYaw(45f), 1e-4f);
+
+            Assert.AreEqual(LadderRules.MinLookPitchDegrees, LadderRules.ClampLookPitch(-85f), 1e-4f);
+            Assert.AreEqual(LadderRules.MaxLookPitchDegrees, LadderRules.ClampLookPitch(89f), 1e-4f);
+            Assert.AreEqual(10f, LadderRules.ClampLookPitch(10f), 1e-4f);
+
+            Assert.IsFalse(LadderRules.IsHardLanding(2.5f));
+            Assert.IsTrue(LadderRules.IsHardLanding(2.7f));
+        }
+
+        [Test]
+        public void VentCrawlSpeedAndNoiseTiersMatchSpec()
+        {
+            Assert.Less(VentCrawlRules.SpeedFor(quietHeld: true, fastHeld: false), VentCrawlRules.SpeedFor(quietHeld: false, fastHeld: false));
+            Assert.Greater(VentCrawlRules.SpeedFor(quietHeld: false, fastHeld: true), VentCrawlRules.SpeedFor(quietHeld: false, fastHeld: false));
+
+            Assert.Less(VentCrawlRules.NoiseFor(true, quietHeld: true, fastHeld: false), VentCrawlRules.NoiseFor(true, quietHeld: false, fastHeld: false));
+            Assert.Greater(VentCrawlRules.NoiseFor(true, quietHeld: false, fastHeld: true), VentCrawlRules.NoiseFor(true, quietHeld: false, fastHeld: false));
+            Assert.Less(VentCrawlRules.QuietGrateOpenNoise, VentCrawlRules.KickGrateOpenNoise);
+        }
     }
 }

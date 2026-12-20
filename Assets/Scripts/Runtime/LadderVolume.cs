@@ -16,6 +16,8 @@ namespace HideNSeek
 
         public Vector3 BottomWorld => transform.position;
         public Vector3 TopWorld => transform.position + Vector3.up * (Spec.TopY - Spec.BottomY);
+        public Vector3 FacingForward => transform.forward;
+        public Vector3 ClimbOutPosition => TopWorld + transform.forward * 0.55f;
 
         private void OnEnable()
         {

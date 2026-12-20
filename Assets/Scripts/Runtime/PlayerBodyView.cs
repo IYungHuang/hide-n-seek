@@ -181,6 +181,7 @@ namespace HideNSeek
         private float lastJumpTime = -999f;
         private float lastThrowTime = -999f;
         private float lastJamDoorTime = -999f;
+        private int lastLadderTopOutCount;
 
         /// <summary>Picking a prop up off the floor: the body squats with the clip (its own trunk, no pose lift) and the eyes go down with the head.</summary>
         private bool Picking => (rig != null && rig.Grip != null && rig.Grip.IsLifting) || Climbing || Kicking || Gelling || Crawling || LadderClimbing || KneelWorking;
@@ -984,6 +985,24 @@ namespace HideNSeek
             pushing &= -back <= PushMaxSpeed;
             animator.SetBool("Pushing", pushing);
             animator.SetFloat("PushRate", pushing ? PushRate(-back) : 1f);
+
+            // Module A: Ladder climb & Vent crawl Animator wiring (parameters pre-authored on Survivor.controller)
+            PlayerLadder playerLadder = controller != null ? controller.Ladder : null;
+            bool onLadder = playerLadder != null && playerLadder.IsOnLadder;
+            animator.SetBool("LadderClimbing", onLadder && !playerLadder.IsClimbingTop);
+            animator.SetFloat("LadderRate", onLadder ? playerLadder.ClimbRate : 0f);
+            if (playerLadder != null && playerLadder.TopOutCount > lastLadderTopOutCount)
+            {
+                lastLadderTopOutCount = playerLadder.TopOutCount;
+                animator.SetTrigger("LadderTopOut");
+            }
+
+            PlayerVentCrawl playerVent = controller != null ? controller.VentCrawl : null;
+            bool ventCrawling = playerVent != null && playerVent.IsCrawling;
+            animator.SetBool("Crawling", ventCrawling);
+            animator.SetBool("CrawlFast", ventCrawling && playerVent.IsMovingFast);
+            animator.SetBool("CrawlBack", ventCrawling && playerVent.IsMovingBackward);
+            animator.SetFloat("CrawlRate", ventCrawling ? (playerVent.CrawlRate > 0.01f ? playerVent.CrawlRate : 0.06f) : 1f);
         }
 
         /// <summary>The dragged loop's own speed (m/s): the walk it is made from (1.704) at its 0.7 stride (survivor_held_clips.py).</summary>

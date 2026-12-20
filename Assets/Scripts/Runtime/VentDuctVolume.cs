@@ -23,6 +23,16 @@ namespace HideNSeek
         public Vector3 GrateWorld => Room != null
             ? Room.transform.TransformPoint(new Vector3(Spec.LocalEndX, Spec.BottomY + 0.05f, Spec.LocalEndZ))
             : transform.position;
+        public Vector3 DuctDirection
+        {
+            get
+            {
+                Vector3 d = GrateWorld - EntryWorld;
+                d.y = 0f;
+                return d.sqrMagnitude > 1e-4f ? d.normalized : transform.forward;
+            }
+        }
+        public float LastGrateNoise { get; private set; }
 
         private void OnEnable()
         {
@@ -45,7 +55,9 @@ namespace HideNSeek
             IsGrateOpen = false;
         }
 
-        public bool TryToggleGrate(PlayerRig actor)
+        public bool TryToggleGrate(PlayerRig actor) => TryToggleGrate(actor, quiet: false);
+
+        public bool TryToggleGrate(PlayerRig actor, bool quiet)
         {
             if (!Spec.HasDropGrate)
             {
@@ -58,6 +70,9 @@ namespace HideNSeek
                 GrateObject.SetActive(!IsGrateOpen);
             }
 
+            float noise = quiet ? VentCrawlRules.QuietGrateOpenNoise : VentCrawlRules.KickGrateOpenNoise;
+            LastGrateNoise = noise;
+
             if (GrayboxAudio.Instance != null)
             {
                 GrayboxAudio.Instance.PlayVentGrateOpen();
@@ -67,7 +82,7 @@ namespace HideNSeek
             if (game != null && game.Map != null && Room != null)
             {
                 RoomId id = RoomMap.ToId(Room);
-                game.Map.NoiseLog.Add(id, id, VentCrawlRules.GrateOpenNoise, GrateWorld, actor != null ? actor.Controller : null);
+                game.Map.NoiseLog.Add(id, id, noise, GrateWorld, actor != null ? actor.Controller : null);
             }
 
             return true;

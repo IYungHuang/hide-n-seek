@@ -32,6 +32,19 @@ namespace HideNSeek.Core
             Mass = 0f;
             Friction = 0f;
         }
+
+        /// <summary>True when this box overlaps <paramref name="other"/> in 3D (XZ footprint inflated by <paramref name="margin"/> plus Y span).</summary>
+        public bool Overlaps(PropBox other, float margin = 0f)
+        {
+            if (Top <= other.Bottom || other.Top <= Bottom)
+            {
+                return false;
+            }
+
+            float pad = margin > 0f ? margin : 0f;
+            return System.Math.Abs(CenterX - other.CenterX) < (HalfX + other.HalfX + pad)
+                && System.Math.Abs(CenterZ - other.CenterZ) < (HalfZ + other.HalfZ + pad);
+        }
     }
 
     /// <summary>
@@ -86,6 +99,60 @@ namespace HideNSeek.Core
             float a = System.Math.Max(along, 0f);
             float b = System.Math.Max(across, 0f);
             return (float)System.Math.Sqrt(a * a + b * b);
+        }
+
+        /// <summary>
+        /// Exact 2D Separating Axis Theorem (SAT) overlap test between this oriented <see cref="WallBlock"/>
+        /// and an axis-aligned <see cref="PropBox"/> (inflated by <paramref name="margin"/>), plus vertical Y overlap.
+        /// </summary>
+        public bool IntersectsPropBox(PropBox prop, float margin = 0f)
+        {
+            if (Top <= prop.Bottom || prop.Top <= Bottom)
+            {
+                return false;
+            }
+
+            float pad = margin > 0f ? margin : 0f;
+            float hx = prop.HalfX + pad;
+            float hz = prop.HalfZ + pad;
+            float dx = prop.CenterX - CenterX;
+            float dz = prop.CenterZ - CenterZ;
+
+            float ax = AxisX;
+            float az = AxisZ;
+            float px = -az;
+            float pz = ax;
+
+            float absAx = System.Math.Abs(ax);
+            float absAz = System.Math.Abs(az);
+            float absPx = System.Math.Abs(px);
+            float absPz = System.Math.Abs(pz);
+
+            // World X axis
+            if (System.Math.Abs(dx) >= hx + HalfLength * absAx + HalfWidth * absPx)
+            {
+                return false;
+            }
+
+            // World Z axis
+            if (System.Math.Abs(dz) >= hz + HalfLength * absAz + HalfWidth * absPz)
+            {
+                return false;
+            }
+
+            // Block length axis
+            if (System.Math.Abs(dx * ax + dz * az) >= HalfLength + hx * absAx + hz * absAz)
+            {
+                return false;
+            }
+
+            // Block width axis
+            if (System.Math.Abs(dx * px + dz * pz) >= HalfWidth + hx * absPx + hz * absPz)
+            {
+                return false;
+            }
+
+            return true;
         }
     }
 

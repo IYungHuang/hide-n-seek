@@ -402,6 +402,7 @@ namespace HideNSeek
         /// transform's facing at the end of every frame.
         /// </summary>
         private float pendingGroundYaw;
+        private bool pendingTraversalJump;
 
         private void LateUpdate()
         {
@@ -474,15 +475,22 @@ namespace HideNSeek
                 HoldStill();
                 bool peekPressed = frame.Peek && !wasPeekHeld;
                 wasPeekHeld = frame.Peek;
+                if (frame.Jump && (Ladder.IsOnLadder || VentCrawl.IsCrawling))
+                {
+                    pendingTraversalJump = true;
+                }
                 if (peekPressed && VentCrawl.IsCrawling && VentCrawl.CurrentVent != null)
                 {
-                    VentCrawl.CurrentVent.TryToggleGrate(Rig);
+                    VentCrawl.TryInteractGrate();
                 }
             }
             else
             {
+                pendingTraversalJump = false;
                 HandleMove(frame);
             }
+
+            VentCrawl.TickVisualTransition(Time.deltaTime);
 
             SendPose(GaitTopSpeed(CurrentGait));
 
@@ -597,13 +605,25 @@ namespace HideNSeek
 
             if (Ladder.IsOnLadder)
             {
-                Ladder.Step(CurrentFrame, dt);
+                PlayerInputFrame traversalFrame = InputSource != null ? InputSource.Read() : CurrentFrame;
+                if (pendingTraversalJump)
+                {
+                    traversalFrame.Jump = true;
+                    pendingTraversalJump = false;
+                }
+                Ladder.Step(traversalFrame, dt);
                 return;
             }
 
             if (VentCrawl.IsCrawling)
             {
-                VentCrawl.Step(CurrentFrame, dt);
+                PlayerInputFrame traversalFrame = InputSource != null ? InputSource.Read() : CurrentFrame;
+                if (pendingTraversalJump)
+                {
+                    traversalFrame.Jump = true;
+                    pendingTraversalJump = false;
+                }
+                VentCrawl.Step(traversalFrame, dt);
                 return;
             }
 
@@ -846,6 +866,15 @@ namespace HideNSeek
             float mouseX = Rig != null && Rig.Gel.IsPlacing ? 0f : frame.LookX * MouseSensitivity;
             float mouseY = frame.LookY * MouseSensitivity;
 
+            if (Ladder.IsOnLadder)
+            {
+                // Constrained look-around while climbing (±115° yaw from ladder normal, -55°..+75° pitch)
+                Ladder.ApplyLookYaw(mouseX);
+                pitch = LadderRules.ClampLookPitch(pitch - mouseY);
+                Cam.transform.localEulerAngles = new Vector3(pitch, Ladder.LookYawOffset, 0f);
+                return;
+            }
+
             // Hugging a wall the body stays square to it and the view turns on its own, within range of straight out of the wall.
             if (WallHug.Active)
             {
@@ -901,11 +930,15 @@ namespace HideNSeek
                 {
                     if (VentCrawl.IsCrawling && VentCrawl.CurrentVent != null)
                     {
-                        VentCrawl.CurrentVent.TryToggleGrate(Rig);
+                        VentCrawl.TryInteractGrate();
                     }
-                    else
+                    else if (!Ladder.TryMountNearest())
                     {
-                        Ladder.TryMountNearest();
+                        VentDuctVolume nearVent = VentDuctVolume.FindNearestTo(PhysicalPosition, 1.65f);
+                        if (nearVent != null)
+                        {
+                            VentCrawl.TryEnter(nearVent);
+                        }
                     }
                 }
             }
@@ -1041,8 +1074,30 @@ namespace HideNSeek
                 jumpedIntoAir = false;
             }
 
+            // Hard landing after emergency ladder drop (> 2.6m) triggers stagger + loud noise wave
+            if (Ladder.ConsumeHardLanding(PhysicalPosition.y, grounded, out float dropHeight))
+            {
+                lastLandingTime = Time.time;
+                Stagger(LadderRules.HardLandingStaggerSeconds, LadderRules.HardLandingSpeedFactor);
+                EmitNoise(LadderRules.HardLandingNoiseSeconds);
+                Jolt(0.75f, 0.35f, 4.5f);
+                if (audio != null)
+                {
+                    audio.PlayLand();
+                }
+                GrayboxGame game = GrayboxGame.Instance;
+                if (game != null && game.Map != null)
+                {
+                    Room landingRoom = game.Map.Nearest(PhysicalPosition);
+                    if (landingRoom != null)
+                    {
+                        RoomId id = RoomMap.ToId(landingRoom);
+                        game.Map.NoiseLog.Add(id, id, 1.0f, PhysicalPosition, this);
+                    }
+                }
+            }
             // A drop no deeper than a step (RigidCharacter.MaxStep) is a step down, not a landing: only a faster fall bangs.
-            if (justLanded && landedAt > StepDownSpeed)
+            else if (justLanded && landedAt > StepDownSpeed)
             {
                 lastLandingTime = Time.time;
                 if (audio != null)
@@ -1160,6 +1215,10 @@ namespace HideNSeek
         private void ApplyHeight()
         {
             float height = CurrentHeight;
+            float ventBlend = ventCrawl != null ? ventCrawl.TransitionBlend01 : 0f;
+            float capsuleHeight = ventBlend > 0.001f
+                ? Mathf.Lerp(height, VentCrawlRules.CrawlCapsuleHeight, ventBlend)
+                : height;
             if (Capsule != null && Grab != null && Grab.IsLying)
             {
                 // Lying flat (thrown down, D-067): the body's collider lies along it, a body's length and a lying body's thickness, so
@@ -1176,17 +1235,22 @@ namespace HideNSeek
             {
                 Capsule.direction = 1;
                 Capsule.radius = Body.Radius;
-                RigidCharacter.SizeCapsule(Capsule, height, 0f);
+                RigidCharacter.SizeCapsule(Capsule, capsuleHeight, 0f);
             }
-            else if (Capsule != null && Mathf.Abs(Capsule.height - Mathf.Max(height, 2f * Capsule.radius)) > 0.0001f)
+            else if (Capsule != null && Mathf.Abs(Capsule.height - Mathf.Max(capsuleHeight, 2f * Capsule.radius)) > 0.0001f)
             {
-                RigidCharacter.SizeCapsule(Capsule, height, 0f);
+                RigidCharacter.SizeCapsule(Capsule, capsuleHeight, 0f);
             }
 
             if (Cam != null)
             {
                 float sideways = lean != null ? lean.Sideways : 0f;
-                Cam.transform.localPosition = new Vector3(sideways, Body.CameraHeight * Body.Scale(height), Body.CameraAhead);
+                float camY = Body.CameraHeight * Body.Scale(height);
+                if (ventBlend > 0.001f)
+                {
+                    camY = Mathf.Lerp(camY, VentCrawlRules.CrawlCameraHeight, ventBlend);
+                }
+                Cam.transform.localPosition = new Vector3(sideways, camY, Body.CameraAhead);
             }
         }
 
@@ -1280,6 +1344,15 @@ namespace HideNSeek
             }
 
             PostureState.Snap(Posture.Stand);
+            if (ladder != null)
+            {
+                ladder.Dismount(false);
+                ladder.ClearEmergencyDropTracking();
+            }
+            if (ventCrawl != null)
+            {
+                ventCrawl.ResetImmediate();
+            }
             ApplyHeight();
             if (Cam != null)
             {

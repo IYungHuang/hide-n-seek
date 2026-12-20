@@ -1514,17 +1514,38 @@ namespace HideNSeek
             }
             else if (rig.Controller != null && rig.Controller.Ladder != null && rig.Controller.Ladder.IsOnLadder)
             {
-                DrawPrompt(half, "W/S 攀爬 · C 靜音 · Space 跳離", "", PromptKind.Info);
+                DrawPrompt(half, "[W/S] 攀爬 · [Ctrl] 靜音 · [Space] 跳下", "", PromptKind.Info);
             }
             else if (rig.Controller != null && rig.Controller.VentCrawl != null && rig.Controller.VentCrawl.IsCrawling)
             {
-                string interactKey = InputDeviceTracker.Prompt(Core.GameAction.PeekInteract, rig.Controller);
-                DrawPrompt(half, "W/S 爬行 · " + interactKey + " 落下", "", PromptKind.Info);
+                PlayerVentCrawl vc = rig.Controller.VentCrawl;
+                if (vc.IsAtGrate && vc.CurrentVent != null && !vc.CurrentVent.IsGrateOpen)
+                {
+                    if (vc.IsQuietOpeningGrate)
+                    {
+                        DrawPrompt(half, "正在靜音鬆開柵欄扣鎖…", "", PromptKind.Info);
+                    }
+                    else
+                    {
+                        DrawPrompt(half, "[E] 靜音開柵欄 · [Space] 踹開掉落", "", PromptKind.Info);
+                    }
+                }
+                else if (vc.IsAtGrate)
+                {
+                    DrawPrompt(half, "[E / Space] 從通風口掉落", "", PromptKind.Info);
+                }
+                else
+                {
+                    DrawPrompt(half, "[W/S] 爬行 · [Shift] 急爬 · [Ctrl] 靜音", "", PromptKind.Info);
+                }
             }
             else if (rig.Controller != null && rig.Controller.Ladder != null && rig.Controller.Ladder.FindNearest(1.35f) != null)
             {
-                string interactKey = InputDeviceTracker.Prompt(Core.GameAction.PeekInteract, rig.Controller);
-                DrawPrompt(half, interactKey + " 攀爬梯子", "", PromptKind.Info);
+                DrawPrompt(half, "[E] 攀爬梯子", "", PromptKind.Info);
+            }
+            else if (rig.Controller != null && VentDuctVolume.FindNearestTo(rig.Controller.PhysicalPosition, 1.65f) != null)
+            {
+                DrawPrompt(half, "[E] 鑽入通風管", "", PromptKind.Info);
             }
 
             if (!rig.IsActive)

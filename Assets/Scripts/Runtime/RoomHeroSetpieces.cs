@@ -70,6 +70,8 @@ namespace HideNSeek
             float yaw = megaRole != MegaChamberRole.None ? megaAxisYaw : assignment.LayoutRotationStep * 60f;
             root.transform.localRotation = Quaternion.Euler(0f, yaw, 0f);
 
+            Physics.SyncTransforms();
+
             if (assignment.Archetype == RoomArchetypeId.SubterraneanChapel && catalog != null)
             {
                 BuildSubterraneanChapel(root.transform, catalog, ceilingHeight, megaRole);
@@ -107,6 +109,9 @@ namespace HideNSeek
                 BuildUtilitySetpiece(root.transform, ceilingHeight);
             }
 
+            Physics.SyncTransforms();
+            HeroSetpieceClearanceResolver resolver = root.AddComponent<HeroSetpieceClearanceResolver>();
+            resolver.Configure(room);
             return root;
         }
 
@@ -397,32 +402,33 @@ namespace HideNSeek
             {
                 if (megaRole == MegaChamberRole.Secondary)
                 {
+                    // x = +/-2.05m keeps pew outer corners (<= 2.90m) cleanly clear of ColonnadedCathedralNave piers at x = +/-3.13m.
                     SpawnGroundedProp(catalog.BrokenChurchPew, "Chapel_Pew_L1", parent,
-                        new Vector3(-2.30f, 0f, 1.45f), 0f, new Vector3(1.66f, 0.92f, 0.58f));
+                        new Vector3(-2.05f, 0f, 1.45f), 0f, new Vector3(1.66f, 0.92f, 0.58f));
                     SpawnGroundedProp(catalog.BrokenChurchPew, "Chapel_Pew_R1", parent,
-                        new Vector3(2.30f, 0f, 1.45f), 3f, new Vector3(1.66f, 0.92f, 0.58f));
+                        new Vector3(2.05f, 0f, 1.45f), 3f, new Vector3(1.66f, 0.92f, 0.58f));
                     SpawnGroundedProp(catalog.BrokenChurchPew, "Chapel_Pew_L2", parent,
-                        new Vector3(-2.30f, 0f, -0.55f), -5f, new Vector3(1.66f, 0.92f, 0.58f));
+                        new Vector3(-2.05f, 0f, -0.55f), -4f, new Vector3(1.66f, 0.92f, 0.58f));
                     SpawnGroundedProp(catalog.BrokenChurchPew, "Chapel_Pew_R2", parent,
-                        new Vector3(2.30f, 0f, -0.55f), 8f, new Vector3(1.66f, 0.92f, 0.58f));
+                        new Vector3(2.05f, 0f, -0.55f), 4f, new Vector3(1.66f, 0.92f, 0.58f));
                 }
                 else if (megaRole == MegaChamberRole.Primary)
                 {
                     SpawnGroundedProp(catalog.BrokenChurchPew, "Chapel_Pew_L1", parent,
-                        new Vector3(-2.30f, 0f, -1.10f), 0f, new Vector3(1.66f, 0.92f, 0.58f));
+                        new Vector3(-2.05f, 0f, -1.10f), 0f, new Vector3(1.66f, 0.92f, 0.58f));
                     SpawnGroundedProp(catalog.BrokenChurchPew, "Chapel_Pew_R1", parent,
-                        new Vector3(2.30f, 0f, -1.10f), -4f, new Vector3(1.66f, 0.92f, 0.58f));
+                        new Vector3(2.05f, 0f, -1.10f), -4f, new Vector3(1.66f, 0.92f, 0.58f));
                 }
                 else
                 {
                     SpawnGroundedProp(catalog.BrokenChurchPew, "Chapel_Pew_L1", parent,
-                        new Vector3(-2.10f, 0f, -0.35f), 0f, new Vector3(1.66f, 0.92f, 0.58f));
+                        new Vector3(-2.05f, 0f, -0.35f), 0f, new Vector3(1.66f, 0.92f, 0.58f));
                     SpawnGroundedProp(catalog.BrokenChurchPew, "Chapel_Pew_R1", parent,
-                        new Vector3(2.10f, 0f, -0.35f), 4f, new Vector3(1.66f, 0.92f, 0.58f));
+                        new Vector3(2.05f, 0f, -0.35f), 4f, new Vector3(1.66f, 0.92f, 0.58f));
                     SpawnGroundedProp(catalog.BrokenChurchPew, "Chapel_Pew_L2", parent,
-                        new Vector3(-2.15f, 0f, -1.95f), -6f, new Vector3(1.66f, 0.92f, 0.58f));
+                        new Vector3(-2.05f, 0f, -1.95f), -4f, new Vector3(1.66f, 0.92f, 0.58f));
                     SpawnGroundedProp(catalog.BrokenChurchPew, "Chapel_Pew_R2", parent,
-                        new Vector3(2.10f, 0f, -1.95f), 9f, new Vector3(1.66f, 0.92f, 0.58f));
+                        new Vector3(2.05f, 0f, -1.95f), 4f, new Vector3(1.66f, 0.92f, 0.58f));
                 }
             }
         }
@@ -493,6 +499,7 @@ namespace HideNSeek
                 // Shared tiled backing wall behind stalls
                 GameObject backTile = GameObject.CreatePrimitive(PrimitiveType.Cube);
                 backTile.name = "Lavatory_StallBackTileWall";
+                backTile.layer = GrayboxLayers.TallWall;
                 backTile.transform.SetParent(parent, false);
                 backTile.transform.localPosition = new Vector3(-3.35f, 1.65f, -0.6f);
                 backTile.transform.localScale = new Vector3(0.14f, 3.30f, 5.2f);
@@ -504,6 +511,7 @@ namespace HideNSeek
                     // Side divider panel (raised 35cm off the floor)
                     GameObject divider = GameObject.CreatePrimitive(PrimitiveType.Cube);
                     divider.name = $"Lavatory_StallDivider_{i}";
+                    divider.layer = GrayboxLayers.TallWall;
                     divider.transform.SetParent(parent, false);
                     divider.transform.localPosition = new Vector3(-2.45f, stallBottomY + stallH * 0.5f, z - 0.80f);
                     divider.transform.localScale = new Vector3(1.70f, stallH, 0.05f);
@@ -535,6 +543,7 @@ namespace HideNSeek
                 // Right side: Tiled sink counter + 3 porcelain basins + grimy steel mirrors
                 GameObject sinkWall = GameObject.CreatePrimitive(PrimitiveType.Cube);
                 sinkWall.name = "Lavatory_SinkTileWall";
+                sinkWall.layer = GrayboxLayers.TallWall;
                 sinkWall.transform.SetParent(parent, false);
                 sinkWall.transform.localPosition = new Vector3(3.15f, 1.65f, -0.4f);
                 sinkWall.transform.localScale = new Vector3(0.14f, 3.30f, 4.8f);
@@ -551,6 +560,7 @@ namespace HideNSeek
                 {
                     GameObject tilePanel = GameObject.CreatePrimitive(PrimitiveType.Cube);
                     tilePanel.name = side < 0 ? "Shower_TileWall_L" : "Shower_TileWall_R";
+                    tilePanel.layer = GrayboxLayers.TallWall;
                     tilePanel.transform.SetParent(parent, false);
                     tilePanel.transform.localPosition = new Vector3(side * 3.15f, 1.65f, 0.2f);
                     tilePanel.transform.localScale = new Vector3(0.16f, 3.30f, 5.4f);
@@ -649,6 +659,7 @@ namespace HideNSeek
             Vector3 colliderSize)
         {
             var root = new GameObject(instanceName);
+            root.layer = GrayboxLayers.TallWall;
             root.transform.SetParent(parent, false);
             root.transform.localPosition = localPos;
             root.transform.localRotation = Quaternion.Euler(0f, yawDeg, 0f);
@@ -658,10 +669,48 @@ namespace HideNSeek
             visual.transform.localPosition = Vector3.zero;
             visual.transform.localRotation = prefab.transform.localRotation;
 
+            foreach (Transform t in visual.GetComponentsInChildren<Transform>(true))
+            {
+                t.gameObject.layer = GrayboxLayers.TallWall;
+            }
+            foreach (Collider c in visual.GetComponentsInChildren<Collider>(true))
+            {
+                Object.DestroyImmediate(c);
+            }
+
+            SnapVisualBottomToY(visual, root.transform.position.y);
+
             BoxCollider col = root.AddComponent<BoxCollider>();
+            col.isTrigger = false;
             col.center = new Vector3(0f, colliderSize.y * 0.5f, 0f);
             col.size = colliderSize;
             return root;
+        }
+
+        private static void SnapVisualBottomToY(GameObject visual, float targetWorldY)
+        {
+            if (visual == null)
+            {
+                return;
+            }
+
+            Renderer[] renderers = visual.GetComponentsInChildren<Renderer>(true);
+            if (renderers.Length == 0)
+            {
+                return;
+            }
+
+            Bounds combined = renderers[0].bounds;
+            for (int i = 1; i < renderers.Length; i++)
+            {
+                combined.Encapsulate(renderers[i].bounds);
+            }
+
+            float dy = targetWorldY - combined.min.y;
+            if (Mathf.Abs(dy) > 0.001f && Mathf.Abs(dy) < 5f)
+            {
+                visual.transform.position += Vector3.up * dy;
+            }
         }
 
         private static GameObject SpawnVisualProp(
@@ -999,7 +1048,17 @@ namespace HideNSeek
             int[] corners = { 1, 4 };
             for (int c = 0; c < corners.Length; c++)
             {
-                Transform st = CreateCornerStation(parent, $"HVTransformer_{c}", corners[c], 5.15f);
+                // r = 4.25m keeps outer face (4.25 + 0.575 = 4.825m) clear of DeHexCornerEnclosures (5.34m)
+                // and inner face (3.675m) cleanly outside SubstationTransformerCage (1.91m).
+                Transform st = CreateCornerStation(parent, $"HVTransformer_{c}", corners[c], 4.25f);
+                st.gameObject.layer = GrayboxLayers.TallWall;
+
+                // Solid upright BoxCollider on neutral parent so players/Oni cannot walk through transformer banks.
+                BoxCollider col = st.gameObject.AddComponent<BoxCollider>();
+                col.isTrigger = false;
+                col.center = new Vector3(0f, 1.175f, 0f);
+                col.size = new Vector3(2.20f, 2.35f, 1.15f);
+
                 // Concrete plinth + ribbed steel transformer tank
                 AddPart(st, "Plinth", PrimitiveType.Cube, new Vector3(0f, 0.10f, 0f), new Vector3(2.2f, 0.20f, 1.15f), Quaternion.identity, darkIronMat);
                 AddPart(st, "TankBody", PrimitiveType.Cube, new Vector3(0f, 1.05f, 0f), new Vector3(1.85f, 1.70f, 0.92f), Quaternion.identity, stallMetalMat);
@@ -1028,11 +1087,11 @@ namespace HideNSeek
             int[] corners = { 0, 2 };
             for (int c = 0; c < corners.Length; c++)
             {
-                Transform st = CreateCornerStation(parent, $"PumpManifold_{c}", corners[c], 4.85f);
+                Transform st = CreateCornerStation(parent, $"PumpManifold_{c}", corners[c], 4.45f);
                 SpawnCatalogProp(st, "PipeValveManifold", $"BoilerPipeManifold_{c}", Vector3.zero, 0f, Vector3.one);
             }
 
-            Transform rubbleBay = CreateCornerStation(parent, "FloodedDebrisCorner", 4, 4.75f);
+            Transform rubbleBay = CreateCornerStation(parent, "FloodedDebrisCorner", 4, 4.35f);
             SpawnCatalogProp(rubbleBay, "ConcreteDebrisPile", "BoilerConcreteDebris", Vector3.zero, 25f, Vector3.one * 0.95f);
         }
 
@@ -1040,10 +1099,10 @@ namespace HideNSeek
         private static void BuildDrillingTunnelSetpiece(Transform parent, float ceilingHeight)
         {
             EnsureThemedMaterials();
-            Transform pipeBay = CreateCornerStation(parent, "TunnelPipeStation", 1, 4.85f);
+            Transform pipeBay = CreateCornerStation(parent, "TunnelPipeStation", 1, 4.45f);
             SpawnCatalogProp(pipeBay, "PipeValveManifold", "TunnelPipeManifold", Vector3.zero, 0f, Vector3.one);
 
-            Transform debrisBay = CreateCornerStation(parent, "TunnelCollapseBay", 5, 4.75f);
+            Transform debrisBay = CreateCornerStation(parent, "TunnelCollapseBay", 5, 4.30f);
             SpawnCatalogProp(debrisBay, "ConcreteDebrisPile", "TunnelConcreteDebris", Vector3.zero, -18f, Vector3.one * 1.05f);
         }
 
@@ -1051,9 +1110,9 @@ namespace HideNSeek
         private static void BuildCagedInspectionSetpiece(Transform parent, float ceilingHeight)
         {
             EnsureThemedMaterials();
-            Transform booth = CreateCornerStation(parent, "InspectionBooth", 0, 4.85f);
+            Transform booth = CreateCornerStation(parent, "InspectionBooth", 0, 4.35f);
             SpawnCatalogProp(booth, "SeismographConsole", "InspectionConsole", Vector3.zero, 0f, Vector3.one);
-            SpawnCatalogProp(booth, "SteelCabinet", "InspectionCabinet", new Vector3(1.15f, 0f, -0.15f), -12f, Vector3.one);
+            SpawnCatalogProp(booth, "SteelCabinet", "InspectionCabinet", new Vector3(1.05f, 0f, -0.10f), -8f, Vector3.one);
         }
 
         /// <summary>
@@ -1070,10 +1129,10 @@ namespace HideNSeek
             if (isMessHall)
             {
                 Transform diningA = CreateCornerStation(parent, "MessHallBay_A", 2, 4.10f);
-                SpawnCatalogProp(diningA, "MessHallTableBench", "MessHallTable_0", Vector3.zero, 6f, Vector3.one);
+                SpawnCatalogProp(diningA, "MessHallTableBench", "MessHallTable_0", Vector3.zero, 5f, Vector3.one);
 
                 Transform diningB = CreateCornerStation(parent, "MessHallBay_B", 5, 4.10f);
-                SpawnCatalogProp(diningB, "MessHallTableBench", "MessHallTable_1", Vector3.zero, -14f, Vector3.one);
+                SpawnCatalogProp(diningB, "MessHallTableBench", "MessHallTable_1", Vector3.zero, -6f, Vector3.one);
             }
             else
             {
@@ -1117,39 +1176,48 @@ namespace HideNSeek
                 return;
             }
 
+            Physics.SyncTransforms();
+
             Vector3 colSize = Vector3.Scale(ColliderSizeForModel(modelName), scale);
             Vector3 worldPos = parent.TransformPoint(localPos);
             Quaternion worldRot = parent.rotation * Quaternion.Euler(0f, yawDeg, 0f);
+            Room ownerRoom = parent.GetComponentInParent<Room>();
+            Vector3 roomCenter = ownerRoom != null ? ownerRoom.Center : parent.position;
 
             // Unified spatial non-overlap guard: never spawn furniture clipping through an existing pillar,
             // baffle wall, or corner bulkhead. Check slightly above floor (y + 0.20m) against TallWall/SeeThroughBarrier.
             int obstacleMask = (1 << GrayboxLayers.TallWall) | (1 << GrayboxLayers.SeeThroughBarrier);
             Vector3 checkHalf = new Vector3(
-                Mathf.Max(0.15f, colSize.x * 0.5f - 0.08f),
+                Mathf.Max(0.15f, colSize.x * 0.5f - 0.06f),
                 Mathf.Max(0.15f, (colSize.y - 0.24f) * 0.5f),
-                Mathf.Max(0.15f, colSize.z * 0.5f - 0.08f));
+                Mathf.Max(0.15f, colSize.z * 0.5f - 0.06f));
             Vector3 checkCenter = worldPos + Vector3.up * (0.20f + checkHalf.y);
             if (Physics.CheckBox(checkCenter, checkHalf, worldRot, obstacleMask, QueryTriggerInteraction.Ignore))
             {
-                // Try nudging 0.65m inward toward parent origin before skipping
-                Vector3 inward = (parent.position - worldPos);
+                // Nudge inward toward the owning Room center (not the corner station origin, which equals worldPos).
+                Vector3 inward = roomCenter - worldPos;
                 inward.y = 0f;
+                bool placed = false;
                 if (inward.sqrMagnitude > 0.04f)
                 {
-                    Vector3 nudgedWorld = worldPos + inward.normalized * 0.65f;
-                    Vector3 nudgedCenter = nudgedWorld + Vector3.up * (0.20f + checkHalf.y);
-                    if (!Physics.CheckBox(nudgedCenter, checkHalf, worldRot, obstacleMask, QueryTriggerInteraction.Ignore))
+                    Vector3 dir = inward.normalized;
+                    float[] steps = { 0.40f, 0.70f, 1.00f };
+                    for (int s = 0; s < steps.Length; s++)
                     {
-                        localPos = parent.InverseTransformPoint(nudgedWorld);
-                    }
-                    else
-                    {
-                        return; // Skip prop cleanly rather than clipping through a pillar/wall
+                        Vector3 nudgedWorld = worldPos + dir * steps[s];
+                        Vector3 nudgedCenter = nudgedWorld + Vector3.up * (0.20f + checkHalf.y);
+                        if (!Physics.CheckBox(nudgedCenter, checkHalf, worldRot, obstacleMask, QueryTriggerInteraction.Ignore))
+                        {
+                            localPos = parent.InverseTransformPoint(nudgedWorld);
+                            placed = true;
+                            break;
+                        }
                     }
                 }
-                else
+
+                if (!placed)
                 {
-                    return;
+                    return; // Skip prop cleanly rather than clipping through a pillar/wall
                 }
             }
 
@@ -1161,11 +1229,14 @@ namespace HideNSeek
 
             // Solid upright BoxCollider: prevents walking through furniture & enables jumping/standing on tables
             BoxCollider box = holder.AddComponent<BoxCollider>();
+            box.isTrigger = false;
             box.size = colSize;
             box.center = new Vector3(0f, colSize.y * 0.5f, 0f);
 
             GameObject inst = Object.Instantiate(prefab, holder.transform, false);
             inst.name = modelName;
+            inst.transform.localPosition = Vector3.zero;
+            inst.transform.localRotation = prefab.transform.localRotation;
             inst.transform.localScale = Vector3.Scale(inst.transform.localScale, scale);
             TerrainArtCatalog.ApplyPropMaterials(inst);
 
@@ -1177,6 +1248,192 @@ namespace HideNSeek
             {
                 Object.DestroyImmediate(c);
             }
+
+            // Ground the FBX visual's exact Renderer bounds bottom flush onto the floor (holder.position.y).
+            SnapVisualBottomToY(inst, holder.transform.position.y);
+        }
+    }
+
+    /// <summary>
+    /// Post-bootstrap safety resolver attached to every <c>HeroSetpiece</c>.
+    /// Because <see cref="RoomInteriorShell"/> builds pillars, Z-baffles, catwalks, and De-Hex corner bulkheads
+    /// after <see cref="RoomHeroSetpieces.SpawnForRoom"/>, this component runs in <see cref="Start"/> (or via
+    /// <see cref="ResolveNow"/>) to guarantee zero pillar/bulkhead-through-prop intersections while respecting
+    /// <see cref="DoorwayClearance"/>.
+    /// </summary>
+    public sealed class HeroSetpieceClearanceResolver : MonoBehaviour
+    {
+        private Room ownerRoom;
+        private bool resolved;
+
+        public void Configure(Room room)
+        {
+            ownerRoom = room;
+            resolved = false;
+        }
+
+        private void Start()
+        {
+            ResolveNow();
+        }
+
+        public void ResolveNow()
+        {
+            if (resolved)
+            {
+                return;
+            }
+
+            resolved = true;
+            if (ownerRoom == null)
+            {
+                ownerRoom = GetComponentInParent<Room>();
+            }
+
+            Physics.SyncTransforms();
+
+            int obstacleMask = (1 << GrayboxLayers.TallWall) | (1 << GrayboxLayers.SeeThroughBarrier);
+            BoxCollider[] propCols = GetComponentsInChildren<BoxCollider>(false);
+            for (int i = 0; i < propCols.Length; i++)
+            {
+                BoxCollider col = propCols[i];
+                if (col == null || !col.enabled || col.isTrigger)
+                {
+                    continue;
+                }
+
+                // Lavatory partition walls are architectural dividers, not furniture props.
+                string n = col.gameObject.name;
+                if (n.StartsWith("Lavatory_Stall") || n.StartsWith("Lavatory_SinkTileWall") || n.StartsWith("Shower_TileWall"))
+                {
+                    continue;
+                }
+
+                if (!OverlapsStructuralObstacle(col, Vector3.zero, obstacleMask))
+                {
+                    continue;
+                }
+
+                Vector3 worldPos = col.transform.position;
+                Vector3 roomCenter = ownerRoom != null ? ownerRoom.Center : transform.position;
+                Vector3 inward = roomCenter - worldPos;
+                inward.y = 0f;
+                Vector3 inDir = inward.sqrMagnitude > 0.01f ? inward.normalized : Vector3.zero;
+                Vector3 tangent = new Vector3(-inDir.z, 0f, inDir.x);
+
+                Vector3[] candidateOffsets =
+                {
+                    inDir * 0.25f,
+                    inDir * 0.50f,
+                    inDir * 0.75f,
+                    inDir * 1.00f,
+                    inDir * 0.45f + tangent * 0.35f,
+                    inDir * 0.45f - tangent * 0.35f,
+                    inDir * 0.80f + tangent * 0.40f,
+                    inDir * 0.80f - tangent * 0.40f,
+                    -inDir * 0.25f,
+                    tangent * 0.45f,
+                    -tangent * 0.45f
+                };
+
+                bool placed = false;
+                float roomRadius = (ownerRoom != null && ownerRoom.Size > 0.5f) ? ownerRoom.Size : HexGeometry.Radius;
+                for (int c = 0; c < candidateOffsets.Length; c++)
+                {
+                    Vector3 offset = candidateOffsets[c];
+                    if (offset.sqrMagnitude < 1e-4f)
+                    {
+                        continue;
+                    }
+
+                    if (!IsClearOfRoomDoorways(col, offset, roomCenter, roomRadius))
+                    {
+                        continue;
+                    }
+
+                    if (!OverlapsStructuralObstacle(col, offset, obstacleMask))
+                    {
+                        col.transform.position += offset;
+                        Physics.SyncTransforms();
+                        placed = true;
+                        break;
+                    }
+                }
+
+                if (!placed)
+                {
+                    col.gameObject.SetActive(false);
+                    Physics.SyncTransforms();
+                }
+            }
+        }
+
+        private bool OverlapsStructuralObstacle(BoxCollider col, Vector3 worldOffset, int obstacleMask)
+        {
+            Transform tr = col.transform;
+            Vector3 worldCenter = tr.TransformPoint(col.center) + worldOffset;
+            Vector3 lossy = tr.lossyScale;
+            Vector3 halfExtents = new Vector3(
+                Mathf.Max(0.05f, Mathf.Abs(col.size.x * lossy.x) * 0.5f - 0.03f),
+                Mathf.Max(0.05f, Mathf.Abs(col.size.y * lossy.y) * 0.5f - 0.05f),
+                Mathf.Max(0.05f, Mathf.Abs(col.size.z * lossy.z) * 0.5f - 0.03f));
+
+            Collider[] hits = Physics.OverlapBox(worldCenter, halfExtents, tr.rotation, obstacleMask, QueryTriggerInteraction.Ignore);
+            for (int h = 0; h < hits.Length; h++)
+            {
+                Collider hit = hits[h];
+                if (hit == null || hit == col || hit.transform.IsChildOf(col.transform))
+                {
+                    continue;
+                }
+
+                if (IsStructuralObstacle(hit.transform))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        private static bool IsStructuralObstacle(Transform t)
+        {
+            while (t != null)
+            {
+                string name = t.name;
+                if (name == "InteriorShell"
+                    || name.StartsWith("Interior_")
+                    || name.StartsWith("CoolingTower")
+                    || name.StartsWith("DeHexCornerEnclosures")
+                    || name.StartsWith("Wall")
+                    || name.StartsWith("NavePier")
+                    || name.StartsWith("ZBaffle")
+                    || name.StartsWith("Catwalk")
+                    || name.StartsWith("ObsCore")
+                    || name.StartsWith("WardCore")
+                    || name.StartsWith("CagePost")
+                    || name.StartsWith("SubstationHVCore"))
+                {
+                    return true;
+                }
+
+                t = t.parent;
+            }
+
+            return false;
+        }
+
+        private static bool IsClearOfRoomDoorways(BoxCollider col, Vector3 worldOffset, Vector3 roomCenter, float roomRadius)
+        {
+            Vector3 worldCenter = col.transform.TransformPoint(col.center) + worldOffset;
+            Vector3 lossy = col.transform.lossyScale;
+            float hx = Mathf.Abs(col.size.x * lossy.x) * 0.5f;
+            float hz = Mathf.Abs(col.size.z * lossy.z) * 0.5f;
+            float maxHalf = Mathf.Max(hx, hz);
+            float bottom = Mathf.Max(0f, worldCenter.y - Mathf.Abs(col.size.y * lossy.y) * 0.5f);
+            float top = worldCenter.y + Mathf.Abs(col.size.y * lossy.y) * 0.5f;
+            var box = new PropBox(worldCenter.x - roomCenter.x, worldCenter.z - roomCenter.z, maxHalf, maxHalf, bottom, top);
+            return InteriorPlacementValidator.ValidatePropAgainstDoorways(box, roomRadius, 0.05f).IsValid;
         }
     }
 

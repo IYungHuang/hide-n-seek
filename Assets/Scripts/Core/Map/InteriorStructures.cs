@@ -358,7 +358,52 @@ namespace HideNSeek.Core
         {
             Id = id;
             Blocks = blocks ?? Array.Empty<InteriorBlockSpec>();
-            OccupiedCorners = occupiedCorners ?? Array.Empty<int>();
+            OccupiedCorners = occupiedCorners ?? ComputeOccupiedCorners(Blocks);
+        }
+
+        /// <summary>
+        /// Computes which of the 6 outer hex corners (30 + 60k degrees at <paramref name="spotRadius"/>)
+        /// fall within <paramref name="clearanceRadius"/> of any solid block in <paramref name="blocks"/>.
+        /// </summary>
+        public static IReadOnlyList<int> ComputeOccupiedCorners(
+            IReadOnlyList<InteriorBlockSpec> blocks,
+            float spotRadius = PropPlanner.DefaultSpotRadius,
+            float clearanceRadius = 0.90f)
+        {
+            if (blocks == null || blocks.Count == 0)
+            {
+                return Array.Empty<int>();
+            }
+
+            List<int> occupied = null;
+            for (int corner = 0; corner < 6; corner++)
+            {
+                double rad = (30.0 + 60.0 * corner) * (Math.PI / 180.0);
+                float cx = (float)(Math.Cos(rad) * spotRadius);
+                float cz = (float)(Math.Sin(rad) * spotRadius);
+
+                for (int i = 0; i < blocks.Count; i++)
+                {
+                    InteriorBlockSpec spec = blocks[i];
+                    if (spec.Top <= 0f)
+                    {
+                        continue;
+                    }
+
+                    WallBlock wb = spec.ToWorldWallBlock(0f, 0f, 0f);
+                    if (wb.DistanceTo(cx, cz) < clearanceRadius)
+                    {
+                        if (occupied == null)
+                        {
+                            occupied = new List<int>(6);
+                        }
+                        occupied.Add(corner);
+                        break;
+                    }
+                }
+            }
+
+            return occupied != null ? (IReadOnlyList<int>)occupied.ToArray() : Array.Empty<int>();
         }
 
         public static readonly RoomStructurePreset Empty = new RoomStructurePreset("Empty", Array.Empty<InteriorBlockSpec>());

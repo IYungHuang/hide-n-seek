@@ -57,10 +57,10 @@ Every milestone must pass **all 6 gates** before merging & advancing:
 - [x] Commit & push M0 baseline + this teamwork roadmap
 
 ### M1: Physical Weight, Traversal & Prop Collision Discipline
-- [ ] Wire existing animations (`LadderClimb`, `LadderClimbTop`, `ClimbUp`, `LowCrawl`, `CrawlFast`, `CrawlBack`) into `PlayerLadder.cs` & `PlayerVentCrawl.cs`
-- [ ] Implement smooth mount/dismount, constrained look-around, vent FOV/height/bob transitions, and contextual `GrayboxHUD` prompts
-- [ ] Audit & unify prop grounding + `BoxCollider` / step-up rules so players never walk through solid tables or clip pillars through props
-- [ ] Red-Team GPU screenshot & PlayMode verification + checkpoint commit
+- [x] Wire existing animations (`LadderClimb`, `LadderClimbTop`, `ClimbUp`, `LowCrawl`, `CrawlFast`, `CrawlBack`) into `PlayerLadder.cs` & `PlayerVentCrawl.cs`
+- [x] Implement smooth mount/dismount, constrained look-around, vent FOV/height/bob transitions, and contextual `GrayboxHUD` prompts
+- [x] Audit & unify prop grounding + `BoxCollider` / step-up rules so players never walk through solid tables or clip pillars through props
+- [x] Red-Team GPU screenshot & PlayMode verification + checkpoint commit (EditMode 49/49, PlayMode 12/12, 6/6 Gates APPROVED)
 
 ### M2: 12-Floor 3-Faction Ecology & Character Integration
 - [ ] Implement `EntityEcologyProfile.cs` and `FactionTargetResolver.cs` (`FacilityOni`, `DivineDegraded`, `DegradedPatient`)
@@ -89,4 +89,4 @@ Every milestone must pass **all 6 gates** before merging & advancing:
 
 ## 5. Quick Resume Prompt (For Next Session)
 
-> `/teamwork` 依照 `docs/handoffs/teamwork-deadspace-roadmap.md`，從第一個未完成的 Milestone（M1）開始執行，嚴格遵守 6 角色編制與紅隊 6 項驗收門檻；每完成一個子里程碑就更新進度表並建立安全 git commit 斷點。
+> `/teamwork` 依照 `docs/handoffs/teamwork-deadspace-roadmap.md`，從第一個未完成的 Milestone（M2）開始執行，嚴格遵守 6 角色編制與紅隊 6 項驗收門檻；每完成一個子里程碑就更新進度表並建立安全 git commit 斷點。

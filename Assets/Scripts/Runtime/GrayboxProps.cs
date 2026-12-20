@@ -31,11 +31,26 @@ namespace HideNSeek
             GameObject gasCylinderModel, GameObject roboticArmModel)
         {
             GameObject root = new GameObject("Prop_" + kind);
-            root.transform.SetPositionAndRotation(position, Quaternion.Euler(0f, yaw, 0f));
             root.layer = GrayboxLayers.TallWall;
             PhysicalPropSpec spec = PropCatalog.For(kind);
-            RoomId room = RoomMap.ToId(map.Nearest(position));
-            if (kind == PropKind.LowPassage)
+            Room nearestRoom = map != null ? map.Nearest(position) : null;
+            RoomId room = nearestRoom != null ? RoomMap.ToId(nearestRoom) : default;
+
+            // Avoid clipping through existing InteriorShell, Interior_* pillars/partitions, HeroSetpiece furniture,
+            // or CoolingTowers while leaving isolated unit/PlayMode prop arenas untouched.
+            if (nearestRoom != null)
+            {
+                Physics.SyncTransforms();
+                if (!TryFindClearPosition(kind, ref position, alongX, yaw, nearestRoom))
+                {
+                    root.transform.SetPositionAndRotation(position, Quaternion.Euler(0f, yaw, 0f));
+                    root.SetActive(false);
+                    return root;
+                }
+            }
+
+            root.transform.SetPositionAndRotation(position, Quaternion.Euler(0f, yaw, 0f));
+            if (kind == PropKind.LowPassage && map != null)
             {
                 map.AddPassage(new PassageInfo(position.x, position.z, alongX), root.transform);
             }
@@ -82,6 +97,23 @@ namespace HideNSeek
                 {
                     part.gameObject.layer = GrayboxLayers.TallWall;
                 }
+
+                // Ground the FBX visual's exact Renderer bounds bottom flush onto position.y (zero floating/sinking).
+                Renderer[] renderers = instance.GetComponentsInChildren<Renderer>(true);
+                if (renderers.Length > 0)
+                {
+                    Bounds combined = renderers[0].bounds;
+                    for (int r = 1; r < renderers.Length; r++)
+                    {
+                        combined.Encapsulate(renderers[r].bounds);
+                    }
+
+                    float dy = position.y - combined.min.y;
+                    if (Mathf.Abs(dy) > 0.001f && Mathf.Abs(dy) < 5f)
+                    {
+                        instance.transform.position += Vector3.up * dy;
+                    }
+                }
             }
 
             foreach (PropBox box in PropShapes.Boxes(kind, position.x, position.z, alongX))
@@ -100,16 +132,24 @@ namespace HideNSeek
                     block.transform.localScale = kind == PropKind.SingleCylinder
                         ? new Vector3(box.HalfX * 2f, height * 0.5f, box.HalfZ * 2f)
                         : new Vector3(box.HalfX * 2f, height, box.HalfZ * 2f);
+                    Collider primCol = block.GetComponent<Collider>();
+                    if (primCol != null)
+                    {
+                        primCol.isTrigger = false;
+                        primCol.enabled = true;
+                    }
                     SetMaterial(block, Tinted(kind, material));
                 }
                 else
                 {
                     BoxCollider collider = root.AddComponent<BoxCollider>();
+                    collider.isTrigger = false;
+                    collider.enabled = true;
                     collider.center = new Vector3(box.CenterX - position.x, box.Bottom + height * 0.5f, box.CenterZ - position.z);
                     collider.size = new Vector3(box.HalfX * 2f, height, box.HalfZ * 2f);
                 }
 
-                if (spec.Anchored)
+                if (spec.Anchored && map != null)
                 {
                     // Its block follows the prop when the room it stands in moves (RoomMap.RebuildAfterMove).
                     Collider own = modelPrefab == null ? root.transform.GetChild(root.transform.childCount - 1).GetComponent<Collider>() : root.GetComponents<BoxCollider>()[root.GetComponents<BoxCollider>().Length - 1];
@@ -174,6 +214,121 @@ namespace HideNSeek
             {
                 block.GetComponent<Renderer>().sharedMaterial = material;
             }
+        }
+
+        private static bool TryFindClearPosition(PropKind kind, ref Vector3 position, bool alongX, float yaw, Room room)
+        {
+            Quaternion rot = Quaternion.Euler(0f, yaw, 0f);
+            if (!OverlapsStructureOrSetpiece(kind, position, alongX, rot))
+            {
+                return true;
+            }
+
+            float roomRadius = room.Size > 0.5f ? room.Size : HexGeometry.Radius;
+            Vector3 center = room.Center;
+
+            // 1. Try nudging inward toward room center
+            Vector3 inward = center - position;
+            inward.y = 0f;
+            if (inward.sqrMagnitude > 0.04f)
+            {
+                Vector3 dir = inward.normalized;
+                float[] steps = { 0.45f, 0.85f };
+                for (int s = 0; s < steps.Length; s++)
+                {
+                    Vector3 candidate = position + dir * steps[s];
+                    if (IsValidRoomSpot(kind, candidate, alongX, rot, center, roomRadius))
+                    {
+                        position = candidate;
+                        return true;
+                    }
+                }
+            }
+
+            // 2. Try other hex corners in the same room (respecting LowPassage corner orientation)
+            float radius = kind == PropKind.LowPassage ? PropPlanner.PassageSpotRadius : PropPlanner.DefaultSpotRadius;
+            for (int corner = 0; corner < 6; corner++)
+            {
+                if (kind == PropKind.LowPassage && corner != 1 && corner != 4)
+                {
+                    continue;
+                }
+
+                float rad = Mathf.Deg2Rad * (30f + 60f * corner);
+                Vector3 candidate = new Vector3(
+                    center.x + Mathf.Cos(rad) * radius,
+                    position.y,
+                    center.z + Mathf.Sin(rad) * radius);
+                if (IsValidRoomSpot(kind, candidate, alongX, rot, center, roomRadius))
+                {
+                    position = candidate;
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        private static bool IsValidRoomSpot(PropKind kind, Vector3 candidate, bool alongX, Quaternion rot, Vector3 roomCenter, float roomRadius)
+        {
+            var boxes = PropShapes.Boxes(kind, candidate.x - roomCenter.x, candidate.z - roomCenter.z, alongX);
+            for (int i = 0; i < boxes.Count; i++)
+            {
+                if (!InteriorPlacementValidator.ValidatePropAgainstDoorways(boxes[i], roomRadius, 0.05f).IsValid)
+                {
+                    return false;
+                }
+            }
+
+            return !OverlapsStructureOrSetpiece(kind, candidate, alongX, rot);
+        }
+
+        private static bool OverlapsStructureOrSetpiece(PropKind kind, Vector3 position, bool alongX, Quaternion rot)
+        {
+            int mask = (1 << GrayboxLayers.TallWall) | (1 << GrayboxLayers.SeeThroughBarrier);
+            var boxes = PropShapes.Boxes(kind, position.x, position.z, alongX);
+            for (int i = 0; i < boxes.Count; i++)
+            {
+                PropBox box = boxes[i];
+                float height = box.Top - box.Bottom;
+                Vector3 localCenter = new Vector3(box.CenterX - position.x, box.Bottom + height * 0.5f, box.CenterZ - position.z);
+                Vector3 worldCenter = position + rot * localCenter;
+                Vector3 halfExtents = new Vector3(
+                    Mathf.Max(0.05f, box.HalfX - 0.02f),
+                    Mathf.Max(0.05f, height * 0.5f - 0.04f),
+                    Mathf.Max(0.05f, box.HalfZ - 0.02f));
+
+                Collider[] hits = Physics.OverlapBox(worldCenter, halfExtents, rot, mask, QueryTriggerInteraction.Ignore);
+                for (int h = 0; h < hits.Length; h++)
+                {
+                    if (hits[h] != null && IsStructureOrSetpiece(hits[h].transform))
+                    {
+                        return true;
+                    }
+                }
+            }
+
+            return false;
+        }
+
+        private static bool IsStructureOrSetpiece(Transform t)
+        {
+            while (t != null)
+            {
+                string n = t.name;
+                if (n == "InteriorShell"
+                    || n == "HeroSetpiece"
+                    || n.StartsWith("Interior_")
+                    || n.StartsWith("CoolingTower")
+                    || n.StartsWith("DeHexCornerEnclosures"))
+                {
+                    return true;
+                }
+
+                t = t.parent;
+            }
+
+            return false;
         }
     }
 }

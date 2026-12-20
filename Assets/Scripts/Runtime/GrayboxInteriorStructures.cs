@@ -63,6 +63,7 @@ namespace HideNSeek
                 }
             }
 
+            Physics.SyncTransforms();
             return root;
         }
 

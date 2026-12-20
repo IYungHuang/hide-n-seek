@@ -254,6 +254,18 @@ namespace HideNSeek
             lookRightShown = Mathf.MoveTowards(lookRightShown, LookRight, LookUpRate * dt);
             ApplyTopple(ref pose, scale);
             pose.Roll *= scale;
+            if (controller != null)
+            {
+                if (controller.Ladder != null && controller.Ladder.IsOnLadder)
+                {
+                    pose.Roll += controller.Ladder.SwayRoll * scale;
+                    pose.Y += controller.Ladder.SwayBobY * scale;
+                }
+                if (controller.VentCrawl != null && controller.VentCrawl.TransitionBlend01 > 0.001f)
+                {
+                    pose.Roll += controller.VentCrawl.CrawlRoll * scale;
+                }
+            }
             // Shakes are irregular (noise), not a sine: a swing reads as rocking, noise reads as being jarred.
             float left = ShakeLeft();
             float shake = shakeStrength * left * shakeDegrees * scale;
