@@ -16,6 +16,8 @@ namespace HideNSeek
         public GameObject DarkPriest_v1;
         public GameObject HeavyMalePatient_v1;
         public GameObject HeavyFemalePatient_v1;
+        public GameObject LeadSuitDriller_v1;
+        public GameObject ContainmentStalker_v1;
 
         private static EcologyCharacterCatalog cached;
 
@@ -25,6 +27,10 @@ namespace HideNSeek
             && DarkPriest_v1 != null
             && HeavyMalePatient_v1 != null
             && HeavyFemalePatient_v1 != null;
+
+        public bool HasP0Onis =>
+            LeadSuitDriller_v1 != null
+            && ContainmentStalker_v1 != null;
 
         public static EcologyCharacterCatalog Load()
         {

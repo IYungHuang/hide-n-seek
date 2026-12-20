@@ -17,3 +17,5 @@ MonoBehaviour:
   DarkPriest_v1: {fileID: 8149934983569483591, guid: 3f6c2fa2c0f0c4939a37e9a242838a61, type: 3}
   HeavyMalePatient_v1: {fileID: 2936879275007566950, guid: c1b5819255d794483a1bdc031718fd5d, type: 3}
   HeavyFemalePatient_v1: {fileID: 5800481003869736945, guid: 41b9e6bc7efeb49fcb9b25217cc860a9, type: 3}
+  LeadSuitDriller_v1: {fileID: 3947711541882208806, guid: 7461038fad5e743a7850c45d2f5f7c16, type: 3}
+  ContainmentStalker_v1: {fileID: 7952830103390834964, guid: 2fcb93e7147f44ef89cb320205275222, type: 3}

@@ -23,11 +23,17 @@ namespace HideNSeek.Tests
         public void LocomotionTearDown()
         {
             GrayboxBootstrap.ArchetypesEnabled = false;
+            GrayboxBootstrap.PropsEnabled = true;
+            GrayboxBootstrap.InteriorStructuresEnabled = true;
+            GrayboxBootstrap.RoomArchetypesEnabled = true;
         }
 
         private IEnumerator HeavyArena(OniArchetype kind = OniArchetype.Standard)
         {
             GrayboxBootstrap.ArchetypesEnabled = kind == OniArchetype.Breaker;
+            GrayboxBootstrap.PropsEnabled = false;
+            GrayboxBootstrap.InteriorStructuresEnabled = false;
+            GrayboxBootstrap.RoomArchetypesEnabled = false;
             yield return Load(1);
             game = GrayboxGame.Instance;
             rig = game.Players[0];

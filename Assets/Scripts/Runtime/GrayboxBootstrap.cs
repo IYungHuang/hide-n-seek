@@ -1917,8 +1917,15 @@ namespace HideNSeek
 
                 OniLook look = OniLooks.For(controller.Archetype);
                 AudioOcclusion.AttachTo(oni);
-                bool wantsStalker = look.Prefab == OniLooks.StalkerModel && StalkerOniPrefab != null;
-                bool hasCustomModel = wantsStalker || HeavyOniPrefab != null;
+                EcologyCharacterCatalog charCatalog = EcologyCharacterCatalog.Load();
+                GameObject resolvedStalkerPrefab = (charCatalog != null && charCatalog.ContainmentStalker_v1 != null)
+                    ? charCatalog.ContainmentStalker_v1
+                    : StalkerOniPrefab;
+                GameObject resolvedHeavyPrefab = (charCatalog != null && charCatalog.LeadSuitDriller_v1 != null)
+                    ? charCatalog.LeadSuitDriller_v1
+                    : HeavyOniPrefab;
+                bool wantsStalker = look.Prefab == OniLooks.StalkerModel && resolvedStalkerPrefab != null;
+                bool hasCustomModel = wantsStalker || resolvedHeavyPrefab != null;
                 if (hasCustomModel)
                 {
                     if (grayboxView.Shape != null)
@@ -1934,7 +1941,7 @@ namespace HideNSeek
 
                     if (wantsStalker)
                     {
-                        GameObject visual = Instantiate(StalkerOniPrefab, oni.transform);
+                        GameObject visual = Instantiate(resolvedStalkerPrefab, oni.transform);
                         visual.name = "StalkerOniVisual";
                         visual.transform.localPosition = new Vector3(0f, -controller.Body.Height * 0.5f, 0f);
                         visual.transform.localRotation = Quaternion.identity;
@@ -1944,7 +1951,7 @@ namespace HideNSeek
                     }
                     else
                     {
-                        GameObject visual = Instantiate(HeavyOniPrefab, oni.transform);
+                        GameObject visual = Instantiate(resolvedHeavyPrefab, oni.transform);
                         visual.name = "HeavyOniVisual";
                         visual.transform.localPosition = new Vector3(0f, -controller.Body.Height * 0.5f, 0f);
                         visual.transform.localRotation = Quaternion.identity;

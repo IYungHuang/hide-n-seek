@@ -58,19 +58,19 @@
 
 ---
 
-## 五、Batch 3｜M2 P0 設施原生主力魔王（`FacilityOni`）3D 參考圖
+## 五、Batch 3｜M2 P0 設施原生主力魔王（`FacilityOni`）四視角 3D 參考圖（`Hunyuan3D-2mv`）
 
-| # | 資產名稱 | 本地暫存路徑（`scratch/colab_p0_oni_ready/`） | 成功張數 | 503 失敗（未出圖） | 預估 Image Tokens | 預估費用（USD） | 狀態 |
+| # | 資產名稱 | 上傳目標（Google Drive `Hunyuan3D_Queue/inbox_mv`） | 成功張數 | 503 失敗（未出圖） | 預估 Image Tokens | 預估費用（USD） | 狀態 |
 |---|---|---|---:|---:|---:|---:|---|
-| 1 | `LeadSuitDriller_v1.jpg` | `scratch/colab_p0_oni_ready/LeadSuitDriller_v1.jpg` | 1 | 0 | ~1,290 | ~\$0.039 | **已驗收，待上傳 Drive 跑 Colab** |
-| 2 | `ContainmentStalker_v1.jpg` | `scratch/colab_p0_oni_ready/ContainmentStalker_v1.jpg` | 1 | 0 | ~1,290 | ~\$0.039 | **已驗收，待上傳 Drive 跑 Colab** |
-| **小計** | **Batch 3（2 隻 P0 魔王）** | **本地就緒** | **2 張** | **0 次 503** | **~2,580 img tokens** (+ ~1,600 text tokens) | **~\$0.08** | **已就緒** |
+| 1 | `LeadSuitDriller_v1` (`front/back/left/right`) | `inbox_mv/LeadSuitDriller_v1/` | 4 | 1 | ~5,160 | ~\$0.156 | **四視角 1024² 就緒上傳** |
+| 2 | `ContainmentStalker_v1` (`front/back/left/right`) | `inbox_mv/ContainmentStalker_v1/` | 4 | 0 | ~5,160 | ~\$0.156 | **四視角 1024² 就緒上傳** |
+| **小計** | **Batch 3（2 隻 P0 魔王 × 4 視角）** | **`Hunyuan3D_Queue/inbox_mv`** | **8 張** | **1 次 503** | **~10,320 img tokens** (+ ~6,400 text tokens) | **~\$0.31** | **已就緒** |
 
 ---
 
 ## 六、累計總花費摘要（截至 2026-12-20）
 
-- **累計成功生成圖片**：**20 張**（Batch 1 5 張 ＋ PBR 建築材質 6 張 ＋ Batch 2 5 張 ＋ 提案 B 片頭 2 張 ＋ M2 P0 魔王 2 張；本地 Python 烘焙 Normal/Metallic 零費用）
-- **預估累計 Image Tokens**：約 **25,800 tokens**
-- **預估累計 Text Tokens（子代理 Prompt）**：約 **17,800 tokens**
-- **預估累計費用**：約 **US\$0.79**（約新台幣 **25 元**）
+- **累計成功生成圖片**：**26 張**（Batch 1 5 張 ＋ PBR 建築材質 6 張 ＋ Batch 2 5 張 ＋ 提案 B 片頭 2 張 ＋ M2 P0 魔王四視角 8 張；本地 Python 烘焙 Normal/Metallic 零費用）
+- **預估累計 Image Tokens**：約 **33,540 tokens**
+- **預估累計 Text Tokens（子代理 Prompt）**：約 **22,600 tokens**
+- **預估累計費用**：約 **US\$1.02**（約新台幣 **33 元**）
