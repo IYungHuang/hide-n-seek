@@ -62,6 +62,9 @@ namespace HideNSeek
         /// <summary>Debug floor vision cone under onis (off by default to preserve horror immersion).</summary>
         public static bool ShowOniVisionFan = false;
 
+        /// <summary>Spawn 12-floor faction ecology NPCs (DivineDegraded / DegradedPatient) via EcologyFloorDirector.</summary>
+        public static bool EcologyEnabled = true;
+
         private struct MegaChamberRoomInfo
         {
             public MegaChamberRole Role;
@@ -1668,7 +1671,48 @@ namespace HideNSeek
             game.Stamina = first.Stamina;
 
             CreateOnis();
+            BuildEcologyDirector(game);
             RegisterAllDoorBodies();
+        }
+
+        private void BuildEcologyDirector(GrayboxGame game)
+        {
+            if (game == null)
+            {
+                return;
+            }
+
+            EcologyFloorDirector director = game.GetComponent<EcologyFloorDirector>();
+            if (!EcologyEnabled)
+            {
+                if (director != null)
+                {
+                    director.ClearAgents();
+                }
+                return;
+            }
+
+            if (director == null)
+            {
+                director = game.gameObject.AddComponent<EcologyFloorDirector>();
+            }
+
+            RoomId spawnRoom = ToRoomId(SpawnCoord);
+            RoomId chapelRoom = spawnRoom;
+            RoomId quarantineRoom = spawnRoom;
+            foreach (KeyValuePair<RoomId, RoomArchetypeAssignment> kvp in plannedArchetypes)
+            {
+                if (kvp.Value.Archetype == RoomArchetypeId.SubterraneanChapel)
+                {
+                    chapelRoom = kvp.Key;
+                }
+                else if (kvp.Value.Archetype == RoomArchetypeId.QuarantineWard)
+                {
+                    quarantineRoom = kvp.Key;
+                }
+            }
+
+            director.BuildForFloor(floorNumber, roomMap, spawnRoom, chapelRoom, quarantineRoom, game, runSeed);
         }
 
         private PlayerRig CreatePlayer(int index, int count, Vector3 spawn)
@@ -3535,6 +3579,11 @@ namespace HideNSeek
                     }
                 }
                 game.Onis.Clear();
+                EcologyFloorDirector existingEcology = game.GetComponent<EcologyFloorDirector>();
+                if (existingEcology != null)
+                {
+                    existingEcology.ClearAgents();
+                }
             }
 
             gridWidth = floor.GridWidth;
@@ -3608,6 +3657,7 @@ namespace HideNSeek
                 }
 
                 CreateOnis();
+                BuildEcologyDirector(game);
                 RegisterAllDoorBodies();
 
                 // Apply floor oni speed multiplier

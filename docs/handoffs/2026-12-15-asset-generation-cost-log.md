@@ -58,9 +58,19 @@
 
 ---
 
-## 五、累計總花費摘要（截至 2026-12-16 01:55）
+## 五、Batch 3｜M2 P0 設施原生主力魔王（`FacilityOni`）3D 參考圖
 
-- **累計成功生成圖片**：**18 張**（Batch 1 5 張 ＋ PBR 建築材質 6 張 ＋ Batch 2 5 張 ＋ 提案 B 片頭初版＋側寫定案 2 張；本地 Python 烘焙 Normal/Metallic 零費用）
-- **預估累計 Image Tokens**：約 **23,220 tokens**
-- **預估累計 Text Tokens（子代理 Prompt）**：約 **16,200 tokens**
-- **預估累計費用**：約 **US\$0.71**（約新台幣 **22 元**）
+| # | 資產名稱 | 本地暫存路徑（`scratch/colab_p0_oni_ready/`） | 成功張數 | 503 失敗（未出圖） | 預估 Image Tokens | 預估費用（USD） | 狀態 |
+|---|---|---|---:|---:|---:|---:|---|
+| 1 | `LeadSuitDriller_v1.jpg` | `scratch/colab_p0_oni_ready/LeadSuitDriller_v1.jpg` | 1 | 0 | ~1,290 | ~\$0.039 | **已驗收，待上傳 Drive 跑 Colab** |
+| 2 | `ContainmentStalker_v1.jpg` | `scratch/colab_p0_oni_ready/ContainmentStalker_v1.jpg` | 1 | 0 | ~1,290 | ~\$0.039 | **已驗收，待上傳 Drive 跑 Colab** |
+| **小計** | **Batch 3（2 隻 P0 魔王）** | **本地就緒** | **2 張** | **0 次 503** | **~2,580 img tokens** (+ ~1,600 text tokens) | **~\$0.08** | **已就緒** |
+
+---
+
+## 六、累計總花費摘要（截至 2026-12-20）
+
+- **累計成功生成圖片**：**20 張**（Batch 1 5 張 ＋ PBR 建築材質 6 張 ＋ Batch 2 5 張 ＋ 提案 B 片頭 2 張 ＋ M2 P0 魔王 2 張；本地 Python 烘焙 Normal/Metallic 零費用）
+- **預估累計 Image Tokens**：約 **25,800 tokens**
+- **預估累計 Text Tokens（子代理 Prompt）**：約 **17,800 tokens**
+- **預估累計費用**：約 **US\$0.79**（約新台幣 **25 元**）

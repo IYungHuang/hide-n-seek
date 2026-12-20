@@ -63,11 +63,11 @@ Every milestone must pass **all 6 gates** before merging & advancing:
 - [x] Red-Team GPU screenshot & PlayMode verification + checkpoint commit (EditMode 49/49, PlayMode 12/12, 6/6 Gates APPROVED)
 
 ### M2: 12-Floor 3-Faction Ecology & Character Integration
-- [ ] Implement `EntityEcologyProfile.cs` and `FactionTargetResolver.cs` (`FacilityOni`, `DivineDegraded`, `DegradedPatient`)
-- [ ] Wire existing 5 4K characters (`MaleSurvivorBase_v1`, `TallNun_v1`, `DarkPriest_v1`, `HeavyMalePatient_v1`, `HeavyFemalePatient_v1`) into runtime with `<= 6` active/floor cap & 4 Hz distant AI
-- [ ] Implement floor-scaled behaviors: F1–3 flee/audio-warn -> F4–5 traces -> F6–8 passive territorial/sound retaliation -> F9–12 active 3-way infighting (`DivineDegraded` vs `FacilityOni`)
-- [ ] Prepare P0 `FacilityOni` reference sheets (`LeadSuitDriller_v1`, `ContainmentStalker_v1`) for user Colab `Hunyuan3D-2mv` batch
-- [ ] Red-Team verification + checkpoint commit
+- [x] Implement `EntityEcologyProfile.cs` and `FactionTargetResolver.cs` (`FacilityOni`, `DivineDegraded`, `DegradedPatient`)
+- [x] Wire existing 5 4K characters (`MaleSurvivorBase_v1`, `TallNun_v1`, `DarkPriest_v1`, `HeavyMalePatient_v1`, `HeavyFemalePatient_v1`) into runtime with `<= 6` active/floor cap & 4 Hz distant AI
+- [x] Implement floor-scaled behaviors: F1–3 flee/audio-warn -> F4–5 traces -> F6–8 passive territorial/sound retaliation -> F9–12 active 3-way infighting (`DivineDegraded` vs `FacilityOni`)
+- [x] Prepare P0 `FacilityOni` reference sheets (`LeadSuitDriller_v1`, `ContainmentStalker_v1`) for user Colab `Hunyuan3D-2mv` batch
+- [x] Red-Team verification + checkpoint commit (EditMode 25/25, PlayMode 17/17, 6/6 Gates APPROVED)
 
 ### M3: 12-Floor Architectural Descent & 3-Stage Chapel Mutation
 - [ ] Implement `FloorDescentPlanner` across F1–3 / F4–8 / F9–12 aesthetic & lighting tiers
@@ -89,4 +89,4 @@ Every milestone must pass **all 6 gates** before merging & advancing:
 
 ## 5. Quick Resume Prompt (For Next Session)
 
-> `/teamwork` 依照 `docs/handoffs/teamwork-deadspace-roadmap.md`，從第一個未完成的 Milestone（M2）開始執行，嚴格遵守 6 角色編制與紅隊 6 項驗收門檻；每完成一個子里程碑就更新進度表並建立安全 git commit 斷點。
+> `/teamwork` 依照 `docs/handoffs/teamwork-deadspace-roadmap.md`，從第一個未完成的 Milestone（M3）開始執行，嚴格遵守 6 角色編制與紅隊 6 項驗收門檻；每完成一個子里程碑就更新進度表並建立安全 git commit 斷點。
