@@ -16,16 +16,37 @@ namespace HideNSeek
         public const float MinGroanIntervalSeconds = 18f;
         public const float MaxGroanIntervalSeconds = 35f;
 
-        private struct ReverbProfile
+        public readonly struct ReverbParameters
         {
-            public float DecayTime;
-            public float Room;
-            public float RoomHF;
-            public float ReflectionsLevel;
-            public float ReverbLevel;
-            public float Diffusion;
-            public float Density;
+            public readonly float DecayTime;
+            public readonly float Room;
+            public readonly float RoomHF;
+            public readonly float ReflectionsLevel;
+            public readonly float ReverbLevel;
+            public readonly float Diffusion;
+            public readonly float Density;
+
+            public ReverbParameters(
+                float decayTime,
+                float room,
+                float roomHF,
+                float reflectionsLevel,
+                float reverbLevel,
+                float diffusion,
+                float density)
+            {
+                DecayTime = decayTime;
+                Room = room;
+                RoomHF = roomHF;
+                ReflectionsLevel = reflectionsLevel;
+                ReverbLevel = reverbLevel;
+                Diffusion = diffusion;
+                Density = density;
+            }
         }
+
+        public const float MaxDepthDecayBoost = 0.38f;
+        public const float MaxDepthReverbLevelBoostMb = 260f;
 
         private static readonly List<RoomAmbienceController> ActiveRooms = new List<RoomAmbienceController>();
         private static int lastGlobalUpdateFrame = -1;
@@ -33,9 +54,10 @@ namespace HideNSeek
         private static float nextReverbUpdateTime = -1f;
         private static AudioReverbFilter cachedCameraReverb;
         private static GameObject cachedListenerObject;
-        private static ReverbProfile currentReverb;
-        private static bool reverbInitialized;
+        private static DistantHorrorCueDirector cachedCueDirector;
+        private static ReverbParameters currentReverb;
         private static RoomArchetypeId lastReverbArchetype = (RoomArchetypeId)(-1);
+        private static int lastReverbFloor = -1;
 
         public Room Room { get; private set; }
         public RoomArchetypeId Archetype { get; private set; }
@@ -155,34 +177,29 @@ namespace HideNSeek
                 return;
             }
 
-            // 1. Update listener reverb only when room changes or at 10 Hz (never hammer FMOD DSP 60x/sec)
+            // 1. Update listener reverb only when room or floor changes (at ~8 Hz, never hammer FMOD DSP 60x/sec)
             if (Time.unscaledTime >= nextReverbUpdateTime)
             {
                 nextReverbUpdateTime = Time.unscaledTime + 0.12f;
                 RoomAmbienceController currentRoom = FindRoomContaining(listener.position);
                 RoomArchetypeId targetArchetype = currentRoom != null ? currentRoom.Archetype : RoomArchetypeId.Utility;
-                if (targetArchetype != lastReverbArchetype)
+                int currentFloor = ResolveCurrentFloor();
+                if (targetArchetype != lastReverbArchetype || currentFloor != lastReverbFloor)
                 {
                     lastReverbArchetype = targetArchetype;
-                    ReverbProfile target = GetReverbProfile(targetArchetype);
+                    lastReverbFloor = currentFloor;
+                    ReverbParameters target = ComputeReverbForFloor(targetArchetype, currentFloor);
                     AudioReverbFilter reverb = EnsureListenerReverb(listener.gameObject);
                     if (reverb != null)
                     {
                         currentReverb = target;
-                        reverbInitialized = true;
-                        reverb.reverbPreset = AudioReverbPreset.User;
-                        reverb.decayTime = currentReverb.DecayTime;
-                        reverb.room = currentReverb.Room;
-                        reverb.roomHF = currentReverb.RoomHF;
-                        reverb.reflectionsLevel = currentReverb.ReflectionsLevel;
-                        reverb.reverbLevel = currentReverb.ReverbLevel;
-                        reverb.diffusion = currentReverb.Diffusion;
-                        reverb.density = currentReverb.Density;
+                        ApplyReverbParameters(reverb, currentReverb);
                     }
                 }
             }
 
-            // 2. Schedule and trigger distant 3D steel structure stress groans every 18-35 seconds.
+            // 2. Schedule and trigger distant 3D steel structure stress groans every 18-35 seconds,
+            // deferring to DistantHorrorCueDirector whenever it is active in the scene so groans never double-trigger.
             if (nextMetalGroanTime < 0f)
             {
                 nextMetalGroanTime = Time.time + Random.Range(MinGroanIntervalSeconds, MaxGroanIntervalSeconds);
@@ -190,8 +207,70 @@ namespace HideNSeek
             else if (Time.time >= nextMetalGroanTime)
             {
                 nextMetalGroanTime = Time.time + Random.Range(MinGroanIntervalSeconds, MaxGroanIntervalSeconds);
-                TriggerDistantMetalGroan(listener.position);
+                if (!IsDistantCueDirectorActive())
+                {
+                    TriggerDistantMetalGroan(listener.position);
+                }
             }
+        }
+
+        /// <summary>
+        /// Computes depth-scaled reverb parameters for <paramref name="archetype"/> on <paramref name="floor"/> (1..12).
+        /// Deeper floors increase decay time (up to +38%) and wet reverb level (up to +260 mB) via <see cref="FloorDescentProfile.AmbientDreadFactor"/>.
+        /// </summary>
+        public static ReverbParameters ComputeReverbForFloor(RoomArchetypeId archetype, int floor)
+        {
+            ReverbParameters baseProfile = GetReverbProfile(archetype);
+            float dread = Mathf.Clamp01(FloorDescentProfile.ForFloor(floor).AmbientDreadFactor);
+            float scaledDecay = Mathf.Clamp(baseProfile.DecayTime * (1f + MaxDepthDecayBoost * dread), 0.1f, 20f);
+            float scaledReverbLevel = Mathf.Clamp(baseProfile.ReverbLevel + MaxDepthReverbLevelBoostMb * dread, -10000f, 2000f);
+
+            return new ReverbParameters(
+                scaledDecay,
+                baseProfile.Room,
+                baseProfile.RoomHF,
+                baseProfile.ReflectionsLevel,
+                scaledReverbLevel,
+                baseProfile.Diffusion,
+                baseProfile.Density);
+        }
+
+        public static void ApplyReverbParameters(AudioReverbFilter reverb, ReverbParameters parameters)
+        {
+            if (reverb == null)
+            {
+                return;
+            }
+
+            reverb.reverbPreset = AudioReverbPreset.User;
+            reverb.decayTime = parameters.DecayTime;
+            reverb.room = parameters.Room;
+            reverb.roomHF = parameters.RoomHF;
+            reverb.reflectionsLevel = parameters.ReflectionsLevel;
+            reverb.reverbLevel = parameters.ReverbLevel;
+            reverb.diffusion = parameters.Diffusion;
+            reverb.density = parameters.Density;
+        }
+
+        public static bool IsDistantCueDirectorActive()
+        {
+            if (cachedCueDirector == null)
+            {
+                cachedCueDirector = FindFirstObjectByType<DistantHorrorCueDirector>();
+            }
+
+            return cachedCueDirector != null && cachedCueDirector.isActiveAndEnabled;
+        }
+
+        private static int ResolveCurrentFloor()
+        {
+            GrayboxGame game = GrayboxGame.Instance;
+            if (game != null && game.Run != null && game.Run.CurrentFloor > 0)
+            {
+                return game.Run.CurrentFloor;
+            }
+
+            return 1;
         }
 
         private static void TriggerDistantMetalGroan(Vector3 listenerPosition)
@@ -246,7 +325,7 @@ namespace HideNSeek
                 }
             }
 
-            AudioListener listener = FindObjectOfType<AudioListener>();
+            AudioListener listener = FindFirstObjectByType<AudioListener>();
             if (listener != null && listener.enabled)
             {
                 cachedListenerObject = listener.gameObject;
@@ -356,76 +435,66 @@ namespace HideNSeek
             }
         }
 
-        private static ReverbProfile GetReverbProfile(RoomArchetypeId archetype)
+        private static ReverbParameters GetReverbProfile(RoomArchetypeId archetype)
         {
             switch (archetype)
             {
                 case RoomArchetypeId.SubterraneanChapel:
                     // Cathedral 3.2s long cavernous tail
-                    return new ReverbProfile
-                    {
-                        DecayTime = 3.2f,
-                        Room = -450f,
-                        RoomHF = -600f,
-                        ReflectionsLevel = -900f,
-                        ReverbLevel = 350f,
-                        Diffusion = 100f,
-                        Density = 100f
-                    };
+                    return new ReverbParameters(
+                        decayTime: 3.2f,
+                        room: -450f,
+                        roomHF: -600f,
+                        reflectionsLevel: -900f,
+                        reverbLevel: 350f,
+                        diffusion: 100f,
+                        density: 100f);
 
                 case RoomArchetypeId.VentilationAtrium:
                     // Tall 11m vertical concrete shaft resonance
-                    return new ReverbProfile
-                    {
-                        DecayTime = 2.6f,
-                        Room = -550f,
-                        RoomHF = -420f,
-                        ReflectionsLevel = -700f,
-                        ReverbLevel = 160f,
-                        Diffusion = 90f,
-                        Density = 85f
-                    };
+                    return new ReverbParameters(
+                        decayTime: 2.6f,
+                        room: -550f,
+                        roomHF: -420f,
+                        reflectionsLevel: -700f,
+                        reverbLevel: 160f,
+                        diffusion: 90f,
+                        density: 85f);
 
                 case RoomArchetypeId.SubterraneanLavatory:
                 case RoomArchetypeId.FloodedPump:
                     // Bright hard-tiled short reflections
-                    return new ReverbProfile
-                    {
-                        DecayTime = 1.05f,
-                        Room = -580f,
-                        RoomHF = -120f,
-                        ReflectionsLevel = -260f,
-                        ReverbLevel = -360f,
-                        Diffusion = 80f,
-                        Density = 95f
-                    };
+                    return new ReverbParameters(
+                        decayTime: 1.05f,
+                        room: -580f,
+                        roomHF: -120f,
+                        reflectionsLevel: -260f,
+                        reverbLevel: -360f,
+                        diffusion: 80f,
+                        density: 95f);
 
                 case RoomArchetypeId.Observatory:
                 case RoomArchetypeId.QuarantineWard:
                     // Damped clinical/instrument chamber
-                    return new ReverbProfile
-                    {
-                        DecayTime = 1.15f,
-                        Room = -950f,
-                        RoomHF = -800f,
-                        ReflectionsLevel = -1050f,
-                        ReverbLevel = -820f,
-                        Diffusion = 70f,
-                        Density = 75f
-                    };
+                    return new ReverbParameters(
+                        decayTime: 1.15f,
+                        room: -950f,
+                        roomHF: -800f,
+                        reflectionsLevel: -1050f,
+                        reverbLevel: -820f,
+                        diffusion: 70f,
+                        density: 75f);
 
                 default:
                     // Dry oppressive concrete corridor
-                    return new ReverbProfile
-                    {
-                        DecayTime = 0.85f,
-                        Room = -1100f,
-                        RoomHF = -950f,
-                        ReflectionsLevel = -900f,
-                        ReverbLevel = -950f,
-                        Diffusion = 65f,
-                        Density = 70f
-                    };
+                    return new ReverbParameters(
+                        decayTime: 0.85f,
+                        room: -1100f,
+                        roomHF: -950f,
+                        reflectionsLevel: -900f,
+                        reverbLevel: -950f,
+                        diffusion: 65f,
+                        density: 70f);
             }
         }
     }

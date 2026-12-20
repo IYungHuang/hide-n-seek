@@ -18,6 +18,7 @@ namespace HideNSeek
     {
         public ChapterThemeId Id;
         public string TapeLabel;
+        public string EraSubtitle;
 
         // Ambient & Fog (Linear color space)
         public Color AmbientLight;
@@ -49,6 +50,30 @@ namespace HideNSeek
 
         public static ChapterVisualProfile Current => For(ActiveChapter);
 
+        /// <summary>
+        /// Maps a 12-floor descent index to its narrative CRT visual era,
+        /// aligned with <see cref="Core.FloorDescentProfile.VisualChapterIndex"/>.
+        /// </summary>
+        public static ChapterThemeId ForFloor(int floor)
+        {
+            if (floor <= 3)
+            {
+                return ChapterThemeId.Chapter1_Archival1965;
+            }
+
+            if (floor <= 5)
+            {
+                return ChapterThemeId.Chapter2_ColdWar1978;
+            }
+
+            if (floor <= 8)
+            {
+                return ChapterThemeId.Chapter3_ModernContainment;
+            }
+
+            return ChapterThemeId.Chapter4_InfernalAbyss;
+        }
+
         public static ChapterVisualProfile For(ChapterThemeId chapter)
         {
             switch (chapter)
@@ -58,6 +83,7 @@ namespace HideNSeek
                     {
                         Id = ChapterThemeId.Chapter2_ColdWar1978,
                         TapeLabel = "TAPE-02  1978-11-03",
+                        EraSubtitle = "1978 COLD WAR MONITOR",
                         AmbientLight = new Color(0.16f, 0.20f, 0.21f),
                         FogColor = new Color(0.014f, 0.019f, 0.021f),
                         FogDensity = 0.028f,
@@ -80,6 +106,7 @@ namespace HideNSeek
                     {
                         Id = ChapterThemeId.Chapter3_ModernContainment,
                         TapeLabel = "CAM-03  2019-08-17",
+                        EraSubtitle = "2019 CONTAINMENT FEED",
                         AmbientLight = new Color(0.20f, 0.25f, 0.31f),
                         FogColor = new Color(0.013f, 0.020f, 0.030f),
                         FogDensity = 0.024f,
@@ -102,6 +129,7 @@ namespace HideNSeek
                     {
                         Id = ChapterThemeId.Chapter4_InfernalAbyss,
                         TapeLabel = "ERR-04  --:--:--",
+                        EraSubtitle = "SIGNAL DEGRADATION // ABYSS",
                         AmbientLight = new Color(0.22f, 0.09f, 0.07f),
                         FogColor = new Color(0.028f, 0.008f, 0.006f),
                         FogDensity = 0.032f,
@@ -128,6 +156,7 @@ namespace HideNSeek
                     {
                         Id = ChapterThemeId.Chapter1_Archival1965,
                         TapeLabel = "TAPE-01  1965-04-12",
+                        EraSubtitle = "1965 ARCHIVAL TAPE",
                         AmbientLight = new Color(0.24f, 0.26f, 0.24f), // Balanced 1965 archival shadow anchors: deep mood without crushing unlit walls to black
                         FogColor = new Color(0.017f, 0.020f, 0.018f),
                         FogDensity = 0.018f,

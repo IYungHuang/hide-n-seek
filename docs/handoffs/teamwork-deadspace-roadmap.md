@@ -76,10 +76,10 @@ Every milestone must pass **all 6 gates** before merging & advancing:
 - [x] Red-Team GPU screenshot audit across representative floor tiers + checkpoint commit (EditMode 31/31, PlayMode 15/15, 4/4 fresh GPU shots, 6/6 Gates APPROVED)
 
 ### M4: Dead Space Acoustic Dread, CRT Era Polish & Load-Time Guard
-- [ ] Replace remaining procedural SFX with mixed real Foley `.ogg` (`amb_atrium_fan`, `amb_lavatory_drips`, `amb_observatory_tape`, `amb_substation_hum`, footsteps, heavy bulkhead doors, vent scrapes, distant impact/infighting cues)
-- [ ] Fine-tune 4-chapter CRT presets (`Ch1 1965` -> `Ch4 Infernal`) and diegetic status cues
-- [ ] Profile load time & frame stability across 12 floors; wire diegetic 1965 tape-swap / elevator-descent transition if load `> 1.2s`
-- [ ] Full Red-Team verification + macOS standalone playtest build + checkpoint commit
+- [x] Replace remaining procedural SFX with mixed real Foley `.ogg` (`amb_atrium_fan`, `amb_lavatory_drips`, `amb_observatory_tape`, `amb_substation_hum` -> seamless 48kHz stereo Vorbis `.ogg`, depth-scaled spatial reverb, dynamic `TensionDreadBed`, groan deduplication)
+- [x] Fine-tune 4-chapter CRT presets (`Ch1 1965` -> `Ch4 Infernal`) and diegetic status cues (`ChapterVisualPreset.ForFloor`, Tab tape label)
+- [x] Profile load time & frame stability across 12 floors (`F1->F5 ~209–235 ms`, `F5->F10 ~409–496 ms`); wire diegetic 1965 tape-swap / elevator-descent transition (`TapeSwapTransition` with `OptionalTransitionVideo` mount point)
+- [x] Full Red-Team verification + macOS standalone playtest build + checkpoint commit (M1–M4 PlayMode 26/26, 4/4 fresh GPU shots, 6/6 Gates APPROVED)
 
 ### M5: Final Polish Phase (Deferred Until Core Loop Locked)
 - [ ] Execute Head-Body Split facial topology upgrade per `docs/handoffs/2026-12-14-character-head-body-split-roadmap.md`
@@ -89,4 +89,4 @@ Every milestone must pass **all 6 gates** before merging & advancing:
 
 ## 5. Quick Resume Prompt (For Next Session)
 
-> `/teamwork` 依照 `docs/handoffs/teamwork-deadspace-roadmap.md`，從第一個未完成的 Milestone（M4）開始執行，嚴格遵守 6 角色編制與紅隊 6 項驗收門檻；每完成一個子里程碑就更新進度表並建立安全 git commit 斷點。
+> `/teamwork` 依照 `docs/handoffs/teamwork-deadspace-roadmap.md`，M0–M4 核心循環與工藝已全部通過紅隊 6/6 驗收；可選擇展開 M5（最終拋光階段：Head-Body Split 頭身分離與 12 層平衡）或匯入 Colab 生成的 P0 魔王（`LeadSuitDriller_v1` / `ContainmentStalker_v1`）。

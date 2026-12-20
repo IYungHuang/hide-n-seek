@@ -25,6 +25,7 @@ namespace HideNSeek
         private float menuReveal = 1f;
         private AudioSource standbyHumSource;
         private AudioClip standbyHumClip;
+        private int lastObservedFloor = -1;
 
         private void OnEnable()
         {
@@ -47,7 +48,52 @@ namespace HideNSeek
 
         private void Start()
         {
+            if (Game != null && Game.Run != null)
+            {
+                lastObservedFloor = Game.Run.CurrentFloor;
+            }
+
             TryStartIntroVideo();
+        }
+
+        private void SyncFloorTransition()
+        {
+            if (Game == null || Game.Run == null)
+            {
+                return;
+            }
+
+            int currentFloor = Game.Run.CurrentFloor;
+            if (lastObservedFloor < 0)
+            {
+                lastObservedFloor = currentFloor;
+                return;
+            }
+
+            if (Game.Flow.Phase == MatchPhase.ModeSelect)
+            {
+                lastObservedFloor = currentFloor;
+                if (TapeSwapTransition.CurrentInstance != null && TapeSwapTransition.CurrentInstance.IsVisible)
+                {
+                    TapeSwapTransition.CurrentInstance.HideImmediate();
+                }
+                return;
+            }
+
+            if (currentFloor != lastObservedFloor)
+            {
+                int prevFloor = lastObservedFloor;
+                lastObservedFloor = currentFloor;
+                if (currentFloor > prevFloor)
+                {
+                    TapeSwapTransition transition = TapeSwapTransition.Ensure();
+                    if (!transition.IsVisible)
+                    {
+                        transition.BeginTransition(prevFloor, currentFloor);
+                        transition.CompleteTransition();
+                    }
+                }
+            }
         }
 
         private bool TryStartIntroVideo()
@@ -154,6 +200,7 @@ namespace HideNSeek
                 return;
             }
 
+            SyncFloorTransition();
             InputDeviceTracker.Tick();
             bool wantHum = Game.Flow.Phase == MatchPhase.ModeSelect && !StoryVideoOverlay.IsPlaying;
             TickStandbyHum(wantHum);

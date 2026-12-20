@@ -893,12 +893,21 @@ namespace HideNSeek
             float stampAlpha = dispOpen ? 0.96f : 0.72f;
             Color oldGui = GUI.color;
 
-            // Top left: restrained recording lamp and timecode.
+            // Top left: restrained recording lamp and timecode; active chapter tape label appears only when holding Tab.
             GUI.color = new Color(oldGui.r, oldGui.g, oldGui.b, oldGui.a * stampAlpha);
             bool lampLit = Core.CrtHudRules.RecLit(Time.unscaledTime);
             HudText(new Rect(c.TopLeft.x, c.TopLeft.y, fp * 1.2f, lh), "●", u, lampLit ? TacticalUI.Danger : TacticalUI.PhosphorDim);
             HudText(new Rect(c.TopLeft.x + fp * 1.3f, c.TopLeft.y, c.TopLeft.width - fp * 1.3f, lh),
                 "REC " + RecTimecode(), u, TacticalUI.Phosphor);
+            if (dispOpen)
+            {
+                string tapeLabel = ChapterVisualPreset.Current.TapeLabel;
+                if (!string.IsNullOrEmpty(tapeLabel))
+                {
+                    HudText(new Rect(c.TopLeft.x, c.TopLeft.y + lh, c.TopLeft.width, lh),
+                        tapeLabel, 1, TacticalUI.TextMuted);
+                }
+            }
 
             // Top right: compact floor and channel stamp; device tag & signal bars appear only in Tab readout so the 3D world breathes.
             int floor = Game.Run != null ? Game.Run.CurrentFloor : 1;
@@ -2666,7 +2675,18 @@ namespace HideNSeek
             {
                 swapPlayer = -1;
                 swapSlot = -1;
-                Game.AdvanceFromIntermission();
+                int prevFloor = run.CurrentFloor;
+                TapeSwapTransition transition = TapeSwapTransition.Ensure();
+                transition.BeginTransition(prevFloor, prevFloor + 1);
+                bool advanced = Game.AdvanceFromIntermission();
+                if (advanced)
+                {
+                    transition.CompleteTransition();
+                }
+                else
+                {
+                    transition.HideImmediate();
+                }
                 GUI.enabled = oldEnabled;
                 GUIUtility.ExitGUI();
                 return;

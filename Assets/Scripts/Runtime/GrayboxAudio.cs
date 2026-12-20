@@ -28,12 +28,29 @@ namespace HideNSeek
         public AudioClip DoorPneumaticClip { get; private set; }
 
         private const int SampleRate = 44100;
+        private const float BaseAmbientDroneVolume = 0.24f;
+        private const float MaxTensionDroneVolume = 0.44f;
+        private const float MaxTensionHeartbeatVolume = 0.36f;
+        private const float MinTensionLowPassHz = 420f;
+        private const float MaxTensionLowPassHz = 1450f;
         private readonly HashSet<AudioClip> proceduralClips = new HashSet<AudioClip>();
 
         private AudioSource source;
         private AudioSource sirenSource;
         private AudioSource ambientDroneSource;
+        private AudioSource tensionHeartbeatSource;
+        private AudioLowPassFilter tensionLowPass;
         private AudioClip ambientDrone;
+        private AudioClip tensionHeartbeatClip;
+        private float targetTensionDread;
+        private float currentTensionDread;
+        private float tensionOverrideUntil = -1f;
+
+        /// <summary>Current smoothed tension dread intensity in [0, 1].</summary>
+        public float CurrentTensionDread => currentTensionDread;
+
+        /// <summary>Target tension dread intensity in [0, 1].</summary>
+        public float TargetTensionDread => targetTensionDread;
         private AudioClip footstepWalk;
         private AudioClip footstepSprint;
         private AudioClip footstepWater;
@@ -173,15 +190,34 @@ namespace HideNSeek
             sirenSource.volume = 0.38f;
             sirenSource.clip = alarmSiren;
 
-            // Continuous low-frequency underground facility drone (prefers real multi-layer WAV in Resources/Audio/)
+            // Continuous low-frequency underground facility drone (prefers real multi-layer OGG/WAV in Resources/Audio/)
             ambientDrone = LoadOrSynthesize("Audio/amb_facility_bed", CreateUndergroundAmbientDrone);
             ambientDroneSource = gameObject.AddComponent<AudioSource>();
             ambientDroneSource.playOnAwake = false;
             ambientDroneSource.loop = true;
             ambientDroneSource.spatialBlend = 0f;
-            ambientDroneSource.volume = 0.24f;
+            ambientDroneSource.volume = BaseAmbientDroneVolume;
             ambientDroneSource.clip = ambientDrone;
             ambientDroneSource.Play();
+
+            // Dedicated child for dynamic tension heartbeat / sub-bass dread bed with isolated low-pass filter
+            tensionHeartbeatClip = LoadOrSynthesize("Audio/sfx_player_heartbeat_loop", CreateTensionHeartbeatLoop);
+            GameObject tensionObj = new GameObject("TensionDreadBed");
+            tensionObj.transform.SetParent(transform, false);
+            tensionHeartbeatSource = tensionObj.AddComponent<AudioSource>();
+            tensionHeartbeatSource.playOnAwake = false;
+            tensionHeartbeatSource.loop = true;
+            tensionHeartbeatSource.spatialBlend = 0f;
+            tensionHeartbeatSource.dopplerLevel = 0f;
+            tensionHeartbeatSource.reverbZoneMix = 0f;
+            tensionHeartbeatSource.volume = 0f;
+            tensionHeartbeatSource.clip = tensionHeartbeatClip;
+            if (tensionHeartbeatClip != null)
+            {
+                tensionLowPass = tensionObj.AddComponent<AudioLowPassFilter>();
+                tensionLowPass.cutoffFrequency = MinTensionLowPassHz;
+                tensionLowPass.lowpassResonanceQ = 1.1f;
+            }
 
             Debug.Log("Graybox audio ready: underground reverb + multi-layer ambient bed.");
         }
@@ -191,6 +227,123 @@ namespace HideNSeek
             if (Input.GetKeyDown(KeyCode.M))
             {
                 SetMuted(!Muted);
+            }
+
+            if (Time.unscaledTime > tensionOverrideUntil)
+            {
+                targetTensionDread = SampleGameplayTensionDread();
+            }
+
+            float dt = Mathf.Clamp(Time.unscaledDeltaTime, 0f, 0.25f);
+            currentTensionDread = Mathf.MoveTowards(currentTensionDread, targetTensionDread, dt * 2.5f);
+            ApplyTensionDread();
+        }
+
+        /// <summary>
+        /// Smoothly modulates ambient drone weight, sub-bass heartbeat gain, tempo, and low-pass cutoff
+        /// based on normalized tension dread in [0, 1]. Safe in headless/batchmode environments.
+        /// </summary>
+        public void SetTensionDread(float tension01)
+        {
+            float clamped = float.IsNaN(tension01) || float.IsInfinity(tension01)
+                ? 0f
+                : Mathf.Clamp01(tension01);
+            targetTensionDread = clamped;
+            tensionOverrideUntil = Time.unscaledTime + 2.0f;
+
+            // Advance immediately if unscaledDeltaTime is zero (e.g., first frame / synchronous test call)
+            if (Time.unscaledDeltaTime <= 0f)
+            {
+                currentTensionDread = clamped;
+            }
+
+            ApplyTensionDread();
+        }
+
+        private float SampleGameplayTensionDread()
+        {
+            GrayboxGame game = GrayboxGame.Instance;
+            if (game == null || !game.IsPlaying)
+            {
+                return 0f;
+            }
+
+            float tension = 0f;
+
+            if (game.Run != null && game.Run.CurrentFloor > 0)
+            {
+                float floorDread = FloorDescentProfile.ForFloor(game.Run.CurrentFloor).AmbientDreadFactor;
+                tension = Mathf.Max(tension, floorDread * 0.22f);
+            }
+
+            if (game.Pressure != null && !game.Pressure.Disabled && game.Pressure.SafeSeconds > 0.1f)
+            {
+                float ratio = game.Pressure.CurrentRoomTime / game.Pressure.SafeSeconds;
+                float pressureTension = Mathf.InverseLerp(0.45f, 1.0f, ratio);
+                tension = Mathf.Max(tension, pressureTension);
+            }
+
+            if (game.Player != null && game.Onis != null && game.Onis.Count > 0)
+            {
+                Vector3 playerPos = game.Player.transform.position;
+                float nearestSq = float.MaxValue;
+                for (int i = 0; i < game.Onis.Count; i++)
+                {
+                    OniController oni = game.Onis[i];
+                    if (oni == null || !oni.isActiveAndEnabled)
+                    {
+                        continue;
+                    }
+
+                    float sq = (oni.transform.position - playerPos).sqrMagnitude;
+                    if (sq < nearestSq)
+                    {
+                        nearestSq = sq;
+                    }
+                }
+
+                if (nearestSq < 256f) // 16m radius
+                {
+                    float dist = Mathf.Sqrt(nearestSq);
+                    float proximityTension = Mathf.InverseLerp(16f, 3f, dist);
+                    tension = Mathf.Max(tension, proximityTension);
+                }
+            }
+
+            return Mathf.Clamp01(tension);
+        }
+
+        private void ApplyTensionDread()
+        {
+            float t = Mathf.Clamp01(currentTensionDread);
+
+            if (ambientDroneSource != null)
+            {
+                ambientDroneSource.volume = Mathf.Lerp(BaseAmbientDroneVolume, MaxTensionDroneVolume, t);
+                ambientDroneSource.pitch = Mathf.Lerp(1.0f, 0.92f, t);
+            }
+
+            if (tensionHeartbeatSource != null && tensionHeartbeatClip != null)
+            {
+                float shaped = Mathf.SmoothStep(0f, 1f, t);
+                float vol = Muted ? 0f : shaped * MaxTensionHeartbeatVolume;
+                tensionHeartbeatSource.mute = Muted;
+                tensionHeartbeatSource.volume = vol;
+                tensionHeartbeatSource.pitch = Mathf.Lerp(0.88f, 1.42f, shaped);
+
+                if (vol > 0.005f && !tensionHeartbeatSource.isPlaying)
+                {
+                    tensionHeartbeatSource.Play();
+                }
+                else if (vol <= 0.002f && tensionHeartbeatSource.isPlaying)
+                {
+                    tensionHeartbeatSource.Stop();
+                }
+            }
+
+            if (tensionLowPass != null)
+            {
+                tensionLowPass.cutoffFrequency = Mathf.Lerp(MinTensionLowPassHz, MaxTensionLowPassHz, t);
             }
         }
 
@@ -213,6 +366,15 @@ namespace HideNSeek
             if (rumbleSource != null)
             {
                 rumbleSource.mute = muted;
+            }
+
+            if (tensionHeartbeatSource != null)
+            {
+                tensionHeartbeatSource.mute = muted;
+                if (muted && tensionHeartbeatSource.isPlaying)
+                {
+                    tensionHeartbeatSource.Stop();
+                }
             }
         }
 
@@ -267,6 +429,7 @@ namespace HideNSeek
             DestroyClip(ventGrateOpen);
             DestroyClip(ventClawScrape);
             DestroyClip(ambientDrone);
+            DestroyClip(tensionHeartbeatClip);
             DestroyClip(DoorPneumaticClip);
             DestroyClip(MetalGroanClip);
             DestroyClip(AbyssWindClip);
@@ -753,6 +916,41 @@ namespace HideNSeek
             }
 
             AudioClip clip = AudioClip.Create("UndergroundAmbientDrone", samples, 1, SampleRate, false);
+            clip.SetData(data, 0);
+            return clip;
+        }
+
+        private static AudioClip CreateTensionHeartbeatLoop()
+        {
+            const float duration = 1.0f;
+            int samples = Mathf.RoundToInt(SampleRate * duration);
+            float[] data = new float[samples];
+
+            for (int i = 0; i < samples; i++)
+            {
+                float t = i / (float)SampleRate;
+                float sample = 0.16f * Mathf.Sin(2f * Mathf.PI * 36f * t);
+
+                // First systolic thump ("lub") at 0.08s
+                float dt1 = t - 0.08f;
+                if (dt1 >= 0f && dt1 < 0.24f)
+                {
+                    float env1 = Mathf.Clamp01(dt1 * 90f) * Mathf.Exp(-dt1 * 24f);
+                    sample += Mathf.Sin(2f * Mathf.PI * 54f * dt1) * env1 * 0.78f;
+                }
+
+                // Second diastolic thump ("dub") at 0.30s
+                float dt2 = t - 0.30f;
+                if (dt2 >= 0f && dt2 < 0.24f)
+                {
+                    float env2 = Mathf.Clamp01(dt2 * 90f) * Mathf.Exp(-dt2 * 28f);
+                    sample += Mathf.Sin(2f * Mathf.PI * 44f * dt2) * env2 * 0.58f;
+                }
+
+                data[i] = Mathf.Clamp(sample, -0.95f, 0.95f);
+            }
+
+            AudioClip clip = AudioClip.Create("TensionHeartbeatLoop", samples, 1, SampleRate, false);
             clip.SetData(data, 0);
             return clip;
         }
