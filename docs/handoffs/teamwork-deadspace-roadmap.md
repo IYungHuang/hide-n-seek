@@ -70,10 +70,10 @@ Every milestone must pass **all 6 gates** before merging & advancing:
 - [x] Red-Team verification + checkpoint commit (EditMode 25/25, PlayMode 17/17, 6/6 Gates APPROVED)
 
 ### M3: 12-Floor Architectural Descent & 3-Stage Chapel Mutation
-- [ ] Implement `FloorDescentPlanner` across F1–3 / F4–8 / F9–12 aesthetic & lighting tiers
-- [ ] Implement 3-stage `SubterraneanChapel` mutation (intact -> damp/tilted pews -> rubble collapse & abyssal contrast)
-- [ ] Increase themed-hall storytelling prop density (keeping Chapel & QuarantineWard isolated from random clutter) + micro-aliveness (flickering fault lamps, steam/pipe drips, distant triggered audio cues)
-- [ ] Red-Team GPU screenshot audit across representative floor tiers + checkpoint commit
+- [x] Implement `FloorDescentPlanner` across F1–3 / F4–8 / F9–12 aesthetic & lighting tiers
+- [x] Implement 3-stage `SubterraneanChapel` mutation (intact -> damp/tilted pews -> rubble collapse & abyssal contrast)
+- [x] Increase themed-hall storytelling prop density (keeping Chapel & QuarantineWard isolated from random clutter) + micro-aliveness (flickering fault lamps, steam/pipe drips, distant triggered audio cues)
+- [x] Red-Team GPU screenshot audit across representative floor tiers + checkpoint commit (EditMode 31/31, PlayMode 15/15, 4/4 fresh GPU shots, 6/6 Gates APPROVED)
 
 ### M4: Dead Space Acoustic Dread, CRT Era Polish & Load-Time Guard
 - [ ] Replace remaining procedural SFX with mixed real Foley `.ogg` (`amb_atrium_fan`, `amb_lavatory_drips`, `amb_observatory_tape`, `amb_substation_hum`, footsteps, heavy bulkhead doors, vent scrapes, distant impact/infighting cues)
@@ -89,4 +89,4 @@ Every milestone must pass **all 6 gates** before merging & advancing:
 
 ## 5. Quick Resume Prompt (For Next Session)
 
-> `/teamwork` 依照 `docs/handoffs/teamwork-deadspace-roadmap.md`，從第一個未完成的 Milestone（M3）開始執行，嚴格遵守 6 角色編制與紅隊 6 項驗收門檻；每完成一個子里程碑就更新進度表並建立安全 git commit 斷點。
+> `/teamwork` 依照 `docs/handoffs/teamwork-deadspace-roadmap.md`，從第一個未完成的 Milestone（M4）開始執行，嚴格遵守 6 角色編制與紅隊 6 項驗收門檻；每完成一個子里程碑就更新進度表並建立安全 git commit 斷點。

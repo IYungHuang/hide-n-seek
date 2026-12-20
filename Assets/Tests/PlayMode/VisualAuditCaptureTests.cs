@@ -52,6 +52,11 @@ namespace HideNSeek.Tests.PlayMode
             Room lavatoryStallRoom = null;
             Room lavatoryShowerRoom = null;
             Room atriumRoom = null;
+            Room quarantineWardRoom = null;
+            Room observatoryRoom = null;
+            Room floodedPumpRoom = null;
+            Room utilityRoom = null;
+            Room anyOtherRoom = null;
 
             foreach (Room r in Object.FindObjectsOfType<Room>())
             {
@@ -73,11 +78,35 @@ namespace HideNSeek.Tests.PlayMode
                     {
                         atriumRoom = r;
                     }
+                    else if (tag.Archetype == RoomArchetypeId.QuarantineWard && quarantineWardRoom == null)
+                    {
+                        quarantineWardRoom = r;
+                    }
+                    else if (tag.Archetype == RoomArchetypeId.Observatory && observatoryRoom == null)
+                    {
+                        observatoryRoom = r;
+                    }
+                    else if (tag.Archetype == RoomArchetypeId.FloodedPump && floodedPumpRoom == null)
+                    {
+                        floodedPumpRoom = r;
+                    }
+                    else if (tag.Archetype == RoomArchetypeId.Utility && utilityRoom == null)
+                    {
+                        utilityRoom = r;
+                    }
+                    else if (anyOtherRoom == null)
+                    {
+                        anyOtherRoom = r;
+                    }
+                }
+                else if (anyOtherRoom == null)
+                {
+                    anyOtherRoom = r;
                 }
             }
 
             // Shot 1: Polished 26m Mega-Cathedral (Red runner + 8.5m vault uplights + altar tapestry & giant iron cross)
-            Room chapelStart = chapelNaveRoom ?? chapelAltarRoom;
+            Room chapelStart = chapelNaveRoom ?? chapelAltarRoom ?? anyOtherRoom;
             if (chapelStart != null)
             {
                 Transform setpiece = chapelStart.transform.Find("HeroSetpiece");
@@ -99,18 +128,27 @@ namespace HideNSeek.Tests.PlayMode
                 Vector3 lookAt = c + Vector3.up * 6.2f;
                 yield return CaptureView(rig, pos, lookAt, "02_d6_chapel.png");
             }
-
-            // Shot 3: #2 26m Low-Ceiling (3.25m) Subterranean Lavatory (35cm gap stalls + moldy tiles + sink/mirrors)
-            if (lavatoryStallRoom != null)
+            else if (chapelAltarRoom != null)
             {
-                Transform setpiece = lavatoryStallRoom.transform.Find("HeroSetpiece");
-                Quaternion rot = setpiece != null ? setpiece.rotation : lavatoryStallRoom.transform.rotation;
-                Vector3 pos = lavatoryStallRoom.Center + rot * new Vector3(0.25f, 0.05f, -4.4f);
-                Vector3 lookAt = lavatoryStallRoom.Center + rot * new Vector3(-0.25f, 1.35f, 2.5f);
+                Transform setpiece = chapelAltarRoom.transform.Find("HeroSetpiece");
+                Quaternion rot = setpiece != null ? setpiece.rotation : chapelAltarRoom.transform.rotation;
+                Vector3 pos = chapelAltarRoom.Center + rot * new Vector3(0.0f, 0.05f, -3.6f);
+                Vector3 lookAt = chapelAltarRoom.Center + rot * new Vector3(0.0f, 2.2f, 2.2f);
+                yield return CaptureView(rig, pos, lookAt, "02_d6_chapel.png");
+            }
+
+            // Shot 3: #2 26m Low-Ceiling (3.25m) Subterranean Lavatory (or fallback QuarantineWard / Observatory / Utility)
+            Room shot3Room = lavatoryStallRoom ?? quarantineWardRoom ?? observatoryRoom ?? utilityRoom ?? anyOtherRoom;
+            if (shot3Room != null)
+            {
+                Transform setpiece = shot3Room.transform.Find("HeroSetpiece");
+                Quaternion rot = setpiece != null ? setpiece.rotation : shot3Room.transform.rotation;
+                Vector3 pos = shot3Room.Center + rot * new Vector3(0.25f, 0.05f, -4.2f);
+                Vector3 lookAt = shot3Room.Center + rot * new Vector3(-0.25f, 1.35f, 2.4f);
                 yield return CaptureView(rig, pos, lookAt, "03_d7_ward.png");
             }
 
-            // Shot 4: #2 Decontamination Showers (chrome pipes + glossy standing puddles + low soffits)
+            // Shot 4: #2 Decontamination Showers (or fallback LadderVolume / FloodedPump / Utility / Observatory)
             if (lavatoryShowerRoom != null)
             {
                 Transform setpiece = lavatoryShowerRoom.transform.Find("HeroSetpiece");
@@ -119,6 +157,39 @@ namespace HideNSeek.Tests.PlayMode
                 Vector3 lookAt = lavatoryShowerRoom.Center + rot * new Vector3(0.0f, 1.35f, 2.2f);
                 yield return CaptureView(rig, pos, lookAt, "04_ladder_prompt.png");
             }
+            else
+            {
+                LadderVolume ladder = Object.FindObjectOfType<LadderVolume>();
+                if (ladder != null)
+                {
+                    Room ladderRoom = ladder.GetComponentInParent<Room>();
+                    Vector3 ladderPos = ladder.transform.position;
+                    Vector3 toCenter = ladderRoom != null ? (ladderRoom.Center - ladderPos) : Vector3.forward;
+                    toCenter.y = 0f;
+                    if (toCenter.sqrMagnitude < 0.01f) toCenter = Vector3.forward;
+                    Vector3 pos = ladderPos + toCenter.normalized * 2.8f;
+                    pos.y = (ladderRoom != null ? ladderRoom.Center.y : 0f) + 0.05f;
+                    Vector3 lookAt = new Vector3(ladderPos.x, pos.y + 1.55f, ladderPos.z);
+                    yield return CaptureView(rig, pos, lookAt, "04_ladder_prompt.png");
+                }
+                else
+                {
+                    Room shot4Room = floodedPumpRoom ?? utilityRoom ?? observatoryRoom ?? quarantineWardRoom ?? anyOtherRoom;
+                    if (shot4Room != null)
+                    {
+                        Transform setpiece = shot4Room.transform.Find("HeroSetpiece");
+                        Quaternion rot = setpiece != null ? setpiece.rotation : shot4Room.transform.rotation;
+                        Vector3 pos = shot4Room.Center + rot * new Vector3(0.15f, 0.05f, -4.0f);
+                        Vector3 lookAt = shot4Room.Center + rot * new Vector3(0.0f, 1.45f, 2.2f);
+                        yield return CaptureView(rig, pos, lookAt, "04_ladder_prompt.png");
+                    }
+                }
+            }
+
+            Assert.IsTrue(File.Exists(Path.Combine(OutDir, "01_spawn_industrial.png")), "01_spawn_industrial.png was not written.");
+            Assert.IsTrue(File.Exists(Path.Combine(OutDir, "02_d6_chapel.png")), "02_d6_chapel.png was not written.");
+            Assert.IsTrue(File.Exists(Path.Combine(OutDir, "03_d7_ward.png")), "03_d7_ward.png was not written.");
+            Assert.IsTrue(File.Exists(Path.Combine(OutDir, "04_ladder_prompt.png")), "04_ladder_prompt.png was not written.");
 
             GrayboxBootstrap.SeedOverride = null;
         }

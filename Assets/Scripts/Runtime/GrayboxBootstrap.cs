@@ -151,6 +151,7 @@ namespace HideNSeek
         private FloorArrangement arrangement;
         private RoomDoors roomDoors;
         private int floorNumber = 1;
+        private FloorDescentProfile currentDescentProfile = FloorDescentProfile.ForFloor(1);
         private List<PlannedInteriorStructure> plannedInteriorStructures = new List<PlannedInteriorStructure>();
         private Dictionary<RoomId, RoomArchetypeAssignment> plannedArchetypes = new Dictionary<RoomId, RoomArchetypeAssignment>();
 
@@ -267,17 +268,44 @@ namespace HideNSeek
             Build();
         }
 
-        private void Build()
+        private static ChapterThemeId ChapterThemeForIndex(int visualChapterIndex)
         {
-            Application.targetFrameRate = 60;
-            runSeed = SeedOverride ?? (ulong)System.DateTime.UtcNow.Ticks;
-            Debug.Log("Run seed: " + runSeed);
-            // Data-driven per-chapter atmosphere (Ch1: 1965 archival olive-graphite -> Ch2 -> Ch3 -> Ch4 Infernal)
+            switch (visualChapterIndex)
+            {
+                case 1: return ChapterThemeId.Chapter2_ColdWar1978;
+                case 2: return ChapterThemeId.Chapter3_ModernContainment;
+                case 3: return ChapterThemeId.Chapter4_InfernalAbyss;
+                default: return ChapterThemeId.Chapter1_Archival1965;
+            }
+        }
+
+        private void ApplyFloorDescentVisuals(FloorDescentProfile profile)
+        {
+            currentDescentProfile = profile;
+            ChapterVisualPreset.ActiveChapter = ChapterThemeForIndex(profile.VisualChapterIndex);
             ChapterVisualProfile chVis = ChapterVisualPreset.Current;
             RenderSettings.ambientLight = chVis.AmbientLight;
             RenderSettings.fog = true;
             RenderSettings.fogColor = chVis.FogColor;
             RenderSettings.fogDensity = chVis.FogDensity;
+
+            RetroIndustrialCameraEffect[] effects = FindObjectsOfType<RetroIndustrialCameraEffect>();
+            for (int i = 0; i < effects.Length; i++)
+            {
+                if (effects[i] != null)
+                {
+                    effects[i].ApplyChapterVisualPreset();
+                }
+            }
+        }
+
+        private void Build()
+        {
+            Application.targetFrameRate = 60;
+            runSeed = SeedOverride ?? (ulong)System.DateTime.UtcNow.Ticks;
+            Debug.Log("Run seed: " + runSeed);
+            // Data-driven 12-floor descent atmosphere (F1-3: Ch1 1965 archival -> F4-5: Ch2 -> F6-8: Ch3 -> F9-12: Ch4 Infernal)
+            ApplyFloorDescentVisuals(FloorDescentProfile.ForFloor(Mathf.Max(1, StartFloor)));
 
             floorMaterial = MakeMaterial("FloorHazard", new Color(0.42f, 0.44f, 0.46f));
             if (FloorTexture != null)
@@ -371,6 +399,7 @@ namespace HideNSeek
             GrayboxGame game = CreateGame();
             CreateExit();
             CreateLighting();
+            DistantHorrorCueDirector.BuildForFloor(mazeRoot, currentDescentProfile, roomMap, rooms.Values, runSeed ^ 0x5F3759DFUL);
             PositionMenuCctvCamera(game.MenuCamera);
             CreateFloorPickups(initialFloor);
             AttachPlatforms(initialFloor.FloorNumber);
@@ -2298,7 +2327,7 @@ namespace HideNSeek
                         megaRole = megaInfo.Role;
                         megaYaw = megaInfo.AxisYaw;
                     }
-                    RoomHeroSetpieces.SpawnForRoom(room, assignment, roomCeilingH, megaRole, megaYaw);
+                    RoomHeroSetpieces.SpawnForRoom(room, assignment, roomCeilingH, megaRole, megaYaw, floorNumber);
                 }
 
                 if (ventilationAtriumCentroid.HasValue)
@@ -2556,7 +2585,7 @@ namespace HideNSeek
                 RoomAmbienceController.Attach(room, roomArch);
 
                 RoomNarrativeDecals.BuildFor(room, roomArch, trimSeed, room.Size > 0.5f ? room.Size : HexRadius, WallThickness, openMask);
-                RoomAtmosphereParticles.SpawnForRoom(room, roomArch, room.Size > 0.5f ? room.Size : HexRadius, roomCeilingH);
+                RoomAtmosphereParticles.SpawnForRoom(room, roomArch, room.Size > 0.5f ? room.Size : HexRadius, roomCeilingH, currentDescentProfile);
             }
         }
 
@@ -3113,6 +3142,25 @@ namespace HideNSeek
                 ctrl.Configure(plan.Mode, plan.FlickerSeed, roomLight, spotLight, ledLight);
                 shadowPool.Register(ctrl);
 
+                float faultChance = currentDescentProfile.LampFaultChance;
+                if (faultChance > 0.001f
+                    && plan.Mode != RoomLightMode.Blackout
+                    && roomArch != RoomArchetypeId.VentilationAtrium
+                    && room.Coord != SpawnCoord)
+                {
+                    uint fh = (uint)(runSeed ^ (ulong)(room.Coord.x * 73856093 ^ room.Coord.y * 19349663 ^ floorNumber * 83492791));
+                    fh ^= fh >> 16;
+                    fh *= 0x7feb352du;
+                    fh ^= fh >> 15;
+                    float roll = (fh & 0xFFFFu) / 65535f;
+                    if (roll < faultChance)
+                    {
+                        int faultSeed = unchecked((int)fh);
+                        spotObj.AddComponent<RoomLampFaultFlicker>().Configure(spotLight, faultChance, faultSeed);
+                        roomLightObject.AddComponent<RoomLampFaultFlicker>().Configure(roomLight, faultChance, faultSeed);
+                    }
+                }
+
                 // Mount wall breaker switch at 1.35m height beside edge 0 wall corner (zero floor footprint).
                 if (ctrl.State.HasBreakerSwitch)
                 {
@@ -3599,6 +3647,7 @@ namespace HideNSeek
                 LoopRatio = floor.LoopRatio
             });
             floorNumber = floor.FloorNumber;
+            ApplyFloorDescentVisuals(FloorDescentProfile.ForFloor(floorNumber));
             PlanArrangement();
             rooms.Clear();
 
@@ -3632,6 +3681,7 @@ namespace HideNSeek
 
             CreateExit();
             CreateLighting();
+            DistantHorrorCueDirector.BuildForFloor(mazeRoot, currentDescentProfile, roomMap, rooms.Values, runSeed ^ 0x5F3759DFUL);
             CreateFloorPickups(floor);
             AttachPlatforms(floor.FloorNumber);
 

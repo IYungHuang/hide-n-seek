@@ -308,6 +308,25 @@ namespace HideNSeek.Core
             IRandom rng,
             IReadOnlyCollection<RoomId> oniStarts = null)
         {
+            return Plan(
+                layout,
+                floorNumber,
+                startRoom,
+                exitRoom,
+                rng,
+                oniStarts,
+                FloorDescentProfile.ForFloor(floorNumber));
+        }
+
+        public static Dictionary<RoomId, RoomArchetypeAssignment> Plan(
+            IMapLayout layout,
+            int floorNumber,
+            RoomId startRoom,
+            RoomId exitRoom,
+            IRandom rng,
+            IReadOnlyCollection<RoomId> oniStarts,
+            FloorDescentProfile descentProfile)
+        {
             var result = new Dictionary<RoomId, RoomArchetypeAssignment>();
             if (layout == null || rng == null)
             {
@@ -345,7 +364,7 @@ namespace HideNSeek.Core
                 }
             }
 
-            // Guarantee all 5 special archetypes appear at least once from floor 3 onward (when enough rooms exist).
+            // Guarantee all special archetypes appear at least once from floor 3 onward (when enough rooms exist).
             if (floorNumber >= 3 && eligible.Count >= FloorArchetypeCurve.SpecialArchetypes.Length)
             {
                 var pool = new List<RoomId>(eligible);
@@ -357,8 +376,14 @@ namespace HideNSeek.Core
                     chosen[pick] = FloorArchetypeCurve.SpecialArchetypes[s];
                 }
             }
+            else if (eligible.Count > 0)
+            {
+                // SubterraneanChapel is the constant architectural anchor on every floor (F1-F12).
+                int idx = rng.NextInt(eligible.Count);
+                chosen[eligible[idx]] = RoomArchetypeId.SubterraneanChapel;
+            }
 
-            // Assign remaining eligible rooms using floor curve, anti-clustering, and light-contrast weights.
+            // Assign remaining eligible rooms using floor curve, descent tier weights, anti-clustering, and light-contrast weights.
             for (int i = 0; i < eligible.Count; i++)
             {
                 RoomId r = eligible[i];
@@ -367,7 +392,7 @@ namespace HideNSeek.Core
                     continue;
                 }
 
-                chosen[r] = PickWeightedArchetype(layout, r, floorNumber, chosen, rng);
+                chosen[r] = PickWeightedArchetype(layout, r, floorNumber, descentProfile, chosen, rng);
             }
 
             var prefixCounts = new Dictionary<RoomArchetypeId, int>();
@@ -403,6 +428,7 @@ namespace HideNSeek.Core
             IMapLayout layout,
             RoomId room,
             int floorNumber,
+            FloorDescentProfile descentProfile,
             Dictionary<RoomId, RoomArchetypeId> chosen,
             IRandom rng)
         {
@@ -414,6 +440,12 @@ namespace HideNSeek.Core
             {
                 RoomArchetypeId arch = RoomArchetypeCatalog.All[i].Id;
                 float w = FloorArchetypeCurve.Weight(floorNumber, arch);
+                if (w <= 0f)
+                {
+                    continue;
+                }
+
+                w *= descentProfile.ArchetypeWeight(arch);
                 if (w <= 0f)
                 {
                     continue;

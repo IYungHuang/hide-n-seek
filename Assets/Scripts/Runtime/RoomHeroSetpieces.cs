@@ -35,7 +35,8 @@ namespace HideNSeek
             RoomArchetypeAssignment assignment,
             float ceilingHeight = 5.4f,
             MegaChamberRole megaRole = MegaChamberRole.None,
-            float megaAxisYaw = 0f)
+            float megaAxisYaw = 0f,
+            int floor = 1)
         {
             if (room == null)
             {
@@ -72,9 +73,15 @@ namespace HideNSeek
 
             Physics.SyncTransforms();
 
-            if (assignment.Archetype == RoomArchetypeId.SubterraneanChapel && catalog != null)
+            if (assignment.Archetype == RoomArchetypeId.SubterraneanChapel)
             {
-                BuildSubterraneanChapel(root.transform, catalog, ceilingHeight, megaRole);
+                FloorDescentProfile descentProfile = FloorDescentProfile.ForFloor(floor);
+                ChapelStageMarker marker = root.AddComponent<ChapelStageMarker>();
+                marker.Configure(descentProfile);
+                if (catalog != null)
+                {
+                    BuildSubterraneanChapel(root.transform, catalog, ceilingHeight, megaRole, descentProfile);
+                }
             }
             else if (assignment.Archetype == RoomArchetypeId.QuarantineWard && catalog != null)
             {
@@ -282,9 +289,15 @@ namespace HideNSeek
             return root;
         }
 
-        private static void BuildSubterraneanChapel(Transform parent, HeroPropCatalog catalog, float ceilingHeight, MegaChamberRole megaRole)
+        private static void BuildSubterraneanChapel(
+            Transform parent,
+            HeroPropCatalog catalog,
+            float ceilingHeight,
+            MegaChamberRole megaRole,
+            FloorDescentProfile descentProfile)
         {
             EnsureMaterials();
+            ChapelMutationStage stage = descentProfile.ChapelStage;
             bool hasAltar = megaRole != MegaChamberRole.Secondary;
 
             // 0. Faded stained red runner carpet leading straight down the central axis (0 collider)
@@ -316,11 +329,12 @@ namespace HideNSeek
 
                 if (catalog.GothicChalice != null)
                 {
+                    float chaliceYaw = stage >= ChapelMutationStage.Stage2_DampTilted ? 68f : 25f;
                     SpawnVisualProp(catalog.GothicChalice, "Chapel_GothicChalice", parent,
-                        new Vector3(0.05f, 1.03f, altarZ - 0.03f), 25f);
+                        new Vector3(0.05f, 1.03f, altarZ - 0.03f), chaliceYaw);
                 }
 
-                // Tall tattered crimson tapestry + slightly crooked giant iron cross framing the sanctuary backdrop
+                // Tall tattered crimson tapestry + giant iron cross framing the sanctuary backdrop (progressively tilts deeper underground)
                 float backZ = altarZ + 2.35f;
                 GameObject tapestry = GameObject.CreatePrimitive(PrimitiveType.Cube);
                 tapestry.name = "Chapel_AltarTapestry";
@@ -331,10 +345,17 @@ namespace HideNSeek
                 Renderer tr = tapestry.GetComponent<Renderer>();
                 if (tr != null) tr.sharedMaterial = tapestryMat;
 
+                float crossTiltZ = stage == ChapelMutationStage.Stage3_CollapsedAbyss
+                    ? -16.5f
+                    : stage == ChapelMutationStage.Stage2_5_MistyAnomalous
+                        ? -10.5f
+                        : stage == ChapelMutationStage.Stage2_DampTilted
+                            ? -6.5f
+                            : -3.5f;
                 var crossRoot = new GameObject("Chapel_GiantIronCross");
                 crossRoot.transform.SetParent(parent, false);
                 crossRoot.transform.localPosition = new Vector3(0f, 3.35f, backZ - 0.10f);
-                crossRoot.transform.localRotation = Quaternion.Euler(0f, 0f, -3.5f);
+                crossRoot.transform.localRotation = Quaternion.Euler(0f, 0f, crossTiltZ);
 
                 GameObject crossV = GameObject.CreatePrimitive(PrimitiveType.Cube);
                 Object.DestroyImmediate(crossV.GetComponent<Collider>());
@@ -348,11 +369,36 @@ namespace HideNSeek
                 crossH.transform.localPosition = new Vector3(0f, 0.65f, 0f);
                 crossH.transform.localScale = new Vector3(1.75f, 0.22f, 0.12f);
                 crossH.GetComponent<Renderer>().sharedMaterial = darkIronMat;
+
+                // Stage 2.5 / Stage 3 anomalous & abyssal altar accent light
+                if (stage >= ChapelMutationStage.Stage2_5_MistyAnomalous)
+                {
+                    bool isAbyss = stage >= ChapelMutationStage.Stage3_CollapsedAbyss;
+                    var accentObj = new GameObject(isAbyss ? "Chapel_AbyssAltarAccent" : "Chapel_AnomalousAltarAccent");
+                    accentObj.transform.SetParent(parent, false);
+                    accentObj.transform.localPosition = new Vector3(0f, 1.85f, altarZ + 0.15f);
+                    Light accentLight = accentObj.AddComponent<Light>();
+                    accentLight.type = LightType.Point;
+                    accentLight.range = isAbyss ? 7.5f : 6.5f;
+                    accentLight.intensity = isAbyss ? 2.15f : 1.35f;
+                    accentLight.color = isAbyss
+                        ? new Color(0.96f, 0.14f, 0.08f)
+                        : new Color(0.68f, 0.28f, 0.42f);
+                    accentLight.shadows = LightShadows.None;
+                }
             }
 
-            // 1b. Subtle warm architectural uplights revealing the 8.5m cathedral vault ribs and hanging censer chains
+            // 1b. Architectural uplights revealing the 8.5m cathedral vault ribs and hanging censer chains
             if (ceilingHeight > 6.5f)
             {
+                Color vaultColor = stage == ChapelMutationStage.Stage3_CollapsedAbyss
+                    ? new Color(0.92f, 0.18f, 0.12f)
+                    : stage == ChapelMutationStage.Stage2_5_MistyAnomalous
+                        ? new Color(0.56f, 0.72f, 0.82f)
+                        : stage == ChapelMutationStage.Stage2_DampTilted
+                            ? new Color(0.84f, 0.56f, 0.34f)
+                            : new Color(0.95f, 0.56f, 0.26f);
+
                 for (int side = -1; side <= 1; side += 2)
                 {
                     var upObj = new GameObject(side < 0 ? "Chapel_VaultUplight_L" : "Chapel_VaultUplight_R");
@@ -363,8 +409,8 @@ namespace HideNSeek
                     upLight.type = LightType.Spot;
                     upLight.range = 10f;
                     upLight.spotAngle = 86f;
-                    upLight.intensity = 1.65f;
-                    upLight.color = new Color(0.95f, 0.56f, 0.26f);
+                    upLight.intensity = stage == ChapelMutationStage.Stage3_CollapsedAbyss ? 1.95f : 1.65f;
+                    upLight.color = vaultColor;
                     upLight.shadows = LightShadows.None;
                 }
             }
@@ -394,43 +440,159 @@ namespace HideNSeek
                 censer.transform.localPosition = new Vector3(0f, -chainLen, 0f);
                 censer.transform.localRotation = Quaternion.identity;
 
-                pivot.AddComponent<HangingCenserSway>();
+                HangingCenserSway sway = pivot.AddComponent<HangingCenserSway>();
+                if (stage >= ChapelMutationStage.Stage2_5_MistyAnomalous)
+                {
+                    sway.AmplitudeDegrees = stage == ChapelMutationStage.Stage3_CollapsedAbyss ? 7.0f : 5.6f;
+                }
             }
 
             // 3. Pew rows flanking the grand central red runner (+Z faces altar)
+            //    Mutates deterministically across F1-3 (Intact) -> F4-5 (DampTilted) -> F6-8 (MistyAnomalous) -> F9-12 (CollapsedAbyss)
+            //    while keeping every BoxCollider grounded at y = 0 and cleanly clear of NavePier at x = +/-3.13m.
             if (catalog.BrokenChurchPew != null)
             {
+                Vector3 pewCol = new Vector3(1.66f, 0.92f, 0.58f);
+                float pewX = stage == ChapelMutationStage.Stage1_Intact
+                    ? 2.05f
+                    : stage == ChapelMutationStage.Stage2_DampTilted
+                        ? 1.92f
+                        : stage == ChapelMutationStage.Stage2_5_MistyAnomalous
+                            ? 1.88f
+                            : 1.82f;
+
                 if (megaRole == MegaChamberRole.Secondary)
                 {
-                    // x = +/-2.05m keeps pew outer corners (<= 2.90m) cleanly clear of ColonnadedCathedralNave piers at x = +/-3.13m.
-                    SpawnGroundedProp(catalog.BrokenChurchPew, "Chapel_Pew_L1", parent,
-                        new Vector3(-2.05f, 0f, 1.45f), 0f, new Vector3(1.66f, 0.92f, 0.58f));
-                    SpawnGroundedProp(catalog.BrokenChurchPew, "Chapel_Pew_R1", parent,
-                        new Vector3(2.05f, 0f, 1.45f), 3f, new Vector3(1.66f, 0.92f, 0.58f));
-                    SpawnGroundedProp(catalog.BrokenChurchPew, "Chapel_Pew_L2", parent,
-                        new Vector3(-2.05f, 0f, -0.55f), -4f, new Vector3(1.66f, 0.92f, 0.58f));
-                    SpawnGroundedProp(catalog.BrokenChurchPew, "Chapel_Pew_R2", parent,
-                        new Vector3(2.05f, 0f, -0.55f), 4f, new Vector3(1.66f, 0.92f, 0.58f));
+                    SpawnMutatedChapelPew(catalog.BrokenChurchPew, "Chapel_Pew_L1", parent,
+                        new Vector3(-pewX, 0f, 1.45f), 0f, pewCol, stage, 0);
+                    SpawnMutatedChapelPew(catalog.BrokenChurchPew, "Chapel_Pew_R1", parent,
+                        new Vector3(pewX, 0f, 1.45f), 3f, pewCol, stage, 1);
+                    SpawnMutatedChapelPew(catalog.BrokenChurchPew, "Chapel_Pew_L2", parent,
+                        new Vector3(-pewX, 0f, -0.55f), -4f, pewCol, stage, 2);
+                    SpawnMutatedChapelPew(catalog.BrokenChurchPew, "Chapel_Pew_R2", parent,
+                        new Vector3(pewX, 0f, -0.55f), 4f, pewCol, stage, 3);
                 }
                 else if (megaRole == MegaChamberRole.Primary)
                 {
-                    SpawnGroundedProp(catalog.BrokenChurchPew, "Chapel_Pew_L1", parent,
-                        new Vector3(-2.05f, 0f, -1.10f), 0f, new Vector3(1.66f, 0.92f, 0.58f));
-                    SpawnGroundedProp(catalog.BrokenChurchPew, "Chapel_Pew_R1", parent,
-                        new Vector3(2.05f, 0f, -1.10f), -4f, new Vector3(1.66f, 0.92f, 0.58f));
+                    SpawnMutatedChapelPew(catalog.BrokenChurchPew, "Chapel_Pew_L1", parent,
+                        new Vector3(-pewX, 0f, -1.10f), 0f, pewCol, stage, 0);
+                    SpawnMutatedChapelPew(catalog.BrokenChurchPew, "Chapel_Pew_R1", parent,
+                        new Vector3(pewX, 0f, -1.10f), -4f, pewCol, stage, 1);
                 }
                 else
                 {
-                    SpawnGroundedProp(catalog.BrokenChurchPew, "Chapel_Pew_L1", parent,
-                        new Vector3(-2.05f, 0f, -0.35f), 0f, new Vector3(1.66f, 0.92f, 0.58f));
-                    SpawnGroundedProp(catalog.BrokenChurchPew, "Chapel_Pew_R1", parent,
-                        new Vector3(2.05f, 0f, -0.35f), 4f, new Vector3(1.66f, 0.92f, 0.58f));
-                    SpawnGroundedProp(catalog.BrokenChurchPew, "Chapel_Pew_L2", parent,
-                        new Vector3(-2.05f, 0f, -1.95f), -4f, new Vector3(1.66f, 0.92f, 0.58f));
-                    SpawnGroundedProp(catalog.BrokenChurchPew, "Chapel_Pew_R2", parent,
-                        new Vector3(2.05f, 0f, -1.95f), 4f, new Vector3(1.66f, 0.92f, 0.58f));
+                    SpawnMutatedChapelPew(catalog.BrokenChurchPew, "Chapel_Pew_L1", parent,
+                        new Vector3(-pewX, 0f, -0.35f), 0f, pewCol, stage, 0);
+                    SpawnMutatedChapelPew(catalog.BrokenChurchPew, "Chapel_Pew_R1", parent,
+                        new Vector3(pewX, 0f, -0.35f), 4f, pewCol, stage, 1);
+                    SpawnMutatedChapelPew(catalog.BrokenChurchPew, "Chapel_Pew_L2", parent,
+                        new Vector3(-pewX, 0f, -1.95f), -4f, pewCol, stage, 2);
+                    SpawnMutatedChapelPew(catalog.BrokenChurchPew, "Chapel_Pew_R2", parent,
+                        new Vector3(pewX, 0f, -1.95f), 4f, pewCol, stage, 3);
                 }
             }
+
+            // 4. Stage 3 (F9-12): Grounded ConcreteDebrisPile rubble chunks clear of doorways, altar, pews, and NavePier
+            if (descentProfile.ChapelHasCollapsedRubble || stage >= ChapelMutationStage.Stage3_CollapsedAbyss)
+            {
+                if (megaRole == MegaChamberRole.Secondary)
+                {
+                    SpawnChapelCollapsedRubble(parent, "Chapel_CollapsedRubble_0", new Vector3(-0.42f, 0f, 0.45f), 22f, 0.54f);
+                    SpawnChapelCollapsedRubble(parent, "Chapel_CollapsedRubble_1", new Vector3(0.48f, 0f, -1.65f), -34f, 0.52f);
+                }
+                else
+                {
+                    SpawnChapelCollapsedRubble(parent, "Chapel_CollapsedRubble_0", new Vector3(-1.02f, 0f, 0.62f), 18f, 0.54f);
+                    SpawnChapelCollapsedRubble(parent, "Chapel_CollapsedRubble_1", new Vector3(1.04f, 0f, 0.54f), -27f, 0.50f);
+                }
+            }
+        }
+
+        private static void SpawnMutatedChapelPew(
+            GameObject prefab,
+            string instanceName,
+            Transform parent,
+            Vector3 localPos,
+            float baseYawDeg,
+            Vector3 colliderSize,
+            ChapelMutationStage stage,
+            int pewSlotIndex)
+        {
+            if (stage == ChapelMutationStage.Stage1_Intact)
+            {
+                SpawnGroundedProp(prefab, instanceName, parent, localPos, baseYawDeg, colliderSize);
+                return;
+            }
+
+            float yawDelta = 0f;
+            float rollDeg = 0f;
+            switch (stage)
+            {
+                case ChapelMutationStage.Stage2_DampTilted:
+                    // Deterministic ±6..12 deg yaw, 1-2 pews tilted 14..22 deg roll
+                    yawDelta = (pewSlotIndex % 2 == 0 ? 1f : -1f) * (7.5f + pewSlotIndex * 1.4f);
+                    if (pewSlotIndex == 1) rollDeg = 16.5f;
+                    else if (pewSlotIndex == 2) rollDeg = -19.5f;
+                    break;
+
+                case ChapelMutationStage.Stage2_5_MistyAnomalous:
+                    yawDelta = (pewSlotIndex % 2 == 0 ? -1f : 1f) * (10.5f + pewSlotIndex * 1.8f);
+                    if (pewSlotIndex == 0) rollDeg = -18.0f;
+                    else if (pewSlotIndex == 1 || pewSlotIndex == 3) rollDeg = 22.0f;
+                    break;
+
+                case ChapelMutationStage.Stage3_CollapsedAbyss:
+                    yawDelta = (pewSlotIndex % 2 == 0 ? 1f : -1f) * (14.5f + pewSlotIndex * 2.2f);
+                    if (pewSlotIndex == 0) rollDeg = 26.0f;
+                    else if (pewSlotIndex == 1) rollDeg = -31.0f;
+                    else if (pewSlotIndex == 2) rollDeg = 22.5f;
+                    break;
+            }
+
+            SpawnGroundedProp(prefab, instanceName, parent, localPos, baseYawDeg + yawDelta, colliderSize, rollDeg);
+        }
+
+        private static void SpawnChapelCollapsedRubble(
+            Transform parent,
+            string instanceName,
+            Vector3 localPos,
+            float yawDeg,
+            float uniformScale)
+        {
+            Vector3 scale = Vector3.one * uniformScale;
+            GameObject prefab = TerrainArtCatalog.LoadModel("ConcreteDebrisPile");
+            if (prefab != null)
+            {
+                SpawnCatalogProp(parent, "ConcreteDebrisPile", instanceName, localPos, yawDeg, scale);
+                if (parent.Find(instanceName) != null)
+                {
+                    return;
+                }
+            }
+
+            // Deterministic grounded fallback rubble chunk if catalog model is unavailable or nudged out
+            EnsureMaterials();
+            Vector3 colSize = Vector3.Scale(ColliderSizeForModel("ConcreteDebrisPile"), scale);
+            var holder = new GameObject(instanceName);
+            holder.layer = GrayboxLayers.TallWall;
+            holder.transform.SetParent(parent, false);
+            holder.transform.localPosition = localPos;
+            holder.transform.localRotation = Quaternion.Euler(0f, yawDeg, 0f);
+
+            BoxCollider box = holder.AddComponent<BoxCollider>();
+            box.isTrigger = false;
+            box.size = colSize;
+            box.center = new Vector3(0f, colSize.y * 0.5f, 0f);
+
+            GameObject chunk = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            chunk.name = "ConcreteDebrisPile_Fallback";
+            chunk.layer = GrayboxLayers.TallWall;
+            Object.DestroyImmediate(chunk.GetComponent<Collider>());
+            chunk.transform.SetParent(holder.transform, false);
+            chunk.transform.localPosition = new Vector3(0f, colSize.y * 0.5f, 0f);
+            chunk.transform.localScale = new Vector3(colSize.x * 0.92f, colSize.y, colSize.z * 0.88f);
+            Renderer r = chunk.GetComponent<Renderer>();
+            if (r != null) r.sharedMaterial = darkIronMat;
         }
 
         private static void BuildQuarantineWard(Transform parent, HeroPropCatalog catalog, float ceilingHeight, MegaChamberRole megaRole)
@@ -656,7 +818,8 @@ namespace HideNSeek
             Transform parent,
             Vector3 localPos,
             float yawDeg,
-            Vector3 colliderSize)
+            Vector3 colliderSize,
+            float visualRollDeg = 0f)
         {
             var root = new GameObject(instanceName);
             root.layer = GrayboxLayers.TallWall;
@@ -664,7 +827,18 @@ namespace HideNSeek
             root.transform.localPosition = localPos;
             root.transform.localRotation = Quaternion.Euler(0f, yawDeg, 0f);
 
-            GameObject visual = Object.Instantiate(prefab, root.transform, false);
+            Transform visualParent = root.transform;
+            if (Mathf.Abs(visualRollDeg) > 0.01f)
+            {
+                var tiltPivot = new GameObject("TiltPivot");
+                tiltPivot.layer = GrayboxLayers.TallWall;
+                tiltPivot.transform.SetParent(root.transform, false);
+                tiltPivot.transform.localPosition = Vector3.zero;
+                tiltPivot.transform.localRotation = Quaternion.Euler(0f, 0f, visualRollDeg);
+                visualParent = tiltPivot.transform;
+            }
+
+            GameObject visual = Object.Instantiate(prefab, visualParent, false);
             visual.name = "Model";
             visual.transform.localPosition = Vector3.zero;
             visual.transform.localRotation = prefab.transform.localRotation;
@@ -1466,6 +1640,26 @@ namespace HideNSeek
         private void Update()
         {
             transform.Rotate(0f, DegreesPerSecond * Time.deltaTime, 0f, Space.Self);
+        }
+    }
+
+    /// <summary>
+    /// Records the active 12-floor <see cref="ChapelMutationStage"/> and floor metadata on a
+    /// <c>SubterraneanChapel</c> <c>HeroSetpiece</c> so atmospheric systems and PlayMode tests can query it.
+    /// </summary>
+    public sealed class ChapelStageMarker : MonoBehaviour
+    {
+        public ChapelMutationStage Stage { get; private set; }
+        public int Floor { get; private set; }
+        public bool HasColdMist { get; private set; }
+        public bool HasCollapsedRubble { get; private set; }
+
+        public void Configure(FloorDescentProfile profile)
+        {
+            Stage = profile.ChapelStage;
+            Floor = profile.Floor;
+            HasColdMist = profile.ChapelHasColdMist;
+            HasCollapsedRubble = profile.ChapelHasCollapsedRubble;
         }
     }
 }
