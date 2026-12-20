@@ -6,7 +6,7 @@
   "height_m": 1.95,
   "canonical_pose": {
     "name": "A_POSE_NATIVE",
-    "arm_angle_deg": -48.0
+    "arm_angle_deg": -55.49
   },
   "artifacts": {
     "fbx": "ContainmentStalker_v1.fbx"

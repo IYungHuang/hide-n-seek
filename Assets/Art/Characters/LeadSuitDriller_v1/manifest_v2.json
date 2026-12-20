@@ -6,7 +6,7 @@
   "height_m": 2.05,
   "canonical_pose": {
     "name": "A_POSE_NATIVE",
-    "arm_angle_deg": -52.0
+    "arm_angle_deg": -61.92
   },
   "artifacts": {
     "fbx": "LeadSuitDriller_v1.fbx"
