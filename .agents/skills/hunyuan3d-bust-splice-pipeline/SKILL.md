@@ -29,7 +29,7 @@ Even with tuned Colab v3 (`octree=512`, 90k painted mesh), full-body generations
 
 **Solution — Dedicated Shoulder-Line Bust (`<AssetName>_Bust`)**:
 1. **Cut at the Shoulder / Clavicle / Collar Line (及肩切割)**, NOT chin-only:
-   - Include **Head + Full Neck + Trapezius + Clavicle / Collar Top** so the head-to-neck proportion is locked anatomically during generation.
+   - Include **Head + Full Neck + Trapezius + Clavicle / Collar Top** so the head-to-neck proportion is locked anatomically during generation **and** Colab has full 360° anatomical context (eliminates the smooth/bald back-of-head spot that head-only crops suffer from).
    - Align to the full body using 3 anatomical anchors: **left acromion, right acromion, sternal notch** (prevents "floating head / elongated neck" errors).
    - Natural seam hiding: collars, robes, hospital gown necklines, cloaks, or beards hide the boundary cleanly.
 2. **Clean Silhouette Masking**: On `left.png` and `right.png`, cleanly erase any raised arms, weapons, or props entering the bust frame onto `#EDEDED` so the bust occupies ~85% of the `1024×1024` canvas (~6× voxel density, ~36× facial texture pixels).
@@ -75,10 +75,13 @@ Colab `painted.glb` exports with Flat Shading and split UV-seam vertices:
    - Only merge into a single 4K atlas if a target engine strictly requires 1 draw call (scale head UV islands to ~35% atlas area before re-baking).
 2. **Collapse Old Head Inward Instead of Deleting Below Collar**:
    - Deleting body vertices below the collar line punches visible jagged holes into the chest and shoulders.
-   - Instead, **collapse old-head vertices above the collar line smoothly inward into the neck core** (`v.co = v.co.lerp(core, 0.95 * wz)`), and gently recess any protruding old chin/beard surface inward (`+Y`) behind the new bust. Chest and shoulders stay 100% watertight.
-3. **Relax Distorted Shoulder Drapery (If Any)**: Apply a localized Gaussian `-Z` adjustment + 3–4 passes of `bmesh.ops.smooth_vert` on any overly sharp shoulder cloth peak.
-4. **Mandatory Visual Verification Gate**: Render 4 studio views (`front34`, `back34`, `side`, `face_closeup`) in headless Blender EEVEE and inspect every angle via `read_file` to verify:
-   - Zero floating slivers or torn mesh holes.
+   - Instead, **collapse old-head vertices above the collar line smoothly inward into the neck core** (`v.co = v.co.lerp(core, 0.96–0.98 * wz)`), and gently flatten any protruding old chin/beard surface onto the sternum plane + run ~10–12 passes of `bmesh.ops.smooth_vert` (do NOT push >10 cm inward or it creates a dark concave shadow pit). Chest and shoulders stay 100% watertight.
+3. **Clothed vs. Bare-Shouldered Trim Rule (Critical)**:
+   - **Clothed characters** (`hide-n-seek` Priest, Nun, Patients, Survivors): keep the bust's full neck + upper collar rim and tuck the seam directly inside the garment neckline.
+   - **Bare-shouldered/bare-chested meshes**: NEVER leave paper-thin horizontal shoulder flaps from the bust resting on bare collarbones (creates visible step lines). Trim below the jawline strictly to the compact neck cylinder + front beard/chin envelope, and **NEVER apply narrow `|x|` cuts above the jawline** (protects slightly turned cheeks, ears, and mustache from accidental vertical clipping).
+4. **Relax Distorted Shoulder Drapery (If Any)**: Apply a localized Gaussian `-Z` adjustment + 3–4 passes of `bmesh.ops.smooth_vert` on any overly sharp shoulder cloth peak.
+5. **Mandatory Visual Verification Gate (Cache-Safe)**: Render 4 studio views (`front34`, `back34`, `side`, `face_closeup`) in headless Blender EEVEE — **bump filenames (`_v2`, `_v3`) on iterative fixes** so Markdown preview panes never display stale cached PNGs — and inspect every angle via `read_file` to verify:
+   - Zero floating slivers, clipped cheeks/beards, or torn mesh holes.
    - Anatomical head height & neck length (chin/beard/collar properly seated).
    - Seamless marble/skin color temperature across the boundary.
 
