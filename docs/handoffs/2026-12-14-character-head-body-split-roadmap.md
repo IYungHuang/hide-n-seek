@@ -45,3 +45,9 @@ Keep `Hunyuan3D-2mv` for what it excels at (**body proportions, coats, robes, go
 ## 4. Rollout Priority (During Final Polish Phase)
 1. **Priority 1 (Hero / Jumpscare Bosses)**: `TallNun_v1`, `DarkPriest_v1`
 2. **Priority 2 (Player / Close-Up Survivors & Patients)**: `MaleSurvivorBase_v1`, `HeavyFemalePatient_v1`, `HeavyMalePatient_v1`
+
+---
+
+## 5. 2026-12-21 Production Verification (Colab Shoulder-Line Bust Split)
+- Validated end-to-end on `PoseidonStatue_v3` + `PoseidonHead_v1` using tuned Colab v3 (`octree=512`, 90k painted mesh): dedicating 85% of the `1024×1024` 4-view canvas solely to the head/bust yielded **1.47M raw polys** and **90k / 2K painted** with true 3D eyelids, furrowed brow, nostrils, parted lips, and zero voxel stair-stepping (matching/surpassing paid Meshy AI facial sculpts at zero API cost).
+- **Standardized Skill**: Full reusable SOP (4-view prep, **Shoulder-Line / 及肩切割**, Drive quota rhythm, Blender watertight inward-collapse splicing, dual-material 2K UV preservation, and studio render self-audit) is now codified at `.agents/skills/hunyuan3d-bust-splice-pipeline/SKILL.md`.
